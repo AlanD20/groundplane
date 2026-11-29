@@ -104,6 +104,8 @@ func Terminal(
 		body = payload.PublicIngressResultAck
 	case *agentpb.ControllerMessage_RemoteImageResultAck:
 		body = payload.RemoteImageResultAck
+	case *agentpb.ControllerMessage_PrivateOriginResultAck:
+		body = payload.PrivateOriginResultAck
 	case *agentpb.ControllerMessage_BackingProvisionCompletionAck:
 		body = payload.BackingProvisionCompletionAck
 	case *agentpb.ControllerMessage_BackingProvisionFailureAck:

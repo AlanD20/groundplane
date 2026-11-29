@@ -1,10 +1,7 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
-	"io"
-	"os"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/pkg/api"
@@ -14,8 +11,17 @@ import (
 
 func newRemoteHostCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "remote-host", Short: "Manage remote Host enrollment"}
-	cmd.AddCommand(newRemoteHostListCmd(), newRemoteHostShowCmd(), newRemoteHostCreateCmd(),
-		newRemoteHostPrepareCmd(), newRemoteHostStageCmd(), newRemoteHostRevokeCmd(), newRemoteHostFetchImageCmd())
+	cmd.AddCommand(
+		newRemoteHostListCmd(),
+		newRemoteHostShowCmd(),
+		newRemoteHostCreateCmd(),
+		newRemoteHostRevokeCmd(),
+		newRemoteHostFetchImageCmd(),
+		newRemoteHostInstallCmd(),
+		newRemoteHostRecoverCmd(),
+		newRemoteHostIssueRegistrationCmd(),
+		newRemoteHostCancelRegistrationCmd(),
+	)
 	return withExecutionClass(cmd, executionAPI)
 }
 
@@ -63,64 +69,6 @@ func newRemoteHostCreateCmd() *cobra.Command {
 			return renderRemoteHost(cmd, view, err)
 		},
 	}
-	remoteHostKeyFlag(cmd, &key)
-	return cmd
-}
-
-func newRemoteHostStageCmd() *cobra.Command {
-	var csrPath, certificatePath, key string
-	var generation uint64
-	cmd := &cobra.Command{
-		Use:   "stage-enrollment <host>",
-		Short: "Approve a signed CSR and stage the Agent's public certificate",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			id, err := resolveRemoteHost(cmd, args[0])
-			if err != nil {
-				return err
-			}
-			csr, err := readRemoteHostCSR(csrPath)
-			if err != nil {
-				return err
-			}
-			if certificatePath != "" {
-				if _, err := os.Lstat(certificatePath); !errors.Is(err, os.ErrNotExist) {
-					return errs.New(errs.KindValidationFailed, "Choose a new path for the staged public certificate")
-				}
-			}
-			replayKey := key
-			if replayKey == "" {
-				replayKey = ids.NewULID()
-			}
-			app := fromContext(cmd)
-			result, err := app.Client.StageRemoteHostEnrollment(cmd.Context(), id, api.RemoteHostEnrollmentRequest{
-				ExpectedGeneration: generation, CSR: csr,
-			}, replayKey)
-			if err != nil {
-				return err
-			}
-			if certificatePath != "" {
-				if err := writeEnrollmentFile(certificatePath, []byte(result.Certificate), 0600); err != nil {
-					return errs.Newf(
-						errs.KindStateConflict,
-						"Certificate staged but file write failed. Retry the same request with --idempotency-key %s: %v",
-						replayKey,
-						err,
-					)
-				}
-			}
-			fields, values := fieldsOfVia(map[string]any{
-				"id": result.Host.ID, "agent_id": result.Host.AgentID, "generation": result.Host.Generation,
-				"expires_at": result.ExpiresAt, "certificate": result.Certificate,
-			})
-			return app.Out.RenderOne(fields, values, result)
-		},
-	}
-	cmd.Flags().StringVar(&csrPath, "csr-file", "", "PEM certificate signing request from the Agent host")
-	cmd.Flags().StringVar(&certificatePath, "certificate-file", "", "new file for the staged public certificate")
-	cmd.Flags().Uint64Var(&generation, "generation", 0, "Host generation to enroll or rotate, zero for a new Host")
-	_ = cmd.MarkFlagRequired("csr-file")
-	_ = cmd.MarkFlagRequired("generation")
 	remoteHostKeyFlag(cmd, &key)
 	return cmd
 }
@@ -187,28 +135,11 @@ func renderRemoteHost(cmd *cobra.Command, view api.RemoteHost, err error) error 
 	}
 	fields, values := fieldsOfVia(map[string]any{
 		"id": view.ID, "name": view.Name, "state": view.State, "agent_id": view.AgentID, "generation": view.Generation,
-		"credential_expiry": view.CredentialExpiry,
+		"credential_expiry": view.CredentialExpiry, "connected": view.Connected, "registration": view.Registration,
 	})
 	return fromContext(cmd).Out.RenderOne(fields, values, view)
 }
 
 func remoteHostKeyFlag(cmd *cobra.Command, key *string) {
 	cmd.Flags().StringVar(key, "idempotency-key", "", "reuse this key to retry the same request")
-}
-
-func readRemoteHostCSR(path string) (string, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return "", errs.Wrap(errs.KindValidationFailed, err)
-	}
-	defer file.Close()
-	const limit = 24000
-	body, err := io.ReadAll(io.LimitReader(file, limit+1))
-	if err != nil {
-		return "", errs.Wrap(errs.KindValidationFailed, err)
-	}
-	if len(body) == 0 || len(body) > limit {
-		return "", errs.New(errs.KindValidationFailed, "Agent CSR is empty or too large")
-	}
-	return string(body), nil
 }

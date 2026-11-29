@@ -130,6 +130,7 @@ func (s *Server) deployService(
 		domain.ServiceDeployInput{
 			After:           append([]string(nil), input.Body.After...),
 			Image:           input.Body.Image,
+			HostID:          input.Body.HostID,
 			SourceReleaseID: input.Body.SourceReleaseID,
 			Tag:             input.Body.Tag,
 			Strategy:        domain.Strategy(input.Body.Strategy),

@@ -6,10 +6,14 @@ import { StatusBadge } from "@/components/common/status-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { useStore } from "@/lib/store";
 import { Activity, Boxes, Server } from "lucide-react";
+import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { HostAgentsTable } from "./host-agents-table";
 import { ConnectedPublicIngress } from "@/features/public-ingress/connected-public-ingress";
-import { RemoteHostsPanel } from "@/features/remote-host/remote-host-panel";
+import {
+  RemoteHostsPanel,
+  type RemoteHostsPanelActions,
+} from "@/features/remote-host/remote-host-panel";
 import {
   SoftwareIdentity,
   ContainerSoftwareIdentity,
@@ -18,6 +22,7 @@ import {
 export default function PlatformHostPage() {
   const { host, hostLoading, hostError, platform, platformComponentError } =
     useStore();
+  const remoteHosts = useRef<RemoteHostsPanelActions>(null);
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -180,8 +185,10 @@ export default function PlatformHostPage() {
           />
         </>
       )}
-      <HostAgentsTable />
-      <RemoteHostsPanel />
+      <HostAgentsTable
+        onAddRemoteAgent={() => remoteHosts.current?.openRegistration()}
+      />
+      <RemoteHostsPanel ref={remoteHosts} />
     </div>
   );
 }

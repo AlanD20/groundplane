@@ -7,7 +7,6 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/operationretention"
 	"github.com/AlanD20/groundplane/internal/controller/workdispatch"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backingprovisionwork"
-	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprovision"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/executiondiagnostics"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 )
@@ -23,13 +22,9 @@ type provisioningWork struct {
 }
 
 func (platform *Platform) newProvisioningWork(queue *workqueue.Repository, dependencies ExecutionDependencies,
-	diagnostics *executiondiagnostics.Repository,
+	diagnostics *executiondiagnostics.Repository, direct directReleaseExecution,
 ) (provisioningWork, error) {
-	records, err := environmentprovision.NewRepository(platform.dependencies.Store)
-	if err != nil {
-		return provisioningWork{}, err
-	}
-	owner, err := environment.NewWork(records, queue)
+	owner, err := environment.NewWork(direct.directories, queue, direct.ledger)
 	if err != nil {
 		return provisioningWork{}, err
 	}

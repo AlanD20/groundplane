@@ -37,7 +37,11 @@ func blueprintNativePredecessorReferences(
 func resolveBlueprintNativePredecessors(
 	references []releases.BlueprintNativePredecessorReference,
 	members []releaserender.ReleaseTaskRenderMember,
+	moveSource string,
 ) ([]BlueprintNativePredecessor, error) {
+	if moveSource != "" && (len(references) != 1 || len(members) != 1 || references[0].Serving != nil) {
+		return nil, releases.CorruptReleaseRecord()
+	}
 	result := make([]BlueprintNativePredecessor, len(references))
 	matched := make(map[string]bool, len(references))
 	for index, reference := range references {
@@ -84,7 +88,7 @@ func resolveBlueprintNativePredecessors(
 			}
 			runtime.CurrentArtifact = witness.CurrentArtifact
 			runtime.RetainedPriorArtifact = witness.RetainedPriorArtifact
-		} else if reference.PriorRuntimeSHA256 != "" || member.Intent.PriorServingReleaseID != "" {
+		} else if reference.PriorRuntimeSHA256 != "" || member.Intent.PriorServingReleaseID != moveSource {
 			return nil, releases.CorruptReleaseRecord()
 		}
 		result[index] = runtime

@@ -94,6 +94,8 @@ func Describe(message *agentpb.AgentMessage) (*agentpb.WorkAttemptIdentity, stri
 		identity, kind = payload.PublicIngressResultRequest.GetAttempt(), "public_ingress_result"
 	case *agentpb.AgentMessage_RemoteImageResultRequest:
 		identity, kind = payload.RemoteImageResultRequest.GetAttempt(), "remote_image_result"
+	case *agentpb.AgentMessage_PrivateOriginResultRequest:
+		identity, kind = payload.PrivateOriginResultRequest.GetAttempt(), "private_origin_result"
 	case *agentpb.AgentMessage_BackingProvisionCompletionRequest:
 		identity, kind = payload.BackingProvisionCompletionRequest.GetAttempt(), "backing_completion"
 	case *agentpb.AgentMessage_BackingProvisionFailureRequest:
@@ -208,6 +210,8 @@ func Match(request *agentpb.AgentMessage, reply *agentpb.ControllerMessage) erro
 		acknowledged = reply.GetPublicIngressResultAck().GetAttempt()
 	case "remote_image_result":
 		acknowledged = reply.GetRemoteImageResultAck().GetAttempt()
+	case "private_origin_result":
+		acknowledged = reply.GetPrivateOriginResultAck().GetAttempt()
 	case "backing_completion":
 		acknowledged = reply.GetBackingProvisionCompletionAck().GetAttempt()
 	case "backing_failure":

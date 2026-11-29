@@ -29,6 +29,7 @@ func ValidOperation(operation Operation) bool {
 		Component,
 		Resolver,
 		PublicIngress,
+		PrivateOrigin,
 		RemoteImage,
 		Environment,
 		Hierarchy,

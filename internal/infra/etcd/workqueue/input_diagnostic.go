@@ -17,7 +17,8 @@ func PrepareInputDiagnostic(view View, code, detail string, at time.Time) (Chang
 		return Change{}, invalid("input diagnostic requires current revisioned work")
 	}
 	if !task.PublicationComplete || task.FinishedAt != nil || task.CollectionStartedAt != nil ||
-		task.Stop != nil || !at.Before(task.Deadline) || !at.Before(item.Deadline) ||
+		task.Stop != nil && !workexecution.MoveDiscardGranted(task, item) ||
+		!at.Before(task.Deadline) || !at.Before(item.Deadline) ||
 		!waitingInput(item) || item.AttemptNumber != 0 || item.ActiveAttemptID != "" {
 		return Change{}, nil
 	}

@@ -2,19 +2,40 @@ import type { components, operations } from "@/lib/api.generated";
 import { controllerRequest } from "@/lib/controller-json-request";
 
 export type RemoteHost = components["schemas"]["RemoteHost"];
-export type RemoteHostEnrollment =
-  components["schemas"]["RemoteHostEnrollment"];
+export type RemoteHostRegistration =
+  components["schemas"]["RemoteHostRegistration"];
 export type RemoteHostPage =
   operations["remote-host.list"]["responses"][200]["content"]["application/json"];
 
 const remoteHosts = "/remote-hosts";
 
-export function listRemoteHosts(cursor: string, signal: AbortSignal) {
-  const query = new URLSearchParams({ limit: "10" });
+export function listRemoteHosts(
+  cursor: string,
+  signal: AbortSignal,
+  limit = 10,
+) {
+  const query = new URLSearchParams({ limit: String(limit) });
   if (cursor) query.set("cursor", cursor);
   return controllerRequest<RemoteHostPage>(`${remoteHosts}?${query}`, 200, {
     signal,
   });
+}
+
+export async function listAllRemoteHosts(signal: AbortSignal) {
+  const hosts: RemoteHost[] = [];
+  const seen = new Set<string>();
+  let cursor = "";
+  do {
+    const page = await listRemoteHosts(cursor, signal, 200);
+    hosts.push(...(page.items ?? []));
+    cursor = page.next_cursor ?? "";
+    if (cursor) {
+      if (seen.has(cursor))
+        throw new Error("Remote Host pagination did not advance.");
+      seen.add(cursor);
+    }
+  } while (cursor);
+  return hosts;
 }
 
 function hostPath(id: string) {
@@ -57,24 +78,38 @@ export function createRemoteHost(name: string, idempotencyKey: string) {
   });
 }
 
-export function stageRemoteEnrollment(
+function registrationPath(id: string) {
+  return `${hostPath(id)}/registration`;
+}
+
+export function issueRemoteRegistration(
   host: RemoteHost,
-  csr: string,
   idempotencyKey: string,
 ) {
   const body = {
-    csr,
     expected_generation: host.generation,
-  } satisfies components["schemas"]["RemoteHostEnrollmentRequest"];
-  return controllerRequest<RemoteHostEnrollment>(
-    `${hostPath(host.id)}/enrollment`,
-    200,
+  } satisfies components["schemas"]["RemoteHostRegistrationRequest"];
+  return controllerRequest<RemoteHostRegistration>(
+    registrationPath(host.id),
+    201,
     {
       method: "POST",
       body,
       idempotencyKey,
     },
   );
+}
+
+export function cancelRemoteRegistration(
+  hostId: string,
+  registrationId: string,
+  idempotencyKey: string,
+) {
+  const query = new URLSearchParams({ registration_id: registrationId });
+  return controllerRequest<void>(`${registrationPath(hostId)}?${query}`, 204, {
+    method: "DELETE",
+    idempotencyKey,
+  });
 }
 
 export function revokeRemoteEnrollment(

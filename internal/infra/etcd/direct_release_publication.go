@@ -36,13 +36,22 @@ func (ledger *ReleaseLedger) PrepareRemoteDirectReleaseCapture(ctx context.Conte
 	if request.Remote == nil || request.Remote.Executor != executor ||
 		executor.Validate() != nil || executor.Executor != workexecution.Agent ||
 		item.Placement != (workexecution.Placement{Executor: workexecution.Agent, HostID: executor.HostID}) ||
-		task.Action != workexecution.ActionDeploy || request.GroupID != "" {
+		task.Action != workexecution.ActionDeploy &&
+			task.Action != workexecution.ActionMove || request.GroupID != "" {
 		return workqueue.Change{}, errs.New(
 			errs.KindValidationFailed,
 			"remote release requires its explicitly selected host and Agent",
 		)
 	}
-	return ledger.prepareDirectReleaseCapture(ctx, task, item, request, rollout, addresses, executor.AgentID)
+	return ledger.prepareDirectReleaseCapture(
+		ctx,
+		task,
+		item,
+		request,
+		rollout,
+		addresses,
+		executor.AgentID,
+	)
 }
 
 func (ledger *ReleaseLedger) prepareDirectReleaseCapture(ctx context.Context,
@@ -54,7 +63,9 @@ func (ledger *ReleaseLedger) prepareDirectReleaseCapture(ctx context.Context,
 		return workqueue.Change{}, err
 	}
 	if ledger == nil || ledger.store == nil ||
-		task.Action != workexecution.ActionDeploy && task.Action != workexecution.ActionRollback ||
+		task.Action != workexecution.ActionDeploy && task.Action != workexecution.ActionRollback &&
+			task.Action != workexecution.ActionMove ||
+		(task.Action == workexecution.ActionMove) != (request.Move != nil) ||
 		task.TargetID != item.TargetID ||
 		item.TaskID != task.ID ||
 		item.Operation != workexecution.Release ||
@@ -70,7 +81,11 @@ func (ledger *ReleaseLedger) prepareDirectReleaseCapture(ctx context.Context,
 	if err := request.Matches(task, item, rollout); err != nil {
 		return workqueue.Change{}, err
 	}
-	remote, err := ledger.DirectReleaseRemoteConditions(ctx, request.Remote, request.Source.ReadRevision)
+	remote, err := ledger.DirectReleaseRemoteConditions(
+		ctx,
+		request.Remote,
+		request.Source.ReadRevision,
+	)
 	if err != nil {
 		return workqueue.Change{}, err
 	}
@@ -94,6 +109,21 @@ func (ledger *ReleaseLedger) prepareDirectReleaseCapture(ctx context.Context,
 	)
 	if err != nil {
 		return workqueue.Change{}, err
+	}
+	if request.Move != nil {
+		view := workqueue.View{
+			Task: workqueue.TaskSnapshot{Task: task}, Item: workqueue.ItemSnapshot{Item: item},
+			ReadRevision: request.Source.ReadRevision,
+		}
+		configuration, err := ledger.ReleaseWorkConfigurationConditions(
+			ctx,
+			view,
+			request.Configuration,
+		)
+		if err != nil {
+			return workqueue.Change{}, err
+		}
+		guards = append(guards, configuration...)
 	}
 	var host hostbindings.Snapshot
 	if explicitAgentID == "" {
@@ -129,7 +159,11 @@ func (ledger *ReleaseLedger) prepareDirectReleaseCapture(ctx context.Context,
 	change.Mutations = append(change.Mutations, addresses.Mutations()...)
 	change.Mutations = append(
 		change.Mutations,
-		keyvalue.Mutation{Type: keyvalue.MutationPut, Key: rolloutKey, Value: append([]byte(nil), rolloutValue...)},
+		keyvalue.Mutation{
+			Type:  keyvalue.MutationPut,
+			Key:   rolloutKey,
+			Value: append([]byte(nil), rolloutValue...),
+		},
 		keyvalue.Mutation{
 			Type:  keyvalue.MutationPut,
 			Key:   preparationKey,
@@ -139,7 +173,10 @@ func (ledger *ReleaseLedger) prepareDirectReleaseCapture(ctx context.Context,
 	return change, nil
 }
 
-func (ledger *ReleaseLedger) ResolveReleaseHost(ctx context.Context, revision int64) (workexecution.Placement, error) {
+func (ledger *ReleaseLedger) ResolveReleaseHost(
+	ctx context.Context,
+	revision int64,
+) (workexecution.Placement, error) {
 	if ledger == nil || ledger.store == nil || revision <= 0 {
 		return workexecution.Placement{}, errs.New(
 			errs.KindValidationFailed,

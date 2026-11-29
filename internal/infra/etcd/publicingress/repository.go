@@ -44,16 +44,43 @@ func (repository *Repository) Read(ctx context.Context, hostID string) (State, e
 	if result == nil || result.ReadRevision <= 0 {
 		return State{}, recordcodec.CorruptRecord()
 	}
-	if result.Entry == nil {
-		return State{HostID: hostID}, nil
+	return readState(hostID, result.Entry, result.ReadRevision)
+}
+
+func (repository *Repository) ReadAt(ctx context.Context, hostID string, revision int64) (State, error) {
+	if err := keyvalue.ValidateContext(ctx); err != nil {
+		return State{}, err
 	}
-	defer clear(result.Entry.Value)
-	state, err := recordcodec.Decode[State](result.Entry.Value, stateKind)
-	if err != nil || state.HostID != hostID || result.Entry.Key != key ||
-		result.Entry.ModRevision <= 0 || result.Entry.ModRevision > result.ReadRevision || !state.valid() {
+	if err := recordcodec.ValidateID(ids.KindHost, hostID); err != nil {
+		return State{}, err
+	}
+	if revision <= 0 {
+		return State{}, errs.New(errs.KindValidationFailed, "ingress snapshot requires a fixed revision")
+	}
+	result, err := repository.store.GetMany(
+		ctx,
+		keyvalue.GetManyRequest{Keys: []string{Key(hostID)}, Revision: revision},
+	)
+	if err != nil {
+		return State{}, err
+	}
+	if result == nil || result.ReadRevision != revision || len(result.Values) != 1 {
 		return State{}, recordcodec.CorruptRecord()
 	}
-	state.Revision = result.Entry.ModRevision
+	return readState(hostID, result.Values[0], revision)
+}
+
+func readState(hostID string, entry *keyvalue.KeyValue, revision int64) (State, error) {
+	if entry == nil {
+		return State{HostID: hostID}, nil
+	}
+	defer clear(entry.Value)
+	state, err := recordcodec.Decode[State](entry.Value, stateKind)
+	if err != nil || state.HostID != hostID || entry.Key != Key(hostID) ||
+		entry.ModRevision <= 0 || entry.ModRevision > revision || !state.valid() {
+		return State{}, recordcodec.CorruptRecord()
+	}
+	state.Revision = entry.ModRevision
 	return state, nil
 }
 
@@ -104,6 +131,15 @@ func (repository *Repository) PrepareReplace(
 	}
 	if before.HostID != after.HostID || before.Revision != after.Revision || !before.valid() || !after.valid() {
 		return workqueue.Change{}, errs.New(errs.KindValidationFailed, "public ingress state transition is invalid")
+	}
+	if before.Move != nil && (after.Move == nil || *before.Move != *after.Move) {
+		return workqueue.Change{}, errs.New(
+			errs.KindStateConflict,
+			"public ingress must retain its Service move reservation",
+		)
+	}
+	if before.Move == nil && after.Move != nil && (before.Pending != nil || !after.Move.MatchesSource(before)) {
+		return workqueue.Change{}, errs.New(errs.KindStateConflict, "Service move source ingress has changed")
 	}
 	conditions, mutations, err := repository.claimChanges(ctx, before, after)
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/agentregistration"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/localagents"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/privateorigin"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/protobuf/proto"
@@ -69,15 +70,29 @@ func (resolver *RemoteWorkResolver) RegisterRemoteWorkProcess(
 	limits workexecution.AgentConcurrency,
 	installed []workexecution.Operation,
 ) (workexecution.Identity, error) {
+	operations := make([]workexecution.Operation, 0, len(resolver.operations))
 	for _, operation := range resolver.operations {
 		if !slices.Contains(installed, operation) {
+			if operation == workexecution.PrivateOrigin {
+				continue // Destination publication is an optional Controller capability.
+			}
 			return workexecution.Identity{}, errs.New(errs.KindInternal, "Remote Agent operation owner is unavailable")
 		}
+		operations = append(operations, operation)
 	}
-	return resolver.repository.RegisterRemoteWorkProcess(ctx, authority, process, limits, resolver.operations)
+	return resolver.repository.RegisterRemoteWorkProcess(ctx, authority, process, limits, operations)
 }
 
 func (resolver *RemoteWorkResolver) ResolveRemoteWorkIdentity(ctx context.Context, authority remotehost.Authorization,
 	process [16]byte) (agentregistration.WorkAuthorization, error) {
 	return resolver.repository.ResolveRemoteWorkIdentity(ctx, authority, process)
+}
+
+func (resolver *RemoteWorkResolver) RegisterPrivateOriginPeer(ctx context.Context, authority remotehost.Authorization,
+	process [16]byte, peer privateorigin.Peer,
+) error {
+	if !slices.Contains(resolver.operations, workexecution.PrivateOrigin) {
+		return errs.New(errs.KindRequestForbidden, "Remote Agent private origin is unavailable")
+	}
+	return resolver.repository.RegisterPrivateOriginPeer(ctx, authority, process, peer)
 }

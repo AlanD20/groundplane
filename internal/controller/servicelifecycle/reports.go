@@ -23,8 +23,12 @@ import (
 // WorkRecords owns the captured Service lifecycle mutation and its atomic resource changes.
 // Report handlers cannot settle queue ownership independently of these writes.
 type WorkRecords interface {
-	LifecycleDiagnosticStages(context.Context, workqueue.ResumeView, *agentpb.ServiceLifecycleWorkInput,
-		lifecycleexecution.Progress) (workexecution.Stage, workexecution.Stage, error)
+	LifecycleDiagnosticStages(
+		context.Context,
+		workqueue.ResumeView,
+		*agentpb.ServiceLifecycleWorkInput,
+		lifecycleexecution.Progress,
+	) (workexecution.Stage, workexecution.Stage, error)
 	PrepareRecoveryResult(
 		context.Context,
 		workqueue.ResumeView,
@@ -32,7 +36,11 @@ type WorkRecords interface {
 		[]byte,
 		time.Time,
 	) (workqueue.Change, workexecution.Completion, error)
-	LoadRecoveryResult(context.Context, workqueue.ResumeView, *agentpb.ServiceLifecycleWorkInput) ([]byte, bool, error)
+	LoadRecoveryResult(
+		context.Context,
+		workqueue.ResumeView,
+		*agentpb.ServiceLifecycleWorkInput,
+	) ([]byte, bool, error)
 	LoadHookInputs(
 		context.Context,
 		workqueue.View,
@@ -53,7 +61,11 @@ type WorkRecords interface {
 		time.Time,
 		bool,
 	) (workqueue.Change, workexecution.Completion, error)
-	LoadLifecycleFailure(context.Context, workqueue.ResumeView, *agentpb.ServiceLifecycleWorkInput) ([]byte, error)
+	LoadLifecycleFailure(
+		context.Context,
+		workqueue.ResumeView,
+		*agentpb.ServiceLifecycleWorkInput,
+	) ([]byte, error)
 	PrepareLifecycleCompletion(
 		context.Context,
 		workqueue.ResumeView,
@@ -94,12 +106,19 @@ func NewWorkReports(
 	return &WorkReports{queue: queue, records: records, hooks: hooks, diagnostics: diagnostics}, nil
 }
 
-func (service *WorkReports) CheckpointLifecycle(ctx context.Context, authorization agentregistration.WorkAuthorization,
+func (service *WorkReports) CheckpointLifecycle(
+	ctx context.Context,
+	authorization agentregistration.WorkAuthorization,
 	request *agentpb.ServiceLifecycleCheckpointRequest,
 ) (*agentpb.ServiceLifecycleCheckpointAck, error) {
 	if ctx == nil || request == nil || executionplan.RejectUnknown(request) != nil ||
-		len(request.Progress) == 0 || len(request.Progress) > lifecycleexecution.MaximumProgressBytes {
-		return nil, errs.New(errs.KindValidationFailed, "Service lifecycle checkpoint is missing or invalid")
+		len(
+			request.Progress,
+		) == 0 || len(request.Progress) > lifecycleexecution.MaximumProgressBytes {
+		return nil, errs.New(
+			errs.KindValidationFailed,
+			"Service lifecycle checkpoint is missing or invalid",
+		)
 	}
 	guards, err := authorization.Conditions()
 	if err != nil {
@@ -117,7 +136,11 @@ func (service *WorkReports) CheckpointLifecycle(ctx context.Context, authorizati
 	if err != nil {
 		return nil, err
 	}
-	progress, err := lifecycleexecution.DecodeProgress(view.Attempt.Attempt, input, request.Progress)
+	progress, err := lifecycleexecution.DecodeProgress(
+		view.Attempt.Attempt,
+		input,
+		request.Progress,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +148,14 @@ func (service *WorkReports) CheckpointLifecycle(ctx context.Context, authorizati
 	if err != nil {
 		return nil, err
 	}
-	change, err := service.records.PrepareLifecycleCheckpoint(ctx, view, captured, input, progress, time.Now().UTC())
+	change, err := service.records.PrepareLifecycleCheckpoint(
+		ctx,
+		view,
+		captured,
+		input,
+		progress,
+		time.Now().UTC(),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -155,19 +185,47 @@ func (service *WorkReports) CheckpointLifecycle(ctx context.Context, authorizati
 	}, nil
 }
 
-func (service *WorkReports) reportView(ctx context.Context, authorization agentregistration.WorkAuthorization,
+func (service *WorkReports) reportView(
+	ctx context.Context,
+	authorization agentregistration.WorkAuthorization,
+	identity *agentpb.WorkAttemptIdentity,
+) (workqueue.ResumeView, error) {
+	view, err := readLifecycleReport(ctx, service.queue, authorization, identity)
+	if err != nil {
+		return workqueue.ResumeView{}, err
+	}
+	if view.Work.Task.Task.Action == workexecution.ActionMove {
+		return workqueue.ResumeView{}, errs.New(
+			errs.KindStateConflict,
+			"Move cleanup requires its own report owner",
+		)
+	}
+	return view, nil
+}
+
+func readLifecycleReport(
+	ctx context.Context,
+	queue *workqueue.Repository,
+	authorization agentregistration.WorkAuthorization,
 	identity *agentpb.WorkAttemptIdentity,
 ) (workqueue.ResumeView, error) {
 	claimed, err := workexecution.DecodeAgentAttempt(identity, authorization.Identity())
 	if err != nil {
 		return workqueue.ResumeView{}, err
 	}
-	view, err := authorization.ReadResult(ctx, service.queue, claimed.TaskID, claimed.WorkItemID, claimed.ID)
+	view, err := authorization.ReadResult(
+		ctx,
+		queue,
+		claimed.TaskID,
+		claimed.WorkItemID,
+		claimed.ID,
+	)
 	if err != nil {
 		return workqueue.ResumeView{}, err
 	}
 	if !workexecution.SameAssignment(claimed, view.Attempt.Attempt) || view.Attempt.Attempt.StartedAt == nil ||
-		view.Work.Item.Item.Operation != workexecution.ServiceLifecycle || !view.Work.Task.Task.PublicationComplete ||
+		view.Work.Item.Item.Operation != workexecution.ServiceLifecycle ||
+		!view.Work.Task.Task.PublicationComplete ||
 		view.Work.Task.Task.CollectionStartedAt != nil {
 		return workqueue.ResumeView{}, errs.New(
 			errs.KindStateConflict,

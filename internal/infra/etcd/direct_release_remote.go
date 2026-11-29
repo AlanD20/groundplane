@@ -21,11 +21,15 @@ const maximumRemoteReleaseConditions = 32
 // DirectReleaseRemoteSource binds the remote proof and exact executor to the
 // accepted Deploy. The mutable executor record is re-read at each boundary.
 type DirectReleaseRemoteSource struct {
-	Executor   workexecution.Identity `json:"executor"`
-	Conditions []keyvalue.Condition   `json:"conditions"`
+	Executor          workexecution.Identity `json:"executor"`
+	ProcessGeneration [16]byte               `json:"process_generation"`
+	Conditions        []keyvalue.Condition   `json:"conditions"`
 }
 
-func CaptureDirectReleaseRemoteSource(executor workexecution.Identity, conditions []keyvalue.Condition,
+func CaptureDirectReleaseRemoteSource(
+	executor workexecution.Identity,
+	process [16]byte,
+	conditions []keyvalue.Condition,
 	readRevision int64,
 ) (*DirectReleaseRemoteSource, error) {
 	if len(conditions) > maximumRemoteReleaseConditions+1 {
@@ -47,8 +51,8 @@ func CaptureDirectReleaseRemoteSource(executor workexecution.Identity, condition
 	}
 	slices.SortFunc(captured, compareRemoteConditions)
 	captured = slices.Compact(captured)
-	source := &DirectReleaseRemoteSource{Executor: executor, Conditions: captured}
-	if source.validate(readRevision) != nil {
+	source := &DirectReleaseRemoteSource{Executor: executor, ProcessGeneration: process, Conditions: captured}
+	if executorRevision == 0 || source.validate(readRevision) != nil {
 		return nil, invalidRemoteReleaseSource()
 	}
 	return source, nil
@@ -60,6 +64,7 @@ func compareRemoteConditions(left, right keyvalue.Condition) int {
 
 func (source *DirectReleaseRemoteSource) validate(readRevision int64) error {
 	if source.Executor.Validate() != nil || source.Executor.Executor != workexecution.Agent || readRevision <= 0 ||
+		source.ProcessGeneration == [16]byte{} ||
 		len(source.Conditions) == 0 || len(source.Conditions) > maximumRemoteReleaseConditions {
 		return invalidRemoteReleaseSource()
 	}
@@ -76,8 +81,21 @@ func (source *DirectReleaseRemoteSource) validate(readRevision int64) error {
 
 func (request DirectReleasePreparation) validateRemoteSource() error {
 	source := request.Remote
+	directory := request.RemoteDirectory
 	target := workexecution.Placement{Executor: workexecution.Agent, HostID: source.Executor.HostID}
-	if request.GroupID != "" || len(request.Networks) == 0 || request.Intent.OperationKind != release.OperationDeploy ||
+	if directory == nil || directory.Validate() != nil || directory.Executor != source.Executor ||
+		directory.ProcessGeneration != source.ProcessGeneration ||
+		directory.TaskID != request.Configuration.TaskID || directory.ServiceID != request.Intent.ServiceID ||
+		directory.Scope.TenantID != request.Intent.Workspace.TenantID ||
+		directory.Scope.ProjectID != request.Intent.Workspace.ProjectID ||
+		directory.Scope.EnvironmentID != request.Intent.EnvironmentID ||
+		directory.Source.ReadRevision != request.Source.ReadRevision ||
+		directory.Source.TenantRevision != request.Source.TenantRevision ||
+		directory.Source.ProjectRevision != request.Source.ProjectRevision ||
+		directory.Source.EnvironmentRevision != request.Source.EnvironmentRevision ||
+		directory.Source.DesiredRevision != request.Source.DesiredRevision ||
+		directory.Source.EpochRevision != request.Source.EpochRevision ||
+		request.GroupID != "" || len(request.Networks) == 0 || request.Intent.OperationKind != release.OperationDeploy ||
 		request.Intent.Workspace.Kind != release.WorkspaceTenant || request.Configuration.Placement != target ||
 		request.Intent.Strategy != release.StrategyRecreate || request.Intent.CandidateWorkload.ReplicaCount != 1 ||
 		source.validate(request.Source.ReadRevision) != nil {
@@ -182,7 +200,7 @@ func (ledger *ReleaseLedger) matchRemoteReleaseSource(ctx context.Context, sourc
 	if err != nil {
 		return false, nil, err
 	}
-	if !current || executor.Identity != source.Executor {
+	if !current || executor.Identity != source.Executor || executor.ProcessGeneration != source.ProcessGeneration {
 		return false, guards, nil
 	}
 	if !executor.Allows(workexecution.Release) {

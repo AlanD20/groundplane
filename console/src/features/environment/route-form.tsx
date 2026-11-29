@@ -208,8 +208,8 @@ function RouteForm({
             value={exposure}
             onValueChange={(v) => setExposure(v as "public" | "internal")}
             options={[
-              { value: "public", label: "public — needs ingress component" },
-              { value: "internal", label: "internal — no host port" },
+              { value: "public", label: "Public · publish through ingress" },
+              { value: "internal", label: "Internal · no host port" },
             ]}
           />
         </div>

@@ -2,7 +2,6 @@ package publicingressoperator
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
@@ -20,8 +19,15 @@ const activationTimeout = 10 * time.Minute
 
 // Work owns one native Agent operation for a reviewed ingress publication.
 type Work struct {
-	operator *Operator
-	queue    *workqueue.Repository
+	operator      *Operator
+	queue         *workqueue.Repository
+	movePromotion MovePromotion
+}
+
+type MovePromotion func(context.Context, storage.State, ingressexecution.Report, workexecution.Input, time.Time) (workqueue.Change, error)
+
+func (work *Work) ConfigureMovePromotion(promote MovePromotion) {
+	work.movePromotion = promote
 }
 
 func NewWork(operator *Operator, queue *workqueue.Repository) (*Work, error) {
@@ -54,7 +60,7 @@ func (work *Work) prepareAccepted(
 		state.Pending.Digest != input.Digest || state.Pending.TaskID != task.ID || state.Pending.Authorized {
 		return taskdependencies.Prepared{}, conflict("public ingress Task no longer has a matching pending publication")
 	}
-	plan := planFrom(state)
+	plan := state.PendingPlan()
 	ref, err := planReference(plan, task.CreatedAt)
 	if err != nil {
 		return taskdependencies.Prepared{}, err
@@ -92,19 +98,6 @@ func (work *Work) cleanupPreparation(
 		{Key: workqueue.TaskKey(task.Task.ID), ModRevision: task.Revision},
 	}})
 	return result.Succeeded, err
-}
-
-func planFrom(state storage.State) ingressexecution.Plan {
-	pending := state.Pending
-	plan := ingressexecution.Plan{
-		HostID: state.HostID, TaskID: pending.TaskID, Revision: pending.Revision, Digest: pending.Digest,
-		Addresses: slices.Clone(pending.Desired.Addresses), Configuration: slices.Clone(pending.Configuration),
-	}
-	if state.Active != nil {
-		receipt := ingressexecution.Receipt(*state.Active)
-		plan.Predecessor = &receipt
-	}
-	return plan
 }
 
 func planReference(plan ingressexecution.Plan, created time.Time) (workexecution.Input, error) {

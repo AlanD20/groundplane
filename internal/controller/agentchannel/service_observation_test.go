@@ -72,6 +72,41 @@ func nextServiceCommand(t *testing.T, ctx context.Context, session *Session) *ob
 	}
 }
 
+func TestServiceObservationRequiresSelectedProcess(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	registry := NewRegistry()
+	agentID, generation, process := "agent", uint64(3), [16]byte{1}
+	session, err := registry.Open(ctx, agentID, generation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	registry.mu.Lock()
+	session.state.processAuthentication.ProcessGeneration = process
+	registry.mu.Unlock()
+	if _, err := registry.ObserveServicesForProcess(ctx, agentID, generation-1, process, servingTargets()); !errors.Is(
+		err,
+		observationUnavailable(),
+	) {
+		t.Fatalf("obsolete Agent generation could observe the selected Host: %v", err)
+	}
+	if _, err := registry.ObserveServicesForProcess(ctx, agentID, generation, [16]byte{2}, servingTargets()); !errors.Is(
+		err,
+		observationUnavailable(),
+	) {
+		t.Fatalf("obsolete Agent process could observe the selected Host: %v", err)
+	}
+	done := make(chan observationReply, 1)
+	go func() {
+		result, err := registry.ObserveServicesForProcess(ctx, agentID, generation, process, servingTargets())
+		done <- observationReply{result: result, err: err}
+	}()
+	command := nextServiceCommand(t, ctx, session)
+	session.acceptObservationResult(ctx, servingResult(command.request))
+	assertServingReply(t, awaitServiceRead(t, ctx, done), command.request.RequestId)
+}
+
 // QA: OBS-01/03/04; local exchange isolation, five-second deadline and typed result, not live health.
 // Rationale: the read has its own slot even with zero Task capacity and active
 // image lookup; only its exact raw ULID may complete the pending exchange.

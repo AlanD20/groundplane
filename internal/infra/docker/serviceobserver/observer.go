@@ -181,6 +181,13 @@ func (observer *Observer) observeProxy(
 	if inspected.Container.State.Status != container.StateRunning {
 		return agentpb.ServiceProxyObservationState_SERVICE_PROXY_OBSERVATION_STATE_STOPPED, true
 	}
+	networkID := ""
+	if target.ProxyAddress != "" {
+		networkID = proxyNetworkAt(inspected.Container, target.ProxyAddress)
+		if networkID == "" {
+			return agentpb.ServiceProxyObservationState_SERVICE_PROXY_OBSERVATION_STATE_CONFIG_MISMATCH, true
+		}
+	}
 	matching, valid := observer.proxyConfigMatches(
 		ctx,
 		containerID,
@@ -193,7 +200,41 @@ func (observer *Observer) observeProxy(
 	if !matching {
 		return agentpb.ServiceProxyObservationState_SERVICE_PROXY_OBSERVATION_STATE_CONFIG_MISMATCH, true
 	}
+	if networkID != "" && !observer.sameProxyOwner(ctx, inspected.Container, target, networkID) {
+		return agentpb.ServiceProxyObservationState_SERVICE_PROXY_OBSERVATION_STATE_UNSPECIFIED, false
+	}
 	return agentpb.ServiceProxyObservationState_SERVICE_PROXY_OBSERVATION_STATE_MATCHING, true
+}
+
+func proxyNetworkAt(proxy container.InspectResponse, address string) string {
+	if proxy.NetworkSettings == nil {
+		return ""
+	}
+	var resolved string
+	for _, endpoint := range proxy.NetworkSettings.Networks {
+		if endpoint != nil && endpoint.NetworkID != "" && endpoint.IPAddress.String() == address {
+			if resolved != "" {
+				return ""
+			}
+			resolved = endpoint.NetworkID
+		}
+	}
+	return resolved
+}
+
+func (observer *Observer) sameProxyOwner(ctx context.Context, before container.InspectResponse,
+	target *agentpb.ServiceObservationTarget, networkID string,
+) bool {
+	seen, err := observer.engine.ContainerInspect(ctx, before.ID, client.ContainerInspectOptions{})
+	after := seen.Container
+	return err == nil && ctx.Err() == nil && after.ID == before.ID && after.Config != nil &&
+		proxyIdentity(
+			after.Config.Labels,
+			target,
+		) && after.State != nil && after.State.Status == container.StateRunning &&
+		before.State.Pid > 0 && before.State.StartedAt != "" &&
+		before.State.Pid == after.State.Pid && before.State.StartedAt == after.State.StartedAt &&
+		proxyNetworkAt(after, target.ProxyAddress) == networkID
 }
 
 func (observer *Observer) proxyConfigMatches(ctx context.Context, containerID string,

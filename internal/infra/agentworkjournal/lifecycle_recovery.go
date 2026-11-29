@@ -42,9 +42,7 @@ func (record attemptRecord) validateLifecycleRecovery() error {
 		record.Sequence != 0 ||
 		record.Attempt.StartedAt == nil ||
 		record.Attempt.FinishedAt != nil ||
-		recovery.Source.ValidateForStages(record.Attempt, recovery.Stages) != nil ||
-		recovery.Source.Progress == nil ||
-		recovery.Source.Progress.BeganAt == nil {
+		recovery.Source.ValidateInspectionStages(record.Attempt, recovery.Stages) != nil {
 		return invalid()
 	}
 	if recovery.Report == nil {

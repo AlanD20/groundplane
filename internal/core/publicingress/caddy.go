@@ -139,12 +139,31 @@ func render(routes []Route) ([]byte, error) {
 		headers := &caddyRequestHeaders{Delete: []string{
 			"Forwarded", "X-Real-IP", "X-Forwarded-Port", "X-Forwarded-Prefix", "X-Forwarded-Ssl",
 		}}
-		if route.Endpoint.Relay.IsValid() {
+		switch {
+		case route.Endpoint.PrivateRelay:
 			dial = route.Endpoint.Relay
+			headers.Delete = append(
+				headers.Delete,
+				ingressexecution.RelayOriginHeader,
+				ingressexecution.RelayProofHeader,
+			)
+			headers.Set = map[string][]string{
+				ingressexecution.PrivateRouteHeader: {route.Endpoint.PrivateRouteKey},
+			}
+		case route.Endpoint.Relay.IsValid():
+			dial = route.Endpoint.Relay
+			headers.Delete = append(headers.Delete, ingressexecution.PrivateRouteHeader)
 			headers.Set = map[string][]string{
 				ingressexecution.RelayOriginHeader: {route.Endpoint.Address.String()},
 				ingressexecution.RelayProofHeader:  {route.Endpoint.RelayProof},
 			}
+		default:
+			headers.Delete = append(
+				headers.Delete,
+				ingressexecution.RelayOriginHeader,
+				ingressexecution.RelayProofHeader,
+				ingressexecution.PrivateRouteHeader,
+			)
 		}
 		secure.Routes = append(secure.Routes, caddyRoute{
 			Match: match, Terminal: true,

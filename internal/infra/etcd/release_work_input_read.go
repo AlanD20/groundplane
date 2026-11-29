@@ -129,7 +129,8 @@ func (ledger *ReleaseLedger) loadCapturedReleaseWorkInput(
 		return empty, err
 	}
 	var directGuard *keyvalue.Condition
-	if task.Action == workexecution.ActionDeploy || task.Action == workexecution.ActionRollback {
+	var moveSource string
+	if directReleaseTaskAction(task.Action) {
 		request, guard, err := ledger.ReadDirectReleasePreparation(ctx, work)
 		if err != nil {
 			return empty, err
@@ -139,6 +140,9 @@ func (ledger *ReleaseLedger) loadCapturedReleaseWorkInput(
 		}
 		if err := request.MatchesInput(input); err != nil {
 			return empty, err
+		}
+		if request.Move != nil {
+			moveSource = request.Move.Reservation.SourceReleaseID
 		}
 		directGuard = &guard
 	}
@@ -204,6 +208,7 @@ func (ledger *ReleaseLedger) loadCapturedReleaseWorkInput(
 	predecessors, err := resolveBlueprintNativePredecessors(
 		marker.NativePredecessors,
 		[]releaserender.ReleaseTaskRenderMember{member},
+		moveSource,
 	)
 	if err != nil {
 		return empty, err

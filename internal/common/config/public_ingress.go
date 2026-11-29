@@ -16,10 +16,16 @@ import (
 // PublicIngressConfig identifies the local Host and its independently
 // provisioned transport. Main Controller and Agent YAML remain unchanged.
 type PublicIngressConfig struct {
-	HostID string                   `yaml:"host_id"`
-	Bridge string                   `yaml:"bridge_id"`
-	Image  string                   `yaml:"caddy_image"`
-	Relay  PublicIngressRelayConfig `yaml:"relay"`
+	HostID      string                          `yaml:"host_id"`
+	Bridge      string                          `yaml:"bridge_id"`
+	Image       string                          `yaml:"caddy_image"`
+	Relay       PublicIngressRelayConfig        `yaml:"relay"`
+	PrivateEdge *PublicIngressPrivateEdgeConfig `yaml:"private_edge,omitempty"`
+}
+
+type PublicIngressPrivateEdgeConfig struct {
+	Image  string     `yaml:"image"`
+	Egress netip.Addr `yaml:"egress"`
 }
 
 type PublicIngressRelayConfig struct {
@@ -54,6 +60,13 @@ func (c PublicIngressConfig) Validate() error {
 		return errs.New(
 			errs.KindValidationFailed,
 			"public ingress relay needs a pinned image, dedicated addresses and private key",
+		)
+	}
+	if edge := c.PrivateEdge; edge != nil && (!imageref.IsDigestPinned(edge.Image) ||
+		!edge.Egress.Is4() || !edge.Egress.IsPrivate() || edge.Egress == r.Gateway || edge.Egress == r.EdgeIP) {
+		return errs.New(
+			errs.KindValidationFailed,
+			"private edge requires a pinned image and a distinct private egress address",
 		)
 	}
 	return nil

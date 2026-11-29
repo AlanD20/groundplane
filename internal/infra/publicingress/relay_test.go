@@ -13,7 +13,9 @@ import (
 func TestRelayChecksTheCapturedOriginAndPath(t *testing.T) {
 	origin := netip.MustParseAddrPort("10.90.1.11:8080")
 	proof := strings.Repeat("a", 64)
-	routes := []routeOrigin{{host: "app.example.org", path: "/app/*", dial: origin, proof: proof}}
+	routes := []relayRoute{
+		{routeOrigin: routeOrigin{host: "app.example.org", path: "/app/*", dial: origin, proof: proof}},
+	}
 	for _, check := range []struct {
 		name, url, address, proof string
 		allowed                   bool
@@ -32,7 +34,7 @@ func TestRelayChecksTheCapturedOriginAndPath(t *testing.T) {
 			request.Header.Set(ingressexecution.RelayOriginHeader, check.address)
 			request.Header.Set(ingressexecution.RelayProofHeader, check.proof)
 			got, allowed := relayTarget(request, routes)
-			if allowed != check.allowed || allowed && got != origin {
+			if allowed != check.allowed || allowed && got.dial != origin {
 				t.Fatalf("relay target = %v, allowed = %v", got, allowed)
 			}
 		})
@@ -43,7 +45,7 @@ func TestRelayRejectsConnectionsFromOutsideTheEdge(t *testing.T) {
 	request := httptest.NewRequest(http.MethodGet, "/app", nil)
 	request.RemoteAddr = "10.91.0.3:1234"
 	response := httptest.NewRecorder()
-	relay := newRelay(nil, netip.MustParseAddr("10.91.0.2"))
+	relay := newRelay(nil, netip.MustParseAddr("10.91.0.2"), nil)
 	relay.ServeHTTP(response, request)
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("untrusted peer status = %d", response.Code)

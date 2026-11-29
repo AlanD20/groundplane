@@ -263,7 +263,7 @@ function SelectedRoute({
             options={[
               {
                 value: "public",
-                label: "Public · requires an ingress component",
+                label: "Public · publish through ingress",
               },
               { value: "internal", label: "Internal · no host port" },
             ]}

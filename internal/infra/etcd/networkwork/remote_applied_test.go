@@ -43,19 +43,25 @@ func TestNetworkAppliedReceiptsStayOnTheirAssignedHost(t *testing.T) {
 		EnvironmentId: environmentID, NetworkId: networkID, DockerName: name, IntentSha256: make([]byte, 32)}
 	reference := workexecution.Input{ID: ids.New(ids.KindPlan), SHA256: strings.Repeat("a", 64)}
 	evidence := workexecution.Input{ID: ids.New(ids.KindPlan), SHA256: strings.Repeat("b", 64)}
-	publish := func(executor workexecution.Identity) {
+	publish := func(executor workexecution.Identity, action workexecution.Action) {
 		t.Helper()
 		view := networkObservationView(t, executor, environmentID, networkID, reference, now, store.revision)
+		view.Work.Task.Task.Action = action
 		change, err := repository.prepareObservedApplied(ctx, view, input, false, false, now.Add(time.Second), evidence)
 		if err != nil {
 			t.Fatal(err)
 		}
 		store.apply(t, change)
 	}
-	publish(local)
-	publish(first)
+	publish(local, workexecution.ActionDeploy)
+	publish(first, workexecution.ActionDeploy)
 	before := store.values[AppliedKey(networkID)]
-	publish(second)
+	publish(second, workexecution.ActionMove)
+	localMove := networkObservationView(t, local, environmentID, networkID, reference, now, store.revision)
+	localMove.Work.Task.Task.Action = workexecution.ActionMove
+	if _, err := repository.prepareObservedApplied(ctx, localMove, input, false, false, now.Add(time.Second), evidence); err == nil {
+		t.Fatal("Move bridge readiness fell back to the canonical local receipt")
+	}
 	after := store.values[AppliedKey(networkID)]
 	if before.ModRevision != after.ModRevision || string(before.Value) != string(after.Value) {
 		t.Fatal("remote completion changed the legacy local receipt")
@@ -87,7 +93,7 @@ func TestNetworkAppliedReceiptsStayOnTheirAssignedHost(t *testing.T) {
 	if _, _, err := repository.ReadRemoteApplied(ctx, replacement, environmentID, networkID, store.revision); err == nil {
 		t.Fatal("replacement Agent inherited an unobserved Network receipt")
 	}
-	publish(replacement)
+	publish(replacement, workexecution.ActionDeploy)
 	if _, _, err := repository.ReadRemoteApplied(ctx, replacement, environmentID, networkID, store.revision); err != nil {
 		t.Fatalf("fresh observation did not qualify the replacement Agent: %v", err)
 	}

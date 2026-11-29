@@ -21,6 +21,11 @@ func (image ProxyImage) Reference() string {
 	return image.Repository + "@sha256:" + image.Platform.ChildDigest
 }
 
+// MatchesLocalImageID accepts either ID Docker can report for the pinned platform image.
+func (image ProxyImage) MatchesLocalImageID(id string) bool {
+	return id == "sha256:"+image.Platform.ConfigDigest || id == "sha256:"+image.Platform.ChildDigest
+}
+
 func (image ProxyImage) Validate() error {
 	p := image.Platform
 	if image.Repository == "" || strings.ContainsAny(image.Repository, "@ \t\r\n") ||

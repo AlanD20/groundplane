@@ -89,6 +89,8 @@ func (server *Server) dispatchTerminalReport(
 		return server.reportPublicIngress(ctx, authorization, payload.PublicIngressResultRequest)
 	case *agentpb.AgentMessage_RemoteImageResultRequest:
 		return server.reportRemoteImage(ctx, authorization, payload.RemoteImageResultRequest)
+	case *agentpb.AgentMessage_PrivateOriginResultRequest:
+		return server.reportPrivateOrigin(ctx, authorization, payload.PrivateOriginResultRequest)
 	case *agentpb.AgentMessage_ReleaseWorkCompletionRequest:
 		if server.releaseCheckpoints == nil {
 			return nil, errs.New(errs.KindInternal, "terminal result owner is not configured")

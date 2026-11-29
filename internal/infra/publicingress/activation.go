@@ -6,11 +6,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/AlanD20/groundplane/internal/common/ingressexecution"
 	"github.com/AlanD20/groundplane/internal/common/jcs"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -25,11 +27,7 @@ type Configuration struct {
 	JSON      []byte
 }
 
-type Receipt struct {
-	RuntimeID string `json:"runtime_id"`
-	Revision  int64  `json:"revision"`
-	Digest    string `json:"digest"`
-}
+type Receipt = ingressexecution.Receipt
 
 // Runtime must operate on the sealed runtime identity, never an arbitrary
 // Docker name or destination. Quiescent must independently prove that the
@@ -43,16 +41,20 @@ type Runtime interface {
 }
 
 type Store struct {
-	stateRoot string
-	runtime   Runtime
+	stateRoot      string
+	runtime        Runtime
+	candidateReady func(context.Context, Receipt) error
 }
 
 func New(stateRoot string, runtime Runtime) (*Store, error) {
 	if !filepath.IsAbs(stateRoot) || filepath.Clean(stateRoot) != stateRoot ||
 		stateRoot == string(filepath.Separator) || runtime == nil {
-		return nil, errs.New(errs.KindValidationFailed, "public ingress state root or runtime is invalid")
+		return nil, errs.New(
+			errs.KindValidationFailed,
+			"public ingress state root or runtime is invalid",
+		)
 	}
-	return &Store{stateRoot: stateRoot, runtime: runtime}, nil
+	return &Store{stateRoot: stateRoot, runtime: runtime, candidateReady: runtime.Ready}, nil
 }
 
 // Bootstrap records the startup configuration of a newly provisioned runtime.
@@ -87,7 +89,17 @@ func (store *Store) Bootstrap(ctx context.Context, initial Configuration) (Recei
 	return wanted.Receipt, nil
 }
 
-func (store *Store) Apply(ctx context.Context, expected Receipt, candidate Configuration) (Receipt, error) {
+func (store *Store) Apply(
+	ctx context.Context,
+	expected Receipt,
+	candidate Configuration,
+) (Receipt, error) {
+	return store.apply(ctx, expected, candidate, nil)
+}
+
+func (store *Store) apply(ctx context.Context, expected Receipt, candidate Configuration,
+	prepare func(context.Context) error,
+) (Receipt, error) {
 	next, err := capture(candidate)
 	if err != nil {
 		return Receipt{}, err
@@ -101,11 +113,16 @@ func (store *Store) Apply(ctx context.Context, expected Receipt, candidate Confi
 	if err != nil {
 		return Receipt{}, err
 	}
-	if state.Current.Receipt != expected || next.RuntimeID != expected.RuntimeID || state.Candidate != nil {
-		return Receipt{}, conflict("public ingress activation ownership changed or recovery is required")
+	if state.Current.Receipt != expected || next.RuntimeID != expected.RuntimeID ||
+		state.Candidate != nil {
+		return Receipt{}, conflict(
+			"public ingress activation ownership changed or recovery is required",
+		)
 	}
 	if next.Revision == expected.Revision && next.Digest != expected.Digest {
-		return Receipt{}, conflict("public ingress revision differs from its captured configuration")
+		return Receipt{}, conflict(
+			"public ingress revision differs from its captured configuration",
+		)
 	}
 	if next.Revision < expected.Revision {
 		return Receipt{}, conflict("public ingress candidate revision is stale")
@@ -115,20 +132,40 @@ func (store *Store) Apply(ctx context.Context, expected Receipt, candidate Confi
 	if err := store.requireActive(ctx, state.Current); err != nil {
 		return Receipt{}, err
 	}
-	if next.Digest == expected.Digest {
-		if err := store.runtime.Ready(ctx, next.Receipt); err != nil {
+	if next.Digest != expected.Digest {
+		if err := store.runtime.Validate(ctx, next.RuntimeID, next.JSON); err != nil {
 			return Receipt{}, err
 		}
-		if next.Receipt == expected {
-			return expected, nil
+	}
+	if prepare != nil {
+		if err := prepare(ctx); err != nil {
+			return Receipt{}, err
 		}
-		if err := dir.commit(next); err != nil {
+	}
+	if next.Digest == expected.Digest {
+		if next.Receipt == expected {
+			return store.verify(ctx, state.Current)
+		}
+		// An unchanged Caddy document can still name a new edge publication.
+		// Check it while the predecessor still owns admission. Committing the
+		// exact receipt switches the relay without reloading Caddy.
+		state.Candidate = &next
+		if err := dir.save(state); err != nil {
+			return Receipt{}, err
+		}
+		if err := store.candidateReady(ctx, next.Receipt); err != nil {
+			if ctx.Err() != nil {
+				return Receipt{}, err
+			}
+			return Receipt{}, errors.Join(err, dir.save(activation{Current: state.Current}))
+		}
+		if err := ctx.Err(); err != nil {
+			return Receipt{}, err
+		}
+		if err := dir.save(activation{Current: next}); err != nil {
 			return Receipt{}, err
 		}
 		return next.Receipt, nil
-	}
-	if err := store.runtime.Validate(ctx, next.RuntimeID, next.JSON); err != nil {
-		return Receipt{}, err
 	}
 	state.Candidate = &next
 	if err := dir.save(state); err != nil {
@@ -193,7 +230,20 @@ func (store *Store) Recover(ctx context.Context, predecessor, candidate Receipt)
 }
 
 // Observe verifies that the live runtime serves one of the exact expected publications.
-func (store *Store) Observe(ctx context.Context, expected Receipt, alternatives ...Receipt) (Receipt, error) {
+func (store *Store) Observe(
+	ctx context.Context,
+	expected Receipt,
+	alternatives ...Receipt,
+) (Receipt, error) {
+	return store.observe(ctx, nil, expected, alternatives...)
+}
+
+func (store *Store) observe(
+	ctx context.Context,
+	witness func(context.Context) error,
+	expected Receipt,
+	alternatives ...Receipt,
+) (Receipt, error) {
 	dir, err := store.open(ctx)
 	if err != nil {
 		return Receipt{}, err
@@ -207,7 +257,9 @@ func (store *Store) Observe(ctx context.Context, expected Receipt, alternatives 
 		return Receipt{}, conflict("public ingress activation is awaiting recovery")
 	}
 	if state.Current.Receipt != expected && !slices.Contains(alternatives, state.Current.Receipt) {
-		return Receipt{}, conflict("public ingress settled receipt differs from the expected publication")
+		return Receipt{}, conflict(
+			"public ingress settled receipt differs from the expected publication",
+		)
 	}
 	_, pending, err := dir.read(reloadMarker, 512)
 	if err != nil {
@@ -216,12 +268,25 @@ func (store *Store) Observe(ctx context.Context, expected Receipt, alternatives 
 	if pending {
 		return Receipt{}, conflict("public ingress has an unresolved reload")
 	}
-	return store.verify(ctx, state.Current)
+	receipt, err := store.verify(ctx, state.Current)
+	if err != nil {
+		return Receipt{}, err
+	}
+	if witness != nil {
+		if err := witness(ctx); err != nil {
+			return Receipt{}, err
+		}
+	}
+	return receipt, nil
 }
 
-func (store *Store) qualify(ctx context.Context, dir *stateDirectory, state activation) (Receipt, error) {
+func (store *Store) qualify(
+	ctx context.Context,
+	dir *stateDirectory,
+	state activation,
+) (Receipt, error) {
 	candidate := *state.Candidate
-	if err := store.runtime.Ready(ctx, candidate.Receipt); err != nil {
+	if err := store.candidateReady(ctx, candidate.Receipt); err != nil {
 		if ctx.Err() != nil {
 			return Receipt{}, ctx.Err()
 		}
@@ -239,7 +304,11 @@ func (store *Store) qualify(ctx context.Context, dir *stateDirectory, state acti
 	return candidate.Receipt, nil
 }
 
-func (store *Store) restore(ctx context.Context, dir *stateDirectory, state activation) (Receipt, error) {
+func (store *Store) restore(
+	ctx context.Context,
+	dir *stateDirectory,
+	state activation,
+) (Receipt, error) {
 	if !state.Restoring {
 		state.Restoring = true
 		if err := dir.save(state); err != nil {
@@ -286,7 +355,9 @@ func (store *Store) requireActive(ctx context.Context, cfg recordedConfig) error
 		return err
 	}
 	if !bytes.Equal(active, cfg.JSON) {
-		return conflict("public ingress active configuration differs from the captured configuration")
+		return conflict(
+			"public ingress active configuration differs from the captured configuration",
+		)
 	}
 	return nil
 }
@@ -301,7 +372,10 @@ func (store *Store) active(ctx context.Context, runtimeID string) ([]byte, error
 
 func capture(cfg Configuration) (recordedConfig, error) {
 	if !validRuntimeID(cfg.RuntimeID) || cfg.Revision <= 0 {
-		return recordedConfig{}, errs.New(errs.KindValidationFailed, "public ingress captured identity is invalid")
+		return recordedConfig{}, errs.New(
+			errs.KindValidationFailed,
+			"public ingress captured identity is invalid",
+		)
 	}
 	raw, err := canonicalObject(cfg.JSON)
 	if err != nil {
@@ -309,18 +383,28 @@ func capture(cfg Configuration) (recordedConfig, error) {
 	}
 	sum := sha256.Sum256(raw)
 	return recordedConfig{
-		Receipt: Receipt{RuntimeID: cfg.RuntimeID, Revision: cfg.Revision, Digest: fmt.Sprintf("sha256:%x", sum)},
-		JSON:    raw,
+		Receipt: Receipt{
+			RuntimeID: cfg.RuntimeID,
+			Revision:  cfg.Revision,
+			Digest:    fmt.Sprintf("sha256:%x", sum),
+		},
+		JSON: raw,
 	}, nil
 }
 
 func canonicalObject(raw []byte) ([]byte, error) {
 	if len(raw) == 0 || len(raw) > maximumConfigBytes {
-		return nil, errs.New(errs.KindValidationFailed, "public ingress configuration size is invalid")
+		return nil, errs.New(
+			errs.KindValidationFailed,
+			"public ingress configuration size is invalid",
+		)
 	}
 	data, err := jcs.Canonicalize(raw)
 	if err != nil || len(data) > maximumConfigBytes || data[0] != '{' {
-		return nil, errs.New(errs.KindValidationFailed, "public ingress configuration is not a valid JSON object")
+		return nil, errs.New(
+			errs.KindValidationFailed,
+			"public ingress configuration is not a valid JSON object",
+		)
 	}
 	return data, nil
 }

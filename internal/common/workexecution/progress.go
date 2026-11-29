@@ -144,7 +144,7 @@ func CountRetry(task Task, before, after Item, at time.Time) (Task, error) {
 		at.Before(task.UpdatedAt) {
 		return Task{}, conflict("task cannot resume this captured work")
 	}
-	if task.Stop != nil && after.Cleanup == CleanupNone {
+	if task.Stop != nil && after.Cleanup == CleanupNone && !MoveDiscardGranted(task, after) {
 		return Task{}, conflict("stopped task cannot retry forward execution")
 	}
 	next := CloneTask(task)

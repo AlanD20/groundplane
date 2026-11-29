@@ -21,6 +21,7 @@ const (
 	Component             Operation = "component"
 	Resolver              Operation = "dns_resolver"
 	PublicIngress         Operation = "public_ingress"
+	PrivateOrigin         Operation = "private_origin"
 	RemoteImage           Operation = "remote_image"
 	Environment           Operation = "environment"
 	Hierarchy             Operation = "hierarchy"

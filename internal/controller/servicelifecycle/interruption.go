@@ -20,13 +20,17 @@ func (owner *AgentWork) ReconcileInterrupted(
 	view workqueue.ResumeView,
 	authorization agentregistration.WorkAuthorization,
 ) error {
+	if view.Work.Task.Task.Action == workexecution.ActionMove {
+		return owner.move.ReconcileInterrupted(ctx, view, authorization)
+	}
 	guards, err := authorization.Conditions()
 	if err != nil {
 		return err
 	}
 	actor, previous := authorization.Identity(), view.Attempt.Attempt.Executor
 	if actor.Executor != workexecution.Agent || actor.HostID != previous.HostID || actor == previous ||
-		view.CurrentExecutor || !view.ActiveAttempt || view.Work.Task.Task.CollectionStartedAt != nil {
+		view.CurrentExecutor || !view.ActiveAttempt ||
+		view.Work.Task.Task.CollectionStartedAt != nil {
 		return errs.New(
 			errs.KindStateConflict,
 			"Service lifecycle interruption requires the replacement Agent on the same host",
@@ -54,7 +58,12 @@ func (owner *AgentWork) ReconcileInterrupted(
 	}
 	var proof workqueue.Change
 	if view.Attempt.Attempt.Direction == workexecution.Recovery {
-		proof, completion.Result, err = owner.inputs.PrepareRecoveryInterruption(ctx, view, input, at)
+		proof, completion.Result, err = owner.inputs.PrepareRecoveryInterruption(
+			ctx,
+			view,
+			input,
+			at,
+		)
 	} else if completed {
 		proof, err = owner.inputs.PrepareLifecycleCompletion(ctx, view, captured, input, at)
 		completion.Result = workexecution.Completion{Outcome: completedLifecycleOutcome(view.Work), Evidence: view.Checkpoint.Record.Evidence, EffectsSettled: true}
@@ -77,7 +86,10 @@ func (owner *AgentWork) ReconcileInterrupted(
 		return err
 	}
 	if !result.Succeeded {
-		return errs.New(errs.KindStateConflict, "Service lifecycle interruption ownership changed before settlement")
+		return errs.New(
+			errs.KindStateConflict,
+			"Service lifecycle interruption ownership changed before settlement",
+		)
 	}
 	return nil
 }

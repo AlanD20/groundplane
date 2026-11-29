@@ -266,14 +266,17 @@ Removing an Agent stops new assignments, cancels active work, revokes its identi
 and removes its owned runtime. Updating an Agent requires an explicit immutable
 image and idle-work admission; it must not silently abort application work.
 
-### Remote Agents
+### Add an Agent
 
-Remote enrollment is opt-in. The Controller and its local Agent keep their
-existing settings. Provision a distinct TLS server certificate and a dedicated
-Agent enrollment CA for the Controller. Place these settings beside the
-Controller's startup file as `controller.yaml.remote-agent.yaml`, then restart
-the Controller. Use a concrete address reachable from the Agent's private
-network or overlay, with a separate port from the Console and API.
+Open **Platform → Host → Agents → Add Agent**. Choose **This host** to join
+the Controller machine through the normal local Agent Task. Choose
+**Another host** to register a separate machine.
+
+Remote registration requires two private listeners. The installation operator
+configures the runtime mTLS endpoint in `controller.yaml.remote-agent.yaml`.
+Use a Controller server certificate with the configured hostname and a dedicated
+Agent enrollment CA. Keep both private keys owned by the Controller account
+with mode `0600` or `0400`.
 
 ```yaml
 listen: "10.20.0.5:8443"
@@ -283,65 +286,63 @@ enrollment_ca_certificate: /etc/groundplane/remote/agent-ca.pem
 enrollment_ca_private_key: /etc/groundplane/remote/agent-ca-key.pem
 ```
 
-Keep both private keys owned by the Controller account with mode `0600` or
-`0400`. Retain the companion file and credential files in the host recovery
-process. The startup configuration editor covers the primary file.
-
-1. On the Agent host, run `sudo groundplane remote-host prepare-enrollment
-   /etc/groundplane/remote-agent`. This creates `agent-key.pem` and
-   `agent.csr.pem`. Copy the CSR to the operator machine and keep the private
-   key on the Agent host.
-2. Register the Host with `groundplane remote-host create HOST_NAME`. Stage
-   the CSR using `groundplane remote-host stage-enrollment HOST_ID --id
-   --generation 0 --csr-file agent.csr.pem --certificate-file agent.pem`.
-   For an existing enrollment, use its current generation. Record the returned
-   Agent ID and new Host generation. Copy the public certificate, the Controller
-   TLS CA, and the Agent enrollment CA certificate into the Agent's private
-   configuration directory. Complete startup while the enrollment is pending.
-3. On the Agent host, write the two configuration files below and use the
-   exact returned identifiers. The directory is root-owned with mode `0700`.
-   Keep the Agent private key at mode `0600` or `0400`. If setting a custom
-   `storage.volume_root`, use the same absolute path as configured on the
-   Controller.
-
-`/etc/groundplane/remote-agent/agent.yaml`
+Configure the registration-only endpoint in
+`controller.yaml.remote-agent-bootstrap.yaml`. Set the exact HTTPS origin that
+the destination can reach, the runtime address and trust root, and the immutable
+Agent image from the verified release. Use the certificate and private key for
+the registration origin and keep the listener restricted to the private
+network or overlay. Restart the Controller to load the companions.
 
 ```yaml
-agent_id: AGENT_ID
-```
-
-`/etc/groundplane/remote-agent/agent.yaml.remote-agent.yaml`
-
-```yaml
-endpoint: "10.20.0.5:8443"
+listen: "10.20.0.5:8444"
+origin: "https://register.example.net:8444"
+certificate: /etc/groundplane/remote/registration.pem
+private_key: /etc/groundplane/remote/registration-key.pem
+controller_endpoint: "10.20.0.5:8443"
 controller_server_name: controller.example.net
-controller_ca_certificate: /run/groundplane/remote-agent/controller-ca.pem
-enrollment_ca_certificate: /run/groundplane/remote-agent/agent-ca.pem
-certificate: /run/groundplane/remote-agent/agent.pem
-private_key: /run/groundplane/remote-agent/agent-key.pem
-host_id: HOST_ID
-generation: 1
+controller_ca_certificate: /etc/groundplane/remote/controller-ca.pem
+agent_image: "ghcr.io/aland20/groundplane-agent@sha256:DIGEST"
 ```
 
-Run the `install_agent.py` shipped in the checksum-verified Agent release
-archive on the Agent host. Use the image and digest named in its manifest.
+1. Register the destination Host and issue a registration. Copy the command
+   and keep the separately displayed secret private. The CLI equivalents are
+   `groundplane remote-host create HOST_NAME` and
+   `groundplane remote-host issue-registration HOST_ID --id --generation 0`
+   for a new Host. Use the current generation when re-enrolling an existing Host.
+2. On the destination, use the matching Groundplane CLI and unpack the verified
+   Agent release bundle in a protected directory. Run the provided command from
+   that directory or pass the full `--installer` path. Enter the secret at the
+   hidden prompt. The command verifies the registration listener against the
+   public pin, generates the private key locally, and uses the pinned image.
+3. Check **Connected** or run `groundplane remote-host show HOST_ID --id`.
+   The Controller reports the Agent connected after the exact enrollment
+   authenticates and reports readiness. Use explicit Host placement when
+   dispatching remote work.
+
+A registration expires after ten minutes. Cancel a pending registration if the
+secret was exposed. The CLI accepts
+`remote-host cancel-registration HOST_ID --id --registration-id REGISTRATION_ID`.
+Retry a lost install response on the same destination with the same command
+and secret so the installer can recover the exact certificate for its original
+key. An already enrolled Agent keeps its normal mTLS credential and renews it
+over the authenticated channel.
+
+### Recover a remote Agent runtime
+
+If the Agent container is missing and the destination still has its original
+configuration and Agent state, use the matching CLI and verified Agent release
+bundle on that Host. Run this command as root from the unpacked bundle.
 
 ```sh
-sudo python3 install_agent.py --image "$AGENT_IMAGE" \
-  --remote-config-dir /etc/groundplane/remote-agent \
-  --host-id HOST_ID --agent-id AGENT_ID --generation 1
+groundplane remote-host recover
 ```
 
-The installer validates the configuration and signed identity before starting
-the pinned image in the local Docker engine. An identical running installation
-can be checked with the same command. An existing Agent with different identity,
-mounts, or image requires operator inspection. The installer preserves that
-container and its state.
-
-The installer reports container startup. Check `groundplane remote-host show
-HOST_ID --id` for the Controller's enrollment state after the Agent connects.
-The first authenticated connection confirms possession of the private key. Use
-explicit placement for the intended remote Host when preparing work.
+The command reads the stored Host identity and immutable image selection. The
+installer verifies the currently selected credential, including a rotated
+certificate when one exists, and recovers the owned Agent container. It leaves
+application containers and their data in place. Check **Connected** or run
+`groundplane remote-host show HOST_ID --id` from an authenticated operator CLI
+to verify the reconnect.
 
 ## Images
 

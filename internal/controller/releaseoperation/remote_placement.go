@@ -4,77 +4,102 @@ import (
 	"context"
 	"slices"
 
+	"github.com/AlanD20/groundplane/internal/common/environmentpath"
+	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/remotefetch"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/hostplacement"
+	"github.com/AlanD20/groundplane/internal/controller/publicingress"
 	"github.com/AlanD20/groundplane/internal/controller/taskdependencies"
 	"github.com/AlanD20/groundplane/internal/core"
 	domain "github.com/AlanD20/groundplane/internal/core/release"
 	"github.com/AlanD20/groundplane/internal/core/serviceports"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/components"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
-	"github.com/AlanD20/groundplane/internal/infra/etcd/hostbindings"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprovision"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/privateorigin"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releasequeries"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/releaserender"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/remoteimages"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
-// RemoteEnvironmentExpectation selects a previously prepared Environment on
-// one remote host. The attestation precedes deployment and does not claim that
-// any application Release is serving it.
-type RemoteEnvironmentExpectation struct {
-	Executor        workexecution.Identity
-	Scope           workexecution.Scope
-	ServiceID       string
-	DesiredRevision int64
-	EpochRevision   int64
-	ReadRevision    int64
-}
+// RemoteOriginReadiness checks the enrolled peer through the managed edge
+// process. The peer's enrollment and identity are fenced by the publication.
+type RemoteOriginReadiness func(context.Context, privateorigin.Peer) error
 
-type RemoteEnvironmentWitness struct {
-	ProxyImage domain.ProxyImage
-	Conditions []keyvalue.Condition
-}
-
-// RemoteEnvironmentAttestor verifies host-local infrastructure at the fixed
-// desired revision: private edge reachability, exact proxy asset, isolated
-// network and runtime storage, and absence of backing connections. The checks
-// must return durable comparisons owned by the corresponding lifecycle paths.
-type RemoteEnvironmentAttestor interface {
-	CaptureRemoteEnvironment(context.Context, RemoteEnvironmentExpectation) (RemoteEnvironmentWitness, error)
+func validateRemoteDeployRequest(request domain.ServiceDeployInput) error {
+	if ids.Validate(ids.KindHost, request.HostID) != nil {
+		return errs.New(errs.KindValidationFailed, "deployment requires a stable Host identity")
+	}
+	if request.Tag != "" || request.SourceReleaseID != "" {
+		return errs.New(
+			errs.KindValidationFailed,
+			"remote deployment requires an explicit digest-pinned image",
+		)
+	}
+	if request.Strategy != "" && request.Strategy != domain.StrategyRecreate {
+		return errs.New(
+			errs.KindValidationFailed,
+			"remote deployment requires the recreate strategy",
+		)
+	}
+	_, err := remotefetch.Reference(request.Image)
+	return err
 }
 
 type remoteDeploymentPreparation struct {
-	hosts        *hostplacement.Resolver
-	environments RemoteEnvironmentAttestor
-	store        hostbindings.Reader
+	hosts       *hostplacement.Resolver
+	moveIngress *publicingress.Service
+	directory   *environmentprovision.Repository
+	origin      RemoteOriginReadiness
+	proxy       *RemoteProxyImageAuthority
+	store       keyvalue.Store
+	volumeRoot  string
 }
 
 // ConfigureRemoteDeployment is called during composition, before any requests
-// can reach the Service. Remote placement remains unavailable unless all three
-// authorities have been wired.
+// can reach the Service. Remote placement requires each readiness authority.
 func (service *Service) ConfigureRemoteDeployment(
-	store hostbindings.Reader,
-	environments RemoteEnvironmentAttestor,
+	store keyvalue.Store,
+	origin RemoteOriginReadiness,
+	volumeRoot string,
 ) error {
-	if service == nil || environments == nil {
+	if service == nil || origin == nil || environmentpath.ValidateRoot(volumeRoot) != nil {
 		return remotePlacementUnavailable()
 	}
 	hosts, err := hostplacement.New(store)
 	if err != nil {
 		return err
 	}
-	service.remotePlacement = &remoteDeploymentPreparation{hosts: hosts, environments: environments, store: store}
+	proxy, err := NewRemoteProxyImageAuthority(store, service.plans)
+	if err != nil {
+		return err
+	}
+	directory, err := environmentprovision.NewRepository(store)
+	if err != nil {
+		return err
+	}
+	service.remotePlacement = &remoteDeploymentPreparation{
+		hosts: hosts, directory: directory, origin: origin, proxy: proxy, store: store, volumeRoot: volumeRoot,
+	}
 	return nil
 }
 
-func (service *Service) prepareRemoteServiceWork(ctx context.Context, scope releasequeries.ReleasePlanningScope,
-	candidate releaseCandidateInput, task workexecution.Task, hostID string,
+func (service *Service) prepareRemoteServiceWork(
+	ctx context.Context,
+	scope releasequeries.ReleasePlanningScope,
+	candidate releaseCandidateInput,
+	task workexecution.Task,
+	hostID string,
 ) (taskdependencies.Prepared, error) {
 	remote := service.remotePlacement
-	if remote == nil || task.Action != workexecution.ActionDeploy || task.Scope.TenantID == "" ||
-		candidate.strategy != domain.StrategyRecreate || candidate.selection.Requested == nil {
+	if remote == nil || (task.Action != workexecution.ActionDeploy && task.Action != workexecution.ActionMove) ||
+		(task.Action == workexecution.ActionMove) != (candidate.move != nil) || task.Scope.TenantID == "" ||
+		candidate.strategy != domain.StrategyRecreate ||
+		candidate.selection.Requested == nil {
 		return taskdependencies.Prepared{}, remotePlacementUnavailable()
 	}
 	requested := candidate.selection.Requested
@@ -88,31 +113,57 @@ func (service *Service) prepareRemoteServiceWork(ctx context.Context, scope rele
 			"remote deployment requires exactly one replica",
 		)
 	}
-	selected, err := remote.hosts.ResolveRemote(ctx, hostID, scope.ReadRevision,
-		workexecution.Release, workexecution.Network)
+	selected, err := remote.hosts.ResolveRemote(
+		ctx,
+		hostID,
+		scope.ReadRevision,
+		workexecution.Release,
+		workexecution.Network,
+		workexecution.Environment,
+		workexecution.PrivateOrigin,
+	)
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
-	prepared, err := remote.environments.CaptureRemoteEnvironment(ctx, RemoteEnvironmentExpectation{
-		Executor: selected.Identity, Scope: task.Scope, ServiceID: task.TargetID,
-		DesiredRevision: candidate.planning.Service.Revision, EpochRevision: scope.EnvironmentEpochRevision,
-		ReadRevision: scope.ReadRevision,
-	})
+	peer, originGuards, err := privateorigin.ReadPeer(ctx, remote.store, hostID, scope.ReadRevision)
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
-	proxy := prepared.ProxyImage.Platform
-	if prepared.ProxyImage.Validate() != nil || proxy.OS != selected.Platform.OS ||
-		proxy.Architecture != selected.Platform.Architecture || proxy.Variant != selected.Platform.Variant &&
-		!(proxy.Architecture == "arm64" && (proxy.Variant == "" || selected.Platform.Variant == "")) ||
-		len(
-			prepared.Conditions,
-		) == 0 || slices.ContainsFunc(prepared.Conditions, func(condition keyvalue.Condition) bool {
-		return condition.Key == "" || condition.ModRevision < 0 || condition.ModRevision > scope.ReadRevision
-	}) {
+	if peer.Record.Enrollment.AgentID != selected.Identity.AgentID {
 		return taskdependencies.Prepared{}, remotePlacementUnavailable()
 	}
-	image, err := remoteimages.ReadWitness(ctx, remote.store, hostID, imageReference, scope.ReadRevision)
+	directory := remote.directoryInput(scope, selected, task)
+	directoryGuards, err := remote.directory.CaptureRemoteAuthority(ctx, directory)
+	if err != nil {
+		return taskdependencies.Prepared{}, err
+	}
+	var prior *keyvalue.Versioned[releaserender.ReleaseRenderInput]
+	if candidate.move != nil {
+		prior = &candidate.move.render
+	} else if candidate.priorReleaseID != "" {
+		render, err := service.ledger.GetReleaseRenderInputAt(ctx, candidate.priorReleaseID, scope.ReadRevision)
+		if err != nil {
+			return taskdependencies.Prepared{}, err
+		}
+		prior = &render
+	}
+	proxy, proxyGuards, err := remote.proxy.Capture(
+		ctx,
+		selected,
+		scope.Compose,
+		task.TargetID,
+		prior,
+	)
+	if err != nil {
+		return taskdependencies.Prepared{}, err
+	}
+	image, err := remoteimages.ReadWitness(
+		ctx,
+		remote.store,
+		hostID,
+		imageReference,
+		scope.ReadRevision,
+	)
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
@@ -123,20 +174,74 @@ func (service *Service) prepareRemoteServiceWork(ctx context.Context, scope rele
 			"selected host has no matching successful image Fetch",
 		)
 	}
-	conditions := append(selected.Conditions, prepared.Conditions...)
+	if candidate.move != nil && image.Record.LocalImageID != candidate.workload.LocalImageID {
+		return taskdependencies.Prepared{}, errs.New(
+			errs.KindStateConflict,
+			"Move destination image differs from the serving workload",
+		)
+	}
+	applied, found, err := service.ledger.GetAppliedProjectionAt(
+		ctx,
+		task.Scope.EnvironmentID,
+		scope.ReadRevision,
+	)
+	if err != nil {
+		return taskdependencies.Prepared{}, err
+	}
+	if found && !remoteIngressIsExclusive(applied.Record) {
+		return taskdependencies.Prepared{}, unsupportedRemoteEnvironment()
+	}
+	if err := remote.origin(ctx, peer.Record); err != nil {
+		return taskdependencies.Prepared{}, err
+	}
+	conditions := slices.Concat(selected.Conditions, directoryGuards, originGuards, proxyGuards)
+	if candidate.move != nil {
+		conditions = append(conditions, candidate.move.guards...)
+	}
 	conditions = append(
 		conditions,
-		keyvalue.Condition{Key: remoteimages.WitnessKey(hostID, imageReference), ModRevision: image.Revision},
+		keyvalue.Condition{
+			Key:         remoteimages.WitnessKey(hostID, imageReference),
+			ModRevision: image.Revision,
+		},
+		keyvalue.Condition{
+			Key: environmentprojection.EnvironmentComposeProjectionStorageKey(
+				task.Scope.EnvironmentID,
+			), ModRevision: applied.Revision,
+		},
 	)
-	authority, err := etcd.CaptureDirectReleaseRemoteSource(selected.Identity, conditions, scope.ReadRevision)
+	authority, err := etcd.CaptureDirectReleaseRemoteSource(
+		selected.Identity,
+		selected.ProcessGeneration,
+		conditions,
+		scope.ReadRevision,
+	)
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
 	candidate.remoteAuthority = authority
-	candidate.remoteProxyImage = &prepared.ProxyImage
+	candidate.remoteProxyImage = &proxy
+	candidate.remoteDirectory = &directory
 	return service.prepareServiceWorkForHost(ctx, scope, candidate, task, &remoteServiceSelection{
 		host: selected, localImageID: image.Record.LocalImageID,
 	})
+}
+
+func (remote *remoteDeploymentPreparation) directoryInput(scope releasequeries.ReleasePlanningScope,
+	selected hostplacement.Snapshot, task workexecution.Task,
+) environmentprovision.RemoteInput {
+	return environmentprovision.RemoteInput{
+		TaskID: task.ID, WorkItemID: ids.DeriveAt(ids.KindWorkItem, task.CreatedAt, task.ID, "remote-runtime-directory"),
+		PlanID: ids.DeriveAt(ids.KindPlan, task.CreatedAt, task.ID, "remote-runtime-directory"),
+		Scope:  task.Scope, ServiceID: task.TargetID, Executor: selected.Identity,
+		ProcessGeneration: selected.ProcessGeneration, VolumeRoot: remote.volumeRoot,
+		Environment: scope.Environment.Record, CreatedAt: task.CreatedAt,
+		Source: environmentprovision.RemoteSource{
+			ReadRevision: scope.ReadRevision, TenantRevision: scope.Tenant.Revision, ProjectRevision: scope.Project.Revision,
+			EnvironmentRevision: scope.Environment.Revision, DesiredRevision: scope.Compose.Revision,
+			EpochRevision: scope.EnvironmentEpochRevision,
+		},
+	}
 }
 
 func validateRemoteDeploymentProjection(scope releasequeries.ReleasePlanningScope,
@@ -148,7 +253,8 @@ func validateRemoteDeploymentProjection(scope releasequeries.ReleasePlanningScop
 		projection.Backup != nil || len(projection.Authored) != 0 || len(projection.DesiredServices) != 1 ||
 		projection.DesiredServices[0].Desired.ID != desired.ID || len(projection.DesiredRoutes) == 0 ||
 		len(desired.Mounts) != 0 || len(desired.DependsOn) != 0 || desired.Hooks != nil ||
-		desired.Adapter != "" || candidate.planning.Service.Record.BackingNetworkID != "" || len(desired.ProxyExposures()) == 0 {
+		desired.Adapter != "" || candidate.planning.Service.Record.BackingNetworkID != "" ||
+		len(desired.ProxyExposures()) == 0 {
 		return unsupportedRemoteEnvironment()
 	}
 	for _, entry := range projection.Entries {
@@ -167,33 +273,43 @@ func validateRemoteDeploymentProjection(scope releasequeries.ReleasePlanningScop
 	}
 	for _, route := range projection.DesiredRoutes {
 		if route.Desired.TargetServiceID != desired.ID || route.Desired.Exposure != "public" ||
-			!slices.Contains(ports, domain.ProxyPort{Port: route.Desired.TargetPort, Protocol: serviceports.TCP}) {
+			!slices.Contains(
+				ports,
+				domain.ProxyPort{Port: route.Desired.TargetPort, Protocol: serviceports.TCP},
+			) {
 			return unsupportedRemoteEnvironment()
 		}
 	}
-	enabledProxy := false
-	for _, component := range projection.Components {
-		if component.Desired.Enabled {
-			if enabledProxy || !component.Desired.Kind.IsEnvironmentProxy() ||
-				component.Desired.OwnerID != projection.EnvironmentID {
-				return unsupportedRemoteEnvironment()
-			}
-			enabledProxy = true
-		}
+	if !remoteIngressIsExclusive(projection) {
+		return unsupportedRemoteEnvironment()
 	}
-	if !enabledProxy {
+	// The frozen router slot selects the implementation of the Service's
+	// stable proxy even while Environment ingress is disabled.
+	if _, err := environmentprojection.ServiceProxyImplementation(projection); err != nil {
 		return unsupportedRemoteEnvironment()
 	}
 	return nil
 }
 
+func remoteIngressIsExclusive(projection environmentprojection.EnvironmentComposeProjection) bool {
+	return !slices.ContainsFunc(projection.Components, func(component components.Record) bool {
+		return component.Desired.Enabled
+	}) && !slices.ContainsFunc(projection.ManagedComponentRuntimeSources, func(source environmentprojection.ManagedComponentRuntimeSource) bool {
+		return source.ComponentKind.IsEnvironmentProxy() ||
+			source.ComponentKind == core.ComponentKindEdgeCloudflare
+	})
+}
+
 func unsupportedRemoteEnvironment() error {
 	return errs.New(
 		errs.KindValidationFailed,
-		"remote deployment requires an isolated stateless HTTP environment with one Service, a prepared router, and no shared or persistent dependencies",
+		"remote deployment requires an isolated stateless HTTP Environment with one Service, a selected Service proxy implementation, and Host ingress as its sole public provider",
 	)
 }
 
 func remotePlacementUnavailable() error {
-	return errs.New(errs.KindStateConflict, "remote service placement is unavailable for this deployment")
+	return errs.New(
+		errs.KindStateConflict,
+		"remote Service placement is unavailable",
+	)
 }

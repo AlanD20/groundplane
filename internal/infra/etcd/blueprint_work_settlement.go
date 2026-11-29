@@ -75,6 +75,9 @@ func (ledger *ReleaseLedger) settleProvenBlueprintRelease(
 	if len(authorization) == 0 {
 		return errs.New(errs.KindStateConflict, "Release completion requires authenticated executor comparisons")
 	}
+	if view.Work.Task.Task.Action == workexecution.ActionMove {
+		return ledger.settleProvenMoveDestination(ctx, view, input, authorization, at)
+	}
 	completed, err := ledger.LoadBlueprintReleaseCompletion(ctx, view, input)
 	if err != nil {
 		return err

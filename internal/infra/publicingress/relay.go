@@ -23,17 +23,36 @@ import (
 // Controller credentials, no mutation or control socket, and reads only the
 // owned activation directory mounted read-only.
 func RunRelay(ctx context.Context, listen netip.AddrPort, peer netip.Addr) error {
+	return RunRelayWithEdgeOrigins(ctx, listen, peer, nil)
+}
+
+// RunRelayWithEdgeOrigins serves with a separately supplied trusted
+// publication. Credentials and remote route authority are never read from a
+// Caddy request or its configuration directory. A configured source provides
+// the current immutable snapshot and may swap it without closing connections.
+func RunRelayWithEdgeOrigins(
+	ctx context.Context,
+	listen netip.AddrPort,
+	peer netip.Addr,
+	origins func() *EdgeOriginBindings,
+) error {
 	root, err := os.OpenRoot(RelayStateRoot)
 	if err != nil {
 		return errs.Wrap(errs.KindInternal, err)
 	}
 	defer root.Close()
 	source := &relaySource{root: root, listen: listen}
+	return serveRelay(ctx, source, peer, origins)
+}
+
+func serveRelay(ctx context.Context, source *relaySource, peer netip.Addr,
+	origins func() *EdgeOriginBindings,
+) error {
 	server := &http.Server{
-		Handler: newRelay(source, peer), ReadHeaderTimeout: 5 * time.Second,
+		Handler: newRelay(source, peer, origins), ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout: 60 * time.Second, MaxHeaderBytes: 64 << 10,
 	}
-	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp4", listen.String())
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp4", source.listen.String())
 	if err != nil {
 		return errs.New(errs.KindStateConflict, "public ingress private relay cannot bind its exact address")
 	}
@@ -47,60 +66,77 @@ func RunRelay(ctx context.Context, listen netip.AddrPort, peer netip.Addr) error
 }
 
 type relaySource struct {
-	root   *os.Root
-	listen netip.AddrPort
-	mu     sync.Mutex
-	file   os.FileInfo
-	name   string
-	routes []routeOrigin
+	root    *os.Root
+	listen  netip.AddrPort
+	traffic *privateEdgeTraffic
+	mu      sync.Mutex
+	file    os.FileInfo
+	name    string
+	routes  []relayRoute
 }
 
-func (source *relaySource) read() []routeOrigin {
+type relayRoute struct {
+	routeOrigin
+	receipt Receipt
+}
+
+func (source *relaySource) read() []relayRoute {
 	source.mu.Lock()
 	defer source.mu.Unlock()
 	name := stateFilename
+	private := source.listen.Port() == ingressexecution.PrivateRelayPort
+	fallback := source.routes
+	if private {
+		fallback = nil
+	}
 	info, err := source.root.Lstat(name)
-	if os.IsNotExist(err) && source.name != stateFilename {
+	if !private && os.IsNotExist(err) && source.name != stateFilename {
 		name = StartupFilename
 		info, err = source.root.Lstat(name)
 	}
-	if err != nil || os.SameFile(info, source.file) && source.name == name {
+	if err != nil {
+		return fallback
+	}
+	if os.SameFile(info, source.file) && source.name == name {
 		return source.routes
 	}
 	raw, _, err := (&stateDirectory{root: source.root}).read(name, maximumStateBytes)
 	if err != nil || len(raw) == 0 {
-		return source.routes
+		return fallback
 	}
-	files := [][]byte{raw}
+	files := []recordedConfig{{JSON: raw}}
 	if name == stateFilename {
 		state, err := jcs.Decode[activation](raw)
 		if err != nil || !recordedConfigValid(state.Current) ||
 			state.Candidate != nil && !recordedConfigValid(*state.Candidate) {
-			return source.routes
+			return fallback
 		}
-		files = [][]byte{state.Current.JSON}
-		if state.Candidate != nil && !state.Restoring {
-			files = append(files, state.Candidate.JSON)
+		files = []recordedConfig{state.Current}
+		if !private && state.Candidate != nil && !state.Restoring {
+			files = append(files, *state.Candidate)
 		}
 	}
-	allRoutes := make([]routeOrigin, 0)
+	allRoutes := make([]relayRoute, 0)
 	for _, file := range files {
-		routes, err := routeOrigins(file)
+		routes, err := routeOrigins(file.JSON)
 		if err != nil {
-			return source.routes
+			return fallback
 		}
 		for _, route := range routes {
-			if route.relay != source.listen || route.proof == "" {
-				return source.routes
+			if route.relay.Addr() != source.listen.Addr() {
+				return fallback
 			}
+			if route.relay != source.listen {
+				continue // The other managed relay serves this sealed transport.
+			}
+			allRoutes = append(allRoutes, relayRoute{routeOrigin: route, receipt: file.Receipt})
 		}
-		allRoutes = append(allRoutes, routes...)
 	}
 	source.routes, source.name, source.file = allRoutes, name, info
 	return allRoutes
 }
 
-func newRelay(source *relaySource, peer netip.Addr) http.Handler {
+func newRelay(source *relaySource, peer netip.Addr, origins func() *EdgeOriginBindings) http.Handler {
 	transport := &http.Transport{
 		DialContext:     (&net.Dialer{Timeout: probeTimeout}).DialContext,
 		IdleConnTimeout: 90 * time.Second, MaxIdleConns: 256,
@@ -112,18 +148,36 @@ func newRelay(source *relaySource, peer netip.Addr) http.Handler {
 			http.NotFound(response, request)
 			return
 		}
-		target, ok := relayTarget(request, source.read())
-		if !ok {
+		target, binding, complete, status := source.admit(request, origins)
+		if status == http.StatusNotFound {
 			http.NotFound(response, request)
 			return
 		}
+		if status != 0 {
+			http.Error(response, "Bad Gateway", status)
+			return
+		}
+		if complete != nil {
+			defer complete()
+		}
+		var upstream http.RoundTripper = transport
+		privateOrigin := target.private
+		if privateOrigin {
+			upstream = edgeOriginTransport{binding: binding}
+		}
 		proxy := httputil.ReverseProxy{
-			Transport: transport,
+			Transport: upstream,
 			Rewrite: func(out *httputil.ProxyRequest) {
-				out.Out.URL.Scheme, out.Out.URL.Host = "http", target.String()
+				if !privateOrigin {
+					out.Out.URL.Scheme, out.Out.URL.Host = "http", target.dial.String()
+				} else {
+					stripPrivateOriginHeaders(out.Out.Header)
+					stripPrivateOriginHeaders(out.Out.Trailer)
+				}
 				out.Out.Host = out.In.Host
 				out.Out.Header.Del(ingressexecution.RelayOriginHeader)
 				out.Out.Header.Del(ingressexecution.RelayProofHeader)
+				out.Out.Header.Del(ingressexecution.PrivateRouteHeader)
 				for _, name := range []string{"X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto"} {
 					for _, value := range out.In.Header.Values(name) {
 						out.Out.Header.Add(name, value)
@@ -133,6 +187,14 @@ func newRelay(source *relaySource, peer netip.Addr) http.Handler {
 			ModifyResponse: func(response *http.Response) error {
 				response.Header.Del(ingressexecution.RelayOriginHeader)
 				response.Header.Del(ingressexecution.RelayProofHeader)
+				response.Header.Del(ingressexecution.PrivateRouteHeader)
+				if privateOrigin {
+					stripPrivateOriginHeaders(response.Header)
+					stripPrivateOriginHeaders(response.Trailer)
+					if response.StatusCode != http.StatusSwitchingProtocols {
+						response.Body = privateOriginResponseBody{ReadCloser: response.Body, response: response}
+					}
+				}
 				return nil
 			},
 			ErrorHandler: func(response http.ResponseWriter, _ *http.Request, _ error) {
@@ -143,8 +205,8 @@ func newRelay(source *relaySource, peer netip.Addr) http.Handler {
 	})
 }
 
-func relayTarget(request *http.Request, routes []routeOrigin) (netip.AddrPort, bool) {
-	var none netip.AddrPort
+func relayTarget(request *http.Request, routes []relayRoute) (relayRoute, bool) {
+	var none relayRoute
 	path := request.URL.Path
 	if request.Method == http.MethodConnect || request.URL.IsAbs() ||
 		request.URL.Host != "" || request.URL.RawPath != "" || !strings.HasPrefix(path, "/") ||
@@ -165,13 +227,21 @@ func relayTarget(request *http.Request, routes []routeOrigin) (netip.AddrPort, b
 	}
 	addresses := request.Header.Values(ingressexecution.RelayOriginHeader)
 	proofs := request.Header.Values(ingressexecution.RelayProofHeader)
-	if len(addresses) != 1 || len(proofs) != 1 || len(proofs[0]) != 64 {
-		return none, false
-	}
+	keys := request.Header.Values(ingressexecution.PrivateRouteHeader)
 	for _, route := range routes {
-		if route.host == host && matchesPath(route.path, path) && route.dial.String() == addresses[0] &&
+		if route.host != host || !matchesPath(route.path, path) {
+			continue
+		}
+		if route.private {
+			if len(keys) == 1 && len(keys[0]) == 64 &&
+				subtle.ConstantTimeCompare([]byte(route.routeKey), []byte(keys[0])) == 1 {
+				return route, true
+			}
+			continue
+		}
+		if len(addresses) == 1 && len(proofs) == 1 && len(proofs[0]) == 64 && route.dial.String() == addresses[0] &&
 			subtle.ConstantTimeCompare([]byte(route.proof), []byte(proofs[0])) == 1 {
-			return route.dial, true
+			return route, true
 		}
 	}
 	return none, false

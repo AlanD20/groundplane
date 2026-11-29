@@ -28,18 +28,22 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AgentChannel_Connect_FullMethodName = "/groundplane.agent.v1.AgentChannel/Connect"
+	AgentChannel_Connect_FullMethodName          = "/groundplane.agent.v1.AgentChannel/Connect"
+	AgentChannel_RenewCertificate_FullMethodName = "/groundplane.agent.v1.AgentChannel/RenewCertificate"
 )
 
 // AgentChannelClient is the client API for AgentChannel service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// AgentChannel is the one authenticated bidirectional stream. The Agent
+// AgentChannel carries the authenticated bidirectional work stream. The Agent
 // sends Authenticate as the first message and keeps the stream open for the
 // life of the process, reconnecting with exponential backoff on drop.
 type AgentChannelClient interface {
 	Connect(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[AgentMessage, ControllerMessage], error)
+	// Only the remote mTLS listener implements renewal. The active certificate
+	// identifies the enrollment and the replacement is confirmed on Connect.
+	RenewCertificate(ctx context.Context, in *RenewCertificateRequest, opts ...grpc.CallOption) (*RenewCertificateResponse, error)
 }
 
 type agentChannelClient struct {
@@ -63,15 +67,28 @@ func (c *agentChannelClient) Connect(ctx context.Context, opts ...grpc.CallOptio
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentChannel_ConnectClient = grpc.BidiStreamingClient[AgentMessage, ControllerMessage]
 
+func (c *agentChannelClient) RenewCertificate(ctx context.Context, in *RenewCertificateRequest, opts ...grpc.CallOption) (*RenewCertificateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RenewCertificateResponse)
+	err := c.cc.Invoke(ctx, AgentChannel_RenewCertificate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentChannelServer is the server API for AgentChannel service.
 // All implementations must embed UnimplementedAgentChannelServer
 // for forward compatibility.
 //
-// AgentChannel is the one authenticated bidirectional stream. The Agent
+// AgentChannel carries the authenticated bidirectional work stream. The Agent
 // sends Authenticate as the first message and keeps the stream open for the
 // life of the process, reconnecting with exponential backoff on drop.
 type AgentChannelServer interface {
 	Connect(grpc.BidiStreamingServer[AgentMessage, ControllerMessage]) error
+	// Only the remote mTLS listener implements renewal. The active certificate
+	// identifies the enrollment and the replacement is confirmed on Connect.
+	RenewCertificate(context.Context, *RenewCertificateRequest) (*RenewCertificateResponse, error)
 	mustEmbedUnimplementedAgentChannelServer()
 }
 
@@ -84,6 +101,9 @@ type UnimplementedAgentChannelServer struct{}
 
 func (UnimplementedAgentChannelServer) Connect(grpc.BidiStreamingServer[AgentMessage, ControllerMessage]) error {
 	return status.Errorf(codes.Unimplemented, "method Connect not implemented")
+}
+func (UnimplementedAgentChannelServer) RenewCertificate(context.Context, *RenewCertificateRequest) (*RenewCertificateResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RenewCertificate not implemented")
 }
 func (UnimplementedAgentChannelServer) mustEmbedUnimplementedAgentChannelServer() {}
 func (UnimplementedAgentChannelServer) testEmbeddedByValue()                      {}
@@ -113,13 +133,36 @@ func _AgentChannel_Connect_Handler(srv interface{}, stream grpc.ServerStream) er
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentChannel_ConnectServer = grpc.BidiStreamingServer[AgentMessage, ControllerMessage]
 
+func _AgentChannel_RenewCertificate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RenewCertificateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentChannelServer).RenewCertificate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentChannel_RenewCertificate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentChannelServer).RenewCertificate(ctx, req.(*RenewCertificateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentChannel_ServiceDesc is the grpc.ServiceDesc for AgentChannel service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
 var AgentChannel_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "groundplane.agent.v1.AgentChannel",
 	HandlerType: (*AgentChannelServer)(nil),
-	Methods:     []grpc.MethodDesc{},
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "RenewCertificate",
+			Handler:    _AgentChannel_RenewCertificate_Handler,
+		},
+	},
 	Streams: []grpc.StreamDesc{
 		{
 			StreamName:    "Connect",

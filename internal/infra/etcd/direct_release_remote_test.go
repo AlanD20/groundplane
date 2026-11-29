@@ -13,7 +13,7 @@ import (
 )
 
 func TestRemoteReleaseAuthorityFencesForwardEffects(t *testing.T) {
-	for _, change := range []string{"agent replacement", "readiness changed", "image replaced", "attachment added"} {
+	for _, change := range []string{"agent replacement", "process replacement", "readiness changed", "image replaced", "attachment added"} {
 		t.Run(change, func(t *testing.T) {
 			store := &releaseRenderInputTestStore{memoryTaskStore: newMemoryTaskStore()}
 			ledger := &ReleaseLedger{store: store}
@@ -49,10 +49,15 @@ func TestRemoteReleaseAuthorityFencesForwardEffects(t *testing.T) {
 			imageRevision := put(imageKey, []byte("image receipt"))
 			readyKey, attachPrefix := "/remote/environment/ready", "/remote/environment/attachments/"
 			captureRevision := put(readyKey, []byte("ready receipt"))
-			source, err := CaptureDirectReleaseRemoteSource(executor.Identity, []keyvalue.Condition{
-				{Key: executorKey, ModRevision: executorRevision}, {Key: imageKey, ModRevision: imageRevision},
-				{Key: readyKey, ModRevision: captureRevision}, {Key: attachPrefix, Prefix: true},
-			}, captureRevision)
+			source, err := CaptureDirectReleaseRemoteSource(
+				executor.Identity,
+				executor.ProcessGeneration,
+				[]keyvalue.Condition{
+					{Key: executorKey, ModRevision: executorRevision}, {Key: imageKey, ModRevision: imageRevision},
+					{Key: readyKey, ModRevision: captureRevision}, {Key: attachPrefix, Prefix: true},
+				},
+				captureRevision,
+			)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -68,6 +73,9 @@ func TestRemoteReleaseAuthorityFencesForwardEffects(t *testing.T) {
 			switch change {
 			case "agent replacement":
 				executor.Identity.Generation++
+				executor.ProcessGeneration[0]++
+				writeExecutor()
+			case "process replacement":
 				executor.ProcessGeneration[0]++
 				writeExecutor()
 			case "readiness changed":

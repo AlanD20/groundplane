@@ -15,6 +15,7 @@ type DeployInput =
       image: string;
       strategy: Service["strategy"];
       onFailure: Service["onFailure"];
+      hostId?: string;
     }
   | { sourceReleaseId: string };
 
@@ -51,6 +52,7 @@ export function createReleaseActions(
                 image: input.image,
                 strategy: input.strategy,
                 on_failure: input.onFailure,
+                ...(input.hostId ? { host_id: input.hostId } : {}),
               }),
           ...(after.length ? { after } : {}),
         };

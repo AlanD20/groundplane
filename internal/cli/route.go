@@ -86,7 +86,7 @@ func newRouteCmd() *cobra.Command {
 		&exposure,
 		"exposure",
 		"internal",
-		"public | internal (public needs an enabled ingress component)",
+		"public | internal (a public route can be saved before ingress serves it)",
 	)
 	_ = add.MarkFlagRequired("service")
 	_ = add.MarkFlagRequired("target-port")

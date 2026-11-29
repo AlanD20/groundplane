@@ -2,6 +2,7 @@ import type { TaskType } from "@/lib/types";
 
 const taskTypes = new Set<TaskType>([
   "deploy",
+  "move",
   "rollback",
   "backup",
   "backup_prune",

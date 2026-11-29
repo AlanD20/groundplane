@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/releaseexecution"
+	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releases"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releasework"
@@ -21,6 +22,9 @@ func (ledger *ReleaseLedger) prepareRecoveredBlueprintRuntime(ctx context.Contex
 	input releaseexecution.RecoveryInput, sources ReleaseWorkSources, at time.Time,
 ) (workqueue.Change, workqueue.Change, error) {
 	empty := workqueue.Change{}
+	if view.Work.Task.Task.Action == workexecution.ActionMove {
+		return ledger.prepareRecoveredMoveDestination(ctx, view, input, sources, at)
+	}
 	preserved, err := releasework.LoadPreservedServing(ctx, ledger.store, input, view.Work.ReadRevision)
 	if err != nil {
 		return empty, empty, err

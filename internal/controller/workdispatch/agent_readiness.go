@@ -15,6 +15,7 @@ type AgentReadiness struct {
 	Staging       bool
 	PublicIngress bool
 	RemoteImage   bool
+	PrivateOrigin bool
 }
 
 // Ready enables only the current authenticated process. It inventories durable
@@ -61,6 +62,10 @@ func (delivery *AgentDeliveries) Ready(
 			}
 		case workexecution.RemoteImage:
 			if !readiness.RemoteImage || delivery.remoteImage == nil {
+				unavailable = append(unavailable, operation)
+			}
+		case workexecution.PrivateOrigin:
+			if !readiness.PrivateOrigin || delivery.privateOrigin == nil {
 				unavailable = append(unavailable, operation)
 			}
 		}
@@ -150,6 +155,12 @@ func (delivery *AgentDeliveries) Ready(
 			}
 			if prior.Item.Item.Operation == workexecution.RemoteImage {
 				if err := delivery.reconcileRemoteImage(ctx, attempt, authorization); err != nil {
+					issues = append(issues, Issue{TaskID: attempt.TaskID, WorkID: attempt.WorkItemID, Err: err})
+				}
+				continue
+			}
+			if prior.Item.Item.Operation == workexecution.PrivateOrigin {
+				if err := delivery.reconcilePrivateOrigin(ctx, attempt, authorization); err != nil {
 					issues = append(issues, Issue{TaskID: attempt.TaskID, WorkID: attempt.WorkItemID, Err: err})
 				}
 				continue

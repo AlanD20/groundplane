@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"net"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
 	"google.golang.org/protobuf/proto"
 )
@@ -40,6 +42,7 @@ type readEngine struct {
 	execClosed    chan struct{}
 	execHoldOpen  bool
 	execNilReader bool
+	execRestart   bool
 	execPeer      net.Conn
 }
 
@@ -100,6 +103,13 @@ func (engine *readEngine) ExecAttach(
 	}
 	engine.calls = append(engine.calls, "exec-attach")
 	engine.execAttach = options
+	if engine.execRestart {
+		inspection := engine.inspects[engine.execContainer]
+		state := *inspection.Container.State
+		state.Pid++
+		inspection.Container.State = &state
+		engine.inspects[engine.execContainer] = inspection
+	}
 	reader, writer := net.Pipe()
 	engine.execPeer = writer
 	engine.execClosed = make(chan struct{})
@@ -173,6 +183,8 @@ func TestObservationIncludesStableProxyServingProof(t *testing.T) {
 	for _, test := range []struct {
 		name       string
 		proxyState *container.State
+		address    string
+		restart    bool
 		output     []byte
 		want       agentpb.ServiceProxyObservationState
 	}{
@@ -180,21 +192,44 @@ func TestObservationIncludesStableProxyServingProof(t *testing.T) {
 			want: agentpb.ServiceProxyObservationState_SERVICE_PROXY_OBSERVATION_STATE_MATCHING},
 		{name: "wrong target", proxyState: &container.State{Status: container.StateRunning, Running: true}, output: wrongConfig,
 			want: agentpb.ServiceProxyObservationState_SERVICE_PROXY_OBSERVATION_STATE_CONFIG_MISMATCH},
+		{name: "matching destination address", proxyState: &container.State{Status: container.StateRunning, Running: true},
+			address: "10.90.30.8", output: observedConfig, want: agentpb.ServiceProxyObservationState_SERVICE_PROXY_OBSERVATION_STATE_MATCHING},
+		{name: "missing destination address", proxyState: &container.State{Status: container.StateRunning, Running: true},
+			address: "10.90.30.9", output: observedConfig, want: agentpb.ServiceProxyObservationState_SERVICE_PROXY_OBSERVATION_STATE_CONFIG_MISMATCH},
 		{name: "stopped", proxyState: &container.State{Status: container.StateExited, ExitCode: 0},
 			want: agentpb.ServiceProxyObservationState_SERVICE_PROXY_OBSERVATION_STATE_STOPPED},
 		{name: "absent", want: agentpb.ServiceProxyObservationState_SERVICE_PROXY_OBSERVATION_STATE_MISSING},
+		{name: "destination proxy replaced during probe", proxyState: &container.State{Status: container.StateRunning, Running: true},
+			address: "10.90.30.8", restart: true, output: observedConfig,
+			want: agentpb.ServiceProxyObservationState_SERVICE_PROXY_OBSERVATION_STATE_UNSPECIFIED},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			request := proxiedReadRequest(expectedConfig)
-			engine := &readEngine{execOutput: test.output}
+			request.Targets[0].ProxyAddress = test.address
+			engine := &readEngine{execOutput: test.output, execRestart: test.restart}
 			engine.add("workload", readLabels(request.Targets[0], 1), &container.State{
 				Status: container.StateRunning, Running: true, Health: &container.Health{Status: container.Healthy},
 			})
 			if test.proxyState != nil {
-				engine.add("proxy", proxyLabels(request.Targets[0]), test.proxyState)
+				proxyState := *test.proxyState
+				proxyState.Pid, proxyState.StartedAt = 123, "2026-03-01T00:01:00Z"
+				engine.add("proxy", proxyLabels(request.Targets[0]), &proxyState)
+				inspected := engine.inspects["proxy"]
+				inspected.Container.NetworkSettings = &container.NetworkSettings{
+					Networks: map[string]*network.EndpointSettings{
+						"zone": {NetworkID: strings.Repeat("a", 64), IPAddress: netip.MustParseAddr("10.90.30.8")},
+					},
+				}
+				engine.inspects["proxy"] = inspected
 			}
 			result := runRead(t, engine, request)
 			row := result.Observations[0]
+			if test.restart {
+				if !row.GetUnavailable() || row.GetProxyState() != test.want {
+					t.Fatalf("replaced proxy became available: %v", row)
+				}
+				return
+			}
 			if row.GetReplicas().GetHealthy() != 1 || row.GetProxyState() != test.want {
 				t.Fatalf("proxy observation = %v", row)
 			}

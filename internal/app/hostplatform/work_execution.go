@@ -420,7 +420,7 @@ func (platform *Platform) NewWorkExecution(dependencies ExecutionDependencies) (
 		return nil, err
 	}
 	inputs, err := workdispatch.NewInputs(queue,
-		append(append(softwareWork.input, owners.directReleases.input...), blueprintInputs...))
+		slices.Concat(softwareWork.input, owners.directReleases.input, blueprintInputs, dependencies.Extensions.Inputs))
 	if err != nil {
 		return nil, err
 	}

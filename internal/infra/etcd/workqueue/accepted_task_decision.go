@@ -65,12 +65,6 @@ func (repository *Repository) PrepareAcceptedTaskDecision(ctx context.Context, s
 	for _, claim := range item.Claims {
 		change.Conditions = append(change.Conditions, keyvalue.Condition{Key: ClaimKey(claim)})
 	}
-	if prepared.Scope.EnvironmentID != "" {
-		change.Conditions = append(
-			change.Conditions,
-			keyvalue.Condition{Key: TaskReservationKey(workexecution.Claim{ScopeID: prepared.Scope.EnvironmentID})},
-		)
-	}
 	for _, mutation := range base.Mutations {
 		if mutation.Key == ItemKey(item.ID) || mutation.Key == inputQueueKey(item.ID) {
 			continue

@@ -79,12 +79,36 @@ func (repository *Repository) PrepareResult(
 	if err != nil {
 		return workqueue.Change{}, workexecution.Completion{}, err
 	}
+	change, completion, err := repository.prepareResult(ctx, view, report, at, input.HostID, captured, false)
+	if err != nil {
+		return workqueue.Change{}, workexecution.Completion{}, err
+	}
+	if view.Attempt.Attempt.Direction == workexecution.Forward {
+		state, err := repository.PrepareResourceResult(
+			ctx,
+			view.Work,
+			report.HelpersAbsent && report.DirectoryReady && report.Failure == "",
+		)
+		if err != nil {
+			keyvalue.ClearMutationValues(change.Mutations)
+			return workqueue.Change{}, workexecution.Completion{}, err
+		}
+		// PrepareResourceResult includes the same immutable capture comparison.
+		change.Conditions = append(change.Conditions, state.Conditions[1:]...)
+		change.Mutations = append(change.Mutations, state.Mutations...)
+	}
+	return change, completion, nil
+}
+
+func (repository *Repository) prepareResult(ctx context.Context, view workqueue.ResumeView,
+	report environmentexecution.Result, at time.Time, hostID string, captured keyvalue.Condition, superseded bool,
+) (workqueue.Change, workexecution.Completion, error) {
 	attempt := view.Attempt.Attempt
 	completion, err := report.Completion(attempt)
 	if err != nil {
 		return workqueue.Change{}, workexecution.Completion{}, err
 	}
-	if attempt.Executor.HostID != input.HostID || report.ObservedAt.After(at) || attempt.FinishedAt != nil ||
+	if attempt.Executor.HostID != hostID || report.ObservedAt.After(at) || attempt.FinishedAt != nil ||
 		!view.ActiveAttempt || view.Checkpoint.Record != nil || view.Checkpoint.Revision != 0 ||
 		completion.Outcome == workexecution.Succeeded && attempt.Direction == workexecution.Forward &&
 			attempt.StartedAt == nil {
@@ -96,7 +120,7 @@ func (repository *Repository) PrepareResult(
 	if attempt.Direction == workexecution.Forward {
 		if view.Work.Task.Task.Stop != nil {
 			completion.Outcome = view.Work.Task.Task.Stop.Outcome
-		} else if view.Work.Item.Item.ForwardRevoked {
+		} else if view.Work.Item.Item.ForwardRevoked || superseded {
 			completion.Outcome = workexecution.Superseded
 		}
 	}
@@ -118,20 +142,6 @@ func (repository *Repository) PrepareResult(
 			return workqueue.Change{}, workexecution.Completion{}, err
 		}
 		change.Conditions = append(change.Conditions, source)
-	}
-	if attempt.Direction == workexecution.Forward {
-		state, err := repository.PrepareResourceResult(
-			ctx,
-			view.Work,
-			report.HelpersAbsent && report.DirectoryReady && report.Failure == "",
-		)
-		if err != nil {
-			keyvalue.ClearMutationValues(change.Mutations)
-			return workqueue.Change{}, workexecution.Completion{}, err
-		}
-		// PrepareResourceResult includes the same immutable capture comparison.
-		change.Conditions = append(change.Conditions, state.Conditions[1:]...)
-		change.Mutations = append(change.Mutations, state.Mutations...)
 	}
 	return change, completion, nil
 }

@@ -102,7 +102,10 @@ func (journal *Journal) Scripts(ctx context.Context) ([]ScriptRecord, error) {
 			records = append(records, *record)
 		}
 	}
-	sort.Slice(records, func(i, j int) bool { return records[i].Attempt.ID < records[j].Attempt.ID })
+	sort.Slice(
+		records,
+		func(i, j int) bool { return records[i].Attempt.ID < records[j].Attempt.ID },
+	)
 	return records, nil
 }
 
@@ -173,28 +176,28 @@ func (journal *Journal) Retire(ctx context.Context, terminal workexecution.Attem
 				return conflict()
 			}
 		}
-		if ingress := record.PublicIngress; ingress != nil {
-			if receipt := ingress.Receipt; receipt == nil || receipt.Outcome != terminal.Outcome ||
-				!receipt.FinishedAt.Equal(*terminal.FinishedAt) || *receipt.Result != *terminal.Result {
-				return conflict()
-			}
-		}
-		if image := record.RemoteImage; image != nil {
-			if receipt := image.Receipt; receipt == nil || receipt.Outcome != terminal.Outcome ||
-				!receipt.FinishedAt.Equal(*terminal.FinishedAt) || *receipt.Result != *terminal.Result {
-				return conflict()
+		for _, standalone := range []*standaloneRecord{record.PublicIngress, record.RemoteImage, record.PrivateOrigin} {
+			if standalone != nil {
+				if receipt := standalone.Receipt; receipt == nil || receipt.Outcome != terminal.Outcome ||
+					!receipt.FinishedAt.Equal(*terminal.FinishedAt) ||
+					*receipt.Result != *terminal.Result {
+					return conflict()
+				}
 			}
 		}
 		if backup := record.Backup; backup != nil {
 			saved := backup.Completion
-			if saved == nil || saved.Outcome != terminal.Outcome || !saved.FinishedAt.Equal(*terminal.FinishedAt) ||
+			if saved == nil || saved.Outcome != terminal.Outcome ||
+				!saved.FinishedAt.Equal(*terminal.FinishedAt) ||
 				*saved.Result != *terminal.Result {
 				return conflict()
 			}
 		}
 		if failure := record.AttachProvisionFailure; failure != nil {
 			if failure.Receipt == nil || failure.Receipt.Outcome != terminal.Outcome ||
-				!failure.Receipt.FinishedAt.Equal(*terminal.FinishedAt) || *failure.Receipt.Result != *terminal.Result {
+				!failure.Receipt.FinishedAt.Equal(
+					*terminal.FinishedAt,
+				) || *failure.Receipt.Result != *terminal.Result {
 				return conflict()
 			}
 			if record.AttachProvision != nil {
@@ -204,7 +207,8 @@ func (journal *Journal) Retire(ctx context.Context, terminal workexecution.Attem
 			}
 		} else if provision := record.AttachProvision; provision != nil {
 			saved := provision.Completion
-			if saved == nil || saved.Outcome != terminal.Outcome || !saved.FinishedAt.Equal(*terminal.FinishedAt) ||
+			if saved == nil || saved.Outcome != terminal.Outcome ||
+				!saved.FinishedAt.Equal(*terminal.FinishedAt) ||
 				*saved.Result != *terminal.Result {
 				return conflict()
 			}
@@ -236,13 +240,16 @@ func (journal *Journal) Retire(ctx context.Context, terminal workexecution.Attem
 			}
 			if !removal.Acknowledged || removal.Completion == nil || !removal.Completion.FinishedAt.Equal(*terminal.FinishedAt) ||
 				removal.Report.Progress.InFlight || removal.Report.Progress.Completed != removal.Authority.Commands ||
-				terminal.Outcome != workexecution.Succeeded || *terminal.Result != checkpoint.Evidence {
+				terminal.Outcome != workexecution.Succeeded ||
+				*terminal.Result != checkpoint.Evidence {
 				return conflict()
 			}
 		}
 		if failure := record.EnvironmentFailure; failure != nil {
 			if failure.Receipt == nil || failure.Receipt.Outcome != terminal.Outcome ||
-				!failure.Receipt.FinishedAt.Equal(*terminal.FinishedAt) || *failure.Receipt.Result != *terminal.Result {
+				!failure.Receipt.FinishedAt.Equal(
+					*terminal.FinishedAt,
+				) || *failure.Receipt.Result != *terminal.Result {
 				return conflict()
 			}
 		} else if removal := record.EnvironmentRemoval; removal != nil {
@@ -256,7 +263,8 @@ func (journal *Journal) Retire(ctx context.Context, terminal workexecution.Attem
 			}
 			if !removal.Acknowledged || removal.Completion == nil || !removal.Completion.FinishedAt.Equal(*terminal.FinishedAt) ||
 				removal.Report.Progress.Phase != hierarchyexecution.EnvironmentRemoved ||
-				terminal.Outcome != workexecution.Succeeded || *terminal.Result != checkpoint.Evidence {
+				terminal.Outcome != workexecution.Succeeded ||
+				*terminal.Result != checkpoint.Evidence {
 				return conflict()
 			}
 		}
@@ -268,7 +276,8 @@ func (journal *Journal) Retire(ctx context.Context, terminal workexecution.Attem
 			}
 			if receipt == nil || entry.Failure == nil && !entry.Acknowledged || receipt.Outcome != terminal.Outcome ||
 				!receipt.FinishedAt.Equal(*terminal.FinishedAt) || *receipt.Result != *terminal.Result ||
-				!workexecution.SameAssignment(*receipt, terminal) || terminal.StartedAt == nil ||
+				!workexecution.SameAssignment(*receipt, terminal) ||
+				terminal.StartedAt == nil ||
 				!receipt.StartedAt.Equal(*terminal.StartedAt) {
 				return conflict()
 			}
@@ -305,7 +314,9 @@ func (journal *Journal) Retire(ctx context.Context, terminal workexecution.Attem
 				receipt = recovery.Failure.Receipt
 			}
 			if receipt == nil || receipt.Outcome != terminal.Outcome ||
-				!receipt.FinishedAt.Equal(*terminal.FinishedAt) || *receipt.Result != *terminal.Result {
+				!receipt.FinishedAt.Equal(
+					*terminal.FinishedAt,
+				) || *receipt.Result != *terminal.Result {
 				return conflict()
 			}
 			if terminal.Outcome == workexecution.Succeeded {
@@ -322,11 +333,17 @@ func (journal *Journal) Retire(ctx context.Context, terminal workexecution.Attem
 				receipt = network.Failure.Receipt
 			}
 			if receipt == nil || receipt.Outcome != terminal.Outcome ||
-				!receipt.FinishedAt.Equal(*terminal.FinishedAt) || *receipt.Result != *terminal.Result {
+				!receipt.FinishedAt.Equal(
+					*terminal.FinishedAt,
+				) || *receipt.Result != *terminal.Result {
 				return conflict()
 			}
 			if network.Failure != nil {
-				failure, err := networkexecution.DecodeFailure(terminal, network.Failure.Evidence, *terminal.Result)
+				failure, err := networkexecution.DecodeFailure(
+					terminal,
+					network.Failure.Evidence,
+					*terminal.Result,
+				)
 				if err != nil {
 					return err
 				}
@@ -341,7 +358,9 @@ func (journal *Journal) Retire(ctx context.Context, terminal workexecution.Attem
 				receipt = recovery.Failure.Receipt
 			}
 			if receipt == nil || receipt.Outcome != terminal.Outcome ||
-				!receipt.FinishedAt.Equal(*terminal.FinishedAt) || *receipt.Result != *terminal.Result {
+				!receipt.FinishedAt.Equal(
+					*terminal.FinishedAt,
+				) || *receipt.Result != *terminal.Result {
 				return conflict()
 			}
 			if recovery.Report != nil &&
@@ -393,11 +412,17 @@ func (journal *Journal) Retire(ctx context.Context, terminal workexecution.Attem
 				receipt = volume.Failure.Receipt
 			}
 			if receipt == nil || receipt.Outcome != terminal.Outcome ||
-				!receipt.FinishedAt.Equal(*terminal.FinishedAt) || *receipt.Result != *terminal.Result {
+				!receipt.FinishedAt.Equal(
+					*terminal.FinishedAt,
+				) || *receipt.Result != *terminal.Result {
 				return conflict()
 			}
 			if volume.Failure != nil {
-				failure, err := volumeexecution.DecodeFailure(terminal, volume.Failure.Evidence, *terminal.Result)
+				failure, err := volumeexecution.DecodeFailure(
+					terminal,
+					volume.Failure.Evidence,
+					*terminal.Result,
+				)
 				if err != nil {
 					return err
 				}
@@ -415,7 +440,9 @@ func (journal *Journal) Retire(ctx context.Context, terminal workexecution.Attem
 		}
 		if failure := record.ScriptFailure; failure != nil {
 			if failure.Receipt == nil || failure.Receipt.Outcome != terminal.Outcome ||
-				!failure.Receipt.FinishedAt.Equal(*terminal.FinishedAt) || *failure.Receipt.Result != *terminal.Result {
+				!failure.Receipt.FinishedAt.Equal(
+					*terminal.FinishedAt,
+				) || *failure.Receipt.Result != *terminal.Result {
 				return conflict()
 			}
 		}
@@ -431,14 +458,16 @@ func (journal *Journal) Retire(ctx context.Context, terminal workexecution.Attem
 			return err
 		} else if script != nil && record.Release == nil && record.Recovery == nil && record.ScriptFailure == nil {
 			if record.ScriptCompletion == nil || record.ScriptCompletion.Outcome != terminal.Outcome ||
-				!record.ScriptCompletion.FinishedAt.Equal(*terminal.FinishedAt) || *record.ScriptCompletion.Result != *terminal.Result {
+				!record.ScriptCompletion.FinishedAt.Equal(*terminal.FinishedAt) ||
+				*record.ScriptCompletion.Result != *terminal.Result {
 				return conflict()
 			}
 		}
 		if recovery := record.Recovery; recovery != nil {
 			if recovery.Report.Progress.Phase != releaseexecution.RecoveryComplete || recovery.Report.Ack == nil ||
 				terminal.Outcome != workexecution.Succeeded || *terminal.Result != recovery.Report.Ack.Evidence ||
-				recovery.Completion == nil || recovery.Completion.Outcome != terminal.Outcome ||
+				recovery.Completion == nil ||
+				recovery.Completion.Outcome != terminal.Outcome ||
 				!recovery.Completion.FinishedAt.Equal(*terminal.FinishedAt) {
 				return conflict()
 			}

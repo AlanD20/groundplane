@@ -87,7 +87,8 @@ func New(queue *workqueue.Repository, connectors *connectorchecks.Repository,
 	var drafts []DraftOwner
 	for _, registration := range tasks {
 		if registration.Owner == nil || taskOwners[registration.Action] != nil ||
-			registration.Action != workexecution.ActionDeploy && registration.Action != workexecution.ActionRollback {
+			registration.Action != workexecution.ActionDeploy && registration.Action != workexecution.ActionRollback &&
+				registration.Action != workexecution.ActionMove {
 			return nil, errs.New(errs.KindInternal, "Task retention owner is invalid or duplicated")
 		}
 		taskOwners[registration.Action] = registration.Owner
@@ -148,7 +149,7 @@ func (collector *Collector) Collect(ctx context.Context, taskID string, at time.
 		return collector.collectGraph(ctx, task, revision, at)
 	}
 	if task.Task.Action == workexecution.ActionActivate || task.Task.Action == workexecution.ActionDeploy ||
-		task.Task.Action == workexecution.ActionRollback {
+		task.Task.Action == workexecution.ActionRollback || task.Task.Action == workexecution.ActionMove {
 		return collector.collectGraph(ctx, task, revision, at)
 	}
 	if task.Task.Action == workexecution.ActionRemove && ids.Validate(ids.KindNetwork, task.Task.TargetID) == nil {

@@ -161,10 +161,10 @@ func (flags publicIngressDraftFlags) draft() (apiTypes.PublicIngressDraft, error
 			"public ingress revision cannot be negative",
 		)
 	}
-	if !flags.disabled && (len(flags.addresses) == 0 || len(flags.routes) == 0) {
+	if !flags.disabled && len(flags.addresses) == 0 {
 		return apiTypes.PublicIngressDraft{}, errs.New(
 			errs.KindValidationFailed,
-			"public ingress requires an --address and a --route-id",
+			"public ingress requires an --address",
 		)
 	}
 	return apiTypes.PublicIngressDraft{

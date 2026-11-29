@@ -9,6 +9,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	domain "github.com/AlanD20/groundplane/internal/core/release"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprovision"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releaserender"
@@ -46,16 +47,19 @@ type DirectReleaseHookSources struct {
 // provenance: a failure hook can target the preceding Release, whose projection
 // must not be replaced with the new candidate's projection.
 type DirectReleasePreparation struct {
-	Rollout       workexecution.Input               `json:"rollout"`
-	Source        DirectReleaseSource               `json:"source"`
-	Configuration runtimeconfiguration.WorkCapture  `json:"configuration"`
-	Intent        domain.Intent                     `json:"intent"`
-	Manifest      releases.VersionedReleaseManifest `json:"manifest"`
-	Predecessor   BlueprintNativePredecessorCapture `json:"predecessor"`
-	Hooks         []DirectReleaseHookSources        `json:"hooks,omitempty"`
-	Networks      []DirectReleaseNetwork            `json:"networks,omitempty"`
-	GroupID       string                            `json:"group_id,omitempty"`
-	Remote        *DirectReleaseRemoteSource        `json:"remote,omitempty"`
+	Rollout               workexecution.Input               `json:"rollout"`
+	Source                DirectReleaseSource               `json:"source"`
+	Configuration         runtimeconfiguration.WorkCapture  `json:"configuration"`
+	Intent                domain.Intent                     `json:"intent"`
+	Manifest              releases.VersionedReleaseManifest `json:"manifest"`
+	Predecessor           BlueprintNativePredecessorCapture `json:"predecessor"`
+	Hooks                 []DirectReleaseHookSources        `json:"hooks,omitempty"`
+	Networks              []DirectReleaseNetwork            `json:"networks,omitempty"`
+	GroupID               string                            `json:"group_id,omitempty"`
+	Remote                *DirectReleaseRemoteSource        `json:"remote,omitempty"`
+	RemoteDirectory       *environmentprovision.RemoteInput `json:"remote_directory,omitempty"`
+	PrivateOriginRouteIDs []string                          `json:"private_origin_route_ids,omitempty"`
+	Move                  *DirectReleaseMoveSource          `json:"move,omitempty"`
 }
 
 func (request DirectReleasePreparation) validate() error {
@@ -77,9 +81,13 @@ func (request DirectReleasePreparation) validate() error {
 		len(request.Networks) > 256 ||
 		request.Predecessor.ServiceID != request.Intent.ServiceID ||
 		request.Predecessor.FixedReadRevision != request.Source.ReadRevision {
-		return errs.New(errs.KindValidationFailed, "Direct Release preparation identity or source is invalid")
+		return errs.New(
+			errs.KindValidationFailed,
+			"Direct Release preparation identity or source is invalid",
+		)
 	}
-	if request.GroupID == "" && (request.Intent.GroupOperationID != "" || request.Intent.GroupMemberOrdinal != 0) ||
+	if request.GroupID == "" &&
+		(request.Intent.GroupOperationID != "" || request.Intent.GroupMemberOrdinal != 0) ||
 		request.GroupID != "" && (ids.Validate(ids.KindReleaseGroup, request.GroupID) != nil ||
 			request.Intent.GroupOperationID == "" || request.Intent.GroupMemberOrdinal == 0) {
 		return errs.New(errs.KindValidationFailed, "Direct Release Group provenance is invalid")
@@ -90,7 +98,8 @@ func (request DirectReleasePreparation) validate() error {
 			return errs.New(errs.KindValidationFailed, "Direct Release source revision is invalid")
 		}
 	}
-	if request.Source.TenantRevision < 0 || request.Source.TenantRevision > request.Source.ReadRevision ||
+	if request.Source.TenantRevision < 0 ||
+		request.Source.TenantRevision > request.Source.ReadRevision ||
 		(request.Intent.Workspace.TenantID == "") != (request.Source.TenantRevision == 0) {
 		return errs.New(errs.KindValidationFailed, "Direct Release Tenant source is invalid")
 	}
@@ -98,28 +107,54 @@ func (request DirectReleasePreparation) validate() error {
 		if err := request.validateRemoteSource(); err != nil {
 			return err
 		}
+	} else if request.RemoteDirectory != nil {
+		return invalidRemoteReleaseSource()
+	}
+	if err := request.validatePrivateOriginIDs(); err != nil {
+		return err
+	}
+	if err := request.validateMoveSource(); err != nil {
+		return err
 	}
 	member := request.Manifest.Record.Members[0]
 	intentDigest, err := domain.Digest(request.Intent)
 	if err != nil || member.ReleaseID != request.Intent.ID || member.ServiceID != request.Intent.ServiceID ||
-		member.IntentDigest != intentDigest || member.RenderDigest != request.Intent.RenderInputDigest {
-		return errs.New(errs.KindStateConflict, "Direct Release preparation differs from its staged intent")
+		member.IntentDigest != intentDigest ||
+		member.RenderDigest != request.Intent.RenderInputDigest {
+		return errs.New(
+			errs.KindStateConflict,
+			"Direct Release preparation differs from its staged intent",
+		)
 	}
 	seen := make(map[string]bool, len(request.Hooks))
 	for _, hook := range request.Hooks {
-		if hook.ExecutionID == "" || seen[hook.ExecutionID] || hook.Sources.Revision != request.Manifest.ReadRevision ||
+		if hook.ExecutionID == "" || seen[hook.ExecutionID] ||
+			hook.Sources.Revision != request.Manifest.ReadRevision ||
 			hook.Sources.Environment.Record.ID != request.Intent.EnvironmentID ||
 			hook.Sources.Service.Record.Desired.ID != request.Intent.ServiceID ||
 			hook.Sources.DesiredProjection.Record.EnvironmentID != request.Intent.EnvironmentID ||
 			hook.Sources.RenderInput.Record.EnvironmentID != request.Intent.EnvironmentID {
-			return errs.New(errs.KindValidationFailed, "Direct Release hook source membership is invalid")
+			return errs.New(
+				errs.KindValidationFailed,
+				"Direct Release hook source membership is invalid",
+			)
 		}
 		seen[hook.ExecutionID] = true
 	}
 	workIDs := map[string]bool{request.Configuration.WorkItemID: true}
+	if directory := request.RemoteDirectory; directory != nil {
+		if workIDs[directory.WorkItemID] {
+			return invalidRemoteReleaseSource()
+		}
+		workIDs[directory.WorkItemID] = true
+	}
 	for index, network := range request.Networks {
-		if workIDs[network.WorkItemID] || index > 0 && request.Networks[index-1].NetworkID >= network.NetworkID {
-			return errs.New(errs.KindValidationFailed, "Direct Release network membership is duplicated or unordered")
+		if workIDs[network.WorkItemID] ||
+			index > 0 && request.Networks[index-1].NetworkID >= network.NetworkID {
+			return errs.New(
+				errs.KindValidationFailed,
+				"Direct Release network membership is duplicated or unordered",
+			)
 		}
 		input, err := network.Open(request.Intent.EnvironmentID)
 		if err != nil {
@@ -135,7 +170,9 @@ func (request DirectReleasePreparation) validate() error {
 	return nil
 }
 
-func EncodeDirectReleasePreparation(request DirectReleasePreparation) ([]byte, workexecution.Input, error) {
+func EncodeDirectReleasePreparation(
+	request DirectReleasePreparation,
+) ([]byte, workexecution.Input, error) {
 	if err := request.validate(); err != nil {
 		return nil, workexecution.Input{}, err
 	}
@@ -151,10 +188,16 @@ func EncodeDirectReleasePreparation(request DirectReleasePreparation) ([]byte, w
 		)
 	}
 	digest := sha256.Sum256(value)
-	return value, workexecution.Input{ID: request.Rollout.ID, SHA256: hex.EncodeToString(digest[:])}, nil
+	return value, workexecution.Input{
+		ID:     request.Rollout.ID,
+		SHA256: hex.EncodeToString(digest[:]),
+	}, nil
 }
 
-func DecodeDirectReleasePreparation(value []byte, expected workexecution.Input) (DirectReleasePreparation, error) {
+func DecodeDirectReleasePreparation(
+	value []byte,
+	expected workexecution.Input,
+) (DirectReleasePreparation, error) {
 	if len(value) == 0 || len(value) > keyvalue.MaximumBytes || expected.Validate() != nil {
 		return DirectReleasePreparation{}, errs.New(
 			errs.KindValidationFailed,
@@ -163,9 +206,15 @@ func DecodeDirectReleasePreparation(value []byte, expected workexecution.Input) 
 	}
 	digest := sha256.Sum256(value)
 	if hex.EncodeToString(digest[:]) != expected.SHA256 {
-		return DirectReleasePreparation{}, errs.New(errs.KindStateConflict, "Direct Release preparation digest changed")
+		return DirectReleasePreparation{}, errs.New(
+			errs.KindStateConflict,
+			"Direct Release preparation digest changed",
+		)
 	}
-	request, err := recordcodec.Decode[DirectReleasePreparation](value, "direct-release-preparation")
+	request, err := recordcodec.Decode[DirectReleasePreparation](
+		value,
+		"direct-release-preparation",
+	)
 	if err != nil {
 		return DirectReleasePreparation{}, err
 	}
@@ -189,7 +238,13 @@ func (request DirectReleasePreparation) Matches(
 	if err := request.validate(); err != nil {
 		return err
 	}
+	if !request.matchesMoveTask(task) {
+		return invalidDirectReleaseMove()
+	}
 	if err := capture.MatchesWork(task, item); err != nil {
+		return err
+	}
+	if err := request.ValidatePrivateOriginRoutes(capture.Render); err != nil {
 		return err
 	}
 	if err := request.Configuration.Matches(task, item); err != nil {
@@ -197,7 +252,10 @@ func (request DirectReleasePreparation) Matches(
 	}
 	operation, err := releaserender.ReleaseOperationKind(task.Action)
 	if err != nil || operation != request.Intent.OperationKind {
-		return errs.New(errs.KindStateConflict, "Direct Release preparation belongs to another Task action")
+		return errs.New(
+			errs.KindStateConflict,
+			"Direct Release preparation belongs to another Task action",
+		)
 	}
 	value, reference, err := EncodeDirectReleasePreparation(request)
 	clear(value)
@@ -209,7 +267,8 @@ func (request DirectReleasePreparation) Matches(
 		return err
 	}
 	if request.GroupID == "" {
-		if task.Intent != reference || task.ExpectedItems != uint32(len(request.Networks)+1) || capture.Group != nil ||
+		if task.Intent != reference || task.ExpectedItems != request.WorkItemCount() ||
+			capture.Group != nil ||
 			!slices.Equal(item.Dependencies, request.releaseDependencies()) {
 			return errs.New(
 				errs.KindStateConflict,
@@ -224,12 +283,17 @@ func (request DirectReleasePreparation) Matches(
 		capture.OperationID != request.Intent.OperationID || capture.PublicationID != request.Manifest.Record.PublicationID ||
 		request.Intent.Workspace.TenantID != task.Scope.TenantID || request.Intent.Workspace.ProjectID != task.Scope.ProjectID ||
 		request.Intent.Workspace.EnvironmentID != task.Scope.EnvironmentID ||
-		request.Intent.Actor != string(task.Actor) || !request.Intent.CreatedAt.Equal(capture.CreatedAt) ||
+		request.Intent.Actor != string(
+			task.Actor,
+		) || !request.Intent.CreatedAt.Equal(capture.CreatedAt) ||
 		capture.Render.ReleaseID != request.Intent.ID || capture.Render.ServiceID != request.Intent.ServiceID ||
 		capture.Render.CandidateWorkload != request.Intent.CandidateWorkload || capture.Render.Strategy != request.Intent.Strategy ||
 		capture.Render.Slot != request.Intent.Slot || request.Configuration.Generation != capture.Render.Projection.RenderGeneration ||
 		len(request.Hooks) != len(capture.Render.Hooks) {
-		return errs.New(errs.KindStateConflict, "Direct Release executable input differs from its accepted preparation")
+		return errs.New(
+			errs.KindStateConflict,
+			"Direct Release executable input differs from its accepted preparation",
+		)
 	}
 	for _, capturedHook := range capture.Render.Hooks {
 		found := false
@@ -240,7 +304,10 @@ func (request DirectReleasePreparation) Matches(
 			}
 		}
 		if !found {
-			return errs.New(errs.KindStateConflict, "Direct Release hook is absent from its captured source set")
+			return errs.New(
+				errs.KindStateConflict,
+				"Direct Release hook is absent from its captured source set",
+			)
 		}
 	}
 	return nil
@@ -253,10 +320,14 @@ func (request DirectReleasePreparation) MatchesInput(input releaserender.Release
 	if input.Validate() != nil || input.OperationID != request.Intent.OperationID || input.Rollout != request.Rollout ||
 		expected.TaskID != actual.TaskID || expected.WorkItemID != actual.WorkItemID || expected.Placement != actual.Placement ||
 		expected.ReadRevision != actual.ReadRevision || expected.Generation != actual.Generation || expected.Current != actual.Current ||
-		expected.PriorRevision != actual.PriorRevision || (expected.Prior == nil) != (actual.Prior == nil) ||
+		expected.PriorRevision != actual.PriorRevision ||
+		(expected.Prior == nil) != (actual.Prior == nil) ||
 		!slices.Equal(expected.Destinations, actual.Destinations) ||
 		expected.Prior != nil && actual.Prior != nil && *expected.Prior != *actual.Prior {
-		return errs.New(errs.KindStateConflict, "Direct Release executable input replaced its accepted configuration")
+		return errs.New(
+			errs.KindStateConflict,
+			"Direct Release executable input replaced its accepted configuration",
+		)
 	}
 	return nil
 }

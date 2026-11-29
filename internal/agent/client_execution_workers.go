@@ -39,6 +39,7 @@ func (c *Client) openExecutionWorkers(
 	}
 	workers.publicIngress = c.publicIngress
 	workers.remoteImage = c.remoteImage
+	workers.privateOrigin = c.privateOrigin
 	c.executionWorkers = workers
 	return workers, nil
 }

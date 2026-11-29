@@ -12,6 +12,7 @@ import install_agent
 from test_controller_update import Transport, TASK
 
 IMAGE = "ghcr.io/aland20/groundplane-agent@sha256:" + "a" * 64
+IMAGE_ID = "sha256:" + "c" * 64
 AGENT = "agt_01ARZ3NDEKTSV4RRFFQ69G5FAV"
 INVENTORY = (200, {"items": [{"id": AGENT, "status": "healthy"}]})
 
@@ -26,7 +27,31 @@ class AgentInstallationTests(unittest.TestCase):
             command = docker.call_args.args
             self.assertIn(("--network", "none"), tuple(zip(command, command[1:])))
             self.assertIn("--read-only", command)
+            state = install_agent.REMOTE_STATE
+            self.assertIn(("--mount", install_agent.remote_mount(state, state, True)), tuple(zip(command, command[1:])))
             self.assertNotIn(install_agent.REMOTE_DOCKER_SOCKET, " ".join(command))
+
+    def test_opt_in_private_origin_policy_is_verified_inside_the_read_only_state_mount(self):
+        identity = {"host_id": "host_01ARZ3NDEKTSV4RRFFQ69G5FAV", "agent_id": AGENT, "generation": 1}
+        evidence = {"identity": identity, "volume_root": "/var/lib/groundplane/vol", "private_origin": True}
+        state = install_agent.REMOTE_PRIVATE_ORIGIN
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory)
+            (config / install_agent.PRIVATE_ORIGIN_COMPANION).write_text(f"image: {IMAGE}")
+            with patch.object(install_agent, "remote_private_directory", side_effect=lambda path: path) as protected, \
+                    patch.object(install_agent, "remote_docker", return_value=json.dumps(evidence).encode()) as docker:
+                self.assertEqual(install_agent.remote_validate(IMAGE, config, identity), Path(evidence["volume_root"]))
+                protected.assert_any_call(state)
+                protected.assert_any_call(state / identity["host_id"])
+                command = docker.call_args.args
+                parent = install_agent.REMOTE_STATE
+                self.assertIn(("--mount", install_agent.remote_mount(parent, parent, True)), tuple(zip(command, command[1:])))
+                self.assertEqual(command.count("--mount"), 2)
+                self.assertNotIn(install_agent.REMOTE_DOCKER_SOCKET, " ".join(command))
+                del evidence["private_origin"]
+                docker.return_value = json.dumps(evidence).encode()
+                with self.assertRaisesRegex(ValueError, "private origin verification did not match"):
+                    install_agent.remote_validate(IMAGE, config, identity)
 
     def test_remote_install_refuses_foreign_named_container(self):
         identity = {"host_id": "host_01ARZ3NDEKTSV4RRFFQ69G5FAV", "agent_id": AGENT, "generation": 1}
@@ -35,7 +60,33 @@ class AgentInstallationTests(unittest.TestCase):
                 patch.object(install_agent, "remote_inspect", return_value=foreign), \
                 patch.object(install_agent, "remote_create") as create:
             with self.assertRaisesRegex(ValueError, "Existing Agent has different ownership"):
-                install_agent.remote_select_runtime(IMAGE, identity, [])
+                install_agent.remote_select_runtime(IMAGE, IMAGE_ID, identity, [], recover=True)
+            create.assert_not_called()
+
+    def test_only_recovery_reuses_exited_runtime_and_requires_its_exact_image(self):
+        identity = {"host_id": "host_01ARZ3NDEKTSV4RRFFQ69G5FAV", "agent_id": AGENT, "generation": 1}
+        container_id = "b" * 64
+        existing = {
+            "Name": "/groundplane-agent", "Image": IMAGE_ID,
+            "Config": {
+                "Image": IMAGE, "User": "0:0", "Entrypoint": ["/usr/local/bin/groundplane-agent"],
+                "Labels": install_agent.remote_labels(identity),
+                "Env": [install_agent.remote_identity_environment(identity), f"GROUNDPLANE_AGENT_IMAGE={IMAGE}",
+                        f"GROUNDPLANE_AGENT_CONFIG={install_agent.REMOTE_CONFIG / 'agent.yaml'}"],
+            },
+            "HostConfig": {"Privileged": False, "NetworkMode": "host", "RestartPolicy": {"Name": "unless-stopped"}},
+            "Mounts": [], "State": {"Status": "exited"},
+        }
+        with patch.object(install_agent, "remote_runtime_id", return_value=container_id), \
+                patch.object(install_agent, "remote_inspect", return_value=existing), \
+                patch.object(install_agent, "remote_create") as create:
+            with self.assertRaisesRegex(ValueError, "cannot be resumed safely"):
+                install_agent.remote_select_runtime(IMAGE, IMAGE_ID, identity, [], recover=False)
+            self.assertEqual(install_agent.remote_select_runtime(IMAGE, IMAGE_ID, identity, [], recover=True),
+                             (container_id, "exited"))
+            existing["Image"] = "sha256:" + "d" * 64
+            with self.assertRaisesRegex(ValueError, "different ownership, image, or configuration"):
+                install_agent.remote_select_runtime(IMAGE, IMAGE_ID, identity, [], recover=True)
             create.assert_not_called()
 
     # IMG-05: names must come from the selected artifact, including independent

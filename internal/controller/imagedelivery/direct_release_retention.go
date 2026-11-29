@@ -14,17 +14,24 @@ import (
 // A direct Release captures workload, proxy and hook images before it has
 // executable input. Image removal must preserve that entire accepted selection,
 // including while private-DNS prerequisites are still running.
-func (service *Service) retainDirectReleaseWorkImages(ctx context.Context, retention *imageRetention,
-	value keyvalue.KeyValue, revision int64,
+func (service *Service) retainDirectReleaseWorkImages(
+	ctx context.Context,
+	retention *imageRetention,
+	value keyvalue.KeyValue,
+	revision int64,
 ) error {
 	item, err := workqueue.DecodeItem(value.Value)
 	if err != nil {
 		return err
 	}
 	if value.Key != workqueue.ItemKey(item.ID) {
-		return errs.New(errs.KindStateConflict, "Release image retention work identity is inconsistent")
+		return errs.New(
+			errs.KindStateConflict,
+			"Release image retention work identity is inconsistent",
+		)
 	}
-	if item.Operation != workexecution.Release || item.Input != nil || item.Phase == workexecution.Settled {
+	if item.Operation != workexecution.Release || item.Input != nil ||
+		item.Phase == workexecution.Settled {
 		return nil
 	}
 	queue, err := workqueue.NewRepository(service.store)
@@ -35,7 +42,9 @@ func (service *Service) retainDirectReleaseWorkImages(ctx context.Context, reten
 	if err != nil {
 		return err
 	}
-	if view.Task.Task.Action != workexecution.ActionDeploy && view.Task.Task.Action != workexecution.ActionRollback {
+	if view.Task.Task.Action != workexecution.ActionDeploy &&
+		view.Task.Task.Action != workexecution.ActionRollback &&
+		view.Task.Task.Action != workexecution.ActionMove {
 		return nil
 	}
 	if ids.Validate(ids.KindReleaseGroup, view.Task.Task.TargetID) == nil {
@@ -44,7 +53,10 @@ func (service *Service) retainDirectReleaseWorkImages(ctx context.Context, reten
 		return nil
 	}
 	key := releaserender.ServiceRolloutKey(view.Task.Task.Scope.EnvironmentID, item.TaskID, item.ID)
-	read, err := service.store.GetMany(ctx, keyvalue.GetManyRequest{Keys: []string{key}, Revision: revision})
+	read, err := service.store.GetMany(
+		ctx,
+		keyvalue.GetManyRequest{Keys: []string{key}, Revision: revision},
+	)
 	if err != nil {
 		return err
 	}

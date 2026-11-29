@@ -94,6 +94,12 @@ func NewController(ctx context.Context, configPath string) (_ *Controller, resul
 	if err != nil {
 		return nil, fmt.Errorf("controller: initialize Remote Agent channel: %w", err)
 	}
+	registration, agentBootstrap, err := remoteagentplatform.ConfigureRegistration(
+		ctx, cfg, bootstrap.agentBootstrap, remoteHosts, store, authority.controllerKey,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("controller: initialize remote Agent bootstrap: %w", err)
+	}
 	imageSelections := imagedelivery.SelectionResolver{Images: agentRuntime.Registry, Store: store}
 	blueprintReleases, err := blueprintrelease.NewService(
 		authority.releaseLedger,
@@ -555,6 +561,9 @@ func NewController(ctx context.Context, configPath string) (_ *Controller, resul
 		images:                  imageDelivery,
 		agentRuntime:            agentRuntime,
 		remoteHosts:             remoteHosts,
+		registration:            registration,
+		registrationOrigin:      agentBootstrap.Origin(),
+		registrationPin:         agentBootstrap.ControllerPin(),
 		blueprintReleases:       blueprintReleases,
 		runner:                  runnerComposition,
 		backup:                  backups,
@@ -580,6 +589,7 @@ func NewController(ctx context.Context, configPath string) (_ *Controller, resul
 		return nil, err
 	}
 	keepEtcdLifecycle = true
+	wired.agentBootstrap = agentBootstrap
 	wired.runners = runnerComposition.maintenance
 	wired.resolverConfiguration = resolverComposition.configuration
 	return wired, nil

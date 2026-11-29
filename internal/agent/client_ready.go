@@ -2,9 +2,11 @@ package agent
 
 import (
 	"runtime"
+	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/version"
 	"github.com/AlanD20/groundplane/proto/agentpb"
+	"google.golang.org/protobuf/proto"
 )
 
 func (c *Client) sendReady(stream agentStream) error {
@@ -22,6 +24,10 @@ func (c *Client) sendReady(stream agentStream) error {
 	if runtime.GOARCH == "arm64" {
 		variant = "v8"
 	}
+	var origin *agentpb.PrivateOriginPeer
+	if c.remoteHostID != "" && c.privateOrigin != nil && time.Now().Before(c.privateOriginExpiry) {
+		origin = proto.CloneOf(c.privateOriginPeer)
+	}
 	return stream.Send(&agentpb.AgentMessage{Payload: &agentpb.AgentMessage_Ready{
 		Ready: &agentpb.Ready{
 			Capacity: int32(capacity), Version: version.Value,
@@ -31,6 +37,8 @@ func (c *Client) sendReady(stream agentStream) error {
 			ArchitectureVariant: variant,
 			PublicIngressReady:  c.publicIngress != nil,
 			RemoteImageReady:    c.remoteImage != nil,
+			PrivateOriginReady:  origin != nil,
+			PrivateOriginPeer:   origin,
 		},
 	}})
 }

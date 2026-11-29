@@ -10,6 +10,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/taskplanning"
 	"github.com/AlanD20/groundplane/internal/controller/workdispatch"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprovision"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/executiondiagnostics"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/networkwork"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releasegroups"
@@ -18,6 +19,7 @@ import (
 
 type directReleaseExecution struct {
 	ledger      *etcd.ReleaseLedger
+	directories *environmentprovision.Repository
 	restoration *grouprestoration.Service
 	admission   []workdispatch.Registration
 	retention   []operationretention.TaskRegistration
@@ -26,13 +28,14 @@ type directReleaseExecution struct {
 	completion  []workdispatch.CompletionRegistration
 }
 
-func (platform *Platform) newDirectReleaseWork(queue *workqueue.Repository, networks *networkwork.InputRepository,
-	releases *blueprintrelease.Service, scripts *etcd.ScriptRepository, artifacts *taskplanning.ScriptArtifactService,
+func (platform *Platform) newDirectReleaseWork(
+	ledger *etcd.ReleaseLedger,
+	queue *workqueue.Repository,
+	networks *networkwork.InputRepository,
+	releases *blueprintrelease.Service,
+	scripts *etcd.ScriptRepository,
+	artifacts *taskplanning.ScriptArtifactService,
 ) (directReleaseExecution, error) {
-	ledger, err := etcd.NewReleaseLedger(platform.dependencies.Store, platform.dependencies.Tasks)
-	if err != nil {
-		return directReleaseExecution{}, err
-	}
 	groups, err := releasegroups.NewExecutionRepository(platform.dependencies.Store)
 	if err != nil {
 		return directReleaseExecution{}, err
@@ -49,44 +52,87 @@ func (platform *Platform) newDirectReleaseWork(queue *workqueue.Repository, netw
 	if err != nil {
 		return directReleaseExecution{}, err
 	}
-	publication, err := releaseoperation.NewGraphPublication(ledger, queue, networks, groups)
+	directories, err := environmentprovision.NewRepository(platform.dependencies.Store)
+	if err != nil {
+		return directReleaseExecution{}, err
+	}
+	publication, err := releaseoperation.NewGraphPublication(
+		ledger,
+		queue,
+		networks,
+		directories,
+		groups,
+	)
+	if err != nil {
+		return directReleaseExecution{}, err
+	}
+	moveCompletion, err := releaseoperation.NewMoveCompletion(ledger)
 	if err != nil {
 		return directReleaseExecution{}, err
 	}
 	return directReleaseExecution{
 		ledger:      ledger,
+		directories: directories,
 		restoration: restoration,
 		retention: []operationretention.TaskRegistration{
 			{Action: workexecution.ActionDeploy, Owner: publication, Drafts: publication},
+			{Action: workexecution.ActionMove, Owner: publication},
 			{Action: workexecution.ActionRollback, Owner: publication},
 		},
 		admission: []workdispatch.Registration{
-			{Operation: workexecution.ReleaseRestoration, Executor: workexecution.Agent, Owner: restoration},
+			{
+				Operation: workexecution.ReleaseRestoration,
+				Executor:  workexecution.Agent,
+				Owner:     restoration,
+			},
 		},
 		input: []workdispatch.InputRegistration{
 			{Action: workexecution.ActionDeploy, Operation: workexecution.Release, Owner: inputs},
+			{Action: workexecution.ActionMove, Operation: workexecution.Release, Owner: inputs},
 			{Action: workexecution.ActionRollback, Operation: workexecution.Release, Owner: inputs},
 			{Action: workexecution.ActionDeploy, Operation: workexecution.Script, Owner: preflight},
-			{Action: workexecution.ActionRollback, Operation: workexecution.Script, Owner: preflight},
-			{Action: workexecution.ActionDeploy, Operation: workexecution.ReleaseRestoration, Owner: restoration},
-			{Action: workexecution.ActionRollback, Operation: workexecution.ReleaseRestoration, Owner: restoration},
+			{
+				Action:    workexecution.ActionRollback,
+				Operation: workexecution.Script,
+				Owner:     preflight,
+			},
+			{
+				Action:    workexecution.ActionDeploy,
+				Operation: workexecution.ReleaseRestoration,
+				Owner:     restoration,
+			},
+			{
+				Action:    workexecution.ActionRollback,
+				Operation: workexecution.ReleaseRestoration,
+				Owner:     restoration,
+			},
 		},
 		publication: []workdispatch.PublicationRegistration{
 			{Action: workexecution.ActionDeploy, Owner: publication},
+			{Action: workexecution.ActionMove, Owner: publication},
 			{Action: workexecution.ActionRollback, Owner: publication},
 		},
 		completion: []workdispatch.CompletionRegistration{
 			{Action: workexecution.ActionDeploy, Owner: publication},
+			{Action: workexecution.ActionMove, Owner: moveCompletion},
 			{Action: workexecution.ActionRollback, Owner: publication},
 		},
 	}, nil
 }
 
-func (platform *Platform) newReleaseCheckpoints(queue *workqueue.Repository, dependencies ExecutionDependencies,
-	execution directReleaseExecution, diagnostics *executiondiagnostics.Repository,
+func (platform *Platform) newReleaseCheckpoints(
+	queue *workqueue.Repository,
+	dependencies ExecutionDependencies,
+	execution directReleaseExecution,
+	diagnostics *executiondiagnostics.Repository,
 ) (*taskcheckpoint.ReleaseCheckpointService, error) {
-	return taskcheckpoint.NewReleaseCheckpointService(queue, platform.dependencies.Store, dependencies.CapturedFiles,
-		diagnostics, platform.dependencies.Logger, []taskcheckpoint.ReleaseCheckpointRegistration{
+	return taskcheckpoint.NewReleaseCheckpointService(
+		queue,
+		platform.dependencies.Store,
+		dependencies.CapturedFiles,
+		diagnostics,
+		platform.dependencies.Logger,
+		[]taskcheckpoint.ReleaseCheckpointRegistration{
 			{
 				Operation:   workexecution.Release,
 				Forward:     dependencies.Releases,
@@ -98,5 +144,6 @@ func (platform *Platform) newReleaseCheckpoints(queue *workqueue.Repository, dep
 				Restoration: execution.restoration,
 				Outcome:     execution.restoration,
 			},
-		})
+		},
+	)
 }

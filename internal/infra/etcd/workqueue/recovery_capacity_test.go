@@ -28,6 +28,15 @@ func TestNativeStoppedRecoveryRetainsClaimsAndRetryIdentity(t *testing.T) {
 func checkStoppedRecovery(t *testing.T, operation workexecution.Operation) {
 	store := &assignmentStore{revision: 1, values: make(map[string]keyvalue.KeyValue)}
 	initial := assignmentFixture(t, store, operation, nil)
+	initial.Task.Task.Scope = workexecution.Scope{
+		ProjectID: ids.New(ids.KindProject), EnvironmentID: ids.New(ids.KindEnvironment),
+	}
+	environmentClaim := workexecution.Claim{ScopeID: initial.Task.Task.Scope.EnvironmentID}
+	taskBytes, err := EncodeTask(initial.Task.Task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.values[TaskKey(initial.Task.Task.ID)] = keyvalue.KeyValue{Value: taskBytes, ModRevision: 1}
 	initial.Executor.Record.Identity.Generation = 2
 	initial.Executor.Record.Operations = append(initial.Executor.Record.Operations, workexecution.EntryConfiguration)
 	executorBytes, err := EncodeExecutor(initial.Executor.Record)
@@ -77,6 +86,7 @@ func checkStoppedRecovery(t *testing.T, operation workexecution.Operation) {
 		}
 		request := Assignment{Task: task, Item: item, Executor: initial.Executor,
 			Claims: recoveryClaims(t, store, item.Item), HostEffect: host,
+			Reservations:  []TaskReservationSnapshot{{Claim: environmentClaim}},
 			QueueRevision: store.values[QueueKey(item.Item)].ModRevision, Slot: slot,
 			AdmissionRevision: store.values[AdmissionFenceKey(initial.Executor.Record.Identity)].ModRevision,
 			AttemptID:         ids.New(ids.KindAttempt), Direction: direction,
@@ -135,10 +145,21 @@ func checkStoppedRecovery(t *testing.T, operation workexecution.Operation) {
 	input := *initial.Item.Item.Input
 	failure := workexecution.Input{ID: ids.New(ids.KindPlan), SHA256: strings.Repeat("b", 64)}
 	cleanupFailure := workexecution.Input{ID: ids.New(ids.KindPlan), SHA256: strings.Repeat("c", 64)}
+	reservation := competingEnvironmentReservation(t, store, initial.Task.Task.Scope, at)
+	checkReservation := func(expected bool) {
+		t.Helper()
+		result, err := repository.Commit(t.Context(), reservation)
+		if err != nil || result.Succeeded != expected {
+			t.Fatalf("competing Environment reservation committed=%t, wanted %t: %v", result.Succeeded, expected, err)
+		}
+	}
 	forward := start(workexecution.Forward, 1, 0)
+	checkReservation(false)
 	finish(forward, 3, workexecution.Completion{Outcome: workexecution.Failed, Evidence: failure}, true, 0)
+	checkReservation(false)
 	cleanup := start(workexecution.Recovery, 4, 0)
 	finish(cleanup, 6, workexecution.Completion{Outcome: workexecution.Failed, Evidence: cleanupFailure}, false, 0)
+	checkReservation(false)
 	task, item := state()
 	if item.Item.Phase != workexecution.Attention || item.Item.Cleanup != workexecution.CleanupStopped ||
 		task.Task.Progress.Attention != 1 || item.Item.FirstFailure == nil || *item.Item.FirstFailure != failure {
@@ -298,6 +319,42 @@ func checkStoppedRecovery(t *testing.T, operation workexecution.Operation) {
 	if err != nil || lateExpiry.Succeeded {
 		t.Fatal("stale expiry overwrote completed cleanup")
 	}
+	checkReservation(true)
+}
+
+func competingEnvironmentReservation(
+	t *testing.T,
+	store *assignmentStore,
+	scope workexecution.Scope,
+	at time.Time,
+) Change {
+	t.Helper()
+	intent := workexecution.Input{ID: ids.New(ids.KindPlan), SHA256: strings.Repeat("a", 64)}
+	accepted := TaskSnapshot{Revision: store.revision, Task: workexecution.Task{
+		ID: ids.New(ids.KindTask), Scope: scope, Actor: workexecution.OperatorActor, Action: workexecution.ActionDeploy,
+		TargetID: ids.New(ids.KindReleaseGroup), TargetName: "application", AcceptedIntent: &intent,
+		CreatedAt: at, UpdatedAt: at, Deadline: at.Add(time.Hour),
+	}}
+	raw, err := EncodeTask(accepted.Task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.values[TaskKey(accepted.Task.ID)] = keyvalue.KeyValue{Value: raw, ModRevision: accepted.Revision}
+	prepared := accepted.Task
+	prepared.Intent = workexecution.Input{ID: ids.New(ids.KindPlan), SHA256: strings.Repeat("b", 64)}
+	prepared.ExpectedItems = 1
+	change, err := PrepareAcceptedTaskReservation(accepted, prepared, workexecution.Claim{ScopeID: scope.EnvironmentID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	promoted, err := EncodeTask(prepared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change.Mutations = append(change.Mutations,
+		keyvalue.Mutation{Type: keyvalue.MutationPut, Key: TaskKey(prepared.ID), Value: promoted},
+	)
+	return change
 }
 
 func recoveryRecord[T any](

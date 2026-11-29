@@ -48,7 +48,8 @@ func (repository *Repository) ScanReady(
 	if err != nil {
 		return QueuePage{}, err
 	}
-	if read == nil || read.ReadRevision <= 0 || len(read.Values) > 64 || read.More && len(read.Values) == 0 {
+	if read == nil || read.ReadRevision <= 0 || len(read.Values) > 64 ||
+		read.More && len(read.Values) == 0 {
 		return QueuePage{}, corrupt()
 	}
 	page := QueuePage{More: read.More, Entries: make([]QueueEntry, 0, len(read.Values))}
@@ -58,8 +59,10 @@ func (repository *Repository) ScanReady(
 			return QueuePage{}, err
 		}
 		owner, err := recordcodec.Decode[ClaimOwner](value.Value, "execution_owner")
-		if err != nil || validateOwner(owner) != nil || owner.WorkItemID != id || value.ModRevision <= 0 ||
-			id <= after || page.LastID != "" && id <= page.LastID {
+		if err != nil || validateOwner(owner) != nil || owner.WorkItemID != id ||
+			value.ModRevision <= 0 ||
+			id <= after ||
+			page.LastID != "" && id <= page.LastID {
 			return QueuePage{}, corrupt()
 		}
 		page.Entries = append(
@@ -99,23 +102,32 @@ func (repository *Repository) ReadCandidate(
 		return Candidate{}, err
 	}
 	item := view.Item.Item
-	decisionOnly := item.Placement.Executor == workexecution.Controller && slices.Contains(decisions, item.Operation)
+	decisionOnly := item.Placement.Executor == workexecution.Controller &&
+		slices.Contains(decisions, item.Operation)
 	if decisionOnly && (identity.Executor != workexecution.Controller || item.AttemptNumber != 0) {
-		return Candidate{}, invalid("Controller decision has invalid placement or an execution attempt")
+		return Candidate{}, invalid(
+			"Controller decision has invalid placement or an execution attempt",
+		)
 	}
 	direction := workexecution.Forward
-	if item.Cleanup == workexecution.CleanupRequired || item.Cleanup == workexecution.CleanupStopped {
+	if item.Cleanup == workexecution.CleanupRequired ||
+		item.Cleanup == workexecution.CleanupStopped {
 		direction = workexecution.Recovery
 	}
 	if !view.Task.Task.PublicationComplete || item.Input == nil {
 		return waiting(workexecution.Wait{Reason: workexecution.WaitInput}), nil
 	}
-	if item.Phase != workexecution.Ready && !retryWaiting(item) || item.Placement.Executor != identity.Executor ||
+	if item.Phase != workexecution.Ready && !retryWaiting(item) ||
+		item.Placement.Executor != identity.Executor ||
 		item.Placement.HostID != identity.HostID {
 		return Candidate{}, invalid("queue entry does not identify ready work for this executor")
 	}
-	if view.Task.Task.Stop != nil && direction == workexecution.Forward {
-		return Candidate{Stopped: true, Assignment: Assignment{Task: view.Task, Item: view.Item}}, nil
+	if view.Task.Task.Stop != nil && direction == workexecution.Forward &&
+		!workexecution.MoveDiscardGranted(view.Task.Task, view.Item.Item) {
+		return Candidate{
+			Stopped:    true,
+			Assignment: Assignment{Task: view.Task, Item: view.Item},
+		}, nil
 	}
 	// Expiry is an operation decision, not worker admission. Let its owner
 	// settle captured input even when no executor or free slot is available.
@@ -144,23 +156,39 @@ func (repository *Repository) ReadCandidate(
 	if err != nil {
 		return Candidate{}, err
 	}
-	if executor.Identity != identity || !executor.Ready || !slices.Contains(executor.Operations, item.Operation) {
+	if executor.Identity != identity || !executor.Ready ||
+		!slices.Contains(executor.Operations, item.Operation) {
 		return waiting(workexecution.Wait{Reason: workexecution.WaitExecutor}), nil
 	}
 	if !executor.Allows(item.Operation) {
 		return waiting(workexecution.Wait{Reason: workexecution.WaitOperation}), nil
 	}
-	request := Assignment{Task: view.Task, Item: view.Item, QueueRevision: entry.Revision, Direction: direction,
-		ReadRevision: view.ReadRevision, DecisionOnly: decisionOnly,
-		Executor: ExecutorSnapshot{Record: executor, Revision: executorRead.Values[0].ModRevision}}
-	request.Reservations, err = repository.readTaskReservations(ctx, view.Task.Task, view.ReadRevision)
+	request := Assignment{
+		Task:          view.Task,
+		Item:          view.Item,
+		QueueRevision: entry.Revision,
+		Direction:     direction,
+		ReadRevision:  view.ReadRevision,
+		DecisionOnly:  decisionOnly,
+		Executor: ExecutorSnapshot{
+			Record:   executor,
+			Revision: executorRead.Values[0].ModRevision,
+		},
+	}
+	request.Reservations, err = repository.readTaskReservations(
+		ctx,
+		view.Task.Task,
+		view.ReadRevision,
+	)
 	if err != nil {
 		return Candidate{}, err
 	}
 	for _, reservation := range request.Reservations {
 		if owner := reservation.Owner; owner != nil &&
 			(owner.TaskID != item.TaskID || owner.Intent != view.Task.Task.Intent) {
-			return waiting(workexecution.Wait{Reason: workexecution.WaitReservation, TaskID: owner.TaskID}), nil
+			return waiting(
+				workexecution.Wait{Reason: workexecution.WaitReservation, TaskID: owner.TaskID},
+			), nil
 		}
 	}
 	dependencies := item.Dependencies
@@ -200,7 +228,8 @@ func (repository *Repository) ReadCandidate(
 		if err != nil || dependency.ID != dependencyID || dependency.TaskID != item.TaskID {
 			return Candidate{}, corrupt()
 		}
-		if dependency.Phase != workexecution.Settled || dependency.Outcome != workexecution.Succeeded {
+		if dependency.Phase != workexecution.Settled ||
+			dependency.Outcome != workexecution.Succeeded {
 			return waiting(
 				workexecution.Wait{
 					Reason:     workexecution.WaitDependency,
@@ -209,7 +238,10 @@ func (repository *Repository) ReadCandidate(
 				},
 			), nil
 		}
-		request.Dependencies = append(request.Dependencies, ItemSnapshot{Item: dependency, Revision: value.ModRevision})
+		request.Dependencies = append(
+			request.Dependencies,
+			ItemSnapshot{Item: dependency, Revision: value.ModRevision},
+		)
 	}
 	for index, claim := range item.Claims {
 		value := read.Values[len(dependencies)+index]
@@ -240,7 +272,8 @@ func (repository *Repository) ReadCandidate(
 		if fence := read.Values[offset+maximumExecutorCapacity+2]; fence != nil {
 			request.AdmissionRevision = fence.ModRevision
 		}
-		if direction == workexecution.Forward && read.Values[offset+maximumExecutorCapacity+1] != nil {
+		if direction == workexecution.Forward &&
+			read.Values[offset+maximumExecutorCapacity+1] != nil {
 			return waiting(workexecution.Wait{Reason: workexecution.WaitExecutor}), nil
 		}
 		request.HostEffect, err = readHostEffect(
@@ -259,7 +292,8 @@ func (repository *Repository) ReadCandidate(
 			continue
 		}
 		slot, err := recordcodec.Decode[Slot](value.Value, "execution_slot")
-		if err != nil || validateOwner(ClaimOwner{TaskID: slot.TaskID, WorkItemID: slot.WorkItemID}) != nil ||
+		if err != nil ||
+			validateOwner(ClaimOwner{TaskID: slot.TaskID, WorkItemID: slot.WorkItemID}) != nil ||
 			ids.Validate(ids.KindAttempt, slot.AttemptID) != nil {
 			return Candidate{}, corrupt()
 		}

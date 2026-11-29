@@ -65,5 +65,8 @@ func CancellationRestriction(task Task) string {
 	if task.Activation != nil {
 		return "software activation has started; wait for its outcome before another update"
 	}
+	if task.MoveCutover != nil {
+		return "Service Move cutover has started. Wait for source retirement or retry the saved work."
+	}
 	return ""
 }

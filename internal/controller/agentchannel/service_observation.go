@@ -28,6 +28,25 @@ type observationReply struct {
 func (r *Registry) ObserveServices(
 	ctx context.Context, agentID string, targets []*agentpb.ServiceObservationTarget,
 ) (*agentpb.ServiceObservationResult, error) {
+	return r.observeServices(ctx, agentID, 0, [16]byte{}, targets)
+}
+
+// ObserveServicesForProcess requires the same authenticated Agent process
+// selected alongside the authoritative Host and Release records.
+func (r *Registry) ObserveServicesForProcess(
+	ctx context.Context, agentID string, generation uint64, process [16]byte,
+	targets []*agentpb.ServiceObservationTarget,
+) (*agentpb.ServiceObservationResult, error) {
+	if generation == 0 || process == [16]byte{} {
+		return nil, errs.New(errs.KindValidationFailed, "service observation requires a captured Agent process")
+	}
+	return r.observeServices(ctx, agentID, generation, process, targets)
+}
+
+func (r *Registry) observeServices(
+	ctx context.Context, agentID string, generation uint64, process [16]byte,
+	targets []*agentpb.ServiceObservationTarget,
+) (*agentpb.ServiceObservationResult, error) {
 	if ctx == nil || r == nil {
 		return nil, errs.New(errs.KindInternal, "service observation context and registry are required")
 	}
@@ -47,7 +66,9 @@ func (r *Registry) ObserveServices(
 			r.mu.Unlock()
 			return nil, err
 		}
-		if state == nil || r.agents[agentID] != state || !state.online || state.revoked || closed(state.done) {
+		if state == nil || r.agents[agentID] != state || !state.online || state.revoked || closed(state.done) ||
+			generation != 0 &&
+				(state.generation != generation || state.processAuthentication.ProcessGeneration != process) {
 			r.mu.Unlock()
 			return nil, observationUnavailable()
 		}

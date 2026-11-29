@@ -11,7 +11,10 @@ import (
 	apiTypes "github.com/AlanD20/groundplane/pkg/api"
 )
 
-func (c *Client) CreateService(ctx context.Context, input apiTypes.ServiceCreate) (apiTypes.Service, error) {
+func (c *Client) CreateService(
+	ctx context.Context,
+	input apiTypes.ServiceCreate,
+) (apiTypes.Service, error) {
 	client, err := c.generatedHumanClient()
 	if err != nil {
 		return apiTypes.Service{}, err
@@ -60,7 +63,12 @@ func (c *Client) ListServices(
 	}
 	response, err := client.ServiceListWithResponse(ctx, params)
 	if err != nil {
-		return apiTypes.Page[apiTypes.Service]{}, generatedCallError(ctx, http.MethodGet, "/api/v1/services", err)
+		return apiTypes.Page[apiTypes.Service]{}, generatedCallError(
+			ctx,
+			http.MethodGet,
+			"/api/v1/services",
+			err,
+		)
 	}
 	if err := generatedResponseError(
 		http.MethodGet, "/api/v1/services", response.HTTPResponse, response.Body, http.StatusOK,
@@ -100,7 +108,11 @@ func (c *Client) GetService(ctx context.Context, id string) (apiTypes.ServiceDet
 	return result, nil
 }
 
-func (c *Client) EditService(ctx context.Context, id string, input apiTypes.ServiceEdit) (apiTypes.Service, error) {
+func (c *Client) EditService(
+	ctx context.Context,
+	id string,
+	input apiTypes.ServiceEdit,
+) (apiTypes.Service, error) {
 	client, err := c.generatedHumanClient()
 	if err != nil {
 		return apiTypes.Service{}, err
@@ -132,7 +144,11 @@ func (c *Client) EditService(ctx context.Context, id string, input apiTypes.Serv
 	return decodeServiceResponse(http.MethodPatch, path, response.Body)
 }
 
-func (c *Client) RemoveService(ctx context.Context, id string, after []string) (apiTypes.TaskAccepted, error) {
+func (c *Client) RemoveService(
+	ctx context.Context,
+	id string,
+	after []string,
+) (apiTypes.TaskAccepted, error) {
 	client, err := c.generatedHumanClient()
 	if err != nil {
 		return apiTypes.TaskAccepted{}, err
@@ -203,7 +219,41 @@ func (c *Client) RollbackService(
 	return generatedTaskAccepted(http.MethodPost, path, response.Body, response.JSON202)
 }
 
-func (c *Client) StartService(ctx context.Context, id string, after []string) (apiTypes.TaskAccepted, error) {
+func (c *Client) MoveService(
+	ctx context.Context,
+	id string,
+	input apiTypes.ServiceMoveRequest,
+) (apiTypes.TaskAccepted, error) {
+	client, err := c.generatedHumanClient()
+	if err != nil {
+		return apiTypes.TaskAccepted{}, err
+	}
+	path := "/api/v1/services/" + id + "/move"
+	response, err := client.ServiceMoveWithResponse(
+		ctx,
+		id,
+		&generated.ServiceMoveParams{IdempotencyKey: ids.NewULID()},
+		generated.ServiceMoveJSONRequestBody{
+			DestinationHostId: input.DestinationHostID,
+			EdgeHostId:        input.EdgeHostID,
+			SourceReleaseId:   input.SourceReleaseID,
+			After:             optionalServiceStrings(input.After),
+		},
+	)
+	if err != nil {
+		return apiTypes.TaskAccepted{}, generatedCallError(ctx, http.MethodPost, path, err)
+	}
+	if err := generatedResponseError(http.MethodPost, path, response.HTTPResponse, response.Body, http.StatusAccepted); err != nil {
+		return apiTypes.TaskAccepted{}, err
+	}
+	return generatedTaskAccepted(http.MethodPost, path, response.Body, response.JSON202)
+}
+
+func (c *Client) StartService(
+	ctx context.Context,
+	id string,
+	after []string,
+) (apiTypes.TaskAccepted, error) {
 	client, err := c.generatedHumanClient()
 	if err != nil {
 		return apiTypes.TaskAccepted{}, err
@@ -224,7 +274,11 @@ func (c *Client) StartService(ctx context.Context, id string, after []string) (a
 	return generatedTaskAccepted(http.MethodPost, path, response.Body, response.JSON202)
 }
 
-func (c *Client) StopService(ctx context.Context, id string, after []string) (apiTypes.TaskAccepted, error) {
+func (c *Client) StopService(
+	ctx context.Context,
+	id string,
+	after []string,
+) (apiTypes.TaskAccepted, error) {
 	client, err := c.generatedHumanClient()
 	if err != nil {
 		return apiTypes.TaskAccepted{}, err
@@ -245,7 +299,11 @@ func (c *Client) StopService(ctx context.Context, id string, after []string) (ap
 	return generatedTaskAccepted(http.MethodPost, path, response.Body, response.JSON202)
 }
 
-func (c *Client) DestroyService(ctx context.Context, id string, after []string) (apiTypes.TaskAccepted, error) {
+func (c *Client) DestroyService(
+	ctx context.Context,
+	id string,
+	after []string,
+) (apiTypes.TaskAccepted, error) {
 	client, err := c.generatedHumanClient()
 	if err != nil {
 		return apiTypes.TaskAccepted{}, err

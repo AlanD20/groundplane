@@ -8,9 +8,17 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 )
 
-func (owner *AgentWork) PrepareWorkRetry(ctx context.Context, task workqueue.TaskSnapshot, item workqueue.ItemSnapshot,
-	previous workqueue.AttemptSnapshot, revision int64, at time.Time,
+func (owner *AgentWork) PrepareWorkRetry(
+	ctx context.Context,
+	task workqueue.TaskSnapshot,
+	item workqueue.ItemSnapshot,
+	previous workqueue.AttemptSnapshot,
+	revision int64,
+	at time.Time,
 ) (workqueue.Change, error) {
+	if task.Task.Action == workexecution.ActionMove {
+		return owner.move.PrepareWorkRetry(ctx, task, item, previous, revision, at)
+	}
 	view := workqueue.View{Task: task, Item: item, ReadRevision: revision}
 	captured, _, err := owner.inputs.Load(ctx, view)
 	if err != nil {
@@ -24,7 +32,9 @@ func (owner *AgentWork) PrepareWorkRetry(ctx context.Context, task workqueue.Tas
 			return workqueue.Change{}, err
 		}
 		if procedure.Hook != nil {
-			minimum := time.Duration(procedure.Hook.Definition.TimeoutSeconds)*time.Second + 30*time.Second
+			minimum := time.Duration(
+				procedure.Hook.Definition.TimeoutSeconds,
+			)*time.Second + 30*time.Second
 			if minimum > budget {
 				budget = minimum
 			}

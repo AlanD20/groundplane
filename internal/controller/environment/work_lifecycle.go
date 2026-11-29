@@ -20,7 +20,7 @@ func (owner *Work) PrepareWorkRetry(ctx context.Context, task workqueue.TaskSnap
 			"environment provisioning still has an active execution or expired history",
 		)
 	}
-	if _, _, err := owner.records.Load(ctx, view); err != nil {
+	if _, _, err := owner.loadProcedure(ctx, view); err != nil {
 		return workqueue.Change{}, err
 	}
 	if item.Item.AttemptNumber != 0 &&
@@ -59,7 +59,7 @@ func (owner *Work) PrepareWorkRetry(ctx context.Context, task workqueue.TaskSnap
 				return workqueue.Change{}, errs.New(errs.KindTaskNotRetryable, "inspect retained environment helpers before retrying creation")
 			}
 		}
-		state, err = owner.records.PrepareResourceRetry(ctx, view)
+		state, err = owner.prepareResourceRetry(ctx, view)
 		if err != nil {
 			return workqueue.Change{}, err
 		}
@@ -148,7 +148,7 @@ func (owner *Work) RetireWork(
 			"environment execution history is not ready for collection",
 		)
 	}
-	_, capture, err := owner.records.Load(ctx, view)
+	_, capture, err := owner.loadProcedure(ctx, view)
 	if err != nil {
 		return false, workqueue.Change{}, err
 	}

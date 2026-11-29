@@ -34,7 +34,9 @@ func RemoteAppliedKey(hostID, networkID string) string {
 
 // appliedNetworkHost classifies an already selected Host. It never selects a
 // placement or falls back from an unenrolled Host to the local installation.
-func (repository *InputRepository) appliedNetworkHost(ctx context.Context, executor workexecution.Identity,
+func (repository *InputRepository) appliedNetworkHost(
+	ctx context.Context,
+	executor workexecution.Identity,
 	revision int64,
 ) (bool, []keyvalue.Condition, error) {
 	if executor.Validate() != nil || executor.Executor != workexecution.Agent || revision <= 0 {
@@ -44,7 +46,9 @@ func (repository *InputRepository) appliedNetworkHost(ctx context.Context, execu
 	if err != nil {
 		return false, nil, err
 	}
-	guards := []keyvalue.Condition{{Key: hostbindings.LocalIdentityKey(), ModRevision: local.Revision}}
+	guards := []keyvalue.Condition{
+		{Key: hostbindings.LocalIdentityKey(), ModRevision: local.Revision},
+	}
 	if local.Record == executor.HostID {
 		return false, guards, nil
 	}
@@ -70,29 +74,48 @@ func (repository *InputRepository) appliedNetworkHost(ctx context.Context, execu
 		return false, nil, err
 	}
 	if host.Agent == nil || host.Agent.AgentID != executor.AgentID {
-		return false, nil, conflict("Network observation is outside the active remote Agent enrollment")
+		return false, nil, conflict(
+			"Network observation is outside the active remote Agent enrollment",
+		)
 	}
 	guards = append(guards, binding.Conditions...)
-	return true, append(guards, keyvalue.Condition{Key: hostKey, ModRevision: value.ModRevision}), nil
+	return true, append(
+		guards,
+		keyvalue.Condition{Key: hostKey, ModRevision: value.ModRevision},
+	), nil
 }
 
-func (repository *InputRepository) prepareRemoteApplied(ctx context.Context, view workqueue.ResumeView,
-	input *agentpb.NetworkWorkInput, absent, preserve bool, observedAt time.Time, evidence workexecution.Input,
+func (repository *InputRepository) prepareRemoteApplied(
+	ctx context.Context,
+	view workqueue.ResumeView,
+	input *agentpb.NetworkWorkInput,
+	absent, preserve bool,
+	observedAt time.Time,
+	evidence workexecution.Input,
 	guards []keyvalue.Condition,
 ) (workqueue.Change, error) {
 	task, item, attempt := view.Work.Task.Task, view.Work.Item.Item, view.Attempt.Attempt
-	if task.Action != workexecution.ActionDeploy || ids.Validate(ids.KindService, task.TargetID) != nil ||
+	if task.Action != workexecution.ActionDeploy && task.Action != workexecution.ActionMove ||
+		ids.Validate(ids.KindService, task.TargetID) != nil ||
 		task.Scope.Validate() != nil || task.Scope.TenantID == "" || task.Scope.EnvironmentID != input.EnvironmentId ||
 		task.ID != item.TaskID || item.Operation != workexecution.Network || item.TargetID != input.NetworkId ||
 		!view.ActiveAttempt || !view.CanSettleResult() || workexecution.ValidateDelivery(item, attempt) != nil ||
 		input.Action != agentpb.NetworkWorkAction_NETWORK_WORK_ACTION_ENSURE || preserve ||
 		absent && attempt.Direction != workexecution.Recovery {
-		return workqueue.Change{}, conflict("remote Network observation requires captured direct Deploy ENSURE work")
+		return workqueue.Change{}, conflict(
+			"remote Network observation requires captured direct Release ENSURE work",
+		)
 	}
 	expected := AppliedRemoteNetwork{
-		AppliedNetwork: AppliedNetwork{NetworkID: input.NetworkId, EnvironmentID: input.EnvironmentId,
-			HostID: attempt.Executor.HostID, DockerName: input.DockerName, Input: attempt.Input,
-			IntentSHA256: hex.EncodeToString(input.IntentSha256), ObservedAt: observedAt},
+		AppliedNetwork: AppliedNetwork{
+			NetworkID:     input.NetworkId,
+			EnvironmentID: input.EnvironmentId,
+			HostID:        attempt.Executor.HostID,
+			DockerName:    input.DockerName,
+			Input:         attempt.Input,
+			IntentSHA256:  hex.EncodeToString(input.IntentSha256),
+			ObservedAt:    observedAt,
+		},
 		Executor: attempt.Executor, TaskID: attempt.TaskID, WorkItemID: attempt.WorkItemID,
 		AttemptID: attempt.ID, Evidence: evidence,
 	}
@@ -114,13 +137,19 @@ func (repository *InputRepository) prepareRemoteApplied(ctx context.Context, vie
 		if saved.HostID != expected.HostID || saved.EnvironmentID != expected.EnvironmentID ||
 			saved.NetworkID != expected.NetworkID || saved.DockerName != expected.DockerName ||
 			saved.Executor.Generation > expected.Executor.Generation ||
-			saved.Executor.Generation == expected.Executor.Generation && saved.Executor != expected.Executor ||
+			saved.Executor.Generation == expected.Executor.Generation &&
+				saved.Executor != expected.Executor ||
 			saved.ObservedAt.After(observedAt) {
-			return workqueue.Change{}, conflict("remote Network completion would replace differently owned storage")
+			return workqueue.Change{}, conflict(
+				"remote Network completion would replace differently owned storage",
+			)
 		}
 	}
 	change := workqueue.Change{
-		Conditions: append(guards, keyvalue.Condition{Key: key, ModRevision: keyvalue.RevisionOf(value)}),
+		Conditions: append(
+			guards,
+			keyvalue.Condition{Key: key, ModRevision: keyvalue.RevisionOf(value)},
+		),
 	}
 	if absent {
 		change.Mutations = []keyvalue.Mutation{{Type: keyvalue.MutationDelete, Key: key}}
@@ -167,11 +196,15 @@ func decodeRemoteApplied(raw []byte) (AppliedRemoteNetwork, error) {
 
 // ReadRemoteApplied selects only this destination and the exact currently
 // registered Agent generation at the caller's fixed storage revision.
-func (repository *InputRepository) ReadRemoteApplied(ctx context.Context, executor workexecution.Identity,
-	environmentID, networkID string, revision int64,
+func (repository *InputRepository) ReadRemoteApplied(
+	ctx context.Context,
+	executor workexecution.Identity,
+	environmentID, networkID string,
+	revision int64,
 ) (keyvalue.Versioned[AppliedRemoteNetwork], []keyvalue.Condition, error) {
 	var result keyvalue.Versioned[AppliedRemoteNetwork]
-	if ids.Validate(ids.KindEnvironment, environmentID) != nil || ids.Validate(ids.KindNetwork, networkID) != nil {
+	if ids.Validate(ids.KindEnvironment, environmentID) != nil ||
+		ids.Validate(ids.KindNetwork, networkID) != nil {
 		return result, nil, conflict("remote Network observation scope is invalid")
 	}
 	remote, guards, err := repository.appliedNetworkHost(ctx, executor, revision)
@@ -179,9 +212,16 @@ func (repository *InputRepository) ReadRemoteApplied(ctx context.Context, execut
 		return result, nil, err
 	}
 	if !remote {
-		return result, nil, conflict("destination Network observation requires an enrolled remote Host")
+		return result, nil, conflict(
+			"destination Network observation requires an enrolled remote Host",
+		)
 	}
-	key, executorKey := RemoteAppliedKey(executor.HostID, networkID), workqueue.ExecutorKey(executor)
+	key, executorKey := RemoteAppliedKey(
+		executor.HostID,
+		networkID,
+	), workqueue.ExecutorKey(
+		executor,
+	)
 	read, err := repository.read(ctx, []string{key, executorKey}, revision)
 	if err != nil {
 		return result, nil, err
@@ -209,8 +249,11 @@ func (repository *InputRepository) ReadRemoteApplied(ctx context.Context, execut
 	if err != nil {
 		return result, nil, err
 	}
-	if record.Executor != executor || record.EnvironmentID != environmentID || record.NetworkID != networkID {
-		return result, nil, conflict("destination Network observation differs from its Host, Environment, or Agent")
+	if record.Executor != executor || record.EnvironmentID != environmentID ||
+		record.NetworkID != networkID {
+		return result, nil, conflict(
+			"destination Network observation differs from its Host, Environment, or Agent",
+		)
 	}
 	result.Record, result.Revision = record, value.ModRevision
 	return result, guards, nil

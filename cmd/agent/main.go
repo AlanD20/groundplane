@@ -25,6 +25,34 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) == 2 && os.Args[1] == hostcommands.PrivateIngressOriginArgument {
+		if err := hostcommands.RunPrivateIngressOrigin(ctx); err != nil {
+			fmt.Fprintln(os.Stderr, "agent private ingress origin:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == hostcommands.PrivateIngressEdgeArgument {
+		if err := hostcommands.RunPrivateIngressEdge(ctx); err != nil {
+			fmt.Fprintln(os.Stderr, "agent private ingress edge:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == hostcommands.PrivateIngressEdgeProbeArgument {
+		if err := hostcommands.RunPrivateIngressEdgeProbe(ctx, os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "agent private edge observation:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == hostcommands.PrivateIngressEdgeOriginReadinessArgument {
+		if err := hostcommands.RunPrivateIngressEdgeOriginReadiness(ctx, os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "agent private edge origin readiness:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == hostcommands.ResolverWorkHelperArgument {
 		if err := hostcommands.RunResolverWorkHelper(ctx, os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "agent DNS resolver helper:", err)
@@ -172,6 +200,13 @@ func main() {
 	configPath := app.DefaultAgentConfigPath
 	if v := os.Getenv("GROUNDPLANE_AGENT_CONFIG"); v != "" {
 		configPath = v
+	}
+	if len(os.Args) == 2 && os.Args[1] == remoteagentplatform.PrivateIngressBootstrapArgument {
+		if err := remoteagentplatform.BootstrapPrivateIngress(ctx, configPath); err != nil {
+			fmt.Fprintln(os.Stderr, "agent private ingress bootstrap:", err)
+			os.Exit(1)
+		}
+		return
 	}
 	if len(os.Args) == 2 && os.Args[1] == remoteagentplatform.VerifyInstallArgument {
 		if err := remoteagentplatform.VerifyInstall(ctx, configPath, os.Stdout); err != nil {

@@ -80,6 +80,7 @@ type executionExchange interface {
 type activeExecution struct {
 	publicIngress        *agentpb.PublicIngressAssignment
 	remoteImage          *agentpb.RemoteImageAssignment
+	privateOrigin        *agentpb.PrivateOriginAssignment
 	resolver             *agentpb.ResolverWorkAssignment
 	backing              *agentpb.BackingProvisionAssignment
 	environmentProvision *agentpb.EnvironmentProvisionAssignment
@@ -113,6 +114,7 @@ type activeExecution struct {
 type executionWorkers struct {
 	publicIngress   *ingressruntime.Executor
 	remoteImage     *remotefetchruntime.Executor
+	privateOrigin   *ingressruntime.PrivateOriginExecutor
 	resolvers       *resolverruntime.Executor
 	backings        *backingruntime.Executor
 	environments    *environmentruntime.Executor
@@ -270,7 +272,7 @@ func (workers *executionWorkers) consume(output executionOutput) error {
 	if !workexecution.SameAssignment(active.attempt, output.attempt) {
 		return errs.New(errs.KindStateConflict, "operation result differs from its local execution slot")
 	}
-	if active.publicIngress != nil || active.remoteImage != nil {
+	if active.publicIngress != nil || active.remoteImage != nil || active.privateOrigin != nil {
 		workers.retireLocalExecution(output.attempt.WorkItemID)
 		return nil
 	}

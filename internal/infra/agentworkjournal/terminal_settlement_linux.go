@@ -111,11 +111,30 @@ func (record *attemptRecord) applyTerminalReceipt(
 			return conflict()
 		}
 		record.PublicIngress.Receipt = &terminal
+	case "private_origin_result":
+		if record.PrivateOrigin == nil {
+			return conflict()
+		}
+		_, report, err := ingressexecution.DecodePrivateOriginReport(
+			request.GetPrivateOriginResultRequest(),
+			record.Attempt.Executor,
+		)
+		if err != nil {
+			return err
+		}
+		expected, err := ingressexecution.PrivateOriginResultReference(record.Attempt, report)
+		if err != nil || terminal.Result == nil || *terminal.Result != expected {
+			return conflict()
+		}
+		record.PrivateOrigin.Receipt = &terminal
 	case "remote_image_result":
 		if record.RemoteImage == nil {
 			return conflict()
 		}
-		_, localID, err := remotefetch.DecodeReport(request.GetRemoteImageResultRequest(), record.Attempt.Executor)
+		_, localID, err := remotefetch.DecodeReport(
+			request.GetRemoteImageResultRequest(),
+			record.Attempt.Executor,
+		)
 		if err != nil {
 			return err
 		}
@@ -141,7 +160,9 @@ func (record *attemptRecord) applyTerminalReceipt(
 		if record.Backing == nil || record.Backing.Failure == nil {
 			return conflict()
 		}
-		record.Backing.Failure.Receipt, record.Backing.Failure.Evidence = &terminal, slices.Clone(failure)
+		record.Backing.Failure.Receipt, record.Backing.Failure.Evidence = &terminal, slices.Clone(
+			failure,
+		)
 	case "backing_recovery":
 		if record.BackingRecovery == nil {
 			return conflict()
@@ -158,7 +179,11 @@ func (record *attemptRecord) applyTerminalReceipt(
 		}
 		record.Backup.Completion = &terminal
 		if kind == "backup_failure" {
-			raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(reply.GetBackupWorkFailureAck())
+			raw, err := proto.MarshalOptions{
+				Deterministic: true,
+			}.Marshal(
+				reply.GetBackupWorkFailureAck(),
+			)
 			if err != nil {
 				return invalid()
 			}
@@ -202,7 +227,9 @@ func (record *attemptRecord) applyTerminalReceipt(
 		if record.Lifecycle == nil || record.Lifecycle.Failure == nil {
 			return conflict()
 		}
-		record.Lifecycle.Failure.Receipt, record.Lifecycle.Failure.Evidence = &terminal, slices.Clone(failure)
+		record.Lifecycle.Failure.Receipt, record.Lifecycle.Failure.Evidence = &terminal, slices.Clone(
+			failure,
+		)
 	case "lifecycle_recovery":
 		if record.LifecycleRecovery == nil {
 			return conflict()
@@ -217,7 +244,9 @@ func (record *attemptRecord) applyTerminalReceipt(
 		if record.AttachProvisionFailure == nil {
 			return conflict()
 		}
-		record.AttachProvisionFailure.Receipt, record.AttachProvisionFailure.Evidence = &terminal, slices.Clone(failure)
+		record.AttachProvisionFailure.Receipt, record.AttachProvisionFailure.Evidence = &terminal, slices.Clone(
+			failure,
+		)
 	case "attach_provision_recovery":
 		if record.AttachProvisionRecovery == nil {
 			return conflict()
@@ -247,9 +276,13 @@ func (record *attemptRecord) applyTerminalReceipt(
 		record.Component.Completion = &terminal
 	case "component_failure":
 		if record.Component != nil && record.Component.Failure != nil {
-			record.Component.Failure.Receipt, record.Component.Failure.Evidence = &terminal, slices.Clone(failure)
+			record.Component.Failure.Receipt, record.Component.Failure.Evidence = &terminal, slices.Clone(
+				failure,
+			)
 		} else if record.ComponentRecovery != nil && record.ComponentRecovery.Failure != nil {
-			record.ComponentRecovery.Failure.Receipt, record.ComponentRecovery.Failure.Evidence = &terminal, slices.Clone(failure)
+			record.ComponentRecovery.Failure.Receipt, record.ComponentRecovery.Failure.Evidence = &terminal, slices.Clone(
+				failure,
+			)
 		} else {
 			return conflict()
 		}
@@ -265,9 +298,13 @@ func (record *attemptRecord) applyTerminalReceipt(
 		record.Network.Completion = &terminal
 	case "network_failure":
 		if record.Network != nil && record.Network.Failure != nil {
-			record.Network.Failure.Receipt, record.Network.Failure.Evidence = &terminal, slices.Clone(failure)
+			record.Network.Failure.Receipt, record.Network.Failure.Evidence = &terminal, slices.Clone(
+				failure,
+			)
 		} else if record.NetworkRecovery != nil && record.NetworkRecovery.Failure != nil {
-			record.NetworkRecovery.Failure.Receipt, record.NetworkRecovery.Failure.Evidence = &terminal, slices.Clone(failure)
+			record.NetworkRecovery.Failure.Receipt, record.NetworkRecovery.Failure.Evidence = &terminal, slices.Clone(
+				failure,
+			)
 		} else {
 			return conflict()
 		}
@@ -283,9 +320,13 @@ func (record *attemptRecord) applyTerminalReceipt(
 		record.Volume.Completion = &terminal
 	case "volume_failure":
 		if record.Volume != nil && record.Volume.Failure != nil {
-			record.Volume.Failure.Receipt, record.Volume.Failure.Evidence = &terminal, slices.Clone(failure)
+			record.Volume.Failure.Receipt, record.Volume.Failure.Evidence = &terminal, slices.Clone(
+				failure,
+			)
 		} else if record.VolumeRecovery != nil && record.VolumeRecovery.Failure != nil {
-			record.VolumeRecovery.Failure.Receipt, record.VolumeRecovery.Failure.Evidence = &terminal, slices.Clone(failure)
+			record.VolumeRecovery.Failure.Receipt, record.VolumeRecovery.Failure.Evidence = &terminal, slices.Clone(
+				failure,
+			)
 		} else {
 			return conflict()
 		}
@@ -303,7 +344,9 @@ func (record *attemptRecord) applyTerminalReceipt(
 		if record.AttachFailure == nil {
 			return conflict()
 		}
-		record.AttachFailure.Receipt, record.AttachFailure.Evidence = &terminal, slices.Clone(failure)
+		record.AttachFailure.Receipt, record.AttachFailure.Evidence = &terminal, slices.Clone(
+			failure,
+		)
 	case "attach_recovery_completion":
 		if record.AttachRecovery == nil {
 			return conflict()
@@ -318,7 +361,9 @@ func (record *attemptRecord) applyTerminalReceipt(
 		if record.EnvironmentFailure == nil {
 			return conflict()
 		}
-		record.EnvironmentFailure.Receipt, record.EnvironmentFailure.Evidence = &terminal, slices.Clone(failure)
+		record.EnvironmentFailure.Receipt, record.EnvironmentFailure.Evidence = &terminal, slices.Clone(
+			failure,
+		)
 	case "script_completion":
 		record.ScriptCompletion = &terminal
 	case "script_recovery_completion":
@@ -332,7 +377,10 @@ func (record *attemptRecord) applyTerminalReceipt(
 		}
 		record.ScriptFailure.Receipt = &terminal
 	case "release_completion":
-		receipt := &releaseexecution.CompletionReceipt{Outcome: terminal.Outcome, FinishedAt: *terminal.FinishedAt}
+		receipt := &releaseexecution.CompletionReceipt{
+			Outcome:    terminal.Outcome,
+			FinishedAt: *terminal.FinishedAt,
+		}
 		if record.Recovery != nil {
 			record.Recovery.Completion = receipt
 		} else {

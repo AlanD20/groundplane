@@ -1,5 +1,6 @@
 import {
   ArrowUpCircle,
+  ArrowRightLeft,
   DatabaseBackup,
   Download,
   History,
@@ -20,6 +21,7 @@ import type { TaskStatus, TaskType } from "@/lib/types";
 
 const ICONS: Record<TaskType, React.ReactNode> = {
   deploy: <ArrowUpCircle />,
+  move: <ArrowRightLeft />,
   rollback: <History />,
   backup: <DatabaseBackup />,
   backup_prune: <Trash2 />,

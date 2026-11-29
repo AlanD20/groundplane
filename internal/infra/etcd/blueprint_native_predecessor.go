@@ -17,6 +17,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	domain "github.com/AlanD20/groundplane/internal/core/release"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
@@ -117,7 +118,27 @@ func (ledger *ReleaseLedger) blueprintNativePredecessorConditions(
 	if err != nil {
 		return nil, err
 	}
-	_, err = resolveBlueprintNativePredecessors(references, []releaserender.ReleaseTaskRenderMember{member})
+	if evidence.Work.Task.Task.Action == workexecution.ActionMove {
+		request, guard, err := ledger.ReadDirectReleasePreparation(ctx, evidence.Work)
+		if err != nil {
+			return nil, err
+		}
+		if request.Move == nil || request.Intent.ID != member.Intent.ID ||
+			references[0].Serving != nil || references[0].RuntimeRevision != 0 {
+			return nil, releases.CorruptReleaseRecord()
+		}
+		if _, err := resolveBlueprintNativePredecessors(
+			references, []releaserender.ReleaseTaskRenderMember{member}, request.Move.Reservation.SourceReleaseID,
+		); err != nil {
+			return nil, err
+		}
+		capture, err := ledger.loadMoveLaunchAuthority(ctx, evidence.Work, request)
+		if err != nil {
+			return nil, err
+		}
+		return append(append(conditions, guard), capture.conditions...), nil
+	}
+	_, err = resolveBlueprintNativePredecessors(references, []releaserender.ReleaseTaskRenderMember{member}, "")
 	if err != nil {
 		return nil, err
 	}

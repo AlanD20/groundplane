@@ -63,6 +63,7 @@ type metadataSnapshot struct {
 	readRevision        int64
 	dependencyDigest    [sha256.Size]byte
 	runtimeCondition    *keyvalue.Condition
+	initialConditions   []keyvalue.Condition
 }
 
 func loadSnapshot(ctx context.Context, store Store, environmentID string) (metadataSnapshot, error) {
@@ -107,6 +108,7 @@ func loadSnapshot(ctx context.Context, store Store, environmentID string) (metad
 	var owned environmentprojection.EnvironmentOwnedIdentities
 	var dependencyDigest [sha256.Size]byte
 	var runtimeCondition *keyvalue.Condition
+	var initialConditions []keyvalue.Condition
 	if found {
 		if state.Values[1] == nil {
 			return metadataSnapshot{}, errs.New(errs.KindInternal, "Desired authoring seal is unavailable")
@@ -159,13 +161,22 @@ func loadSnapshot(ctx context.Context, store Store, environmentID string) (metad
 		if err != nil {
 			return metadataSnapshot{}, err
 		}
+		components, specs, conditions, err := initialComponents(ctx, store, environmentID, current.ReadRevision)
+		if err != nil {
+			return metadataSnapshot{}, err
+		}
+		empty.Components = components
+		initialConditions = conditions
 		projection = &empty
 		owned, err = environmentprojection.OwnedIdentitiesFromProjection(empty)
 		if err != nil {
 			return metadataSnapshot{}, err
 		}
 		current.Record = environmentprojection.EnvironmentDesiredInput{EnvironmentID: environmentID, RenderGeneration: 1,
-			Input: core.BlueprintDesiredInput{NormalizedCompose: append([]byte(nil), projection.NormalizedCompose...), NetworkPool: environment.NetworkPool}}
+			Input: core.BlueprintDesiredInput{
+				NormalizedCompose: append([]byte(nil), projection.NormalizedCompose...),
+				NetworkPool:       environment.NetworkPool, Components: specs,
+			}}
 	}
 	input := environmentprojection.CloneEnvironmentDesiredInput(current.Record)
 	baseRevisionID := input.RevisionID
@@ -177,7 +188,7 @@ func loadSnapshot(ctx context.Context, store Store, environmentID string) (metad
 		input: input, projection: projection, owned: owned, environment: environment,
 		baseRevisionID: baseRevisionID, headRevision: current.Revision,
 		environmentRevision: state.Values[0].ModRevision, readRevision: current.ReadRevision,
-		dependencyDigest: dependencyDigest, runtimeCondition: runtimeCondition,
+		dependencyDigest: dependencyDigest, runtimeCondition: runtimeCondition, initialConditions: initialConditions,
 	}, nil
 }
 
@@ -214,6 +225,7 @@ func (snapshot metadataSnapshot) stage(
 	if snapshot.runtimeCondition != nil {
 		staged.Conditions = append(staged.Conditions, *snapshot.runtimeCondition)
 	}
+	staged.Conditions = append(staged.Conditions, snapshot.initialConditions...)
 	return staged, nil
 }
 

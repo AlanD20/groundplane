@@ -22,7 +22,9 @@ type Continuation struct {
 	Restored *workexecution.Attempt `json:"restored,omitempty"`
 }
 
-func (continuation Continuation) Completed(input *agentpb.ServiceLifecycleWorkInput) ([]Receipt, error) {
+func (continuation Continuation) Completed(
+	input *agentpb.ServiceLifecycleWorkInput,
+) ([]Receipt, error) {
 	source := continuation.Source
 	if err := source.Validate(input); err != nil {
 		return nil, err
@@ -53,12 +55,25 @@ func (continuation Continuation) Completed(input *agentpb.ServiceLifecycleWorkIn
 		return nil, invalid()
 	}
 	attempt, report := *continuation.Inspector, *continuation.Inspection
-	if attempt.FinishedAt == nil || attempt.Result == nil || attempt.Outcome != workexecution.Succeeded ||
-		!report.BoundaryCompleted() || report.ObservedAt.After(*attempt.FinishedAt) {
+	if attempt.FinishedAt == nil || attempt.Result == nil || !report.ExecutionStopped ||
+		report.ObservedAt.After(*attempt.FinishedAt) {
 		return nil, invalid()
 	}
 	_, evidence, err := EncodeRecoveryReport(attempt, input, source, report)
 	if err != nil || evidence != *attempt.Result {
+		return nil, invalid()
+	}
+	if report.Receipt == nil {
+		// Only host-local removal can retry an unfinished captured stage after
+		// inspection proved its previous execution stopped. Keep the complete
+		// prefix and require a new guarded effect for the current member.
+		if input.Action != agentpb.ServiceLifecycleAction_SERVICE_LIFECYCLE_ACTION_DESTROY ||
+			input.Hook != nil || attempt.Outcome != workexecution.Failed {
+			return nil, invalid()
+		}
+		return completed, nil
+	}
+	if attempt.Outcome != workexecution.Succeeded {
 		return nil, invalid()
 	}
 	return append(completed, *report.Receipt), nil
@@ -80,13 +95,18 @@ func (continuation Continuation) ValidateFor(
 	}
 	if attempt.Validate() != nil || attempt.Direction != workexecution.Forward || attempt.TaskID != prior.TaskID ||
 		attempt.WorkItemID != prior.WorkItemID || attempt.Input != prior.Input || attempt.Number <= prior.Number ||
-		attempt.Executor.HostID != prior.Executor.HostID || prior.FinishedAt == nil || attempt.AssignedAt.Before(*prior.FinishedAt) {
+		attempt.Executor.HostID != prior.Executor.HostID ||
+		prior.FinishedAt == nil ||
+		attempt.AssignedAt.Before(*prior.FinishedAt) {
 		return invalid()
 	}
 	return nil
 }
 
-func EncodeContinuation(input *agentpb.ServiceLifecycleWorkInput, continuation Continuation) ([]byte, error) {
+func EncodeContinuation(
+	input *agentpb.ServiceLifecycleWorkInput,
+	continuation Continuation,
+) ([]byte, error) {
 	if _, err := continuation.Completed(input); err != nil {
 		return nil, err
 	}
@@ -101,7 +121,10 @@ func EncodeContinuation(input *agentpb.ServiceLifecycleWorkInput, continuation C
 	return raw, nil
 }
 
-func DecodeContinuation(input *agentpb.ServiceLifecycleWorkInput, raw []byte) (Continuation, error) {
+func DecodeContinuation(
+	input *agentpb.ServiceLifecycleWorkInput,
+	raw []byte,
+) (Continuation, error) {
 	if len(raw) == 0 || len(raw) > 2*MaximumRecoveryBytes {
 		return Continuation{}, invalid()
 	}

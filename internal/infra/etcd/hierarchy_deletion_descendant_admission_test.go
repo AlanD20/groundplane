@@ -7,9 +7,11 @@ import (
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	testhierarchy "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	testhierarchydeletion "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchydeletion"
 	testkeyvalue "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
@@ -25,6 +27,7 @@ func TestHierarchyDeletionRejectsDescendantDeletionAuthority(t *testing.T) {
 		project    bool
 		concurrent bool
 		available  bool
+		reserve    bool
 	}{
 		{name: "project", kind: testhierarchydeletion.HierarchyDeletionTargetProject, op: testhierarchydeletion.HierarchyDeletionOperationProject},
 		{name: "tenant", kind: testhierarchydeletion.HierarchyDeletionTargetTenant, op: testhierarchydeletion.HierarchyDeletionOperationTenant},
@@ -38,6 +41,14 @@ func TestHierarchyDeletionRejectsDescendantDeletionAuthority(t *testing.T) {
 			op: testhierarchydeletion.HierarchyDeletionOperationProject, available: true},
 		{name: "available_tenant", kind: testhierarchydeletion.HierarchyDeletionTargetTenant,
 			op: testhierarchydeletion.HierarchyDeletionOperationTenant, available: true},
+		{name: "reservation_blocks_project", kind: testhierarchydeletion.HierarchyDeletionTargetProject,
+			op: testhierarchydeletion.HierarchyDeletionOperationProject, reserve: true, concurrent: true},
+		{name: "reservation_blocks_tenant", kind: testhierarchydeletion.HierarchyDeletionTargetTenant,
+			op: testhierarchydeletion.HierarchyDeletionOperationTenant, reserve: true, concurrent: true},
+		{name: "project_deletion_blocks_reservation", kind: testhierarchydeletion.HierarchyDeletionTargetProject,
+			op: testhierarchydeletion.HierarchyDeletionOperationProject, reserve: true, available: true},
+		{name: "tenant_deletion_blocks_reservation", kind: testhierarchydeletion.HierarchyDeletionTargetTenant,
+			op: testhierarchydeletion.HierarchyDeletionOperationTenant, reserve: true, available: true},
 	} {
 		t.Run(target.name, func(t *testing.T) {
 			t.Parallel()
@@ -94,6 +105,19 @@ func TestHierarchyDeletionRejectsDescendantDeletionAuthority(t *testing.T) {
 				_, childErr := captureHierarchyDeletionFixture(ctx, journal, child)
 				return childErr
 			}
+			var reservation workqueue.Change
+			if target.reserve {
+				scope := workexecution.Scope{TenantID: tenant.ID, ProjectID: project.ID, EnvironmentID: environment.ID}
+				reservation = stageHierarchyReservationFixture(t, store, scope, now)
+				defer testkeyvalue.ClearMutationValues(reservation.Mutations)
+				startChild = func() error {
+					result, err := store.Transact(ctx, reservation.Conditions, reservation.Mutations)
+					if err == nil && !result.Succeeded {
+						return errs.New(errs.KindStateConflict, "could not reserve fixture Environment")
+					}
+					return err
+				}
+			}
 			raceStore := &descendantDeletionRaceStore{memoryHierarchyStore: store}
 			if target.concurrent {
 				raceStore.before = startChild
@@ -117,6 +141,15 @@ func TestHierarchyDeletionRejectsDescendantDeletionAuthority(t *testing.T) {
 				if err != nil {
 					t.Fatalf("Begin(available parent) error = %v", err)
 				}
+				if target.reserve {
+					if err := startChild(); !isKind(err, errs.KindStateConflict) {
+						t.Fatalf("reservation after deletion unexpectedly proceeded: %v", err)
+					}
+					key := workqueue.TaskReservationKey(workexecution.Claim{ScopeID: environment.ID})
+					if result, err := store.Get(ctx, key); err != nil || result.Entry != nil {
+						t.Fatalf("losing reservation changed Environment exclusion: %+v/%v", result, err)
+					}
+				}
 				return
 			}
 			if target.concurrent {
@@ -131,11 +164,57 @@ func TestHierarchyDeletionRejectsDescendantDeletionAuthority(t *testing.T) {
 					t.Fatalf("blocked %s deletion wrote %s = %#v/%v", target.name, key, result, getErr)
 				}
 			}
-			if _, err = journal.OperationByTask(ctx, child.TaskID); err != nil {
+			if target.reserve {
+				key := workqueue.TaskReservationKey(workexecution.Claim{ScopeID: environment.ID})
+				if result, err := store.Get(ctx, key); err != nil || result.Entry == nil {
+					t.Fatalf("winning reservation lost Environment exclusion: %+v/%v", result, err)
+				}
+			} else if _, err = journal.OperationByTask(ctx, child.TaskID); err != nil {
 				t.Fatalf("child deletion authority lost: %v", err)
 			}
 		})
 	}
+}
+
+func stageHierarchyReservationFixture(t *testing.T, store *memoryHierarchyStore, scope workexecution.Scope,
+	at time.Time,
+) workqueue.Change {
+	t.Helper()
+	intent := workexecution.Input{ID: ids.New(ids.KindPlan), SHA256: strings.Repeat("a", 64)}
+	task := workexecution.Task{
+		ID: ids.New(ids.KindTask), Scope: scope, Actor: workexecution.OperatorActor, Action: workexecution.ActionDeploy,
+		TargetID: ids.New(ids.KindReleaseGroup), TargetName: "fixture", AcceptedIntent: &intent,
+		CreatedAt: at, UpdatedAt: at, Deadline: at.Add(time.Hour),
+	}
+	raw, err := workqueue.EncodeTask(task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := workqueue.TaskKey(task.ID)
+	result, err := store.Transact(t.Context(), []testkeyvalue.Condition{{Key: key}},
+		[]testkeyvalue.Mutation{{Type: testkeyvalue.MutationPut, Key: key, Value: raw}})
+	if err != nil || !result.Succeeded {
+		t.Fatalf("could not publish accepted Task: %+v/%v", result, err)
+	}
+	prepared := task
+	prepared.Intent = workexecution.Input{ID: ids.New(ids.KindPlan), SHA256: strings.Repeat("b", 64)}
+	prepared.ExpectedItems = 1
+	change, err := workqueue.PrepareAcceptedTaskReservation(
+		workqueue.TaskSnapshot{Task: task, Revision: result.Revision},
+		prepared,
+		workexecution.Claim{ScopeID: scope.EnvironmentID},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	promoted, err := workqueue.EncodeTask(prepared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change.Mutations = append(change.Mutations,
+		testkeyvalue.Mutation{Type: testkeyvalue.MutationPut, Key: key, Value: promoted},
+	)
+	return change
 }
 
 type descendantDeletionRaceStore struct {

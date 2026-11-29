@@ -3926,6 +3926,9 @@ type DeployRequest struct {
 	// After Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs
 	After *[]string `json:"after,omitempty"`
 
+	// HostId Stable ID of the destination Host for a remote Deploy with an explicit digest-pinned image
+	HostId *string `json:"host_id,omitempty"`
+
 	// Image Host-local registry reference for this Release only; mutually exclusive with tag
 	Image     *string `json:"image,omitempty"`
 	OnFailure *string `json:"on_failure,omitempty"`
@@ -5575,13 +5578,15 @@ type RemoteHost struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: /api/v1/RemoteHost.json
-	Schema           *string         `json:"$schema,omitempty"`
-	AgentId          *string         `json:"agent_id,omitempty"`
-	CredentialExpiry *time.Time      `json:"credential_expiry,omitempty"`
-	Generation       int64           `json:"generation"`
-	Id               string          `json:"id"`
-	Name             string          `json:"name"`
-	State            RemoteHostState `json:"state"`
+	Schema           *string                       `json:"$schema,omitempty"`
+	AgentId          *string                       `json:"agent_id,omitempty"`
+	Connected        bool                          `json:"connected"`
+	CredentialExpiry *time.Time                    `json:"credential_expiry,omitempty"`
+	Generation       int64                         `json:"generation"`
+	Id               string                        `json:"id"`
+	Name             string                        `json:"name"`
+	Registration     *RemoteHostRegistrationStatus `json:"registration,omitempty"`
+	State            RemoteHostState               `json:"state"`
 }
 
 // RemoteHostState defines model for RemoteHost.State.
@@ -5596,25 +5601,32 @@ type RemoteHostCreateRequest struct {
 	Name   string  `json:"name"`
 }
 
-// RemoteHostEnrollment defines model for RemoteHostEnrollment.
-type RemoteHostEnrollment struct {
+// RemoteHostRegistration defines model for RemoteHostRegistration.
+type RemoteHostRegistration struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
-	// Examples: /api/v1/RemoteHostEnrollment.json
-	Schema      *string    `json:"$schema,omitempty"`
-	Certificate string     `json:"certificate"`
-	ExpiresAt   time.Time  `json:"expires_at"`
-	Host        RemoteHost `json:"host"`
+	// Examples: /api/v1/RemoteHostRegistration.json
+	Schema         *string    `json:"$schema,omitempty"`
+	ExpiresAt      time.Time  `json:"expires_at"`
+	Host           RemoteHost `json:"host"`
+	InstallCommand string     `json:"install_command"`
+	RegistrationId string     `json:"registration_id"`
+	Secret         string     `json:"secret"`
 }
 
-// RemoteHostEnrollmentRequest defines model for RemoteHostEnrollmentRequest.
-type RemoteHostEnrollmentRequest struct {
+// RemoteHostRegistrationRequest defines model for RemoteHostRegistrationRequest.
+type RemoteHostRegistrationRequest struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
-	// Examples: /api/v1/RemoteHostEnrollmentRequest.json
+	// Examples: /api/v1/RemoteHostRegistrationRequest.json
 	Schema             *string `json:"$schema,omitempty"`
-	Csr                string  `json:"csr"`
 	ExpectedGeneration int64   `json:"expected_generation"`
+}
+
+// RemoteHostRegistrationStatus defines model for RemoteHostRegistrationStatus.
+type RemoteHostRegistrationStatus struct {
+	ExpiresAt time.Time `json:"expires_at"`
+	Id        string    `json:"id"`
 }
 
 // RemoteImageFetchRequest defines model for RemoteImageFetchRequest.
@@ -6285,6 +6297,7 @@ type ServiceDetail struct {
 	Label                      *string                       `json:"label,omitempty"`
 	Logging                    *ServiceLogging               `json:"logging,omitempty"`
 	Mounts                     *[]ServiceMount               `json:"mounts,omitempty"`
+	Move                       *ServiceMoveContext           `json:"move,omitempty"`
 	Name                       string                        `json:"name"`
 	NativeCompose              *string                       `json:"native_compose,omitempty"`
 	Observation                *ServiceObservation           `json:"observation,omitempty"`
@@ -6389,6 +6402,33 @@ type ServiceMount struct {
 	Mount  string  `json:"mount"`
 	Ro     *bool   `json:"ro,omitempty"`
 	Volume *string `json:"volume,omitempty"`
+}
+
+// ServiceMoveContext defines model for ServiceMoveContext.
+type ServiceMoveContext struct {
+	EdgeHostId      string `json:"edge_host_id"`
+	SourceHostId    string `json:"source_host_id"`
+	SourceReleaseId string `json:"source_release_id"`
+}
+
+// ServiceMoveRequest defines model for ServiceMoveRequest.
+type ServiceMoveRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/ServiceMoveRequest.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// After Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs
+	After *[]string `json:"after,omitempty"`
+
+	// DestinationHostId Stable ID of the Host that will run the replacement
+	DestinationHostId string `json:"destination_host_id"`
+
+	// EdgeHostId Stable ID of the Host serving the current public ingress
+	EdgeHostId string `json:"edge_host_id"`
+
+	// SourceReleaseId Stable ID of the currently serving Release reviewed for this Move
+	SourceReleaseId string `json:"source_release_id"`
 }
 
 // ServiceObservation defines model for ServiceObservation.
@@ -7747,8 +7787,14 @@ type RemoteHostRevokeEnrollmentParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
-// RemoteHostStageEnrollmentParams defines parameters for RemoteHostStageEnrollment.
-type RemoteHostStageEnrollmentParams struct {
+// RemoteHostCancelRegistrationParams defines parameters for RemoteHostCancelRegistration.
+type RemoteHostCancelRegistrationParams struct {
+	RegistrationId string `form:"registration_id" json:"registration_id"`
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
+// RemoteHostIssueRegistrationParams defines parameters for RemoteHostIssueRegistration.
+type RemoteHostIssueRegistrationParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
@@ -7968,6 +8014,11 @@ type GitDeploymentRunnerSelectorsParams struct {
 type ServiceLogsParams struct {
 	Tail   *int32 `form:"tail,omitempty" json:"tail,omitempty"`
 	Follow *bool  `form:"follow,omitempty" json:"follow,omitempty"`
+}
+
+// ServiceMoveParams defines parameters for ServiceMove.
+type ServiceMoveParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
 // ServiceRollbackParams defines parameters for ServiceRollback.
@@ -8357,8 +8408,8 @@ type ReleaseGroupRollbackJSONRequestBody = ReleaseGroupRollbackRequest
 // RemoteHostCreateJSONRequestBody defines body for RemoteHostCreate for application/json ContentType.
 type RemoteHostCreateJSONRequestBody = RemoteHostCreateRequest
 
-// RemoteHostStageEnrollmentJSONRequestBody defines body for RemoteHostStageEnrollment for application/json ContentType.
-type RemoteHostStageEnrollmentJSONRequestBody = RemoteHostEnrollmentRequest
+// RemoteHostIssueRegistrationJSONRequestBody defines body for RemoteHostIssueRegistration for application/json ContentType.
+type RemoteHostIssueRegistrationJSONRequestBody = RemoteHostRegistrationRequest
 
 // RouteCreateJSONRequestBody defines body for RouteCreate for application/json ContentType.
 type RouteCreateJSONRequestBody = RouteCreate
@@ -8437,6 +8488,9 @@ type GitDeploymentBindJSONRequestBody = GitDeploymentBindingWrite
 
 // GitDeploymentStartJSONRequestBody defines body for GitDeploymentStart for application/json ContentType.
 type GitDeploymentStartJSONRequestBody = GitDeploymentStartRequest
+
+// ServiceMoveJSONRequestBody defines body for ServiceMove for application/json ContentType.
+type ServiceMoveJSONRequestBody = ServiceMoveRequest
 
 // ServiceRollbackJSONRequestBody defines body for ServiceRollback for application/json ContentType.
 type ServiceRollbackJSONRequestBody = RollbackRequest
@@ -11025,19 +11079,24 @@ type ClientInterface interface {
 	// Corresponds with DELETE /remote-hosts/{id}/enrollment (the `RemoteHostRevokeEnrollment` operationId).
 	RemoteHostRevokeEnrollment(ctx context.Context, id string, params *RemoteHostRevokeEnrollmentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RemoteHostStageEnrollmentWithBody Stage an Agent certificate from a signed CSR
+	// RemoteHostCancelRegistration Cancel a pending Agent registration
+	//
+	// Corresponds with DELETE /remote-hosts/{id}/registration (the `RemoteHostCancelRegistration` operationId).
+	RemoteHostCancelRegistration(ctx context.Context, id string, params *RemoteHostCancelRegistrationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoteHostIssueRegistrationWithBody Issue a short-lived Agent registration
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /remote-hosts/{id}/enrollment (the `RemoteHostStageEnrollment` operationId).
-	RemoteHostStageEnrollmentWithBody(ctx context.Context, id string, params *RemoteHostStageEnrollmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /remote-hosts/{id}/registration (the `RemoteHostIssueRegistration` operationId).
+	RemoteHostIssueRegistrationWithBody(ctx context.Context, id string, params *RemoteHostIssueRegistrationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RemoteHostStageEnrollment Stage an Agent certificate from a signed CSR
+	// RemoteHostIssueRegistration Issue a short-lived Agent registration
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /remote-hosts/{id}/enrollment (the `RemoteHostStageEnrollment` operationId).
-	RemoteHostStageEnrollment(ctx context.Context, id string, params *RemoteHostStageEnrollmentParams, body RemoteHostStageEnrollmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /remote-hosts/{id}/registration (the `RemoteHostIssueRegistration` operationId).
+	RemoteHostIssueRegistration(ctx context.Context, id string, params *RemoteHostIssueRegistrationParams, body RemoteHostIssueRegistrationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RouteList List routes
 	//
@@ -11522,6 +11581,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /services/{id}/logs (the `ServiceLogs` operationId).
 	ServiceLogs(ctx context.Context, id string, params *ServiceLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ServiceMoveWithBody Move a stateless Service to another Host
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /services/{id}/move (the `ServiceMove` operationId).
+	ServiceMoveWithBody(ctx context.Context, id string, params *ServiceMoveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ServiceMove Move a stateless Service to another Host
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /services/{id}/move (the `ServiceMove` operationId).
+	ServiceMove(ctx context.Context, id string, params *ServiceMoveParams, body ServiceMoveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ServiceRollbackWithBody Roll back a service
 	//
@@ -14835,13 +14908,11 @@ func (c *Client) RemoteHostRevokeEnrollment(ctx context.Context, id string, para
 	return c.Client.Do(req)
 }
 
-// RemoteHostStageEnrollmentWithBody Stage an Agent certificate from a signed CSR
+// RemoteHostCancelRegistration Cancel a pending Agent registration
 //
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /remote-hosts/{id}/enrollment (the `RemoteHostStageEnrollment` operationId).
-func (c *Client) RemoteHostStageEnrollmentWithBody(ctx context.Context, id string, params *RemoteHostStageEnrollmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRemoteHostStageEnrollmentRequestWithBody(c.Server, id, params, contentType, body)
+// Corresponds with DELETE /remote-hosts/{id}/registration (the `RemoteHostCancelRegistration` operationId).
+func (c *Client) RemoteHostCancelRegistration(ctx context.Context, id string, params *RemoteHostCancelRegistrationParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoteHostCancelRegistrationRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -14852,13 +14923,30 @@ func (c *Client) RemoteHostStageEnrollmentWithBody(ctx context.Context, id strin
 	return c.Client.Do(req)
 }
 
-// RemoteHostStageEnrollment Stage an Agent certificate from a signed CSR
+// RemoteHostIssueRegistrationWithBody Issue a short-lived Agent registration
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /remote-hosts/{id}/registration (the `RemoteHostIssueRegistration` operationId).
+func (c *Client) RemoteHostIssueRegistrationWithBody(ctx context.Context, id string, params *RemoteHostIssueRegistrationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoteHostIssueRegistrationRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoteHostIssueRegistration Issue a short-lived Agent registration
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /remote-hosts/{id}/enrollment (the `RemoteHostStageEnrollment` operationId).
-func (c *Client) RemoteHostStageEnrollment(ctx context.Context, id string, params *RemoteHostStageEnrollmentParams, body RemoteHostStageEnrollmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRemoteHostStageEnrollmentRequest(c.Server, id, params, body)
+// Corresponds with POST /remote-hosts/{id}/registration (the `RemoteHostIssueRegistration` operationId).
+func (c *Client) RemoteHostIssueRegistration(ctx context.Context, id string, params *RemoteHostIssueRegistrationParams, body RemoteHostIssueRegistrationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoteHostIssueRegistrationRequest(c.Server, id, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -16103,6 +16191,40 @@ func (c *Client) GitDeploymentRunnerSelectors(ctx context.Context, id string, pa
 // Corresponds with GET /services/{id}/logs (the `ServiceLogs` operationId).
 func (c *Client) ServiceLogs(ctx context.Context, id string, params *ServiceLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewServiceLogsRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ServiceMoveWithBody Move a stateless Service to another Host
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /services/{id}/move (the `ServiceMove` operationId).
+func (c *Client) ServiceMoveWithBody(ctx context.Context, id string, params *ServiceMoveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewServiceMoveRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ServiceMove Move a stateless Service to another Host
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /services/{id}/move (the `ServiceMove` operationId).
+func (c *Client) ServiceMove(ctx context.Context, id string, params *ServiceMoveParams, body ServiceMoveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewServiceMoveRequest(c.Server, id, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -24092,19 +24214,8 @@ func NewRemoteHostRevokeEnrollmentRequest(server string, id string, params *Remo
 	return req, nil
 }
 
-// NewRemoteHostStageEnrollmentRequest calls the generic RemoteHostStageEnrollment builder with application/json body
-func NewRemoteHostStageEnrollmentRequest(server string, id string, params *RemoteHostStageEnrollmentParams, body RemoteHostStageEnrollmentJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewRemoteHostStageEnrollmentRequestWithBody(server, id, params, "application/json", bodyReader)
-}
-
-// NewRemoteHostStageEnrollmentRequestWithBody constructs an http.Request for the RemoteHostStageEnrollment method, with any body, and a specified content type
-func NewRemoteHostStageEnrollmentRequestWithBody(server string, id string, params *RemoteHostStageEnrollmentParams, contentType string, body io.Reader) (*http.Request, error) {
+// NewRemoteHostCancelRegistrationRequest constructs an http.Request for the RemoteHostCancelRegistration method
+func NewRemoteHostCancelRegistrationRequest(server string, id string, params *RemoteHostCancelRegistrationParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -24119,7 +24230,88 @@ func NewRemoteHostStageEnrollmentRequestWithBody(server string, id string, param
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/remote-hosts/%s/enrollment", pathParam0)
+	operationPath := fmt.Sprintf("/remote-hosts/%s/registration", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "registration_id", params.RegistrationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewRemoteHostIssueRegistrationRequest calls the generic RemoteHostIssueRegistration builder with application/json body
+func NewRemoteHostIssueRegistrationRequest(server string, id string, params *RemoteHostIssueRegistrationParams, body RemoteHostIssueRegistrationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRemoteHostIssueRegistrationRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewRemoteHostIssueRegistrationRequestWithBody constructs an http.Request for the RemoteHostIssueRegistration method, with any body, and a specified content type
+func NewRemoteHostIssueRegistrationRequestWithBody(server string, id string, params *RemoteHostIssueRegistrationParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/remote-hosts/%s/registration", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27027,6 +27219,66 @@ func NewServiceLogsRequest(server string, id string, params *ServiceLogsParams) 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewServiceMoveRequest calls the generic ServiceMove builder with application/json body
+func NewServiceMoveRequest(server string, id string, params *ServiceMoveParams, body ServiceMoveJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewServiceMoveRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewServiceMoveRequestWithBody constructs an http.Request for the ServiceMove method, with any body, and a specified content type
+func NewServiceMoveRequestWithBody(server string, id string, params *ServiceMoveParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/services/%s/move", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
 	}
 
 	return req, nil
@@ -30812,19 +31064,26 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /remote-hosts/{id}/enrollment (the `RemoteHostRevokeEnrollment` operationId).
 	RemoteHostRevokeEnrollmentWithResponse(ctx context.Context, id string, params *RemoteHostRevokeEnrollmentParams, reqEditors ...RequestEditorFn) (*RemoteHostRevokeEnrollmentResponse, error)
 
-	// RemoteHostStageEnrollmentWithBodyWithResponse Stage an Agent certificate from a signed CSR
+	// RemoteHostCancelRegistrationWithResponse Cancel a pending Agent registration
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /remote-hosts/{id}/registration (the `RemoteHostCancelRegistration` operationId).
+	RemoteHostCancelRegistrationWithResponse(ctx context.Context, id string, params *RemoteHostCancelRegistrationParams, reqEditors ...RequestEditorFn) (*RemoteHostCancelRegistrationResponse, error)
+
+	// RemoteHostIssueRegistrationWithBodyWithResponse Issue a short-lived Agent registration
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /remote-hosts/{id}/enrollment (the `RemoteHostStageEnrollment` operationId).
-	RemoteHostStageEnrollmentWithBodyWithResponse(ctx context.Context, id string, params *RemoteHostStageEnrollmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RemoteHostStageEnrollmentResponse, error)
+	// Corresponds with POST /remote-hosts/{id}/registration (the `RemoteHostIssueRegistration` operationId).
+	RemoteHostIssueRegistrationWithBodyWithResponse(ctx context.Context, id string, params *RemoteHostIssueRegistrationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RemoteHostIssueRegistrationResponse, error)
 
-	// RemoteHostStageEnrollmentWithResponse Stage an Agent certificate from a signed CSR
+	// RemoteHostIssueRegistrationWithResponse Issue a short-lived Agent registration
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /remote-hosts/{id}/enrollment (the `RemoteHostStageEnrollment` operationId).
-	RemoteHostStageEnrollmentWithResponse(ctx context.Context, id string, params *RemoteHostStageEnrollmentParams, body RemoteHostStageEnrollmentJSONRequestBody, reqEditors ...RequestEditorFn) (*RemoteHostStageEnrollmentResponse, error)
+	// Corresponds with POST /remote-hosts/{id}/registration (the `RemoteHostIssueRegistration` operationId).
+	RemoteHostIssueRegistrationWithResponse(ctx context.Context, id string, params *RemoteHostIssueRegistrationParams, body RemoteHostIssueRegistrationJSONRequestBody, reqEditors ...RequestEditorFn) (*RemoteHostIssueRegistrationResponse, error)
 
 	// RouteListWithResponse List routes
 	//
@@ -31357,6 +31616,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /services/{id}/logs (the `ServiceLogs` operationId).
 	ServiceLogsWithResponse(ctx context.Context, id string, params *ServiceLogsParams, reqEditors ...RequestEditorFn) (*ServiceLogsResponse, error)
+
+	// ServiceMoveWithBodyWithResponse Move a stateless Service to another Host
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /services/{id}/move (the `ServiceMove` operationId).
+	ServiceMoveWithBodyWithResponse(ctx context.Context, id string, params *ServiceMoveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ServiceMoveResponse, error)
+
+	// ServiceMoveWithResponse Move a stateless Service to another Host
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /services/{id}/move (the `ServiceMove` operationId).
+	ServiceMoveWithResponse(ctx context.Context, id string, params *ServiceMoveParams, body ServiceMoveJSONRequestBody, reqEditors ...RequestEditorFn) (*ServiceMoveResponse, error)
 
 	// ServiceRollbackWithBodyWithResponse Roll back a service
 	//
@@ -38057,53 +38330,39 @@ func (r RemoteHostRevokeEnrollmentResponse) ContentType() string {
 	return ""
 }
 
-// RemoteHostStageEnrollmentResponse200Headers the declared response headers of an HTTP 200 response for RemoteHostStageEnrollment
-type RemoteHostStageEnrollmentResponse200Headers struct {
-	ContentType *string
-}
-
-type RemoteHostStageEnrollmentResponse struct {
+type RemoteHostCancelRegistrationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *RemoteHostEnrollment
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *Error
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationproblemJSON500 *Error
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
 	ApplicationproblemJSON503 *Error
-	// Headers200 the parsed response headers for an HTTP 200 response
-	Headers200 *RemoteHostStageEnrollmentResponse200Headers
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r RemoteHostStageEnrollmentResponse) GetJSON200() *RemoteHostEnrollment {
-	return r.JSON200
 }
 
 // GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
-func (r RemoteHostStageEnrollmentResponse) GetApplicationproblemJSON422() *Error {
+func (r RemoteHostCancelRegistrationResponse) GetApplicationproblemJSON422() *Error {
 	return r.ApplicationproblemJSON422
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r RemoteHostStageEnrollmentResponse) GetApplicationproblemJSON500() *Error {
+func (r RemoteHostCancelRegistrationResponse) GetApplicationproblemJSON500() *Error {
 	return r.ApplicationproblemJSON500
 }
 
 // GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r RemoteHostStageEnrollmentResponse) GetApplicationproblemJSON503() *Error {
+func (r RemoteHostCancelRegistrationResponse) GetApplicationproblemJSON503() *Error {
 	return r.ApplicationproblemJSON503
 }
 
 // GetBody returns the raw response body bytes
-func (r RemoteHostStageEnrollmentResponse) GetBody() []byte {
+func (r RemoteHostCancelRegistrationResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r RemoteHostStageEnrollmentResponse) Status() string {
+func (r RemoteHostCancelRegistrationResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -38111,7 +38370,7 @@ func (r RemoteHostStageEnrollmentResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r RemoteHostStageEnrollmentResponse) StatusCode() int {
+func (r RemoteHostCancelRegistrationResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -38119,7 +38378,76 @@ func (r RemoteHostStageEnrollmentResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r RemoteHostStageEnrollmentResponse) ContentType() string {
+func (r RemoteHostCancelRegistrationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// RemoteHostIssueRegistrationResponse201Headers the declared response headers of an HTTP 201 response for RemoteHostIssueRegistration
+type RemoteHostIssueRegistrationResponse201Headers struct {
+	CacheControl *string
+}
+
+type RemoteHostIssueRegistrationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *RemoteHostRegistration
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *RemoteHostIssueRegistrationResponse201Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RemoteHostIssueRegistrationResponse) GetJSON201() *RemoteHostRegistration {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RemoteHostIssueRegistrationResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r RemoteHostIssueRegistrationResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RemoteHostIssueRegistrationResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoteHostIssueRegistrationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoteHostIssueRegistrationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoteHostIssueRegistrationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoteHostIssueRegistrationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -40816,6 +41144,75 @@ func (r ServiceLogsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ServiceLogsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ServiceMoveResponse202Headers the declared response headers of an HTTP 202 response for ServiceMove
+type ServiceMoveResponse202Headers struct {
+	ContentType *string
+}
+
+type ServiceMoveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *TaskAccepted
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *ServiceMoveResponse202Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r ServiceMoveResponse) GetJSON202() *TaskAccepted {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ServiceMoveResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ServiceMoveResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ServiceMoveResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ServiceMoveResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ServiceMoveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ServiceMoveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ServiceMoveResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -45152,30 +45549,43 @@ func (c *ClientWithResponses) RemoteHostRevokeEnrollmentWithResponse(ctx context
 	return ParseRemoteHostRevokeEnrollmentResponse(rsp)
 }
 
-// RemoteHostStageEnrollmentWithBodyWithResponse Stage an Agent certificate from a signed CSR
+// RemoteHostCancelRegistrationWithResponse Cancel a pending Agent registration
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /remote-hosts/{id}/registration (the `RemoteHostCancelRegistration` operationId).
+func (c *ClientWithResponses) RemoteHostCancelRegistrationWithResponse(ctx context.Context, id string, params *RemoteHostCancelRegistrationParams, reqEditors ...RequestEditorFn) (*RemoteHostCancelRegistrationResponse, error) {
+	rsp, err := c.RemoteHostCancelRegistration(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoteHostCancelRegistrationResponse(rsp)
+}
+
+// RemoteHostIssueRegistrationWithBodyWithResponse Issue a short-lived Agent registration
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /remote-hosts/{id}/enrollment (the `RemoteHostStageEnrollment` operationId).
-func (c *ClientWithResponses) RemoteHostStageEnrollmentWithBodyWithResponse(ctx context.Context, id string, params *RemoteHostStageEnrollmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RemoteHostStageEnrollmentResponse, error) {
-	rsp, err := c.RemoteHostStageEnrollmentWithBody(ctx, id, params, contentType, body, reqEditors...)
+// Corresponds with POST /remote-hosts/{id}/registration (the `RemoteHostIssueRegistration` operationId).
+func (c *ClientWithResponses) RemoteHostIssueRegistrationWithBodyWithResponse(ctx context.Context, id string, params *RemoteHostIssueRegistrationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RemoteHostIssueRegistrationResponse, error) {
+	rsp, err := c.RemoteHostIssueRegistrationWithBody(ctx, id, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseRemoteHostStageEnrollmentResponse(rsp)
+	return ParseRemoteHostIssueRegistrationResponse(rsp)
 }
 
-// RemoteHostStageEnrollmentWithResponse Stage an Agent certificate from a signed CSR
+// RemoteHostIssueRegistrationWithResponse Issue a short-lived Agent registration
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /remote-hosts/{id}/enrollment (the `RemoteHostStageEnrollment` operationId).
-func (c *ClientWithResponses) RemoteHostStageEnrollmentWithResponse(ctx context.Context, id string, params *RemoteHostStageEnrollmentParams, body RemoteHostStageEnrollmentJSONRequestBody, reqEditors ...RequestEditorFn) (*RemoteHostStageEnrollmentResponse, error) {
-	rsp, err := c.RemoteHostStageEnrollment(ctx, id, params, body, reqEditors...)
+// Corresponds with POST /remote-hosts/{id}/registration (the `RemoteHostIssueRegistration` operationId).
+func (c *ClientWithResponses) RemoteHostIssueRegistrationWithResponse(ctx context.Context, id string, params *RemoteHostIssueRegistrationParams, body RemoteHostIssueRegistrationJSONRequestBody, reqEditors ...RequestEditorFn) (*RemoteHostIssueRegistrationResponse, error) {
+	rsp, err := c.RemoteHostIssueRegistration(ctx, id, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseRemoteHostStageEnrollmentResponse(rsp)
+	return ParseRemoteHostIssueRegistrationResponse(rsp)
 }
 
 // RouteListWithResponse List routes
@@ -46164,6 +46574,32 @@ func (c *ClientWithResponses) ServiceLogsWithResponse(ctx context.Context, id st
 		return nil, err
 	}
 	return ParseServiceLogsResponse(rsp)
+}
+
+// ServiceMoveWithBodyWithResponse Move a stateless Service to another Host
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /services/{id}/move (the `ServiceMove` operationId).
+func (c *ClientWithResponses) ServiceMoveWithBodyWithResponse(ctx context.Context, id string, params *ServiceMoveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ServiceMoveResponse, error) {
+	rsp, err := c.ServiceMoveWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseServiceMoveResponse(rsp)
+}
+
+// ServiceMoveWithResponse Move a stateless Service to another Host
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /services/{id}/move (the `ServiceMove` operationId).
+func (c *ClientWithResponses) ServiceMoveWithResponse(ctx context.Context, id string, params *ServiceMoveParams, body ServiceMoveJSONRequestBody, reqEditors ...RequestEditorFn) (*ServiceMoveResponse, error) {
+	rsp, err := c.ServiceMove(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseServiceMoveResponse(rsp)
 }
 
 // ServiceRollbackWithBodyWithResponse Roll back a service
@@ -51868,26 +52304,69 @@ func ParseRemoteHostRevokeEnrollmentResponse(rsp *http.Response) (*RemoteHostRev
 	return response, nil
 }
 
-// ParseRemoteHostStageEnrollmentResponse parses an HTTP response from a RemoteHostStageEnrollmentWithResponse call
-func ParseRemoteHostStageEnrollmentResponse(rsp *http.Response) (*RemoteHostStageEnrollmentResponse, error) {
+// ParseRemoteHostCancelRegistrationResponse parses an HTTP response from a RemoteHostCancelRegistrationWithResponse call
+func ParseRemoteHostCancelRegistrationResponse(rsp *http.Response) (*RemoteHostCancelRegistrationResponse, error) {
 	defer func() { _ = rsp.Body.Close() }()
 	bodyBytes, err := problemresponse.Read(rsp)
 	if err != nil {
 		return nil, err
 	}
 
-	response := &RemoteHostStageEnrollmentResponse{
+	response := &RemoteHostCancelRegistrationResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest RemoteHostEnrollment
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
-		response.JSON200 = &dest
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoteHostIssueRegistrationResponse parses an HTTP response from a RemoteHostIssueRegistrationWithResponse call
+func ParseRemoteHostIssueRegistrationResponse(rsp *http.Response) (*RemoteHostIssueRegistrationResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoteHostIssueRegistrationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest RemoteHostRegistration
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
@@ -51913,16 +52392,16 @@ func ParseRemoteHostStageEnrollmentResponse(rsp *http.Response) (*RemoteHostStag
 	}
 
 	switch {
-	case rsp.StatusCode == 200:
-		var headers RemoteHostStageEnrollmentResponse200Headers
-		if values := rsp.Header.Values("Content-Type"); len(values) > 0 {
+	case rsp.StatusCode == 201:
+		var headers RemoteHostIssueRegistrationResponse201Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
 			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Type", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			}
-			headers.ContentType = &value
+			headers.CacheControl = &value
 		}
-		response.Headers200 = &headers
+		response.Headers201 = &headers
 	}
 
 	return response, nil
@@ -54064,6 +54543,66 @@ func ParseServiceLogsResponse(rsp *http.Response) (*ServiceLogsResponse, error) 
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseServiceMoveResponse parses an HTTP response from a ServiceMoveWithResponse call
+func ParseServiceMoveResponse(rsp *http.Response) (*ServiceMoveResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ServiceMoveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest TaskAccepted
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers ServiceMoveResponse202Headers
+		if values := rsp.Header.Values("Content-Type"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Type", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentType = &value
+		}
+		response.Headers202 = &headers
 	}
 
 	return response, nil

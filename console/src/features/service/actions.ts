@@ -15,6 +15,8 @@ import {
   type ServiceEditRequest,
   type ServiceEditResponse,
   type ServiceShowResponse,
+  type ServiceMoveRequest,
+  type ServiceMoveReceipt,
   type ServiceRuntimeTaskAccepted,
 } from "./api";
 export type ServiceActions = {
@@ -24,7 +26,13 @@ export type ServiceActions = {
     serviceId: string,
     input: ServiceMutationInput,
   ) => Promise<Service>;
-  getService: (serviceId: string) => Promise<Service>;
+  getService: (serviceId: string, signal?: AbortSignal) => Promise<Service>;
+  moveService: (
+    envId: string,
+    serviceId: string,
+    body: ServiceMoveRequest,
+    idempotencyKey: string,
+  ) => Promise<string>;
   deleteService: (
     envId: string,
     serviceId: string,
@@ -79,14 +87,25 @@ export function createServiceActions(
       });
       return edited;
     },
-    getService: async (serviceId) =>
+    getService: async (serviceId, signal) =>
       serviceFromAPI(
         await controllerRequest<ServiceShowResponse>(
           `/services/${encodeURIComponent(serviceId)}`,
           200,
-          { method: "GET" },
+          { signal },
         ),
       ),
+    moveService: async (envId, serviceId, body, idempotencyKey) => {
+      assertEnvironmentMutable(envId, "Service move");
+      const receipt = await controllerRequest<ServiceMoveReceipt>(
+        `/services/${encodeURIComponent(serviceId)}/move`,
+        202,
+        { method: "POST", body, idempotencyKey },
+      );
+      if (!receipt.task_id)
+        throw new Error("Controller response is missing the Move Task ID.");
+      return receipt.task_id;
+    },
     deleteService: (envId, serviceId, after = []) => (
       assertEnvironmentMutable(envId, "Service mutation"),
       dispatchResourceRemoval({

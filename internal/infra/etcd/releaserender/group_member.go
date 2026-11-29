@@ -25,12 +25,17 @@ func (binding GroupMemberBinding) Validate() error {
 	return nil
 }
 
-func (capture ServiceRolloutCapture) matchesActionTarget(task workexecution.Task, item workexecution.Item) bool {
+func (capture ServiceRolloutCapture) matchesActionTarget(
+	task workexecution.Task,
+	item workexecution.Item,
+) bool {
 	if capture.Action != task.Action {
 		return false
 	}
 	if group := capture.Group; group != nil {
-		return group.Validate() == nil && task.Action != workexecution.ActionApply && task.TargetID == group.GroupID
+		return group.Validate() == nil &&
+			(task.Action == workexecution.ActionDeploy || task.Action == workexecution.ActionRollback) &&
+			task.TargetID == group.GroupID
 	}
 	return task.Action == workexecution.ActionApply || task.TargetID == item.TargetID
 }

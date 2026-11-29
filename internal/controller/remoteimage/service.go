@@ -65,8 +65,10 @@ func (service *Service) Fetch(ctx context.Context, hostID, requested, key string
 		)
 	}
 	taskID := ids.New(ids.KindTask)
-	if err := workexecution.ValidateTaskDependencies(taskID, after); err != nil {
-		return idempotency.IdempotencyResponse{}, err
+	if len(after) != 0 {
+		if err := workexecution.ValidateTaskDependencies(taskID, after); err != nil {
+			return idempotency.IdempotencyResponse{}, err
+		}
 	}
 	afterValues := make([]intent.Value, len(after))
 	for i, task := range after {

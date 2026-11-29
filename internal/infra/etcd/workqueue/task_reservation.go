@@ -30,11 +30,26 @@ func TaskReservationKey(claim workexecution.Claim) string {
 	return root + "task-reservations/" + strings.TrimPrefix(ClaimKey(claim), root+"claims/")
 }
 
-func taskReservationIndexKey(taskID string) string { return root + "task-reservation-owners/" + taskID }
+func taskReservationIndexKey(
+	taskID string,
+) string {
+	return root + "task-reservation-owners/" + taskID
+}
+
+// Direct publishers can change resource state before dispatch sees the
+// reservation. Pure accepted intent may still queue behind that reservation.
+func guardInitialPublication(change *Change, task workexecution.Task) {
+	if environment := task.Scope.EnvironmentID; environment != "" && !task.PendingPreparation() {
+		change.Conditions = append(change.Conditions, keyvalue.Condition{
+			Key: TaskReservationKey(workexecution.Claim{ScopeID: environment}),
+		})
+	}
+}
 
 func (reservation TaskReservation) validate() error {
 	if ids.Validate(ids.KindTask, reservation.TaskID) != nil || reservation.Intent.Validate() != nil ||
-		reservation.Claim.HostID != "" || ids.Validate(ids.KindEnvironment, reservation.Claim.ScopeID) != nil {
+		reservation.Claim.HostID != "" ||
+		ids.Validate(ids.KindEnvironment, reservation.Claim.ScopeID) != nil {
 		return invalid("Task reservation identity or captured resource is invalid")
 	}
 	return nil
@@ -55,8 +70,11 @@ func PrepareAcceptedTaskReservation(
 		!accepted.Task.CreatedAt.Equal(task.CreatedAt) || !accepted.Task.Deadline.Equal(task.Deadline) ||
 		task.Validate() != nil || task.PublicationComplete || task.Progress.Total() != 0 ||
 		task.FinishedAt != nil || task.CollectionStartedAt != nil || task.Stop != nil ||
-		task.Scope.EnvironmentID == "" || claim != (workexecution.Claim{ScopeID: task.Scope.EnvironmentID}) {
-		return Change{}, invalid("Task reservation must promote its exact unstarted accepted action")
+		task.Scope.EnvironmentID == "" ||
+		claim != (workexecution.Claim{ScopeID: task.Scope.EnvironmentID}) {
+		return Change{}, invalid(
+			"Task reservation must promote its exact unstarted accepted action",
+		)
 	}
 	reservation := TaskReservation{TaskID: task.ID, Intent: task.Intent, Claim: claim}
 	if err := reservation.validate(); err != nil {
@@ -67,16 +85,19 @@ func PrepareAcceptedTaskReservation(
 		return Change{}, err
 	}
 	key, index := TaskReservationKey(claim), taskReservationIndexKey(task.ID)
-	return Change{
+	change := Change{
 		Conditions: []keyvalue.Condition{
 			{Key: TaskKey(task.ID), ModRevision: accepted.Revision},
 			{Key: key},
 			{Key: index},
 			{Key: ClaimKey(claim)},
+			{Key: environmentEffectsPrefix(claim.ScopeID), Prefix: true},
 		},
 		Mutations: []keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: key, Value: value},
 			{Type: keyvalue.MutationPut, Key: index, Value: append([]byte(nil), value...)}},
-	}, nil
+	}
+	reserveHierarchy(&change, task)
+	return change, nil
 }
 
 func (repository *Repository) readTaskReservations(
@@ -98,8 +119,12 @@ func (repository *Repository) readTaskReservations(
 	for index := range keys {
 		snapshot := TaskReservationSnapshot{Claim: claim}
 		if value := read.Values[index]; value != nil {
-			reservation, err := recordcodec.Decode[TaskReservation](value.Value, "execution_task_reservation")
-			if err != nil || reservation.validate() != nil || reservation.Claim != claim || value.Key != keys[index] ||
+			reservation, err := recordcodec.Decode[TaskReservation](
+				value.Value,
+				"execution_task_reservation",
+			)
+			if err != nil || reservation.validate() != nil || reservation.Claim != claim ||
+				value.Key != keys[index] ||
 				value.ModRevision <= 0 {
 				return nil, corrupt()
 			}
@@ -108,6 +133,34 @@ func (repository *Repository) readTaskReservations(
 		snapshots[index] = snapshot
 	}
 	return snapshots, nil
+}
+
+// RequireEnvironmentReservation binds an effect to its Task's existing hold.
+// It differs from assignment admission, which also allows unreserved work.
+func (repository *Repository) RequireEnvironmentReservation(
+	ctx context.Context,
+	task workexecution.Task,
+	revision int64,
+) (keyvalue.Condition, error) {
+	if task.Scope.EnvironmentID == "" || revision <= 0 {
+		return keyvalue.Condition{}, invalid("effect requires a versioned Environment reservation")
+	}
+	snapshots, err := repository.readTaskReservations(ctx, task, revision)
+	if err != nil {
+		return keyvalue.Condition{}, err
+	}
+	snapshot := snapshots[0]
+	if snapshot.Owner == nil || snapshot.Owner.TaskID != task.ID ||
+		snapshot.Owner.Intent != task.Intent {
+		return keyvalue.Condition{}, errs.New(
+			errs.KindStateConflict,
+			"Task no longer owns its Environment reservation",
+		)
+	}
+	return keyvalue.Condition{
+		Key:         TaskReservationKey(snapshot.Claim),
+		ModRevision: snapshot.Revision,
+	}, nil
 }
 
 func taskReservationConditions(
@@ -124,7 +177,8 @@ func taskReservationConditions(
 	}
 	conditions := make([]keyvalue.Condition, len(snapshots))
 	for index, snapshot := range snapshots {
-		if snapshot.Claim != (workexecution.Claim{ScopeID: task.Scope.EnvironmentID}) || snapshot.Revision < 0 ||
+		if snapshot.Claim != (workexecution.Claim{ScopeID: task.Scope.EnvironmentID}) ||
+			snapshot.Revision < 0 ||
 			(snapshot.Owner == nil) != (snapshot.Revision == 0) {
 			return nil, invalid("Task reservation snapshot is invalid")
 		}
@@ -133,10 +187,16 @@ func taskReservationConditions(
 				return nil, corrupt()
 			}
 			if owner.TaskID != task.ID || owner.Intent != task.Intent {
-				return nil, errs.New(errs.KindResourceInUse, "another Task reserves this execution resource")
+				return nil, errs.New(
+					errs.KindResourceInUse,
+					"another Task reserves this execution resource",
+				)
 			}
 		}
-		conditions[index] = keyvalue.Condition{Key: TaskReservationKey(snapshot.Claim), ModRevision: snapshot.Revision}
+		conditions[index] = keyvalue.Condition{
+			Key:         TaskReservationKey(snapshot.Claim),
+			ModRevision: snapshot.Revision,
+		}
 	}
 	return conditions, nil
 }
@@ -144,7 +204,10 @@ func taskReservationConditions(
 // Resource exclusion ends in the SAME transaction as settled Task completion.
 // Timeout, disconnection or diagnostic retention cannot release it. A Task with
 // unresolved restoration retains its reservation while unrelated scopes run.
-func (repository *Repository) prepareTaskReservationRelease(ctx context.Context, task TaskSnapshot) (Change, error) {
+func (repository *Repository) prepareTaskReservationRelease(
+	ctx context.Context,
+	task TaskSnapshot,
+) (Change, error) {
 	if task.Task.Validate() != nil || task.Revision <= 0 || !task.Task.PublicationComplete ||
 		task.Task.Progress.Unsettled() != 0 {
 		return Change{}, invalid("Task reservation release requires fully settled published work")
@@ -158,9 +221,12 @@ func (repository *Repository) prepareTaskReservationRelease(ctx context.Context,
 	if read.Values[0] == nil {
 		return Change{Conditions: []keyvalue.Condition{{Key: index}}}, nil
 	}
-	reservation, err := recordcodec.Decode[TaskReservation](read.Values[0].Value, "execution_task_reservation")
+	reservation, err := recordcodec.Decode[TaskReservation](
+		read.Values[0].Value,
+		"execution_task_reservation",
+	)
 	if err != nil || reservation.validate() != nil || reservation.TaskID != task.Task.ID ||
-		reservation.Intent != task.Task.Intent {
+		reservation.Intent != task.Task.Intent || reservation.Claim.ScopeID != task.Task.Scope.EnvironmentID {
 		return Change{}, corrupt()
 	}
 	key := TaskReservationKey(reservation.Claim)
@@ -172,17 +238,29 @@ func (repository *Repository) prepareTaskReservationRelease(ctx context.Context,
 	if resource.Values[0] == nil {
 		return Change{}, corrupt()
 	}
-	owner, err := recordcodec.Decode[TaskReservation](resource.Values[0].Value, "execution_task_reservation")
+	owner, err := recordcodec.Decode[TaskReservation](
+		resource.Values[0].Value,
+		"execution_task_reservation",
+	)
 	if err != nil || owner != reservation {
 		return Change{}, corrupt()
 	}
-	return Change{Conditions: []keyvalue.Condition{{Key: index, ModRevision: read.Values[0].ModRevision},
-		{
-			Key:         key,
-			ModRevision: resource.Values[0].ModRevision,
-		}, {Key: TaskKey(task.Task.ID), ModRevision: task.Revision}},
+	change := Change{
+		Conditions: []keyvalue.Condition{{Key: index, ModRevision: read.Values[0].ModRevision},
+			{
+				Key:         key,
+				ModRevision: resource.Values[0].ModRevision,
+			}, {Key: TaskKey(task.Task.ID), ModRevision: task.Revision}},
 		Mutations: []keyvalue.Mutation{
 			{Type: keyvalue.MutationDelete, Key: key},
 			{Type: keyvalue.MutationDelete, Key: index},
-		}}, nil
+		},
+	}
+	for _, key := range reservationAncestorKeys(task.Task) {
+		change.Mutations = append(
+			change.Mutations,
+			keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: key},
+		)
+	}
+	return change, nil
 }

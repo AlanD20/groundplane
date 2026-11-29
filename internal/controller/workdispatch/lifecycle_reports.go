@@ -44,21 +44,40 @@ type LifecycleReports interface {
 	) (*agentpb.ServiceLifecycleHookDelivery, error)
 }
 
+type MoveCleanupReports interface {
+	MemberReports
+	RecoverLifecycle(
+		context.Context,
+		agentregistration.WorkAuthorization,
+		*agentpb.ServiceLifecycleRecoveryReportRequest,
+	) (*agentpb.ServiceLifecycleRecoveryReportAck, error)
+}
+
 type LifecycleReportRouter struct {
 	queue     *workqueue.Repository
 	lifecycle LifecycleReports
 	removal   MemberReports
+	move      MoveCleanupReports
 }
 
 func NewLifecycleReportRouter(
 	queue *workqueue.Repository,
 	lifecycle LifecycleReports,
 	removal MemberReports,
+	move MoveCleanupReports,
 ) (*LifecycleReportRouter, error) {
-	if queue == nil || lifecycle == nil || removal == nil {
-		return nil, errs.New(errs.KindInternal, "Container-member reporting requires lifecycle and removal owners")
+	if queue == nil || lifecycle == nil || removal == nil || move == nil {
+		return nil, errs.New(
+			errs.KindInternal,
+			"Container-member reporting requires lifecycle and removal owners",
+		)
 	}
-	return &LifecycleReportRouter{queue: queue, lifecycle: lifecycle, removal: removal}, nil
+	return &LifecycleReportRouter{
+		queue:     queue,
+		lifecycle: lifecycle,
+		removal:   removal,
+		move:      move,
+	}, nil
 }
 
 func (router *LifecycleReportRouter) owner(
@@ -67,7 +86,10 @@ func (router *LifecycleReportRouter) owner(
 	identity *agentpb.WorkAttemptIdentity,
 ) (MemberReports, error) {
 	if ctx == nil {
-		return nil, errs.New(errs.KindValidationFailed, "Container-member report context is missing")
+		return nil, errs.New(
+			errs.KindValidationFailed,
+			"Container-member report context is missing",
+		)
 	}
 	if _, err := authorization.Conditions(); err != nil {
 		return nil, err
@@ -76,11 +98,18 @@ func (router *LifecycleReportRouter) owner(
 	if err != nil {
 		return nil, err
 	}
-	view, err := authorization.ReadResult(ctx, router.queue, claimed.TaskID, claimed.WorkItemID, claimed.ID)
+	view, err := authorization.ReadResult(
+		ctx,
+		router.queue,
+		claimed.TaskID,
+		claimed.WorkItemID,
+		claimed.ID,
+	)
 	if err != nil {
 		return nil, err
 	}
-	if !workexecution.SameAssignment(claimed, view.Attempt.Attempt) || claimed.Direction != workexecution.Forward {
+	if !workexecution.SameAssignment(claimed, view.Attempt.Attempt) ||
+		claimed.Direction != workexecution.Forward {
 		return nil, errs.New(
 			errs.KindStateConflict,
 			"Container-member report differs from its retained forward assignment",
@@ -88,11 +117,17 @@ func (router *LifecycleReportRouter) owner(
 	}
 	switch view.Work.Item.Item.Operation {
 	case workexecution.ServiceLifecycle:
+		if view.Work.Task.Task.Action == workexecution.ActionMove {
+			return router.move, nil
+		}
 		return router.lifecycle, nil
 	case workexecution.ServiceRemoval:
 		return router.removal, nil
 	default:
-		return nil, errs.New(errs.KindStateConflict, "Operation does not accept container-member reports")
+		return nil, errs.New(
+			errs.KindStateConflict,
+			"Operation does not accept container-member reports",
+		)
 	}
 }
 
@@ -139,6 +174,33 @@ func (router *LifecycleReportRouter) RecoverLifecycle(
 	authorization agentregistration.WorkAuthorization,
 	request *agentpb.ServiceLifecycleRecoveryReportRequest,
 ) (*agentpb.ServiceLifecycleRecoveryReportAck, error) {
+	if ctx == nil {
+		return nil, errs.New(
+			errs.KindValidationFailed,
+			"Container-member recovery context is missing",
+		)
+	}
+	if _, err := authorization.Conditions(); err != nil {
+		return nil, err
+	}
+	attempt, err := workexecution.DecodeAgentAttempt(request.GetAttempt(), authorization.Identity())
+	if err != nil {
+		return nil, err
+	}
+	view, err := authorization.ReadResult(
+		ctx,
+		router.queue,
+		attempt.TaskID,
+		attempt.WorkItemID,
+		attempt.ID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if view.Work.Item.Item.Operation == workexecution.ServiceLifecycle &&
+		view.Work.Task.Task.Action == workexecution.ActionMove {
+		return router.move.RecoverLifecycle(ctx, authorization, request)
+	}
 	return router.lifecycle.RecoverLifecycle(ctx, authorization, request)
 }
 

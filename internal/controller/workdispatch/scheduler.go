@@ -188,6 +188,20 @@ func (scheduler *Scheduler) Schedule(
 			// a retry does not acquire a slot or bypass operation authorization.
 			continue
 		}
+		request := candidate.Assignment
+		task, item := request.Task.Task, request.Item.Item
+		if request.Direction == workexecution.Forward &&
+			(workexecution.IsMoveRetirement(task, item) || workqueue.MayRenewMoveDiscard(task, item)) &&
+			(!at.Before(task.Deadline) || !at.Before(item.Deadline)) {
+			view := workqueue.View{Task: request.Task, Item: request.Item, ReadRevision: request.ReadRevision}
+			renewed, err := renewMoveWindow(ctx, scheduler.queue, view, at)
+			if err != nil {
+				result.issue(entry, err)
+			} else if renewed {
+				result.Advanced = append(result.Advanced, entry.WorkItemID)
+			}
+			continue
+		}
 		owner := scheduler.owner(candidate.Assignment.Item.Item)
 		if owner == nil {
 			result.issue(entry, errs.New(errs.KindInternal, "queued operation has no registered owner"))
@@ -239,7 +253,7 @@ func (scheduler *Scheduler) Schedule(
 			}
 			continue
 		}
-		request := candidate.Assignment
+		request = candidate.Assignment
 		if request.DecisionOnly {
 			result.issue(entry, errs.New(errs.KindInternal, "Controller decision cannot dispatch an execution attempt"))
 			continue

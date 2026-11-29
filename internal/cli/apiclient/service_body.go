@@ -40,6 +40,7 @@ func serviceDeployBody(input apiTypes.DeployRequest) generated.ServiceDeployJSON
 	return generated.ServiceDeployJSONRequestBody{
 		After:           optionalServiceStrings(input.After),
 		Image:           optionalServiceString(input.Image),
+		HostId:          optionalServiceString(input.HostID),
 		Tag:             optionalServiceString(input.Tag),
 		SourceReleaseId: optionalServiceString(input.SourceReleaseID),
 		Strategy:        optionalServiceString(input.Strategy),

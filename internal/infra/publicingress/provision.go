@@ -225,7 +225,7 @@ func edgeContainerOptions(name string, identity DockerIdentity) client.Container
 			RestartPolicy: container.RestartPolicy{Name: container.RestartPolicyUnlessStopped},
 			CapDrop: []string{
 				"ALL",
-			}, CapAdd: []string{"NET_BIND_SERVICE"}, SecurityOpt: []string{"no-new-privileges"},
+			}, CapAdd: []string{"CAP_NET_BIND_SERVICE"}, SecurityOpt: []string{"no-new-privileges"},
 			Mounts: []mount.Mount{
 				{Type: mount.TypeBind, Source: identity.StateDirectory, Target: StartupMountTarget, ReadOnly: true},
 				{Type: mount.TypeVolume, Source: identity.CertVolume, Target: "/data"},

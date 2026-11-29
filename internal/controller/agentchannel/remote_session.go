@@ -261,6 +261,8 @@ func controllerAssignment(message *agentpb.ControllerMessage) (*agentpb.WorkAtte
 		return payload.PublicIngressAssignment.GetAttempt(), true
 	case *agentpb.ControllerMessage_RemoteImageAssignment:
 		return payload.RemoteImageAssignment.GetAttempt(), true
+	case *agentpb.ControllerMessage_PrivateOriginAssignment:
+		return payload.PrivateOriginAssignment.GetAttempt(), true
 	case *agentpb.ControllerMessage_BackingProvisionAssignment:
 		return payload.BackingProvisionAssignment.GetAttempt(), true
 	case *agentpb.ControllerMessage_ResolverWorkAssignment:

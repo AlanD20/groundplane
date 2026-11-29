@@ -98,9 +98,10 @@ type ReleaseGroupEditRequest struct {
 // --- Ops action request bodies (every action returns a TaskAccepted) ---
 
 type DeployRequest struct {
-	After           []string  `json:"after,omitempty" maxItems:"16" uniqueItems:"true" doc:"Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs"`
-	Image           string    `json:"image,omitempty" maxLength:"512" doc:"Host-local registry reference for this Release only; mutually exclusive with tag"`
-	SourceReleaseID string    `json:"source_release_id,omitempty" pattern:"^dep_[0-9A-HJKMNP-TV-Z]{26}$" doc:"Promote the exact image from a successful Release in a sibling Environment of this Project"`
+	After           []string  `json:"after,omitempty"             maxItems:"16" uniqueItems:"true" doc:"Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs"`
+	Image           string    `json:"image,omitempty"                                              doc:"Host-local registry reference for this Release only; mutually exclusive with tag"                           maxLength:"512"`
+	HostID          string    `json:"host_id,omitempty"                                            doc:"Stable ID of the destination Host for a remote Deploy with an explicit digest-pinned image"                                 pattern:"^host_[0-9A-HJKMNP-TV-Z]{26}$"`
+	SourceReleaseID string    `json:"source_release_id,omitempty"                                  doc:"Promote the exact image from a successful Release in a sibling Environment of this Project"                                 pattern:"^dep_[0-9A-HJKMNP-TV-Z]{26}$"`
 	Tag             string    `json:"tag,omitempty"`        // omitted => the service's current tag
 	Strategy        string    `json:"strategy,omitempty"`   // omitted => the service's declared default
 	OnFailure       OnFailure `json:"on_failure,omitempty"` // omitted => "switch_back"
@@ -109,6 +110,13 @@ type DeployRequest struct {
 type RollbackRequest struct {
 	After []string `json:"after,omitempty" maxItems:"16" uniqueItems:"true" doc:"Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs"`
 	Tag   string   `json:"tag,omitempty"` // omitted => the pre-selected previous tag
+}
+
+type ServiceMoveRequest struct {
+	DestinationHostID string   `json:"destination_host_id" pattern:"^host_[0-9A-HJKMNP-TV-Z]{26}$" doc:"Stable ID of the Host that will run the replacement"`
+	EdgeHostID        string   `json:"edge_host_id"        pattern:"^host_[0-9A-HJKMNP-TV-Z]{26}$" doc:"Stable ID of the Host serving the current public ingress"`
+	SourceReleaseID   string   `json:"source_release_id"   pattern:"^dep_[0-9A-HJKMNP-TV-Z]{26}$"  doc:"Stable ID of the currently serving Release reviewed for this Move"`
+	After             []string `json:"after,omitempty"                                             doc:"Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs" maxItems:"16" uniqueItems:"true"`
 }
 
 type ReleaseGroupDeployRequest struct {

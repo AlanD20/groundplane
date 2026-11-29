@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
@@ -82,7 +83,7 @@ func requiresIdempotencyKey(r *http.Request) bool {
 	}
 	switch r.Method {
 	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
-		if r.Method == http.MethodPost && isReadOnlyEnvironmentPostPath(r.URL.Path) {
+		if r.Method == http.MethodPost && isReadOnlyPostPath(r.URL.Path) {
 			return false
 		}
 		return true
@@ -91,14 +92,14 @@ func requiresIdempotencyKey(r *http.Request) bool {
 	}
 }
 
-func isReadOnlyEnvironmentPostPath(path string) bool {
-	const prefix = "/api/v1/environments/"
-	if !strings.HasPrefix(path, prefix) {
-		return false
+func isReadOnlyPostPath(path string) bool {
+	if remainder, found := strings.CutPrefix(path, "/api/v1/environments/"); found {
+		environmentID, action, found := strings.Cut(remainder, "/")
+		return found && environmentID != "" && (action == "export-key" || action == "blueprint/validate")
 	}
-	remainder := strings.TrimPrefix(path, prefix)
-	environmentID, action, found := strings.Cut(remainder, "/")
-	return found && environmentID != "" && (action == "export-key" || action == "blueprint/validate")
+	remainder, hostPath := strings.CutPrefix(path, "/api/v1/hosts/")
+	hostID, action, found := strings.Cut(remainder, "/")
+	return hostPath && found && action == "public-ingress/preflight" && ids.Validate(ids.KindHost, hostID) == nil
 }
 
 func hasValidIdempotencyKey(values []string) bool {

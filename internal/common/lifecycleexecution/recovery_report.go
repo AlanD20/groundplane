@@ -41,11 +41,24 @@ func (report RecoveryReport) Validate(
 	return report.ValidateStages(attempt, stages, source)
 }
 
-func (report RecoveryReport) ValidateStages(attempt workexecution.Attempt, stages []Stage, source Recovery) error {
-	if source.ValidateForStages(attempt, stages) != nil || attempt.StartedAt == nil || report.AttemptID != attempt.ID ||
+func (report RecoveryReport) ValidateStages(
+	attempt workexecution.Attempt,
+	stages []Stage,
+	source Recovery,
+) error {
+	if err := source.ValidateInspectionStages(attempt, stages); err != nil {
+		return err
+	}
+	if attempt.StartedAt == nil || report.AttemptID != attempt.ID ||
 		report.ForwardID != source.Forward.ID || report.Failure != source.Evidence ||
-		source.Progress == nil || source.Progress.BeganAt == nil || report.ObservedAt.IsZero() || report.ObservedAt.Location() != time.UTC ||
-		report.ObservedAt.Before(*attempt.StartedAt) || report.ObservedAt.Before(source.Failure.RecordedAt) {
+		report.ObservedAt.IsZero() ||
+		report.ObservedAt.Location() != time.UTC ||
+		report.ObservedAt.Before(*attempt.StartedAt) ||
+		report.ObservedAt.Before(source.Failure.RecordedAt) {
+		return invalid()
+	}
+	inFlight := source.Progress != nil && source.Progress.BeganAt != nil
+	if !inFlight && report.Receipt != nil {
 		return invalid()
 	}
 	if !report.ExecutionStopped {
@@ -67,8 +80,11 @@ func (report RecoveryReport) ValidateStages(attempt workexecution.Attempt, stage
 	stage := stages[len(source.Progress.Completed)]
 	receipt := report.Receipt
 	if receipt.StageID != stage.ID || receipt.Member != stage.Member || receipt.State != stage.Expected ||
-		receipt.Evidence.Validate() != nil || receipt.Evidence.ID != attempt.Input.ID ||
-		receipt.ObservedAt.Location() != time.UTC || receipt.ObservedAt.Before(*source.Progress.BeganAt) || receipt.ObservedAt.After(report.ObservedAt) {
+		receipt.Evidence.Validate() != nil ||
+		receipt.Evidence.ID != attempt.Input.ID ||
+		receipt.ObservedAt.Location() != time.UTC ||
+		receipt.ObservedAt.Before(*source.Progress.BeganAt) ||
+		receipt.ObservedAt.After(report.ObservedAt) {
 		return invalid()
 	}
 	// Hook success is retained from its recorded exec; container observations

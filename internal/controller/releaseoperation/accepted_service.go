@@ -35,8 +35,21 @@ func acceptReleaseRequest[T any](
 	if err != nil {
 		return idempotency.IdempotencyResponse{}, err
 	}
-	return publishReleaseRequest(ctx, service, scope, targetID, targetName, action, kind, after, input,
-		locator, durable, protected, nil, guards...)
+	return publishReleaseRequest(
+		ctx,
+		service,
+		scope,
+		targetID,
+		targetName,
+		action,
+		kind,
+		after,
+		input,
+		locator,
+		durable,
+		protected,
+		nil,
+		guards...)
 }
 
 func publishReleaseRequest[T any](
@@ -94,6 +107,13 @@ func (service *Service) AcceptedPreparations() []taskdependencies.Registration {
 		),
 		acceptedaction.Registration(
 			service.acceptedActions,
+			"service-move",
+			workexecution.ActionMove,
+			ids.KindService,
+			service.prepareAcceptedServiceMove,
+		),
+		acceptedaction.Registration(
+			service.acceptedActions,
 			"service-rollback",
 			workexecution.ActionRollback,
 			ids.KindService,
@@ -141,7 +161,8 @@ func (service *Service) prepareAcceptedServiceDeploy(
 		if service.remotePlacement == nil || request.Source != nil {
 			return taskdependencies.Prepared{}, remotePlacementUnavailable()
 		}
-		if request.RemoteDesiredRevision <= 0 || planning[0].Service.Revision != request.RemoteDesiredRevision {
+		if request.RemoteDesiredRevision <= 0 ||
+			planning[0].Service.Revision != request.RemoteDesiredRevision {
 			return taskdependencies.Prepared{}, staleDeploySource()
 		}
 	}

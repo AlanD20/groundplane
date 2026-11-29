@@ -37,12 +37,14 @@ func TestRemoteImageSealChecksAttestedProxyOnTheSelectedProcess(t *testing.T) {
 	if candidates[0].workload.LocalImageID != "" {
 		t.Fatal("wrong proxy configuration published the workload seal")
 	}
-	resolver.ids[1] = "sha256:" + proxy.Platform.ConfigDigest
-	if err := service.sealCandidatesOnHost(t.Context(), candidates, &selected); err != nil {
-		t.Fatal(err)
-	}
-	if candidates[0].workload.LocalImageID != resolver.ids[0] {
-		t.Fatal("Deploy did not retain the resolved application image")
+	for _, digest := range []string{proxy.Platform.ConfigDigest, proxy.Platform.ChildDigest} {
+		resolver.ids[1] = "sha256:" + digest
+		if err := service.sealCandidatesOnHost(t.Context(), candidates, &selected); err != nil {
+			t.Fatal(err)
+		}
+		if candidates[0].workload.LocalImageID != resolver.ids[0] {
+			t.Fatal("Deploy did not retain the resolved application image")
+		}
 	}
 }
 

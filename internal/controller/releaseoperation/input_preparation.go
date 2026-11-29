@@ -36,7 +36,10 @@ func NewInputPreparation(
 	groups *releasegroups.ExecutionRepository,
 ) (*InputPreparation, error) {
 	if ledger == nil || queue == nil || work == nil || groups == nil {
-		return nil, errs.New(errs.KindInternal, "Direct Release preparation dependencies are not configured")
+		return nil, errs.New(
+			errs.KindInternal,
+			"Direct Release preparation dependencies are not configured",
+		)
 	}
 	return &InputPreparation{ledger: ledger, queue: queue, work: work, groups: groups}, nil
 }
@@ -46,8 +49,13 @@ func (owner *InputPreparation) Prepare(ctx context.Context, taskID, workID strin
 	if err != nil {
 		return err
 	}
-	if view.Task.Task.Action != workexecution.ActionDeploy && view.Task.Task.Action != workexecution.ActionRollback {
-		return errs.New(errs.KindStateConflict, "Direct Release preparation received another Task action")
+	if view.Task.Task.Action != workexecution.ActionDeploy &&
+		view.Task.Task.Action != workexecution.ActionRollback &&
+		view.Task.Task.Action != workexecution.ActionMove {
+		return errs.New(
+			errs.KindStateConflict,
+			"Direct Release preparation received another Task action",
+		)
 	}
 	if ids.Validate(ids.KindReleaseGroup, view.Task.Task.TargetID) == nil {
 		decision, err := owner.groups.Decide(ctx, view.Task, view.ReadRevision, time.Now().UTC())
@@ -94,7 +102,10 @@ func (owner *InputPreparation) Prepare(ctx context.Context, taskID, workID strin
 		return err
 	}
 	if !found {
-		return errs.New(errs.KindStateConflict, "Release preparation has no captured Service rollout")
+		return errs.New(
+			errs.KindStateConflict,
+			"Release preparation has no captured Service rollout",
+		)
 	}
 	defer clear(rollout.Record.CandidateArtifact)
 	artifact, err := releaserender.OpenReleaseCandidateArtifact(rollout.Record)
@@ -135,7 +146,10 @@ func (owner *InputPreparation) Prepare(ctx context.Context, taskID, workID strin
 	defer keyvalue.ZeroMutationBytes(change.Mutations)
 	if !time.Now().Before(view.Task.Task.Deadline) || !time.Now().Before(view.Item.Item.Deadline) {
 		return errors.Join(
-			errs.New(errs.KindStateConflict, "Direct Release input preparation exceeded its deadline"),
+			errs.New(
+				errs.KindStateConflict,
+				"Direct Release input preparation exceeded its deadline",
+			),
 			prepared.Abandon(ctx),
 		)
 	}

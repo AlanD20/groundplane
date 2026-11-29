@@ -1,5 +1,6 @@
 import type { EnvironmentNetworkCapacity } from "@/features/environment/types";
 import type { EnvironmentEntry } from "./entry-types";
+import type { ServiceMoveReview } from "@/features/service/api";
 import type { ServiceObservation } from "@/features/service/service-observation";
 import type { BackingHooks } from "@/features/backing-service/api";
 import type { Script } from "@/features/script/types";
@@ -91,6 +92,7 @@ export type Service = {
   replicas: number;
   runtimeIntent: ServiceRuntimeIntent;
   observation: ServiceObservation;
+  move?: ServiceMoveReview;
   nativeCompose?: string;
   releaseLedger?: DeployRecord[];
   activeSlot?: Slot; // for blue-green services
@@ -431,6 +433,7 @@ export type Tenant = {
 
 export type TaskType =
   | "deploy"
+  | "move"
   | "rollback"
   | "backup"
   | "backup_prune"

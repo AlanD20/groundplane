@@ -2,7 +2,10 @@ package releaseoperation
 
 import (
 	"context"
-	"github.com/AlanD20/groundplane/internal/common/ids"
+	"net/http"
+	"strings"
+	"time"
+
 	"github.com/AlanD20/groundplane/internal/common/imagefence"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/acceptedaction"
@@ -12,10 +15,6 @@ import (
 	localagentrecord "github.com/AlanD20/groundplane/internal/infra/etcd/localagents"
 	releasequeries "github.com/AlanD20/groundplane/internal/infra/etcd/releasequeries"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
-	"net/http"
-	"strconv"
-	"strings"
-	"time"
 
 	requestidempotency "github.com/AlanD20/groundplane/internal/controller/idempotency"
 	"github.com/AlanD20/groundplane/internal/controller/rollingpredecessor"
@@ -23,6 +22,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/workloadseal"
 	domain "github.com/AlanD20/groundplane/internal/core/release"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprovision"
 	etcdrg "github.com/AlanD20/groundplane/internal/infra/etcd/releasegroup"
 	servicerecord "github.com/AlanD20/groundplane/internal/infra/etcd/services"
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -31,8 +31,6 @@ import (
 const (
 	serviceDeployRoute             = "/services/{id}/deploy"
 	serviceRollbackRoute           = "/services/{id}/rollback"
-	releaseGroupDeployRoute        = "/release-groups/{id}/deploy"
-	releaseGroupRollbackRoute      = "/release-groups/{id}/rollback"
 	defaultReleaseExecutionTimeout = 15 * time.Hour
 )
 
@@ -60,7 +58,9 @@ type Service struct {
 }
 
 type releaseCandidateInput struct {
+	move             *moveReleaseCapture
 	remoteAuthority  *etcd.DirectReleaseRemoteSource
+	remoteDirectory  *environmentprovision.RemoteInput
 	remoteProxyImage *domain.ProxyImage
 	planning         releasequeries.ReleasePlanningService
 	selection        workloadseal.Selection
@@ -93,7 +93,11 @@ func NewService(
 	acceptedActions *acceptedaction.Submitter, queue *workqueue.Repository,
 ) (*Service, error) {
 	if ledger == nil || services == nil || groups == nil || idempotency == nil || coordinator == nil ||
-		plans == nil || scripts == nil || artifacts == nil || agents == nil || images == nil || observer == nil || acceptedActions == nil || queue == nil {
+		plans == nil || scripts == nil || artifacts == nil || agents == nil ||
+		images == nil ||
+		observer == nil ||
+		acceptedActions == nil ||
+		queue == nil {
 		return nil, errs.New(errs.KindInternal, "release operation dependencies are not configured")
 	}
 	if timeout == 0 {
@@ -139,11 +143,10 @@ func (service *Service) deployService(
 			return idempotencyrecord.IdempotencyResponse{}, err
 		}
 	}
-	if request.HostID != "" && ids.Validate(ids.KindHost, request.HostID) != nil {
-		return idempotencyrecord.IdempotencyResponse{}, errs.New(
-			errs.KindValidationFailed,
-			"deployment requires a stable host identity",
-		)
+	if request.HostID != "" {
+		if err := validateRemoteDeployRequest(request); err != nil {
+			return idempotencyrecord.IdempotencyResponse{}, err
+		}
 	}
 	ctx = imagefence.WithScope(ctx)
 	current, err := service.services.GetService(ctx, serviceID)
@@ -166,10 +169,24 @@ func (service *Service) deployService(
 		if service.remotePlacement == nil || len(guards) != 0 {
 			return idempotencyrecord.IdempotencyResponse{}, remotePlacementUnavailable()
 		}
-		return acceptReleaseRequest(ctx, service, current.Record.EnvironmentID, serviceID, current.Record.Desired.Name,
-			workexecution.ActionDeploy, "service-deploy", request.After,
-			acceptedServiceDeploy{ServiceDeployInput: request, RemoteDesiredRevision: current.Revision},
-			locator, durable, protected, servicerecord.ServiceDesiredCondition(current))
+		return acceptReleaseRequest(
+			ctx,
+			service,
+			current.Record.EnvironmentID,
+			serviceID,
+			current.Record.Desired.Name,
+			workexecution.ActionDeploy,
+			"service-deploy",
+			request.After,
+			acceptedServiceDeploy{
+				ServiceDeployInput:    request,
+				RemoteDesiredRevision: current.Revision,
+			},
+			locator,
+			durable,
+			protected,
+			servicerecord.ServiceDesiredCondition(current),
+		)
 	}
 	if len(guards) != 0 {
 		scope, err := service.ledger.LoadTaskAcceptanceScope(ctx, current.Record.EnvironmentID)
@@ -180,10 +197,24 @@ func (service *Service) deployService(
 		if err != nil {
 			return idempotencyrecord.IdempotencyResponse{}, err
 		}
-		return publishReleaseRequest(ctx, service, scope, serviceID, current.Record.Desired.Name,
-			workexecution.ActionDeploy, "service-deploy", request.After,
-			acceptedServiceDeploy{ServiceDeployInput: request, Source: &source}, locator, durable, protected,
-			publicationForTask, guards...)
+		return publishReleaseRequest(
+			ctx,
+			service,
+			scope,
+			serviceID,
+			current.Record.Desired.Name,
+			workexecution.ActionDeploy,
+			"service-deploy",
+			request.After,
+			acceptedServiceDeploy{
+				ServiceDeployInput: request,
+				Source:             &source,
+			},
+			locator,
+			durable,
+			protected,
+			publicationForTask,
+			guards...)
 	}
 	return acceptReleaseRequest(
 		ctx,
@@ -242,161 +273,6 @@ func (service *Service) RollbackService(
 	)
 }
 
-func (service *Service) DeployReleaseGroup(
-	ctx context.Context,
-	groupID string,
-	request domain.GroupDeployInput,
-	idempotencyKey string,
-) (idempotencyrecord.IdempotencyResponse, error) {
-	ctx = imagefence.WithScope(ctx)
-	current, err := service.groups.Get(ctx, groupID)
-	if err != nil {
-		return idempotencyrecord.IdempotencyResponse{}, err
-	}
-	body := requestidempotency.JSONBody(requestidempotency.Object(
-		requestidempotency.Field{
-			Name:  "tag",
-			Value: requestidempotency.String(request.Tag),
-		},
-		requestidempotency.Field{Name: "after", Value: releaseAfterValue(request.After)},
-	))
-	locator, protected, durable, replay, err := service.begin(
-		ctx, current.Group.EnvironmentID, http.MethodPost, releaseGroupDeployRoute, groupID,
-		idempotencyKey, body,
-	)
-	if err != nil || replay != nil {
-		if replay != nil {
-			return *replay, nil
-		}
-		return idempotencyrecord.IdempotencyResponse{}, err
-	}
-	defer protected.Destroy()
-	defer clear(durable.Ciphertext)
-	return acceptReleaseRequest(
-		ctx,
-		service,
-		current.Group.EnvironmentID,
-		groupID,
-		current.Group.Name,
-		workexecution.ActionDeploy,
-		"group-deploy",
-		request.After,
-		request,
-		locator,
-		durable,
-		protected,
-	)
-}
-
-func (service *Service) RollbackReleaseGroup(ctx context.Context, groupID string,
-	request domain.GroupRollbackInput, idempotencyKey string) (idempotencyrecord.IdempotencyResponse, error) {
-	ctx = imagefence.WithScope(ctx)
-	current, err := service.groups.Get(ctx, groupID)
-	if err != nil {
-		return idempotencyrecord.IdempotencyResponse{}, err
-	}
-	locator, protected, durable, replay, err := service.begin(
-		ctx, current.Group.EnvironmentID, http.MethodPost, releaseGroupRollbackRoute, groupID,
-		idempotencyKey, groupRollbackRequestBody(request),
-	)
-	if err != nil || replay != nil {
-		if replay != nil {
-			return *replay, nil
-		}
-		return idempotencyrecord.IdempotencyResponse{}, err
-	}
-	defer protected.Destroy()
-	defer clear(durable.Ciphertext)
-	return acceptReleaseRequest(
-		ctx,
-		service,
-		current.Group.EnvironmentID,
-		groupID,
-		current.Group.Name,
-		workexecution.ActionRollback,
-		"group-rollback",
-		request.After,
-		request,
-		locator,
-		durable,
-		protected,
-	)
-}
-
-func (service *Service) PreviewReleaseGroupRollback(
-	ctx context.Context,
-	groupID string,
-	input domain.GroupRollbackPreviewInput,
-) (domain.GroupRollbackPreview, error) {
-	current, err := service.groups.Get(ctx, groupID)
-	if err != nil {
-		return domain.GroupRollbackPreview{}, err
-	}
-	selection, err := service.selectGroupRollback(ctx, current.Group.EnvironmentID, groupID, input.Tag, nil)
-	if err != nil {
-		return domain.GroupRollbackPreview{}, err
-	}
-	sources := make([]domain.RollbackSource, len(selection.candidates))
-	for index, candidate := range selection.candidates {
-		sources[index] = domain.RollbackSource{
-			ServiceID: candidate.planning.Service.Record.Desired.ID,
-			ReleaseID: candidate.rollbackSource,
-			Tag:       candidate.tag,
-		}
-	}
-	return domain.GroupRollbackPreview{GroupID: groupID, Revision: selection.scope.ReadRevision, Sources: sources}, nil
-}
-
-type groupRollbackSelection struct {
-	scope      releasequeries.ReleasePlanningScope
-	group      etcdrg.Versioned
-	candidates []releaseCandidateInput
-}
-
-func (service *Service) selectGroupRollback(
-	ctx context.Context,
-	environmentID, groupID string,
-	tag *string,
-	revision *int64,
-) (groupRollbackSelection, error) {
-	var scope releasequeries.ReleasePlanningScope
-	var err error
-	if revision == nil {
-		scope, err = service.ledger.LoadPlanningScope(ctx, environmentID)
-	} else {
-		scope, err = service.ledger.LoadPlanningScopeAtRevision(ctx, environmentID, *revision)
-	}
-	if err != nil {
-		return groupRollbackSelection{}, err
-	}
-	group, err := service.groups.GetAtRevision(ctx, groupID, scope.ReadRevision)
-	if err != nil {
-		return groupRollbackSelection{}, err
-	}
-	planning, err := service.ledger.LoadPlanningServices(ctx, scope, group.Group.Order)
-	if err != nil {
-		return groupRollbackSelection{}, err
-	}
-	candidates := make([]releaseCandidateInput, len(planning))
-	explicitTag := ""
-	if tag != nil {
-		explicitTag = *tag
-	}
-	for index := range planning {
-		candidates[index], err = service.rollbackCandidate(
-			ctx,
-			scope,
-			planning[index],
-			explicitTag,
-			domain.OnFailure(group.Group.OnFailure),
-		)
-		if err != nil {
-			return groupRollbackSelection{}, err
-		}
-	}
-	return groupRollbackSelection{scope: scope, group: group, candidates: candidates}, nil
-}
-
 func releaseRollbackRequestBody(request domain.ServiceRollbackInput) requestidempotency.Body {
 	return requestidempotency.JSONBody(
 		requestidempotency.Object(
@@ -404,23 +280,6 @@ func releaseRollbackRequestBody(request domain.ServiceRollbackInput) requestidem
 			requestidempotency.Field{Name: "after", Value: releaseAfterValue(request.After)},
 		),
 	)
-}
-
-func groupRollbackRequestBody(request domain.GroupRollbackInput) requestidempotency.Body {
-	fields := []requestidempotency.Field{{Name: "after", Value: releaseAfterValue(request.After)}}
-	if request.Tag != nil {
-		fields = append(fields, requestidempotency.Field{Name: "tag", Value: requestidempotency.String(*request.Tag)})
-	}
-	if request.PreviewRevision != nil {
-		fields = append(
-			fields,
-			requestidempotency.Field{
-				Name:  "preview_revision",
-				Value: requestidempotency.String(strconv.FormatInt(*request.PreviewRevision, 10)),
-			},
-		)
-	}
-	return requestidempotency.JSONBody(requestidempotency.Object(fields...))
 }
 
 func (service *Service) begin(
@@ -432,7 +291,15 @@ func (service *Service) begin(
 	key string,
 	body requestidempotency.Body,
 ) (idempotencyrecord.IdempotencyLocator, requestidempotency.ProtectedEvidence, idempotencyrecord.ProtectedIntentRecord, *idempotencyrecord.IdempotencyResponse, error) {
-	locator, protected, err := service.protectReleaseIntent(ctx, environmentID, method, route, targetID, key, body)
+	locator, protected, err := service.protectReleaseIntent(
+		ctx,
+		environmentID,
+		method,
+		route,
+		targetID,
+		key,
+		body,
+	)
 	if err != nil {
 		return locator, requestidempotency.ProtectedEvidence{}, idempotencyrecord.ProtectedIntentRecord{}, nil, err
 	}
@@ -441,7 +308,12 @@ func (service *Service) begin(
 		protected.Destroy()
 		return locator, requestidempotency.ProtectedEvidence{}, idempotencyrecord.ProtectedIntentRecord{}, nil, err
 	}
-	resolution, exists, err := service.coordinator.ResolveExisting(ctx, service.idempotency, locator, protected)
+	resolution, exists, err := service.coordinator.ResolveExisting(
+		ctx,
+		service.idempotency,
+		locator,
+		protected,
+	)
 	if err != nil {
 		clear(durable.Ciphertext)
 		protected.Destroy()
@@ -452,7 +324,10 @@ func (service *Service) begin(
 		protected.Destroy()
 		if resolution.Kind != requestidempotency.ResolutionReplay {
 			return locator, requestidempotency.ProtectedEvidence{}, idempotencyrecord.ProtectedIntentRecord{}, nil,
-				errs.New(errs.KindInternal, "release idempotency resolution is invalid")
+				errs.New(
+					errs.KindInternal,
+					"release idempotency resolution is invalid",
+				)
 		}
 		response := cloneIdempotencyResponse(resolution.Response)
 		return locator, requestidempotency.ProtectedEvidence{}, idempotencyrecord.ProtectedIntentRecord{}, &response, nil
@@ -460,19 +335,27 @@ func (service *Service) begin(
 	return locator, protected, durable, nil, nil
 }
 
-func (service *Service) protectReleaseIntent(ctx context.Context, environmentID, method, route, targetID, key string,
+func (service *Service) protectReleaseIntent(
+	ctx context.Context,
+	environmentID, method, route, targetID, key string,
 	body requestidempotency.Body,
 ) (idempotencyrecord.IdempotencyLocator, requestidempotency.ProtectedEvidence, error) {
 	locator := idempotencyrecord.IdempotencyLocator{
 		ScopeKind: idempotencyrecord.IdempotencyScopeEnvironment, ScopeID: environmentID,
 		Method: method, Route: route, Key: key,
 	}
-	version, digest, err := requestidempotency.Canonicalize(ctx, requestidempotency.CanonicalIntentV1{
-		Method: method, Route: route,
-		Scope: requestidempotency.Scope{Kind: requestidempotency.ScopeEnvironment, ID: environmentID},
-		Path:  []requestidempotency.PathBinding{{Name: "id", Value: targetID}},
-		Query: requestidempotency.Object(), Body: body,
-	})
+	version, digest, err := requestidempotency.Canonicalize(
+		ctx,
+		requestidempotency.CanonicalIntentV1{
+			Method: method, Route: route,
+			Scope: requestidempotency.Scope{
+				Kind: requestidempotency.ScopeEnvironment,
+				ID:   environmentID,
+			},
+			Path:  []requestidempotency.PathBinding{{Name: "id", Value: targetID}},
+			Query: requestidempotency.Object(), Body: body,
+		},
+	)
 	if err != nil {
 		return locator, requestidempotency.ProtectedEvidence{}, err
 	}
@@ -523,15 +406,27 @@ func (service *Service) deployCandidate(
 	if err != nil {
 		return releaseCandidateInput{}, err
 	}
-	execution, err := selectReleaseExecution(planning, image, requestedStrategy, requestedFailure, hasServing)
+	execution, err := selectReleaseExecution(
+		planning,
+		image,
+		requestedStrategy,
+		requestedFailure,
+		hasServing,
+	)
 	if err != nil {
 		return releaseCandidateInput{}, err
 	}
 	return releaseCandidateInput{
 		planning: planning, selection: workloadseal.Selection{Requested: &workloadseal.Requested{Reference: image, Replicas: execution.replicas}}, tag: tag,
-		priorWorkload: releasePriorWorkload(serving, hasServing), priorReleaseID: releasePriorID(serving, hasServing),
+		priorWorkload: releasePriorWorkload(
+			serving,
+			hasServing,
+		), priorReleaseID: releasePriorID(serving, hasServing),
 		strategy: execution.strategy, priorStrategy: releasePriorStrategy(serving, hasServing),
-		slot: domain.InactiveSlot(execution.strategy, planning.Projection.ServingSlot), onFailure: execution.onFailure,
+		slot: domain.InactiveSlot(
+			execution.strategy,
+			planning.Projection.ServingSlot,
+		), onFailure: execution.onFailure,
 	}, nil
 }
 
@@ -543,18 +438,32 @@ func (service *Service) rollbackCandidate(
 	overrideFailure domain.OnFailure,
 ) (releaseCandidateInput, error) {
 	selection, err := service.ledger.SelectRollback(
-		ctx, scope.Environment.Record.ID, planning.Service.Record.Desired.ID, explicitTag, scope.ReadRevision,
+		ctx,
+		scope.Environment.Record.ID,
+		planning.Service.Record.Desired.ID,
+		explicitTag,
+		scope.ReadRevision,
 	)
 	if err != nil {
 		return releaseCandidateInput{}, err
 	}
-	candidate, err := service.historicalImageCandidate(ctx, scope, planning, selection.Source, overrideFailure)
+	candidate, err := service.historicalImageCandidate(
+		ctx,
+		scope,
+		planning,
+		selection.Source,
+		overrideFailure,
+	)
 	candidate.rollbackSource = selection.Source.ID
 	return candidate, err
 }
 
-func (service *Service) historicalImageCandidate(ctx context.Context, scope releasequeries.ReleasePlanningScope,
-	planning releasequeries.ReleasePlanningService, source domain.Intent, overrideFailure domain.OnFailure,
+func (service *Service) historicalImageCandidate(
+	ctx context.Context,
+	scope releasequeries.ReleasePlanningScope,
+	planning releasequeries.ReleasePlanningService,
+	source domain.Intent,
+	overrideFailure domain.OnFailure,
 ) (releaseCandidateInput, error) {
 	serving, hasServing, err := service.ledger.GetPlanningServingIntent(ctx, scope, planning)
 	if err != nil {
@@ -575,8 +484,11 @@ func (service *Service) historicalImageCandidate(ctx context.Context, scope rele
 	workload.ReplicaCount = execution.replicas
 	return releaseCandidateInput{
 		planning: planning, selection: workloadseal.Selection{Historical: &workload}, tag: source.Tag,
-		strategy:      execution.strategy,
-		priorWorkload: releasePriorWorkload(serving, hasServing), priorReleaseID: releasePriorID(serving, hasServing),
+		strategy: execution.strategy,
+		priorWorkload: releasePriorWorkload(
+			serving,
+			hasServing,
+		), priorReleaseID: releasePriorID(serving, hasServing),
 		priorStrategy: releasePriorStrategy(serving, hasServing),
 		slot:          domain.InactiveSlot(execution.strategy, planning.Projection.ServingSlot),
 		onFailure:     execution.onFailure,

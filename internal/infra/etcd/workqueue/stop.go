@@ -45,6 +45,9 @@ func PrepareRevocation(
 	if item.Revision <= 0 || item.Item.Phase == workexecution.Settled {
 		return Change{}, invalid("revocation requires unsettled revisioned work")
 	}
+	if workexecution.MoveDiscardGranted(task.Task, item.Item) {
+		return Change{}, invalid("destination discard remains required after stopping a Move before cutover")
+	}
 	if task.Task.Stop != nil {
 		outcome = task.Task.Stop.Outcome
 	}

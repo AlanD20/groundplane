@@ -154,6 +154,23 @@ func (preparations *Preparations) Advance(
 	if !decision.Ready {
 		return false, nil
 	}
+	wait, reserved, err := preparations.queue.PrepareAcceptedReservationWait(ctx, task, at)
+	if err != nil {
+		return false, err
+	}
+	if reserved {
+		if len(wait.Mutations) == 0 {
+			return false, nil
+		}
+		defer keyvalue.ClearMutationValues(wait.Mutations)
+		result, err := preparations.queue.Commit(ctx, dependencyChange, wait)
+		return result.Succeeded, err
+	}
+	if environment := task.Task.Scope.EnvironmentID; environment != "" {
+		claim := workexecution.Claim{ScopeID: environment}
+		dependencyChange.Conditions = append(dependencyChange.Conditions,
+			keyvalue.Condition{Key: workqueue.TaskReservationKey(claim)})
+	}
 	kind, _, _ := strings.Cut(task.Task.TargetID, "_")
 	if workloadimage.LocalIDValid(task.Task.TargetID) {
 		kind = string(ImageTarget)

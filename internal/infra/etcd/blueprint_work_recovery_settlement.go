@@ -81,17 +81,19 @@ func (ledger *ReleaseLedger) settleProvenBlueprintRecovery(ctx context.Context, 
 	predecessor := sources.Predecessors[0]
 	conditions := append(sources.Conditions, proof.Conditions...)
 	conditions = append(conditions, files...)
-	conditions = append(
-		conditions,
-		keyvalue.Condition{
-			Key:         releases.ReleaseProjectionKey(predecessor.ServiceID),
-			ModRevision: predecessor.ProjectionRevision,
-		},
-		keyvalue.Condition{
-			Key:         serviceruntimerecord.Key(predecessor.ServiceID),
-			ModRevision: predecessor.RuntimeRevision,
-		},
-	)
+	if view.Work.Task.Task.Action != workexecution.ActionMove {
+		conditions = append(
+			conditions,
+			keyvalue.Condition{
+				Key:         releases.ReleaseProjectionKey(predecessor.ServiceID),
+				ModRevision: predecessor.ProjectionRevision,
+			},
+			keyvalue.Condition{
+				Key:         serviceruntimerecord.Key(predecessor.ServiceID),
+				ModRevision: predecessor.RuntimeRevision,
+			},
+		)
+	}
 	runtime, history, err := ledger.prepareRecoveredBlueprintRuntime(ctx, view, input, sources, at)
 	if err != nil {
 		return err

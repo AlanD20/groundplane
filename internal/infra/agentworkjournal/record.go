@@ -15,6 +15,7 @@ import (
 type attemptRecord struct {
 	PublicIngress           *standaloneRecord                   `json:"public_ingress,omitempty"`
 	RemoteImage             *standaloneRecord                   `json:"remote_image,omitempty"`
+	PrivateOrigin           *standaloneRecord                   `json:"private_origin,omitempty"`
 	TerminalDelivery        *TerminalDelivery                   `json:"terminal_delivery,omitempty"`
 	Resolver                *ResolverRecord                     `json:"resolver,omitempty"`
 	BackingRecovery         *BackingRecoveryRecord              `json:"backing_recovery,omitempty"`
@@ -63,6 +64,9 @@ func (record attemptRecord) script() (*ScriptRecord, error) {
 }
 
 func (record attemptRecord) pending() (bool, error) {
+	if record.PrivateOrigin != nil {
+		return record.PrivateOrigin.Receipt == nil, nil
+	}
 	if record.RemoteImage != nil {
 		return record.RemoteImage.Receipt == nil, nil
 	}
@@ -202,14 +206,18 @@ func (record attemptRecord) validate() error {
 			return invalid()
 		}
 	}
-	if record.PublicIngress != nil && record.RemoteImage != nil {
-		return invalid()
+	var active *standaloneRecord
+	for _, standalone := range []*standaloneRecord{record.PublicIngress, record.RemoteImage, record.PrivateOrigin} {
+		if standalone == nil {
+			continue
+		}
+		if active != nil {
+			return invalid()
+		}
+		active = standalone
 	}
-	if record.PublicIngress != nil {
-		return record.validateStandalone(record.PublicIngress.Receipt)
-	}
-	if record.RemoteImage != nil {
-		return record.validateStandalone(record.RemoteImage.Receipt)
+	if active != nil {
+		return record.validateStandalone(active.Receipt)
 	}
 	if record.Resolver != nil {
 		return record.validateResolver()
@@ -261,7 +269,8 @@ func (record attemptRecord) validate() error {
 			return err
 		}
 	}
-	if record.Attempt.Validate() != nil || record.Attempt.Executor.Executor != workexecution.Agent ||
+	if record.Attempt.Validate() != nil ||
+		record.Attempt.Executor.Executor != workexecution.Agent ||
 		record.Attempt.FinishedAt != nil ||
 		record.UpdatedAt.IsZero() ||
 		record.UpdatedAt.Before(record.Attempt.AssignedAt) {
@@ -308,14 +317,16 @@ func (record attemptRecord) validate() error {
 			receipt.Validate(record.Attempt, record.Failure.Reason) != nil {
 			return invalid()
 		}
-		if record.Completion != nil || record.Attempt.Direction == workexecution.Recovery && record.Sequence != 0 ||
+		if record.Completion != nil ||
+			record.Attempt.Direction == workexecution.Recovery && record.Sequence != 0 ||
 			(record.Failure.Reason != releaseexecution.ExecutionFailed && record.Failure.Reason != releaseexecution.DeadlineExpired && record.Failure.Reason != releaseexecution.ExecutionInterrupted) ||
 			record.Release != nil && record.Release.Progress.Phase == releaseexecution.Complete {
 			return invalid()
 		}
 	}
 	if record.Sequence == 0 {
-		if record.Failure == nil || record.Release != nil || record.Effect != nil || len(record.Script) != 0 ||
+		if record.Failure == nil || record.Release != nil || record.Effect != nil ||
+			len(record.Script) != 0 ||
 			!record.UpdatedAt.Equal(record.Attempt.AssignedAt) {
 			return invalid()
 		}
@@ -327,12 +338,14 @@ func (record attemptRecord) validate() error {
 	}
 	maximum, pending := uint64(0), 0
 	if script != nil {
-		if !workexecution.SameAssignment(script.Attempt, record.Attempt) || script.Report.Sequence > record.Sequence ||
+		if !workexecution.SameAssignment(script.Attempt, record.Attempt) ||
+			script.Report.Sequence > record.Sequence ||
 			script.Report.RecordedAt.AsTime().After(record.UpdatedAt) {
 			return invalid()
 		}
 		maximum = script.Report.Sequence
-		if maximum == record.Sequence && !script.Report.RecordedAt.AsTime().Equal(record.UpdatedAt) {
+		if maximum == record.Sequence &&
+			!script.Report.RecordedAt.AsTime().Equal(record.UpdatedAt) {
 			return invalid()
 		}
 		if script.Ack == nil {
@@ -343,7 +356,8 @@ func (record attemptRecord) validate() error {
 		}
 	}
 	if record.Release != nil {
-		if record.Release.ValidateEnvelope(record.Attempt) != nil || record.Release.Sequence > record.Sequence ||
+		if record.Release.ValidateEnvelope(record.Attempt) != nil ||
+			record.Release.Sequence > record.Sequence ||
 			record.Release.Progress.UpdatedAt.After(record.UpdatedAt) {
 			return invalid()
 		}
@@ -353,7 +367,8 @@ func (record attemptRecord) validate() error {
 		if record.Release.Sequence > maximum {
 			maximum = record.Release.Sequence
 		}
-		if record.Release.Sequence == record.Sequence && !record.Release.Progress.UpdatedAt.Equal(record.UpdatedAt) {
+		if record.Release.Sequence == record.Sequence &&
+			!record.Release.Progress.UpdatedAt.Equal(record.UpdatedAt) {
 			return invalid()
 		}
 		if record.Release.Ack == nil {
@@ -367,8 +382,10 @@ func (record attemptRecord) validate() error {
 		return invalid()
 	}
 	if record.Effect != nil {
-		if record.Effect.validate(record.Attempt) != nil || record.Effect.Boundary.Sequence > record.Sequence ||
-			!record.Effect.Acknowledged && (pending != 0 || record.Effect.Boundary.Sequence != record.Sequence) {
+		if record.Effect.validate(record.Attempt) != nil ||
+			record.Effect.Boundary.Sequence > record.Sequence ||
+			!record.Effect.Acknowledged &&
+				(pending != 0 || record.Effect.Boundary.Sequence != record.Sequence) {
 			return invalid()
 		}
 	}
@@ -397,7 +414,8 @@ func encodeRecord(record attemptRecord) ([]byte, error) {
 	if err != nil {
 		return nil, invalid()
 	}
-	if len(raw) > MaximumAttemptRecordBytes || record.TerminalDelivery == nil && len(raw) > MaximumRecordBytes {
+	if len(raw) > MaximumAttemptRecordBytes ||
+		record.TerminalDelivery == nil && len(raw) > MaximumRecordBytes {
 		return nil, invalid()
 	}
 	return jcs.Canonicalize(raw)

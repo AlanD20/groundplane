@@ -13,6 +13,7 @@ import (
 	hierarchydeletion "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchydeletion"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/hierarchydeletionplanning"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -368,6 +369,15 @@ func prepareHierarchyDeletionPublication(
 		return hierarchydeletion.HierarchyDeletionOperation{}, nil, nil, err
 	}
 	conditions := slices.Concat(root.primaryFences, root.referenceFences)
+	if begin.TargetKind == hierarchydeletion.HierarchyDeletionTargetEnvironment {
+		conditions = append(conditions, etcdstore.Condition{
+			Key: workqueue.TaskReservationKey(workexecution.Claim{ScopeID: begin.TargetID}),
+		})
+	} else {
+		conditions = append(conditions, etcdstore.Condition{
+			Key: workqueue.AncestorReservationPrefix(begin.TargetID), Prefix: true,
+		})
+	}
 	conditions = append(conditions,
 		etcdstore.Condition{Key: tombstoneKey}, etcdstore.Condition{Key: lockKey}, etcdstore.Condition{Key: replayKey},
 		etcdstore.Condition{Key: fenceKey}, etcdstore.Condition{Key: intentKey},

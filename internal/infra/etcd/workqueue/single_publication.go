@@ -62,6 +62,7 @@ func PrepareSmallGraph(
 		change.Mutations,
 		keyvalue.Mutation{Type: keyvalue.MutationPut, Key: TaskKey(task.ID), Value: value},
 	)
+	guardInitialPublication(&change, task)
 	if err := bindReplay(&change, task, marker); err != nil {
 		return Change{}, err
 	}

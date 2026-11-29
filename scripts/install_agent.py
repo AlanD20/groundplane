@@ -16,10 +16,13 @@ from controller_update import Receipt, TASK_ID, TERMINAL, TASK_ACTIVE, Transport
 REMOTE_NAME = "groundplane-agent"
 REMOTE_STATE = Path("/var/lib/groundplane/agent")
 REMOTE_CONFIG = Path("/run/groundplane/remote-agent")
+REMOTE_PRIVATE_ORIGIN = REMOTE_STATE / "private-origin"
+PRIVATE_ORIGIN_COMPANION = "agent.yaml.private-origin.yaml"
 REMOTE_DOCKER_SOCKET = "/var/run/docker.sock"
 REMOTE_LABEL = "com.groundplane.kind"
 IMMUTABLE_IMAGE = r"[a-z0-9][a-z0-9._:/\[\]-]*@sha256:[0-9a-f]{64}"
 CONTAINER_ID = r"[a-f0-9]{64}"
+IMAGE_ID = r"sha256:[a-f0-9]{64}"
 
 
 def pull_image(image):
@@ -198,17 +201,25 @@ def remote_mount(source, target, read_only=False):
 
 
 def remote_validate(image, config_dir, identity):
+    mounts = ["--mount", remote_mount(config_dir, REMOTE_CONFIG, True),
+              "--mount", remote_mount(REMOTE_STATE, REMOTE_STATE, True)]
+    private_origin = (config_dir / PRIVATE_ORIGIN_COMPANION).is_file()
+    if private_origin:
+        origin = remote_private_directory(REMOTE_PRIVATE_ORIGIN)
+        remote_private_directory(origin / identity["host_id"])
     result = remote_docker("run", "--rm", "--network", "none", "--read-only", "--user", "0:0", "--cap-drop", "ALL",
                            "--security-opt", "no-new-privileges", "--pull", "never",
                            "--env", f"GROUNDPLANE_AGENT_CONFIG={REMOTE_CONFIG / 'agent.yaml'}",
                            "--env", remote_identity_environment(identity),
-                           "--mount", remote_mount(config_dir, REMOTE_CONFIG, True),
+                           *mounts,
                            image, "verify-remote-agent-config")
     if len(result) > 4096:
         raise ValueError("Remote Agent configuration evidence exceeded its output bound")
     proof = json.loads(result)
     if not isinstance(proof, dict) or proof.get("identity") != identity or not isinstance(proof.get("volume_root"), str):
         raise ValueError("Remote Agent configuration does not match the requested enrollment")
+    if proof.get("private_origin", False) is not private_origin:
+        raise ValueError("Remote Agent private origin verification did not match the installed policy")
     return Path(proof["volume_root"])
 
 
@@ -237,14 +248,14 @@ def remote_labels(identity):
     }
 
 
-def remote_container_matches(info, image, identity, mounts):
+def remote_container_matches(info, image, image_id, identity, mounts):
     configuration, host = info["Config"], info["HostConfig"]
     labels = configuration.get("Labels") or {}
     actual_mounts = [(m["Source"], m["Destination"], m["RW"]) for m in info["Mounts"] if m["Type"] == "bind"]
     env = configuration.get("Env") or []
     required_env = (remote_identity_environment(identity), f"GROUNDPLANE_AGENT_IMAGE={image}",
                     f"GROUNDPLANE_AGENT_CONFIG={REMOTE_CONFIG / 'agent.yaml'}")
-    return (info["Name"] == "/" + REMOTE_NAME and configuration["Image"] == image and
+    return (info["Name"] == "/" + REMOTE_NAME and configuration["Image"] == image and info.get("Image") == image_id and
             configuration["User"] == "0:0" and not host["Privileged"] and host["NetworkMode"] == "host" and
             configuration.get("Entrypoint") == ["/usr/local/bin/groundplane-agent"] and not configuration.get("Cmd") and
             host["RestartPolicy"]["Name"] == "unless-stopped" and sorted(actual_mounts) == sorted(mounts) and
@@ -266,29 +277,45 @@ def remote_create(image, identity, mounts):
     return remote_docker(*command, image).decode().strip()
 
 
-def remote_select_runtime(image, identity, mounts):
+def remote_runtime_id():
     named = remote_container_ids(f"name=^/{REMOTE_NAME}$")
     known = set(remote_container_ids(f"label={REMOTE_LABEL}=agent"))
     known.update(remote_container_ids(f"label={REMOTE_LABEL}=remote-agent"))
     if len(named) > 1 or known - set(named):
         raise ValueError("Another Agent container is present; existing runtimes were preserved")
-    if not named:
+    return named[0] if named else None
+
+
+def remote_select_runtime(image, image_id, identity, mounts, *, recover):
+    container_id = remote_runtime_id()
+    if container_id is None:
         container_id = remote_create(image, identity, mounts)
         created = remote_inspect(container_id)
-        if not remote_container_matches(created, image, identity, mounts) or created["State"]["Status"] != "created":
+        if not remote_container_matches(created, image, image_id, identity, mounts) or created["State"]["Status"] != "created":
             raise ValueError("New Agent runtime could not be verified; retained for inspection")
         return container_id, "created"
-    container_id = named[0]
     existing = remote_inspect(container_id)
-    if not remote_container_matches(existing, image, identity, mounts):
+    if not remote_container_matches(existing, image, image_id, identity, mounts):
         raise ValueError("Existing Agent has different ownership, image, or configuration; retained for inspection")
     state = existing["State"]["Status"]
-    if state not in {"created", "running"}:
+    if state not in {"created", "running"} and not (recover and state == "exited"):
         raise ValueError("Existing Agent state cannot be resumed safely; retained for inspection")
     return container_id, state
 
 
-def install_remote(image, config_dir, host, agent, generation):
+def remote_install_image(image):
+    try:
+        raw = remote_docker("image", "inspect", image, "--format", "{{.Id}}")
+    except subprocess.CalledProcessError:
+        remote_docker("image", "pull", image, timeout=600)
+        raw = remote_docker("image", "inspect", image, "--format", "{{.Id}}")
+    image_id = raw.decode().strip()
+    if not re.fullmatch(IMAGE_ID, image_id):
+        raise ValueError("Docker could not establish the selected Agent image identity")
+    return image_id
+
+
+def install_remote(image, config_dir, host, agent, generation, *, recover=False):
     if not re.fullmatch(IMMUTABLE_IMAGE, image):
         raise ValueError("Remote Agent installation requires an immutable image")
     identity = remote_expected_identity(host, agent, generation)
@@ -301,18 +328,15 @@ def install_remote(image, config_dir, host, agent, generation):
         if info.st_uid != 0 or not stat.S_ISREG(info.st_mode) or info.st_mode & 0o022:
             raise ValueError("Remote Agent configuration and credential files must be root-owned regular files")
 
-    try:
-        remote_docker("image", "inspect", image, "--format", "{{.Id}}")
-    except subprocess.CalledProcessError:
-        remote_docker("image", "pull", image, timeout=600)
+    remote_private_directory(REMOTE_STATE, create=not recover)
+    owner = remote_private_directory(REMOTE_STATE / "execution-owner", create=not recover)
+    image_id = remote_install_image(image)
     volume_root = remote_validate(image, config_dir, identity)
     directories = (config_dir, REMOTE_STATE, volume_root)
     if any(left.is_relative_to(right) or right.is_relative_to(left)
            for index, left in enumerate(directories) for right in directories[index + 1:]):
         raise ValueError("Remote Agent configuration, state and volume directories must be separate")
-    remote_private_directory(REMOTE_STATE, create=True)
-    remote_private_directory(volume_root, create=True)
-    owner = remote_private_directory(REMOTE_STATE / "execution-owner", create=True)
+    remote_private_directory(volume_root, create=not recover)
     mounts = [(REMOTE_DOCKER_SOCKET, REMOTE_DOCKER_SOCKET, True),
               (str(REMOTE_STATE), str(REMOTE_STATE), True), (str(volume_root), str(volume_root), True),
               (str(config_dir), str(REMOTE_CONFIG), False)]
@@ -325,25 +349,25 @@ def install_remote(image, config_dir, host, agent, generation):
         try:
             fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            named = remote_container_ids(f"name=^/{REMOTE_NAME}$")
-            if len(named) == 1:
-                running = remote_inspect(named[0])
-                if remote_container_matches(running, image, identity, mounts) and running["State"]["Status"] == "running":
-                    print(json.dumps({**identity, "container_id": named[0], "state": "already_running"}, sort_keys=True))
+            container_id = remote_runtime_id()
+            if container_id is not None:
+                running = remote_inspect(container_id)
+                if remote_container_matches(running, image, image_id, identity, mounts) and running["State"]["Status"] == "running":
+                    print(json.dumps({**identity, "container_id": container_id, "state": "already_running"}, sort_keys=True))
                     return
             raise ValueError("Agent execution lease is occupied; existing runtimes were preserved")
-        container_id, state = remote_select_runtime(image, identity, mounts)
+        container_id, state = remote_select_runtime(image, image_id, identity, mounts, recover=recover)
     finally:
         os.close(lease)
 
-    if state == "created":
+    if state in {"created", "exited"}:
         # The Agent takes the same host execution lease before it can connect.
         # Keep Docker's named container even when start or verification fails.
         remote_docker("container", "start", container_id)
         time.sleep(2)
         started = remote_inspect(container_id)
         if (started["State"]["Status"] != "running" or started["RestartCount"] != 0 or
-                not remote_container_matches(started, image, identity, mounts)):
+                not remote_container_matches(started, image, image_id, identity, mounts)):
             raise ValueError("Remote Agent did not stay running; retained for inspection")
     print(json.dumps({**identity, "container_id": container_id, "state": "running"}, sort_keys=True))
 
@@ -355,18 +379,19 @@ def main():
     parser.add_argument("--host-id")
     parser.add_argument("--agent-id")
     parser.add_argument("--generation", type=int)
+    parser.add_argument("--recover", action="store_true", help="Resume the existing signed remote Agent installation")
     args = parser.parse_args()
     if os.geteuid() != 0:
         parser.error("Agent installation requires root")
     if args.remote_config_dir is None:
-        if any(value is not None for value in (args.host_id, args.agent_id, args.generation)):
+        if args.recover or any(value is not None for value in (args.host_id, args.agent_id, args.generation)):
             parser.error("Remote Agent identity requires --remote-config-dir")
         install(args.image)
         return
     if any(value is None for value in (args.host_id, args.agent_id, args.generation)):
         parser.error("Remote Agent installation requires --host-id, --agent-id and --generation")
     try:
-        install_remote(args.image, args.remote_config_dir, args.host_id, args.agent_id, args.generation)
+        install_remote(args.image, args.remote_config_dir, args.host_id, args.agent_id, args.generation, recover=args.recover)
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as err:
         if isinstance(err, subprocess.SubprocessError):
             parser.error("Remote Agent Docker operation failed; inspect its retained runtime and configuration")

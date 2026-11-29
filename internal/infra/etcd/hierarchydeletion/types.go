@@ -2,6 +2,8 @@ package hierarchydeletion
 
 import (
 	"time"
+
+	"github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
 )
 
 type HierarchyDeletionTargetKind string
@@ -10,7 +12,7 @@ const (
 	HierarchyDeletionTargetTenant      HierarchyDeletionTargetKind = "tenant"
 	HierarchyDeletionTargetProject     HierarchyDeletionTargetKind = "project"
 	HierarchyDeletionTargetEnvironment HierarchyDeletionTargetKind = "environment"
-	HierarchyDeletionTargetBacking     HierarchyDeletionTargetKind = "backing-service"
+	HierarchyDeletionTargetBacking     HierarchyDeletionTargetKind = deletions.BackingServiceTombstoneKind
 )
 
 type HierarchyDeletionOperationKind string

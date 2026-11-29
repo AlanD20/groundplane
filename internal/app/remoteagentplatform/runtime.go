@@ -2,17 +2,20 @@ package remoteagentplatform
 
 import (
 	"crypto"
+	"crypto/tls"
 	"fmt"
 	"os"
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/agent"
+	"github.com/AlanD20/groundplane/internal/common/agentprotocol"
 	"github.com/AlanD20/groundplane/internal/common/config"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	channeltransport "github.com/AlanD20/groundplane/internal/controller/agentchannel/transport"
 	"github.com/AlanD20/groundplane/internal/controller/remotehost"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/agentregistration"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/remotehosts"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/remoterenewals"
 	"github.com/AlanD20/groundplane/internal/infra/remotetls"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -61,13 +64,24 @@ func ConfigureController(cfg config.ControllerConfig, store remotehosts.Store, a
 			workexecution.Component,
 			workexecution.Release,
 			workexecution.ReleaseRestoration,
+			// Ordinary Agent lifecycle Work is placed on the local Host. Move
+			// captures the remote Host for source retirement or destination discard.
+			workexecution.ServiceLifecycle,
 			workexecution.RemoteImage,
+			workexecution.PrivateOrigin,
 		},
 	)
 	if err != nil {
 		return nil, err
 	}
 	if err := channel.ConfigureRemote(address, server, enrollment, work); err != nil {
+		return nil, err
+	}
+	renewal, err := remotehost.NewRenewalService(enrollment, remoterenewals.NewRepository(store))
+	if err != nil {
+		return nil, err
+	}
+	if err := channel.ConfigureRemoteRenewal(renewal.Renew); err != nil {
 		return nil, err
 	}
 	return enrollment, nil
@@ -82,10 +96,6 @@ func AgentChannel(cfg config.AgentConfig) (*agent.RemoteChannel, error) {
 		}
 		return nil, nil
 	}
-	certificate, err := remotetls.KeyPair(remote.Certificate, remote.PrivateKey)
-	if err != nil {
-		return nil, err
-	}
 	authority, err := remotetls.Authority(remote.EnrollmentCACertificate)
 	if err != nil {
 		return nil, err
@@ -94,13 +104,14 @@ func AgentChannel(cfg config.AgentConfig) (*agent.RemoteChannel, error) {
 	if expected != "" && expected != fmt.Sprintf("%s,%s,%d", identity.HostID, identity.AgentID, identity.Generation) {
 		return nil, errs.New(errs.KindStateConflict, "Remote Agent configuration changed from its installed identity")
 	}
-	if err := agent.VerifyRemoteCredential(certificate, authority, identity); err != nil {
-		return nil, err
-	}
 	roots, err := remotetls.Roots(remote.ControllerCACertificate)
 	if err != nil {
 		return nil, err
 	}
 	return &agent.RemoteChannel{Endpoint: remote.Endpoint, ControllerName: remote.ControllerServerName, Roots: roots,
-		EnrollmentAuthority: authority, Certificate: certificate, Identity: identity}, nil
+		EnrollmentAuthority: authority, Identity: identity, RenewStateDirectory: agentprotocol.StatePath,
+		LoadCertificate: func() (tls.Certificate, error) {
+			return remotetls.KeyPair(remote.Certificate, remote.PrivateKey)
+		},
+	}, nil
 }

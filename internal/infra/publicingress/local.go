@@ -29,12 +29,18 @@ func NewLocal(cfg config.PublicIngressConfig, taskRunner runner.Runner) (*Local,
 		return nil, err
 	}
 	if taskRunner == nil {
-		return nil, errs.New(errs.KindInternal, "public ingress requires a bounded local command runner")
+		return nil, errs.New(
+			errs.KindInternal,
+			"public ingress requires a bounded local command runner",
+		)
 	}
 	return &Local{config: cfg, runner: taskRunner}, nil
 }
 
-func (local *Local) Apply(ctx context.Context, plan ingressexecution.Plan) (ingressexecution.Report, error) {
+func (local *Local) Apply(
+	ctx context.Context,
+	plan ingressexecution.Plan,
+) (ingressexecution.Report, error) {
 	options, err := local.plan(ctx, plan)
 	if err != nil {
 		return ingressexecution.Report{}, err
@@ -43,6 +49,10 @@ func (local *Local) Apply(ctx context.Context, plan ingressexecution.Plan) (ingr
 		return ingressexecution.Report{}, err
 	}
 	origins, err := routeOrigins(plan.Configuration)
+	if err != nil {
+		return ingressexecution.Report{}, err
+	}
+	private, err := privateEdgeRoutesForPlan(plan, origins)
 	if err != nil {
 		return ingressexecution.Report{}, err
 	}
@@ -62,14 +72,21 @@ func (local *Local) Apply(ctx context.Context, plan ingressexecution.Plan) (ingr
 	if err != nil {
 		return ingressexecution.Report{}, provisionError(ctx, "verify the pinned Caddy image", err)
 	}
-	if err := local.verifyEdgeMembership(ctx, engine, bridge, options.HostID, image.ID, options.Listeners); err != nil {
+	if err := local.verifyEdgeMembership(
+		ctx,
+		engine,
+		bridge,
+		options.HostID,
+		image.ID,
+		options.Listeners,
+	); err != nil {
 		return ingressexecution.Report{}, err
 	}
 	if err := checkRelayOrigins(ctx, local.config.Relay.Listen(), origins); err != nil {
 		return ingressexecution.Report{}, err
 	}
 	if plan.Predecessor != nil {
-		return local.applyExisting(ctx, plan, options)
+		return local.applyExisting(ctx, plan, options, private)
 	}
 	if err := prepareLocalState(options.StateDirectory); err != nil {
 		return ingressexecution.Report{}, err
@@ -85,7 +102,7 @@ func (local *Local) Apply(ctx context.Context, plan ingressexecution.Plan) (ingr
 }
 
 func (local *Local) applyExisting(ctx context.Context, plan ingressexecution.Plan,
-	options ProvisionOptions,
+	options ProvisionOptions, private []routeOrigin,
 ) (ingressexecution.Report, error) {
 	identity, err := inspectInstallation(ctx, options, plan.Predecessor.RuntimeID)
 	if err != nil {
@@ -106,24 +123,45 @@ func (local *Local) applyExisting(ctx context.Context, plan ingressexecution.Pla
 	if err != nil {
 		return ingressexecution.Report{}, err
 	}
-	config := Configuration{RuntimeID: identity.RuntimeID, Revision: plan.Revision, JSON: plan.Configuration}
-	receipt, err := store.Apply(ctx, Receipt(*plan.Predecessor), config)
+	config := Configuration{
+		RuntimeID: identity.RuntimeID,
+		Revision:  plan.Revision,
+		JSON:      plan.Configuration,
+	}
+	var prepare func(context.Context) error
+	if plan.PrivateEdge != nil {
+		prepare = func(ctx context.Context) error {
+			return local.stagePrivateEdge(ctx, plan, private)
+		}
+	}
+	receipt, err := store.apply(ctx, *plan.Predecessor, config, prepare)
 	if err != nil {
 		// A failed candidate can have restored the exact predecessor. Evidence
 		// after the attempt, rather than a particular error string, settles it.
-		if observed, observationErr := store.Observe(ctx, Receipt(*plan.Predecessor)); observationErr == nil {
-			return localReport(plan, observed)
+		if observed, observationErr := local.observeReport(
+			ctx,
+			store,
+			plan,
+			*plan.Predecessor,
+		); observationErr == nil {
+			return observed, nil
 		}
 		return ingressexecution.Report{}, err
 	}
-	return localReport(plan, receipt)
+	return local.verifiedReport(ctx, store, plan, receipt)
 }
 
-func (local *Local) Observe(ctx context.Context, plan ingressexecution.Plan) (ingressexecution.Report, error) {
+func (local *Local) Observe(
+	ctx context.Context,
+	plan ingressexecution.Plan,
+) (ingressexecution.Report, error) {
 	return local.readOrRecover(ctx, plan, false)
 }
 
-func (local *Local) Recover(ctx context.Context, plan ingressexecution.Plan) (ingressexecution.Report, error) {
+func (local *Local) Recover(
+	ctx context.Context,
+	plan ingressexecution.Plan,
+) (ingressexecution.Report, error) {
 	return local.readOrRecover(ctx, plan, true)
 }
 
@@ -149,27 +187,35 @@ func (local *Local) readOrRecover(ctx context.Context, plan ingressexecution.Pla
 		return ingressexecution.Report{}, err
 	}
 	predecessor := Receipt(*plan.Predecessor)
-	candidate := Receipt{RuntimeID: identity.RuntimeID, Revision: plan.Revision, Digest: plan.Digest}
+	candidate := Receipt{
+		RuntimeID: identity.RuntimeID,
+		Revision:  plan.Revision,
+		Digest:    plan.Digest,
+	}
 	if recover {
 		receipt, err := store.Recover(ctx, predecessor, candidate)
 		if err == nil {
-			return localReport(plan, receipt)
+			return local.verifiedReport(ctx, store, plan, receipt)
 		}
 		// Recover may restore the previous known-good configuration and report
 		// the candidate's failure. Only a matching live receipt proves restore.
-		if observed, observationErr := store.Observe(ctx, predecessor); observationErr == nil {
-			return localReport(plan, observed)
+		if observed, observationErr := local.observeReport(
+			ctx,
+			store,
+			plan,
+			predecessor,
+		); observationErr == nil {
+			return observed, nil
 		}
 		return ingressexecution.Report{}, err
 	}
-	receipt, err := store.Observe(ctx, predecessor, candidate)
-	if err != nil {
-		return ingressexecution.Report{}, err
-	}
-	return localReport(plan, receipt)
+	return local.observeReport(ctx, store, plan, predecessor, candidate)
 }
 
-func (local *Local) bootstrap(ctx context.Context, plan ingressexecution.Plan, identity DockerIdentity,
+func (local *Local) bootstrap(
+	ctx context.Context,
+	plan ingressexecution.Plan,
+	identity DockerIdentity,
 ) (ingressexecution.Report, error) {
 	store, err := local.store(identity)
 	if err != nil {
@@ -184,7 +230,10 @@ func (local *Local) bootstrap(ctx context.Context, plan ingressexecution.Plan, i
 	return localReport(plan, receipt)
 }
 
-func (local *Local) plan(ctx context.Context, plan ingressexecution.Plan) (ProvisionOptions, error) {
+func (local *Local) plan(
+	ctx context.Context,
+	plan ingressexecution.Plan,
+) (ProvisionOptions, error) {
 	if ctx == nil {
 		return ProvisionOptions{}, conflict("public ingress requires an Agent context")
 	}
@@ -201,16 +250,24 @@ func (local *Local) plan(ctx context.Context, plan ingressexecution.Plan) (Provi
 		return ProvisionOptions{}, err
 	}
 	return ProvisionOptions{
-		StateDirectory: filepath.Join(localStateRoot, plan.HostID), Image: local.config.Image,
-		NetworkID: local.config.Bridge, HostID: plan.HostID, Listeners: localListeners(plan.Addresses),
-		InitialJSON: plan.Configuration, EdgeAddress: local.config.Relay.EdgeIP,
+		StateDirectory: filepath.Join(localStateRoot, plan.HostID),
+		Image:          local.config.Image,
+		NetworkID:      local.config.Bridge,
+		HostID:         plan.HostID,
+		Listeners:      localListeners(plan.Addresses),
+		InitialJSON:    plan.Configuration,
+		EdgeAddress:    local.config.Relay.EdgeIP,
 	}, nil
 }
 
 func localListeners(addresses []netip.Addr) []netip.AddrPort {
 	listeners := make([]netip.AddrPort, 0, 2*len(addresses))
 	for _, address := range addresses {
-		listeners = append(listeners, netip.AddrPortFrom(address, 80), netip.AddrPortFrom(address, 443))
+		listeners = append(
+			listeners,
+			netip.AddrPortFrom(address, 80),
+			netip.AddrPortFrom(address, 443),
+		)
 	}
 	return listeners
 }
@@ -218,7 +275,9 @@ func localListeners(addresses []netip.Addr) []netip.AddrPort {
 func localReport(plan ingressexecution.Plan, receipt Receipt) (ingressexecution.Report, error) {
 	identity := ingressexecution.Receipt(receipt)
 	if !identity.Valid() {
-		return ingressexecution.Report{}, conflict("public ingress runtime returned invalid evidence")
+		return ingressexecution.Report{}, conflict(
+			"public ingress runtime returned invalid evidence",
+		)
 	}
 	if receipt.Revision == plan.Revision && receipt.Digest == plan.Digest &&
 		(plan.Predecessor == nil || receipt.RuntimeID == plan.Predecessor.RuntimeID) {
@@ -230,7 +289,11 @@ func localReport(plan ingressexecution.Plan, receipt Receipt) (ingressexecution.
 	return ingressexecution.Report{}, conflict("public ingress runtime returned unrelated evidence")
 }
 
-func inspectInstallation(ctx context.Context, options ProvisionOptions, expectedID string) (DockerIdentity, error) {
+func inspectInstallation(
+	ctx context.Context,
+	options ProvisionOptions,
+	expectedID string,
+) (DockerIdentity, error) {
 	engine, err := client.New(client.WithHost(hostDockerSocket))
 	if err != nil {
 		return DockerIdentity{}, err
@@ -246,14 +309,21 @@ func inspectInstallation(ctx context.Context, options ProvisionOptions, expected
 		return DockerIdentity{}, provisionError(ctx, "observe the owned edge", err)
 	}
 	identity := DockerIdentity{
-		RuntimeID: actual.Container.ID, ImageID: image.ID, HostID: options.HostID, NetworkID: options.NetworkID,
-		StateDirectory: options.StateDirectory, CertVolume: name + "-tls", Listeners: options.Listeners,
-		EdgeAddress: options.EdgeAddress,
+		RuntimeID:      actual.Container.ID,
+		ImageID:        image.ID,
+		HostID:         options.HostID,
+		NetworkID:      options.NetworkID,
+		StateDirectory: options.StateDirectory,
+		CertVolume:     name + "-tls",
+		Listeners:      options.Listeners,
+		EdgeAddress:    options.EdgeAddress,
 	}
 	if !validDockerIdentity(identity) || expectedID != "" && expectedID != identity.RuntimeID ||
 		!matchesInstallation(actual.Container, edgeContainerOptions(name, identity), identity) ||
 		!actual.Container.State.Running {
-		return DockerIdentity{}, conflict("public ingress runtime differs from its captured installation")
+		return DockerIdentity{}, conflict(
+			"public ingress runtime differs from its captured installation",
+		)
 	}
 	return identity, nil
 }

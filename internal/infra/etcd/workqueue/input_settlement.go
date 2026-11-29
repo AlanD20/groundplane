@@ -14,6 +14,10 @@ import (
 
 func inputSettlementKey(workID string) string { return root + "input-settlements/" + workID }
 
+// InputSettlementKey identifies the retained evidence attached to a settled
+// item that never acquired executable input.
+func InputSettlementKey(workID string) string { return inputSettlementKey(workID) }
+
 // InputSettlement is evidence that no executable input or assignment existed.
 // It does not claim operation-owned staging was collected or host effects undone.
 type InputSettlement struct {
@@ -147,6 +151,17 @@ func PrepareInputDependencyFailure(view View, dependency ItemSnapshot, at time.T
 }
 
 func prepareInputSettlement(view View, result InputSettlement) (Change, error) {
+	item := view.Item.Item
+	if workexecution.IsMoveRetirement(view.Task.Task, item) {
+		return Change{}, invalid("source retirement must settle through its cutover and cleanup proofs")
+	}
+	if workexecution.IsMoveDiscard(view.Task.Task, item) && result.Authority == nil {
+		return Change{}, invalid("destination discard requires an operation-owned settlement")
+	}
+	return recordInputSettlement(view, result)
+}
+
+func recordInputSettlement(view View, result InputSettlement) (Change, error) {
 	item := view.Item.Item
 	value, err := encode("execution_input_settlement", result)
 	if err != nil {

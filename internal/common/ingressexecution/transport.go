@@ -24,10 +24,14 @@ func EncodeAssignment(attempt workexecution.Attempt, plan Plan) (*agentpb.Public
 	for index, address := range plan.Addresses {
 		addresses[index] = address.String()
 	}
+	privateEdge, err := encodePrivateEdgeUpdate(plan.PrivateEdge)
+	if err != nil {
+		return nil, err
+	}
 	return &agentpb.PublicIngressAssignment{
 		Attempt: identity, HostId: plan.HostID, TaskId: plan.TaskID, Revision: plan.Revision,
 		Digest: plan.Digest, Addresses: addresses, Configuration: append([]byte(nil), plan.Configuration...),
-		Predecessor: encodeReceipt(plan.Predecessor),
+		Predecessor: encodeReceipt(plan.Predecessor), PrivateEdge: privateEdge,
 	}, nil
 }
 
@@ -35,10 +39,16 @@ func DecodeAssignment(
 	message *agentpb.PublicIngressAssignment,
 	identity workexecution.Identity,
 ) (workexecution.Attempt, Plan, error) {
-	if !validMessage(message, MaximumConfigurationBytes+4096) || len(message.Addresses) > 16 {
+	privateSize := privateEdgeFieldSize(message.GetPrivateEdge())
+	if privateSize > MaximumPrivateEdgeBytes ||
+		!validMessage(message, MaximumConfigurationBytes+4096+privateSize) || len(message.Addresses) > 16 {
 		return workexecution.Attempt{}, Plan{}, invalidTransport()
 	}
 	attempt, err := workexecution.DecodeAgentAttempt(message.Attempt, identity)
+	if err != nil {
+		return workexecution.Attempt{}, Plan{}, err
+	}
+	privateEdge, err := decodePrivateEdgeUpdate(message.PrivateEdge)
 	if err != nil {
 		return workexecution.Attempt{}, Plan{}, err
 	}
@@ -48,7 +58,7 @@ func DecodeAssignment(
 			[]netip.Addr,
 			len(message.Addresses),
 		), Configuration: append([]byte(nil), message.Configuration...),
-		Predecessor: decodeReceipt(message.Predecessor),
+		Predecessor: decodeReceipt(message.Predecessor), PrivateEdge: privateEdge,
 	}
 	for index, value := range message.Addresses {
 		address, err := netip.ParseAddr(value)
@@ -92,11 +102,18 @@ func EncodeReport(attempt workexecution.Attempt, report Report) (*agentpb.Public
 	case Uncertain:
 		outcome = agentpb.PublicIngressOutcome_PUBLIC_INGRESS_OUTCOME_UNCERTAIN
 	}
-	return &agentpb.PublicIngressResultRequest{
+	message := &agentpb.PublicIngressResultRequest{
 		Attempt: identity,
 		Outcome: outcome,
 		Receipt: encodeReceipt(report.Receipt),
-	}, nil
+	}
+	if report.PrivateEdge != nil {
+		message.PrivateEdge = &agentpb.PrivateEdgeObservation{
+			Generation: report.PrivateEdge.Generation,
+			Digest:     report.PrivateEdge.Digest,
+		}
+	}
+	return message, nil
 }
 
 func DecodeReport(
@@ -111,6 +128,12 @@ func DecodeReport(
 		return workexecution.Attempt{}, Report{}, err
 	}
 	report := Report{Receipt: decodeReceipt(message.Receipt)}
+	if message.PrivateEdge != nil {
+		report.PrivateEdge = &PrivateEdgeObservation{
+			Generation: message.PrivateEdge.Generation,
+			Digest:     message.PrivateEdge.Digest,
+		}
+	}
 	switch message.Outcome {
 	case agentpb.PublicIngressOutcome_PUBLIC_INGRESS_OUTCOME_APPLIED:
 		report.Result = Applied

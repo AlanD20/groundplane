@@ -76,6 +76,33 @@ Redeploying the same tag can apply configuration changes. If that local tag has
 been moved to different bytes, a new Deploy can select those bytes; an existing
 Release never changes with the tag. Retry retains its original image and inputs.
 
+### Deploy to an enrolled Host
+
+This workflow describes the unreleased implementation. Isolated QA verified
+remote Deploy and reviewed HTTPS Host ingress Apply. Remote placement requires
+an enrolled Agent, an opted-in Host ingress installation and a working private
+mTLS path between the managed edge and origin. The Environment must be
+provisioned and isolated, with one stateless Service, one replica, private
+bridges and public HTTP Routes served through Host ingress. Use the recreate
+strategy.
+
+For a new remote Service, create an internal Zone without Groundplane DNS,
+save the Service with its exposed TCP port, and add the public Route. Leave
+the Environment's Caddy and Tunnel components disabled. Saving these
+definitions leaves the Route unserved until Host ingress publishes it.
+
+Fetch the workload and Service proxy images on the destination using their
+platform manifest digests. In Deploy, choose that Host and enter the workload
+image reference. The CLI
+accepts `service deploy SERVICE --host-id HOST_ID --image IMAGE@sha256:DIGEST --strategy recreate`.
+The Service Deploy API accepts `host_id` for the same action.
+
+The Deploy Task prepares the destination directory and bridges, starts the
+Release, then prepares its private origins. After it succeeds, review and
+apply the new Routes through Host ingress. The edge needs an acknowledged
+Caddy listener before it can publish remote Routes. See the
+[qualification limits](../capabilities.md).
+
 ### Deploy a first image
 
 Open **Deploy an image** from the Project or Environment. Select a target and
@@ -118,6 +145,41 @@ changes the image and does not reverse a migration or restore data.
 
 The new Release links to its promotion source. This action currently uses the
 local managed host and supports one destination Service at a time.
+
+## Move a serving Service
+
+Use **Move Service** on the Service overview to relocate its serving Release.
+The Console offers the action when the Controller can identify an eligible
+source Release and the managed ingress Host that currently serves its Routes.
+The source, destination and ingress must be distinct Hosts. Move uses the
+[remote placement requirements](#deploy-to-an-enrolled-host) above and the
+captured settings of an unchanged, stateless, single-replica recreate Release.
+The Environment needs an acknowledged Host ingress configuration. Move requires
+an isolated Environment without volumes, file entries, Backing connections or
+deployment hooks.
+
+1. Fetch the serving workload image and the Service proxy image by platform
+   manifest digest on the destination Host.
+2. Review the serving Release, source Host and ingress Host. Select a connected
+   destination. Reopen the review if the serving Release or ingress changes.
+3. Choose **Move Service** and follow the resulting [Task](tasks-and-logs.md#follow-an-operation).
+   Groundplane starts and verifies the destination, switches new traffic through
+   the same ingress Host and waits for existing source connections to drain
+   before retiring the original workload.
+
+The CLI accepts `groundplane service move SERVICE --destination-host HOST --edge-host EDGE --source-release RELEASE_ID`.
+The equivalent endpoint is `POST /api/v1/services/{id}/move`. Both accept Task
+prerequisites. Abort is available before the edge is authorized to switch
+traffic. After that point, follow the original Task through source retirement
+and use its Retry action if the Task reports that recovery can be retried.
+If the edge restores the incumbent, the Task drains and removes the destination
+before settling as failed. The incumbent continues to serve.
+
+Isolated QA verified HTTPS cutover, a held source WebSocket through the switch,
+and retirement after the source Agent or its network link became reachable
+again. Retry after an interrupted retirement attempt, separate physical Hosts,
+and the installed upgrade remain to be qualified. See
+[current capability status](../capabilities.md).
 
 ## Strategies and replicas
 

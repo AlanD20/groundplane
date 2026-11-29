@@ -30,8 +30,11 @@ type AppliedNetwork struct {
 
 func AppliedKey(networkID string) string { return "/v1/network-applied/" + networkID }
 
-func (repository *InputRepository) PrepareNetworkWorkCompletion(ctx context.Context, view workqueue.ResumeView,
-	input *agentpb.NetworkWorkInput, at time.Time,
+func (repository *InputRepository) PrepareNetworkWorkCompletion(
+	ctx context.Context,
+	view workqueue.ResumeView,
+	input *agentpb.NetworkWorkInput,
+	at time.Time,
 ) (workqueue.Change, error) {
 	proof, err := repository.PrepareCapturedCompletion(ctx, view, input, at)
 	if err != nil {
@@ -84,8 +87,13 @@ func (repository *InputRepository) prepareApplied(
 		view.Checkpoint.Record.RecordedAt, view.Checkpoint.Record.Evidence)
 }
 
-func (repository *InputRepository) prepareObservedApplied(ctx context.Context, view workqueue.ResumeView,
-	input *agentpb.NetworkWorkInput, absent, preserve bool, observedAt time.Time, evidence workexecution.Input,
+func (repository *InputRepository) prepareObservedApplied(
+	ctx context.Context,
+	view workqueue.ResumeView,
+	input *agentpb.NetworkWorkInput,
+	absent, preserve bool,
+	observedAt time.Time,
+	evidence workexecution.Input,
 ) (workqueue.Change, error) {
 	executor := view.Attempt.Attempt.Executor
 	remote, guards, err := repository.appliedNetworkHost(ctx, executor, view.Work.ReadRevision)
@@ -93,7 +101,21 @@ func (repository *InputRepository) prepareObservedApplied(ctx context.Context, v
 		return workqueue.Change{}, err
 	}
 	if remote {
-		return repository.prepareRemoteApplied(ctx, view, input, absent, preserve, observedAt, evidence, guards)
+		return repository.prepareRemoteApplied(
+			ctx,
+			view,
+			input,
+			absent,
+			preserve,
+			observedAt,
+			evidence,
+			guards,
+		)
+	}
+	if view.Work.Task.Task.Action == workexecution.ActionMove {
+		return workqueue.Change{}, conflict(
+			"Move bridge observation requires an enrolled remote Host",
+		)
 	}
 	key := AppliedKey(input.NetworkId)
 	read, err := repository.read(ctx, []string{key}, view.Work.ReadRevision)
@@ -110,14 +132,20 @@ func (repository *InputRepository) prepareObservedApplied(ctx context.Context, v
 		if saved.NetworkID != input.NetworkId || saved.EnvironmentID != input.EnvironmentId ||
 			saved.HostID != view.Attempt.Attempt.Executor.HostID || saved.DockerName != input.DockerName ||
 			saved.ObservedAt.After(observedAt) {
-			return workqueue.Change{}, conflict("Network completion would replace differently owned storage")
+			return workqueue.Change{}, conflict(
+				"Network completion would replace differently owned storage",
+			)
 		}
 		revision = value.ModRevision
 	}
-	change := workqueue.Change{Conditions: append(guards, keyvalue.Condition{Key: key, ModRevision: revision})}
+	change := workqueue.Change{
+		Conditions: append(guards, keyvalue.Condition{Key: key, ModRevision: revision}),
+	}
 	if preserve {
 		if absent {
-			return workqueue.Change{}, conflict("absent Network cannot preserve a present configuration")
+			return workqueue.Change{}, conflict(
+				"absent Network cannot preserve a present configuration",
+			)
 		}
 		// A directly created Zone can have been materialized by a Service
 		// deployment without a standalone Network receipt. Inspection proves

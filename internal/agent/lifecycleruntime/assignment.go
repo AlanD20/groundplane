@@ -42,8 +42,7 @@ func DecodeAssignment(
 			return Input{}, invalidInput()
 		}
 		source, err := lifecycleexecution.DecodeRecovery(input.procedure, message.RecoverySource)
-		if err != nil || source.ValidateFor(attempt, input.procedure) != nil || source.Progress == nil ||
-			source.Progress.BeganAt == nil {
+		if err != nil || source.ValidateInspection(attempt, input.procedure) != nil {
 			return Input{}, invalidInput()
 		}
 		input.recovery = &source
@@ -74,5 +73,8 @@ func (input Input) WithStart(ack *agentpb.WorkStartAck) (Input, bool, error) {
 }
 
 func invalidInput() error {
-	return errs.New(errs.KindValidationFailed, "Service lifecycle message does not match its captured assignment")
+	return errs.New(
+		errs.KindValidationFailed,
+		"Service lifecycle message does not match its captured assignment",
+	)
 }

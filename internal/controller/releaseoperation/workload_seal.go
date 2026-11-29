@@ -42,7 +42,7 @@ func (service *Service) sealCandidatesOnHost(ctx context.Context, candidates []r
 			selected.ProcessGeneration,
 			selections,
 		)
-		if err == nil && seals[len(seals)-1].LocalImageID != "sha256:"+proxy.Platform.ConfigDigest {
+		if err == nil && !proxy.MatchesLocalImageID(seals[len(seals)-1].LocalImageID) {
 			return errs.New(errs.KindStateConflict, "selected Host proxy image differs from the attested image")
 		}
 	} else {

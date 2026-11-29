@@ -33,7 +33,8 @@ func (scheduler *Scheduler) ContinueStop(ctx context.Context, cursor workqueue.S
 		if current.Task.Task.Stop == nil {
 			return nil
 		}
-		if current.Item.Item.Phase == workexecution.Settled || current.Item.Item.ForwardRevoked {
+		if current.Item.Item.Phase == workexecution.Settled || current.Item.Item.ForwardRevoked ||
+			workexecution.MoveDiscardGranted(current.Task.Task, current.Item.Item) {
 			continue
 		}
 		owner := scheduler.owner(current.Item.Item)

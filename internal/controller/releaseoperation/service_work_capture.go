@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
@@ -20,6 +21,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releasequeries"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releaserender"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releases"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/runtimeconfiguration"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"google.golang.org/protobuf/proto"
@@ -28,9 +30,14 @@ import (
 // captureServiceWork compiles execution authority after whole-Task prerequisites
 // succeed. Staged Release records are inert until the original accepted Task is
 // atomically promoted with this capture; later work never reselects its inputs.
-func (service *Service) captureServiceWork(ctx context.Context, scope releasequeries.ReleasePlanningScope,
-	projection environmentprojection.EnvironmentComposeProjection, candidate releaseCandidateInput,
-	addresses networkreservations.ProxyAddresses, accepted workexecution.Task, placement workexecution.Placement,
+func (service *Service) captureServiceWork(
+	ctx context.Context,
+	scope releasequeries.ReleasePlanningScope,
+	projection environmentprojection.EnvironmentComposeProjection,
+	candidate releaseCandidateInput,
+	addresses networkreservations.ProxyAddresses,
+	accepted workexecution.Task,
+	placement workexecution.Placement,
 ) (workexecution.Task, workexecution.Item, etcd.DirectReleasePreparation, releaserender.ServiceRolloutCapture, error) {
 	var task workexecution.Task
 	var item workexecution.Item
@@ -51,17 +58,32 @@ func (service *Service) captureServiceWork(ctx context.Context, scope releaseque
 	task.Intent = workexecution.Input{ID: planID, SHA256: accepted.AcceptedIntent.SHA256}
 	task.ExpectedItems = 1
 	item = capturedReleaseItem(task, workID, task.TargetID, placement, workexecution.Release)
-	task, item, request, capture, err := service.captureReleaseMember(ctx, scope, projection, candidate, addresses,
-		task, item, planID, ids.New(ids.KindConfig), nil)
+	task, item, request, capture, err := service.captureReleaseMember(
+		ctx,
+		scope,
+		projection,
+		candidate,
+		addresses,
+		task,
+		item,
+		planID,
+		ids.New(ids.KindConfig),
+		nil,
+	)
 	if err != nil {
 		return task, item, request, capture, err
 	}
-	task.ExpectedItems = uint32(len(request.Networks) + 1)
+	task.ExpectedItems = request.WorkItemCount()
 	graph, err := request.WorkGraph(task, item)
 	if err != nil {
 		return task, item, request, capture, err
 	}
-	item = graph[len(graph)-1]
+	for _, member := range graph {
+		if member.ID == item.ID {
+			item = member
+			break
+		}
+	}
 	value, reference, err := etcd.EncodeDirectReleasePreparation(request)
 	clear(value)
 	if err != nil {
@@ -74,10 +96,16 @@ func (service *Service) captureServiceWork(ctx context.Context, scope releaseque
 // captureReleaseMember is shared by a standalone action and a declared Group
 // member. The caller owns the visible Task and network seed; every member keeps
 // its own Release, operation, hooks and configuration ownership.
-func (service *Service) captureReleaseMember(ctx context.Context, scope releasequeries.ReleasePlanningScope,
-	projection environmentprojection.EnvironmentComposeProjection, candidate releaseCandidateInput,
-	addresses networkreservations.ProxyAddresses, task workexecution.Task, item workexecution.Item,
-	planID, networkSeed string, group *releaserender.GroupMemberBinding,
+func (service *Service) captureReleaseMember(
+	ctx context.Context,
+	scope releasequeries.ReleasePlanningScope,
+	projection environmentprojection.EnvironmentComposeProjection,
+	candidate releaseCandidateInput,
+	addresses networkreservations.ProxyAddresses,
+	task workexecution.Task,
+	item workexecution.Item,
+	planID, networkSeed string,
+	group *releaserender.GroupMemberBinding,
 ) (workexecution.Task, workexecution.Item, etcd.DirectReleasePreparation, releaserender.ServiceRolloutCapture, error) {
 	var request etcd.DirectReleasePreparation
 	var capture releaserender.ServiceRolloutCapture
@@ -86,7 +114,11 @@ func (service *Service) captureReleaseMember(ctx context.Context, scope releaseq
 		return task, item, request, capture, err
 	}
 	at, taskID, workID, scopeID, placement := task.CreatedAt, task.ID, item.ID, task.Scope, item.Placement
-	operationID, publicationID, releaseID := ids.New(ids.KindOperation), ids.NewULID(), ids.New(ids.KindDeployment)
+	operationID, publicationID, releaseID := ids.New(
+		ids.KindOperation,
+	), ids.NewULID(), ids.New(
+		ids.KindDeployment,
+	)
 	if task.Validate() != nil || item.Validate() != nil {
 		return task, item, request, capture, errs.New(
 			errs.KindValidationFailed,
@@ -114,14 +146,28 @@ func (service *Service) captureReleaseMember(ctx context.Context, scope releaseq
 	if err != nil {
 		return task, item, request, capture, err
 	}
-	intent := domain.Intent{ID: releaseID, EnvironmentID: scopeID.EnvironmentID, ServiceID: item.TargetID,
-		OperationID: operationID, OperationKind: operation, CandidateWorkload: candidate.workload,
-		Tag: candidate.tag, Strategy: candidate.strategy, Slot: candidate.slot, OnFailure: candidate.onFailure,
-		RollbackSourceReleaseID: candidate.rollbackSource, PriorServingReleaseID: candidate.planning.Projection.ServingReleaseID,
+	intent := domain.Intent{
+		ID:                       releaseID,
+		EnvironmentID:            scopeID.EnvironmentID,
+		ServiceID:                item.TargetID,
+		OperationID:              operationID,
+		OperationKind:            operation,
+		CandidateWorkload:        candidate.workload,
+		Tag:                      candidate.tag,
+		Strategy:                 candidate.strategy,
+		Slot:                     candidate.slot,
+		OnFailure:                candidate.onFailure,
+		RollbackSourceReleaseID:  candidate.rollbackSource,
+		PriorServingReleaseID:    candidate.planning.Projection.ServingReleaseID,
 		PriorSuccessfulReleaseID: candidate.planning.Projection.CurrentSuccessfulReleaseID,
-		RenderInputID:            render.ArtifactID, RenderInputDigest: renderDigest, CreatedAt: at, Actor: "operator",
-		OriginatingTaskID: taskID, Workspace: domain.Workspace{Kind: domain.WorkspaceTenant,
-			TenantID: scopeID.TenantID, ProjectID: scopeID.ProjectID, EnvironmentID: scopeID.EnvironmentID}}
+		RenderInputID:            render.ArtifactID,
+		RenderInputDigest:        renderDigest,
+		CreatedAt:                at,
+		Actor:                    "operator",
+		OriginatingTaskID:        taskID,
+		Workspace: domain.Workspace{Kind: domain.WorkspaceTenant,
+			TenantID: scopeID.TenantID, ProjectID: scopeID.ProjectID, EnvironmentID: scopeID.EnvironmentID},
+	}
 	if scopeID.TenantID == "" {
 		intent.Workspace.Kind = domain.WorkspacePlatform
 	}
@@ -138,7 +184,11 @@ func (service *Service) captureReleaseMember(ctx context.Context, scope releaseq
 		ctx,
 		releases.ReleaseStage{PublicationID: publicationID, OperationID: operationID,
 			CreatedAt: at, Members: []releases.ReleaseStageMember{{Intent: intent, RenderInput: raw,
-				Checkpoint: domain.Checkpoint{ReleaseID: releaseID, State: domain.StatePending, UpdatedAt: at}}}},
+				Checkpoint: domain.Checkpoint{
+					ReleaseID: releaseID,
+					State:     domain.StatePending,
+					UpdatedAt: at,
+				}}}},
 	)
 	if err != nil {
 		return task, item, request, capture, err
@@ -148,8 +198,19 @@ func (service *Service) captureReleaseMember(ctx context.Context, scope releaseq
 		Item:         workqueue.ItemSnapshot{Item: item},
 		ReadRevision: scope.ReadRevision,
 	}
-	hooks, err := service.prepareReleaseHooks(ctx, scope, manifest.ReadRevision, operation, work, operationID, planID,
-		[]releaserender.ReleaseTaskRenderMember{{Intent: intent, Render: render}}, candidate.remoteAuthority != nil)
+	hooks, err := service.prepareReleaseHooks(
+		ctx,
+		scope,
+		manifest.ReadRevision,
+		operation,
+		work,
+		operationID,
+		planID,
+		[]releaserender.ReleaseTaskRenderMember{
+			{Intent: intent, Render: render},
+		},
+		candidate.remoteAuthority != nil,
+	)
 	if err != nil {
 		return task, item, request, capture, err
 	}
@@ -165,33 +226,64 @@ func (service *Service) captureReleaseMember(ctx context.Context, scope releaseq
 	if err != nil {
 		return task, item, request, capture, errs.Wrap(errs.KindInternal, err)
 	}
-	capture = releaserender.ServiceRolloutCapture{Action: task.Action, TaskID: taskID, WorkItemID: workID,
-		OperationID: operationID, PublicationID: publicationID, SourceReadRevision: scope.ReadRevision,
-		Scope: scopeID, Placement: placement, CreatedAt: at, Deadline: item.Deadline,
-		Render: render, CandidateArtifact: artifactBytes, Group: group}
+	capture = releaserender.ServiceRolloutCapture{
+		Action:             task.Action,
+		TaskID:             taskID,
+		WorkItemID:         workID,
+		OperationID:        operationID,
+		PublicationID:      publicationID,
+		SourceReadRevision: scope.ReadRevision,
+		Scope:              scopeID,
+		Placement:          placement,
+		CreatedAt:          at,
+		Deadline:           item.Deadline,
+		Render:             render,
+		CandidateArtifact:  artifactBytes,
+		Group:              group,
+	}
 	rollout, err := releaserender.ServiceRolloutInput(capture)
 	if err != nil {
 		return task, item, request, capture, err
 	}
-	configuration, err := service.ledger.PrepareReleaseWorkConfiguration(ctx, work, ids.New(ids.KindConfig),
-		projection.RenderGeneration, nil)
+	var configuration runtimeconfiguration.WorkCapture
+	if candidate.move != nil {
+		configuration, err = service.ledger.PrepareMoveReleaseWorkConfiguration(
+			ctx, work, candidate.move.configuration, projection.RenderGeneration,
+		)
+	} else {
+		configuration, err = service.ledger.PrepareReleaseWorkConfiguration(ctx, work, ids.New(ids.KindConfig),
+			projection.RenderGeneration, nil)
+	}
 	if err != nil {
 		return task, item, request, capture, err
 	}
 	request = etcd.DirectReleasePreparation{
-		Remote:        candidate.remoteAuthority,
-		Rollout:       rollout,
-		Intent:        intent,
-		Manifest:      manifest,
-		Predecessor:   predecessor,
-		Configuration: configuration,
+		Remote:          candidate.remoteAuthority,
+		RemoteDirectory: candidate.remoteDirectory,
+		Rollout:         rollout,
+		Intent:          intent,
+		Manifest:        manifest,
+		Predecessor:     predecessor,
+		Configuration:   configuration,
 		Source: etcd.DirectReleaseSource{ReadRevision: scope.ReadRevision,
 			EnvironmentRevision: scope.Environment.Revision, ProjectRevision: scope.Project.Revision,
 			TenantRevision: scope.Tenant.Revision, DesiredRevision: candidate.planning.Service.Revision,
 			EpochRevision: scope.EnvironmentEpochRevision},
 	}
+	if candidate.move != nil {
+		request.Move = &candidate.move.source
+	}
 	if group != nil {
 		request.GroupID = group.GroupID
+	}
+	if request.Remote != nil {
+		for _, route := range render.Projection.DesiredRoutes {
+			request.PrivateOriginRouteIDs = append(request.PrivateOriginRouteIDs, route.Desired.ID)
+		}
+		slices.Sort(request.PrivateOriginRouteIDs)
+		if err := request.ValidatePrivateOriginRoutes(render); err != nil {
+			return task, item, request, capture, err
+		}
 	}
 	// All Group members use this same immutable Task intent and network seed,
 	// so a shared bridge has one byte-identical native prerequisite.
@@ -213,14 +305,24 @@ func (service *Service) captureReleaseMember(ctx context.Context, scope releaseq
 		return task, item, request, capture, err
 	}
 	for _, network := range networks {
-		inputID := ids.DeriveAt(ids.KindPlan, at, task.ID, networkPurpose+"-input/"+network.NetworkId)
+		inputID := ids.DeriveAt(
+			ids.KindPlan,
+			at,
+			task.ID,
+			networkPurpose+"-input/"+network.NetworkId,
+		)
 		_, raw, reference, err := executionplan.CaptureNetworkWorkInput(inputID, network)
 		if err != nil {
 			return task, item, request, capture, err
 		}
 		request.Networks = append(request.Networks, etcd.DirectReleaseNetwork{
-			WorkItemID: ids.DeriveAt(ids.KindWorkItem, at, task.ID, networkPurpose+"/"+network.NetworkId),
-			NetworkID:  network.NetworkId, Input: reference, Data: raw,
+			WorkItemID: ids.DeriveAt(
+				ids.KindWorkItem,
+				at,
+				task.ID,
+				networkPurpose+"/"+network.NetworkId,
+			),
+			NetworkID: network.NetworkId, Input: reference, Data: raw,
 		})
 	}
 	for _, hook := range render.Hooks {
@@ -239,12 +341,17 @@ func (service *Service) captureReleaseMember(ctx context.Context, scope releaseq
 	return task, item, request, capture, nil
 }
 
-func capturedReleaseItem(task workexecution.Task, workID, serviceID string, placement workexecution.Placement,
+func capturedReleaseItem(
+	task workexecution.Task,
+	workID, serviceID string,
+	placement workexecution.Placement,
 	operation workexecution.Operation,
 ) workexecution.Item {
 	return workexecution.Item{ID: workID, TaskID: task.ID, Operation: operation,
 		TargetID: serviceID, Placement: placement, Phase: workexecution.Waiting,
-		Wait: &workexecution.Wait{Reason: workexecution.WaitInput}, Cleanup: workexecution.CleanupNone,
+		Wait: &workexecution.Wait{
+			Reason: workexecution.WaitInput,
+		}, Cleanup: workexecution.CleanupNone,
 		CreatedAt: task.CreatedAt, UpdatedAt: task.CreatedAt, Deadline: task.Deadline,
 		Claims: []workexecution.Claim{
 			{ScopeID: task.Scope.EnvironmentID},
@@ -271,7 +378,11 @@ func (service *Service) validateServiceWorkBudget(
 			render.Rolling.ReplicaTimeoutSeconds,
 		)*time.Second - 10*time.Minute
 	}
-	budget += time.Duration(hooks.executions) * time.Duration(executionplan.ScriptExecutionTimeoutSeconds) * time.Second
+	budget += time.Duration(
+		hooks.executions,
+	) * time.Duration(
+		executionplan.ScriptExecutionTimeoutSeconds,
+	) * time.Second
 	if service.timeout < budget {
 		return errs.New(
 			errs.KindReleaseDeadlineTooShort,
@@ -281,12 +392,23 @@ func (service *Service) validateServiceWorkBudget(
 	return nil
 }
 
-func (service *Service) captureServiceWorkRender(ctx context.Context, scope releasequeries.ReleasePlanningScope,
-	projection environmentprojection.EnvironmentComposeProjection, candidate releaseCandidateInput,
-	addresses networkreservations.ProxyAddresses, placement workexecution.Placement, releaseID, planID string,
+func (service *Service) captureServiceWorkRender(
+	ctx context.Context,
+	scope releasequeries.ReleasePlanningScope,
+	projection environmentprojection.EnvironmentComposeProjection,
+	candidate releaseCandidateInput,
+	addresses networkreservations.ProxyAddresses,
+	placement workexecution.Placement,
+	releaseID, planID string,
 ) (releaserender.ReleaseRenderInput, etcd.BlueprintNativePredecessorCapture, error) {
+	priorStrategy := candidate.priorStrategy
+	if candidate.move != nil {
+		// The destination starts with the topology of a first Release. The
+		// incumbent appears in the global lineage, outside this Host's render.
+		priorStrategy = releasePriorStrategy(domain.Intent{}, false)
+	}
 	priorSlot := candidate.planning.Projection.ServingSlot
-	if candidate.priorStrategy != domain.StrategyBlueGreen {
+	if priorStrategy != domain.StrategyBlueGreen {
 		priorSlot = ""
 	}
 	render := releaserender.ReleaseRenderInput{
@@ -298,7 +420,7 @@ func (service *Service) captureServiceWorkRender(ctx context.Context, scope rele
 		ServiceName:            candidate.planning.Service.Record.Desired.Name,
 		CandidateWorkload:      candidate.workload,
 		Strategy:               candidate.strategy,
-		PriorStrategy:          candidate.priorStrategy,
+		PriorStrategy:          priorStrategy,
 		Slot:                   candidate.slot,
 		PriorSlot:              priorSlot,
 		ServiceDependencyPlans: scope.Compose.Record.ServiceDependencyPlans.Clone(),
@@ -329,14 +451,24 @@ func (service *Service) captureServiceWorkRender(ctx context.Context, scope rele
 	var priorRender *releaserender.ReleaseRenderInput
 	if candidate.priorReleaseID != "" {
 		render.PriorWorkload = candidate.priorWorkload
-		prior, err := service.ledger.GetReleaseRenderInputAt(ctx, candidate.priorReleaseID, scope.ReadRevision)
+		prior, err := service.ledger.GetReleaseRenderInputAt(
+			ctx,
+			candidate.priorReleaseID,
+			scope.ReadRevision,
+		)
 		if err != nil {
 			return render, predecessor, err
 		}
 		priorRender = &prior.Record
-		captured, err := servicelifecycle.CaptureAcknowledgedRuntime(ctx, service.ledger,
-			keyvalue.Versioned[environmentprojection.EnvironmentComposeProjection]{ReadRevision: scope.ReadRevision},
-			render.EnvironmentID, render.ServiceID)
+		captured, err := servicelifecycle.CaptureAcknowledgedRuntime(
+			ctx,
+			service.ledger,
+			keyvalue.Versioned[environmentprojection.EnvironmentComposeProjection]{
+				ReadRevision: scope.ReadRevision,
+			},
+			render.EnvironmentID,
+			render.ServiceID,
+		)
 		if err != nil {
 			return render, predecessor, err
 		}

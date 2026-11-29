@@ -15,8 +15,10 @@ type NetworkRequest struct {
 }
 
 const RelayPort = 29080
+const PrivateRelayPort = 29081
 const RelayOriginHeader = "X-Groundplane-Relay-Origin"
 const RelayProofHeader = "X-Groundplane-Relay-Proof"
+const PrivateRouteHeader = "X-Groundplane-Private-Route"
 
 // NetworkEndpoint keeps the verified Service endpoint distinct from the
 // optional Host-owned egress relay reached from the isolated Caddy namespace.
@@ -24,6 +26,7 @@ type NetworkEndpoint struct {
 	Address netip.AddrPort
 	Relay   netip.AddrPort
 	Proof   string
+	Private bool
 }
 
 type NetworkRoute struct {
@@ -31,6 +34,7 @@ type NetworkRoute struct {
 	ProxyComposeName                             string
 	ProxyDigest                                  string
 	AgentGeneration                              uint64
+	ExpectedReplicas                             uint32
 	Addresses                                    map[string]netip.AddrPort
 	Target                                       *agentpb.ServiceObservationTarget
 }

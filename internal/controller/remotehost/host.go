@@ -15,7 +15,6 @@ import (
 // execution in the same transaction as removal and returns a conflict while
 // unsafe. Credential renewal preserves generation and uses UpdateHost.
 type Repository interface {
-	CreateHost(ctx context.Context, host record.Host) error
 	ReadHost(ctx context.Context, hostID string) (record.VersionedHost, error)
 	UpdateHost(ctx context.Context, expectedRevision int64, host record.Host) (bool, error)
 	AttachAgent(ctx context.Context, expectedRevision int64, identity record.Identity, host record.Host) (bool, error)

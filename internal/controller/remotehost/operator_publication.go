@@ -27,7 +27,7 @@ type hostChange struct {
 	response []byte
 }
 
-func withHostResponse[T api.RemoteHost | api.RemoteHostEnrollment](change hostChange, value T) (hostChange, error) {
+func withHostResponse(change hostChange, value api.RemoteHost) (hostChange, error) {
 	encoded, err := json.Marshal(value)
 	if err != nil {
 		return hostChange{}, errs.Wrap(errs.KindInternal, err)
@@ -81,8 +81,8 @@ func (operator *Operator) mutate(ctx context.Context, input humanMutation, prepa
 		}
 		err = applyErr
 	}
-	// An equal concurrent submission or an interrupted response can conceal a
-	// committed ceremony. Recover the original public certificate, not a new key.
+	// An equal concurrent submission or lost response can hide a committed
+	// mutation. Recover its receipt before returning the underlying error.
 	readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if response, found, replayErr := read(readCtx); found || replayErr != nil {

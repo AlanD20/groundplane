@@ -70,7 +70,14 @@ func (inputs *Inputs) Advance(ctx context.Context, entry workqueue.QueueEntry) e
 		return nil
 	}
 	at := time.Now().UTC()
-	if task.Stop != nil || !at.Before(task.Deadline) || !at.Before(item.Deadline) {
+	expired := !at.Before(task.Deadline) || !at.Before(item.Deadline)
+	retirement := workexecution.IsMoveRetirement(task, item)
+	discard := workexecution.IsMoveDiscard(task, item)
+	if expired && workexecution.MoveDiscardGranted(task, item) {
+		_, err := renewMoveWindow(ctx, inputs.queue, view, at)
+		return err
+	}
+	if !discard && !retirement && (task.Stop != nil || expired) {
 		change, err := workqueue.PrepareInputSettlement(view, at)
 		if err != nil {
 			return err
@@ -86,6 +93,7 @@ func (inputs *Inputs) Advance(ctx context.Context, entry workqueue.QueueEntry) e
 	if owner == nil {
 		return errs.New(errs.KindStateConflict, "waiting work has no registered input preparation owner")
 	}
+	retirementWaiver := false
 	for _, id := range item.Dependencies {
 		dependency, err := inputs.queue.ReadWork(ctx, task.ID, id, view.ReadRevision)
 		if err != nil {
@@ -96,6 +104,12 @@ func (inputs *Inputs) Advance(ctx context.Context, entry workqueue.QueueEntry) e
 			return nil
 		}
 		if dependency.Item.Item.Outcome != workexecution.Succeeded {
+			if retirement {
+				// Only the operation owner can waive retirement with a
+				// verified restored edge and reverse drain.
+				retirementWaiver = true
+				continue
+			}
 			change, err := workqueue.PrepareInputDependencyFailure(view, dependency.Item, at)
 			if err != nil {
 				return err
@@ -106,14 +120,23 @@ func (inputs *Inputs) Advance(ctx context.Context, entry workqueue.QueueEntry) e
 			return err
 		}
 	}
+	if retirement && expired && !retirementWaiver {
+		_, err := renewMoveWindow(ctx, inputs.queue, view, at)
+		return err
+	}
 	deadline := task.Deadline
 	if item.Deadline.Before(deadline) {
 		deadline = item.Deadline
 	}
+	if expired && (discard || retirementWaiver) {
+		// After the forward window, these owners can still prove restored
+		// authority and either waive retirement or seal discard input.
+		deadline = at.Add(10 * time.Second)
+	}
 	bounded, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	prepareErr := owner.Prepare(bounded, task.ID, item.ID)
-	if errors.Is(prepareErr, errs.New(errs.KindRouterConfigurationInvalid, "")) {
+	if !retirement && !discard && errors.Is(prepareErr, errs.New(errs.KindRouterConfigurationInvalid, "")) {
 		return inputs.rejectInvalidRouterConfiguration(ctx, task.ID, item.ID, prepareErr)
 	}
 	if prepareErr == nil && item.Wait.Code == "" {

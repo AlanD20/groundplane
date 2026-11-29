@@ -106,7 +106,7 @@ func (dir *stateDirectory) load() (activation, bool, error) {
 			(!recordedConfigValid(*state.Candidate) ||
 				state.Candidate.RuntimeID != state.Current.RuntimeID ||
 				state.Candidate.Revision <= state.Current.Revision ||
-				state.Candidate.Digest == state.Current.Digest)) {
+				state.Restoring && state.Candidate.Digest == state.Current.Digest)) {
 		return activation{}, false, conflict("public ingress activation receipt is invalid")
 	}
 	startup, found, err := dir.read(StartupFilename, maximumConfigBytes)

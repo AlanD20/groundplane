@@ -55,6 +55,14 @@ func HostClaimsPrefix(hostID string) string { return root + "claims/" + hostID +
 func HostEffectsPrefix(hostID string) string     { return root + "host-effects/" + hostID + "/" }
 func HostEffectKey(hostID, workID string) string { return HostEffectsPrefix(hostID) + workID }
 
+func environmentEffectsPrefix(environmentID string) string {
+	return root + "environment-effects/" + environmentID + "/"
+}
+
+func environmentEffectKey(environmentID, workID string) string {
+	return environmentEffectsPrefix(environmentID) + workID
+}
+
 // HostForwardFenceKey pauses new forward work for Agent maintenance without
 // blocking the recovery needed to drain that same host.
 func HostForwardFenceKey(hostID string) string { return root + "host-forward-fences/" + hostID }

@@ -58,6 +58,8 @@ func (exchange *nativeExchange) accept(message *agentpb.ControllerMessage) (bool
 		identity, kind = message.GetPublicIngressResultAck().Attempt, "public_ingress_result"
 	case message.GetRemoteImageResultAck() != nil:
 		identity, kind = message.GetRemoteImageResultAck().Attempt, "remote_image_result"
+	case message.GetPrivateOriginResultAck() != nil:
+		identity, kind = message.GetPrivateOriginResultAck().Attempt, "private_origin_result"
 	case message.GetBackupConfigRecoveryPrepareAck() != nil:
 		ack := message.GetBackupConfigRecoveryPrepareAck()
 		identity, kind, executionID = ack.GetAssignment().
@@ -232,7 +234,11 @@ func (exchange *nativeExchange) accept(message *agentpb.ControllerMessage) (bool
 		if exchange.journal == nil {
 			return fail()
 		}
-		if err := exchange.journal.AcknowledgeTerminalDelivery(exchange.ctx, waiter.terminalReport, message); err != nil {
+		if err := exchange.journal.AcknowledgeTerminalDelivery(
+			exchange.ctx,
+			waiter.terminalReport,
+			message,
+		); err != nil {
 			return true, err
 		}
 	}

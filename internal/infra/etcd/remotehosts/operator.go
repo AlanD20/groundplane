@@ -38,6 +38,24 @@ func (repository *Repository) ListHosts(
 	)
 }
 
+// PublishRegistrationTicket compares Host authority without changing its
+// revision. Ticket-only mutations can therefore preserve the captured Host.
+func (repository *Repository) PublishRegistrationTicket(ctx context.Context, current remotehost.VersionedHost,
+	change workqueue.Change,
+) (bool, error) {
+	defer keyvalue.ClearMutationValues(change.Mutations)
+	if current.Revision <= 0 || current.Host.Validate() != nil {
+		return false, invalidTransition()
+	}
+	conditions := append(
+		change.Conditions,
+		keyvalue.Condition{Key: Key(current.Host.ID), ModRevision: current.Revision},
+	)
+	result, err := repository.store.Transact(ctx, conditions, change.Mutations)
+	keyvalue.ClearValues(result.FailureReads)
+	return result.Succeeded, err
+}
+
 // PublishOperatorChange atomically records an exact enrollment transition and
 // the replay receipt. Detaching delegates to the ordinary executor fences.
 func (repository *Repository) PublishOperatorChange(
@@ -62,7 +80,7 @@ func (repository *Repository) PublishOperatorChange(
 			publication,
 		)
 	}
-	// The offline CSR ceremony stages a signed certificate in the same write as
+	// Registration stages a signed certificate in the same write as
 	// allocating the next Agent generation. It cannot activate that generation.
 	initial := previous.Host.Agent == nil && previous.Host.Generation < math.MaxUint64 &&
 		next.Generation == previous.Host.Generation+1 && next.Agent == nil && next.Pending != nil &&

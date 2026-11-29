@@ -124,7 +124,11 @@ func (platform *Platform) newWorkOwners(
 	if err != nil {
 		return nil, err
 	}
-	componentDefinitions, err := blueprint.NewComponentDefinitionWork(dependencies.Blueprints, blueprintLedger, queue)
+	componentDefinitions, err := blueprint.NewComponentDefinitionWork(
+		dependencies.Blueprints,
+		blueprintLedger,
+		queue,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +193,22 @@ func (platform *Platform) newWorkOwners(
 	if err != nil {
 		return nil, err
 	}
-	lifecycleAgent, err := servicelifecycle.NewAgentWork(lifecycleRecords, queue)
+	releaseLedger, err := etcd.NewReleaseLedger(
+		platform.dependencies.Store,
+		platform.dependencies.Tasks,
+	)
+	if err != nil {
+		return nil, err
+	}
+	moveCleanup, err := servicelifecycle.NewMoveCleanup(
+		releaseLedger,
+		platform.dependencies.Store,
+		queue,
+	)
+	if err != nil {
+		return nil, err
+	}
+	lifecycleAgent, err := servicelifecycle.NewAgentWork(lifecycleRecords, queue, moveCleanup)
 	if err != nil {
 		return nil, err
 	}
@@ -214,11 +233,19 @@ func (platform *Platform) newWorkOwners(
 	if err != nil {
 		return nil, err
 	}
-	serviceRemovalAgent, err := serviceremoval.NewAgentWork(serviceRemovalInputs, queue, serviceRemovalRecords)
+	serviceRemovalAgent, err := serviceremoval.NewAgentWork(
+		serviceRemovalInputs,
+		queue,
+		serviceRemovalRecords,
+	)
 	if err != nil {
 		return nil, err
 	}
-	serviceRemovalDecision, err := serviceremoval.NewDecisionWork(serviceRemovalRecords, serviceRemovalInputs, queue)
+	serviceRemovalDecision, err := serviceremoval.NewDecisionWork(
+		serviceRemovalRecords,
+		serviceRemovalInputs,
+		queue,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +262,12 @@ func (platform *Platform) newWorkOwners(
 	if err != nil {
 		return nil, err
 	}
-	memberReports, err := workdispatch.NewLifecycleReportRouter(queue, lifecycleReports, serviceRemovalReports)
+	memberReports, err := workdispatch.NewLifecycleReportRouter(
+		queue,
+		lifecycleReports,
+		serviceRemovalReports,
+		moveCleanup,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -244,6 +276,7 @@ func (platform *Platform) newWorkOwners(
 		return nil, err
 	}
 	directReleases, err := platform.newDirectReleaseWork(
+		releaseLedger,
 		queue,
 		networkRecords,
 		dependencies.Releases,
@@ -253,11 +286,25 @@ func (platform *Platform) newWorkOwners(
 	if err != nil {
 		return nil, err
 	}
+	moveInputs, err := dependencies.Extensions.moveInputs.registrations(
+		queue,
+		releaseLedger,
+		moveCleanup,
+	)
+	if err != nil {
+		return nil, err
+	}
+	directReleases.input = append(directReleases.input, moveInputs...)
 	networkAgent, err := network.NewAgentWork(networkRecords, queue, directReleases.ledger)
 	if err != nil {
 		return nil, err
 	}
-	networkReports, err := network.NewWorkReports(queue, networkRecords, diagnostics, directReleases.ledger)
+	networkReports, err := network.NewWorkReports(
+		queue,
+		networkRecords,
+		diagnostics,
+		directReleases.ledger,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +374,12 @@ func (platform *Platform) newWorkOwners(
 	if err != nil {
 		return nil, err
 	}
-	provisioning, err := platform.newProvisioningWork(queue, dependencies, diagnostics)
+	provisioning, err := platform.newProvisioningWork(
+		queue,
+		dependencies,
+		diagnostics,
+		directReleases,
+	)
 	if err != nil {
 		return nil, err
 	}

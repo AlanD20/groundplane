@@ -144,8 +144,8 @@ export function PublicIngressPanel({
     const addresses = [
       ...new Set(editor.addresses.split(/[\s,]+/).filter(Boolean)),
     ];
-    if (editor.enabled && (!addresses.length || !editor.routeIds.length)) {
-      setError("Enter a bind address and select at least one public Route.");
+    if (editor.enabled && !addresses.length) {
+      setError("Enter at least one Host bind address.");
       return;
     }
     const draft = {
@@ -314,11 +314,11 @@ export function PublicIngressPanel({
                 </div>
                 <fieldset className="space-y-2">
                   <legend className="text-sm font-medium">
-                    Select public Routes
+                    Public Routes
                   </legend>
                   {routes.length === 0 && (
                     <p className="text-sm text-muted-foreground">
-                      Create an eligible public Route in its Environment first.
+                      You can start the listener now and publish Routes later.
                     </p>
                   )}
                   {routes.map((route) => {
@@ -425,21 +425,27 @@ export function PublicIngressPanel({
                     Listen on {reviewed.draft.addresses.join(", ")} for TCP 80
                     and 443.
                   </p>
-                  <ul
-                    aria-label="Selected Routes"
-                    className="list-inside list-disc text-muted-foreground"
-                  >
-                    {reviewed.draft.routeIds.map((id) => {
-                      const route = routes.find(
-                        (candidate) => candidate.id === id,
-                      );
-                      return (
-                        <li className="break-all" key={id}>
-                          {route ? `${route.hostname}${route.path}` : id}
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  {reviewed.draft.routeIds.length === 0 ? (
+                    <p className="text-muted-foreground">
+                      No public Routes will be published.
+                    </p>
+                  ) : (
+                    <ul
+                      aria-label="Selected Routes"
+                      className="list-inside list-disc text-muted-foreground"
+                    >
+                      {reviewed.draft.routeIds.map((id) => {
+                        const route = routes.find(
+                          (candidate) => candidate.id === id,
+                        );
+                        return (
+                          <li className="break-all" key={id}>
+                            {route ? `${route.hostname}${route.path}` : id}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </>
               ) : (
                 <p className="text-muted-foreground">

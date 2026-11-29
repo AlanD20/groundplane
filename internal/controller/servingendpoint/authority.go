@@ -8,11 +8,13 @@ import (
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/ingressexecution"
+	"github.com/AlanD20/groundplane/internal/common/serviceobservation"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/hostplacement"
 	domain "github.com/AlanD20/groundplane/internal/core/servingendpoint"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/pkg/errs"
+	"github.com/AlanD20/groundplane/proto/agentpb"
 )
 
 // ProxySource supplies sealed proxy candidates from a verified, acknowledged
@@ -53,20 +55,31 @@ type NetworkSource interface {
 	VerifyServingProxy(context.Context, NetworkRequest) (NetworkProof, error)
 }
 
+// ProxyObserver checks the loaded stable proxy configuration and exact serving
+// workloads from the selected Agent process. Socket reachability is separate.
+type ProxyObserver interface {
+	ObserveServicesForProcess(context.Context, string, uint64, [16]byte, []*agentpb.ServiceObservationTarget) (
+		*agentpb.ServiceObservationResult, error,
+	)
+}
+
 type Authority struct {
 	placement *hostplacement.Resolver
 	proxies   ProxySource
 	network   NetworkSource
+	observer  ProxyObserver
 }
 
-func NewAuthority(placement *hostplacement.Resolver, proxies ProxySource, network NetworkSource) (*Authority, error) {
-	if placement == nil || proxies == nil || network == nil {
+func NewAuthority(placement *hostplacement.Resolver, proxies ProxySource, network NetworkSource,
+	observer ProxyObserver,
+) (*Authority, error) {
+	if placement == nil || proxies == nil || network == nil || observer == nil {
 		return nil, errs.New(
 			errs.KindValidationFailed,
 			"serving endpoint authority requires Host, Release and private network evidence",
 		)
 	}
-	return &Authority{placement: placement, proxies: proxies, network: network}, nil
+	return &Authority{placement: placement, proxies: proxies, network: network, observer: observer}, nil
 }
 
 func (authority *Authority) CaptureServing(ctx context.Context, request ServingRequest) (ServingEvidence, error) {
@@ -93,8 +106,11 @@ func (authority *Authority) CaptureServing(ctx context.Context, request ServingR
 	}
 	if proxy.EnvironmentID != target.EnvironmentID || proxy.ServiceID != target.ServiceID ||
 		proxy.AgentGeneration != selected.Identity.Generation || proxy.ReleaseID == "" || proxy.ProxyDigest == "" ||
-		proxy.Target == nil || len(proxy.Addresses) == 0 || len(fences) == 0 {
+		proxy.Target == nil || proxy.ExpectedReplicas == 0 || len(proxy.Addresses) == 0 || len(fences) == 0 {
 		return noEvidence, conflict("acknowledged Release proxy evidence is incomplete")
+	}
+	if err := authority.observeProxy(ctx, selected, proxy); err != nil {
+		return noEvidence, err
 	}
 	approvedAddresses := slices.Collect(maps.Values(proxy.Addresses))
 	network, err := authority.network.VerifyServingProxy(ctx, NetworkRequest{
@@ -125,4 +141,25 @@ func (authority *Authority) CaptureServing(ctx context.Context, request ServingR
 		},
 		Conditions: slices.Concat(selected.Conditions, edge.Conditions, fences, network.Conditions),
 	}, nil
+}
+
+func (authority *Authority) observeProxy(ctx context.Context, selected hostplacement.Snapshot,
+	proxy ingressexecution.NetworkRoute,
+) error {
+	targets := []*agentpb.ServiceObservationTarget{proxy.Target}
+	result, err := authority.observer.ObserveServicesForProcess(ctx, selected.Identity.AgentID,
+		selected.Identity.Generation, selected.ProcessGeneration, targets)
+	if err != nil {
+		return err
+	}
+	request := &agentpb.ObserveServices{RequestId: result.GetRequestId(), Targets: targets}
+	if err := serviceobservation.ValidateResult(request, result); err != nil {
+		return err
+	}
+	row := result.Observations[0]
+	state := serviceobservation.SummarizeProxy(row.GetReplicas(), proxy.ExpectedReplicas, row.ProxyState)
+	if state != serviceobservation.Healthy && state != serviceobservation.Running {
+		return conflict("the selected Agent did not observe a matching proxy and ready Release replicas")
+	}
+	return nil
 }

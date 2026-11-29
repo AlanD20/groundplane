@@ -19,37 +19,75 @@ import (
 func edgeName(hostID string) string { return "gp-public-ingress-" + strings.ToLower(hostID) }
 
 func (local *Local) store(identity DockerIdentity) (*Store, error) {
-	owner, err := NewDockerOwner(local.runner, identity, func(ctx context.Context, runtimeID string) error {
-		return settlePriorReload(ctx, identity.StateDirectory, runtimeID)
-	})
+	owner, err := NewDockerOwner(
+		local.runner,
+		identity,
+		func(ctx context.Context, runtimeID string) error {
+			return settlePriorReload(ctx, identity.StateDirectory, runtimeID)
+		},
+	)
 	if err != nil {
 		return nil, err
 	}
 	var runtime *Caddy
-	probe := func(ctx context.Context, wanted Receipt) error {
-		raw, err := runtime.Active(ctx, wanted.RuntimeID)
+	probe := func(ctx context.Context, wanted Receipt, prepared bool) error {
+		raw, err := observeCaddyReceipt(ctx, runtime, wanted)
 		if err != nil {
 			return err
 		}
-		active, err := Describe(Configuration{RuntimeID: wanted.RuntimeID, Revision: wanted.Revision, JSON: raw})
-		if err != nil || active != wanted {
-			return conflict("public ingress readiness observed a different edge revision")
+		origins, err := routeOrigins(raw)
+		if err != nil {
+			return err
 		}
-		return local.checkPrivateTransportAndTLS(ctx, identity, raw)
+		if err := local.checkPrivateTransportAndTLS(ctx, identity, wanted, origins, prepared); err != nil {
+			return err
+		}
+		if slices.ContainsFunc(origins, func(origin routeOrigin) bool { return origin.private }) {
+			_, err = observeCaddyReceipt(ctx, runtime, wanted)
+		}
+		return err
 	}
-	runtime, err = NewCaddy(local.runner, owner, probe)
+	runtime, err = NewCaddy(local.runner, owner, func(ctx context.Context, wanted Receipt) error {
+		return probe(ctx, wanted, false)
+	})
 	if err != nil {
 		return nil, err
 	}
-	return New(identity.StateDirectory, &guardedReload{Caddy: runtime, state: identity.StateDirectory})
+	store, err := New(
+		identity.StateDirectory,
+		&guardedReload{Caddy: runtime, state: identity.StateDirectory},
+	)
+	if err != nil {
+		return nil, err
+	}
+	store.candidateReady = func(ctx context.Context, wanted Receipt) error {
+		return probe(ctx, wanted, true)
+	}
+	return store, nil
+}
+
+func observeCaddyReceipt(ctx context.Context, runtime Runtime, wanted Receipt) ([]byte, error) {
+	raw, err := runtime.Active(ctx, wanted.RuntimeID)
+	if err != nil {
+		return nil, err
+	}
+	active, err := Describe(
+		Configuration{RuntimeID: wanted.RuntimeID, Revision: wanted.Revision, JSON: raw},
+	)
+	if err != nil || active != wanted {
+		return nil, conflict("public ingress readiness observed a different edge revision")
+	}
+	return raw, nil
 }
 
 type routeOrigin struct {
-	host  string
-	path  string
-	dial  netip.AddrPort
-	relay netip.AddrPort
-	proof string
+	host     string
+	path     string
+	dial     netip.AddrPort
+	relay    netip.AddrPort
+	proof    string
+	routeKey string
+	private  bool
 }
 
 func routeOrigins(raw []byte) ([]routeOrigin, error) {
@@ -86,14 +124,16 @@ func routeOrigins(raw []byte) ([]routeOrigin, error) {
 		}
 		handler := route.Handle[0]
 		if index == len(routes)-1 {
-			if len(route.Match) != 0 || handler.Kind != "static_response" || handler.StatusCode != 404 {
+			if len(route.Match) != 0 || handler.Kind != "static_response" ||
+				handler.StatusCode != 404 {
 				return nil, conflict("public ingress has no private fallback")
 			}
 			break
 		}
 		if len(route.Match) != 1 || len(route.Match[0].Host) != 1 || len(route.Match[0].Path) != 1 ||
 			!validHostname(route.Match[0].Host[0]) ||
-			handler.Kind != "reverse_proxy" || len(handler.Upstreams) != 1 {
+			handler.Kind != "reverse_proxy" ||
+			len(handler.Upstreams) != 1 {
 			return nil, conflict("public ingress has an unsupported origin handler")
 		}
 		origin, err := netip.ParseAddrPort(handler.Upstreams[0].Dial)
@@ -104,9 +144,19 @@ func routeOrigins(raw []byte) ([]routeOrigin, error) {
 		captured := routeOrigin{host: match.Host[0], path: match.Path[0], dial: origin}
 		values := handler.Headers.Request.Set
 		if len(values) != 0 {
+			if keys := values[ingressexecution.PrivateRouteHeader]; keys != nil {
+				if len(values) != 1 || len(keys) != 1 || !validRuntimeID(keys[0]) ||
+					origin.Port() != ingressexecution.PrivateRelayPort {
+					return nil, conflict("public ingress has invalid private route authority")
+				}
+				captured.relay, captured.dial, captured.routeKey, captured.private = origin, netip.AddrPort{}, keys[0], true
+				origins = append(origins, captured)
+				continue
+			}
 			address, proof := values[ingressexecution.RelayOriginHeader], values[ingressexecution.RelayProofHeader]
-			if len(values) != 2 || len(address) != 1 || len(proof) != 1 ||
-				origin.Port() != ingressexecution.RelayPort || !validRuntimeID(proof[0]) {
+			local := len(values) == 2 && origin.Port() == ingressexecution.RelayPort
+			if !local || len(address) != 1 || len(proof) != 1 ||
+				!validRuntimeID(proof[0]) {
 				return nil, conflict("public ingress has invalid relay authority")
 			}
 			private, err := netip.ParseAddrPort(address[0])
@@ -124,12 +174,14 @@ func validPrivateOrigin(origin netip.AddrPort) bool {
 	return origin.Addr().Is4() && origin.Addr().IsPrivate() && origin.Port() != 0
 }
 
-func (local *Local) checkPrivateTransportAndTLS(ctx context.Context, identity DockerIdentity, raw []byte) error {
-	origins, err := routeOrigins(raw)
-	if err != nil {
-		return err
-	}
-	if err := local.checkOriginTransport(ctx, identity, origins); err != nil {
+func (local *Local) checkPrivateTransportAndTLS(
+	ctx context.Context,
+	identity DockerIdentity,
+	wanted Receipt,
+	origins []routeOrigin,
+	prepared bool,
+) error {
+	if err := local.checkOriginTransport(ctx, identity, wanted, origins, prepared); err != nil {
 		return err
 	}
 	hosts := make([]string, 0, len(origins))
@@ -186,7 +238,13 @@ func checkTLSOnce(ctx context.Context, listeners []netip.AddrPort, hosts []strin
 	return group.Wait()
 }
 
-func (local *Local) checkOriginTransport(ctx context.Context, identity DockerIdentity, origins []routeOrigin) error {
+func (local *Local) checkOriginTransport(
+	ctx context.Context,
+	identity DockerIdentity,
+	wanted Receipt,
+	origins []routeOrigin,
+	prepared bool,
+) error {
 	engine, err := client.New(client.WithHost(hostDockerSocket))
 	if err != nil {
 		return errs.Wrap(errs.KindInternal, err)
@@ -199,7 +257,8 @@ func (local *Local) checkOriginTransport(ctx context.Context, identity DockerIde
 	if err := local.verifyRelayBridge(ctx, engine, bridge); err != nil {
 		return err
 	}
-	if len(bridge.Containers) != 1 || bridge.Containers[identity.RuntimeID].IPv4Address.Addr() != identity.EdgeAddress {
+	if len(bridge.Containers) != 1 ||
+		bridge.Containers[identity.RuntimeID].IPv4Address.Addr() != identity.EdgeAddress {
 		return conflict("public ingress bridge membership changed")
 	}
 	if _, err := local.inspectRelay(ctx, engine, identity.StateDirectory, true); err != nil {
@@ -209,7 +268,19 @@ func (local *Local) checkOriginTransport(ctx context.Context, identity DockerIde
 	if err := probeTCP(ctx, relay); err != nil {
 		return err
 	}
-	return checkRelayOrigins(ctx, relay, origins)
+	if err := checkRelayOrigins(ctx, relay, origins); err != nil {
+		return err
+	}
+	var private []routeOrigin
+	for _, origin := range origins {
+		if origin.private {
+			private = append(private, origin)
+		}
+	}
+	if len(private) == 0 {
+		return nil
+	}
+	return local.observePrivateRoutes(ctx, wanted, private, prepared)
 }
 
 func checkRelayOrigins(ctx context.Context, relay netip.AddrPort, origins []routeOrigin) error {
@@ -217,6 +288,9 @@ func checkRelayOrigins(ctx context.Context, relay netip.AddrPort, origins []rout
 	group.SetLimit(probeParallelism)
 	seen := make(map[netip.AddrPort]bool, len(origins))
 	for _, origin := range origins {
+		if origin.private {
+			continue // The dedicated edge process proves the authenticated route separately.
+		}
 		if origin.relay != relay || origin.proof == "" {
 			return conflict("public ingress configuration has a different private relay binding")
 		}

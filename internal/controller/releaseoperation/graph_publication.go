@@ -8,37 +8,51 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/workdispatch"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprovision"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/networkwork"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releasegroups"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/releaserender"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
 type GraphPublication struct {
-	ledger   *etcd.ReleaseLedger
-	queue    *workqueue.Repository
-	networks *networkwork.InputRepository
-	groups   *releasegroups.ExecutionRepository
+	ledger      *etcd.ReleaseLedger
+	queue       *workqueue.Repository
+	networks    *networkwork.InputRepository
+	directories *environmentprovision.Repository
+	groups      *releasegroups.ExecutionRepository
 }
 
 func NewGraphPublication(
 	ledger *etcd.ReleaseLedger,
 	queue *workqueue.Repository,
 	networks *networkwork.InputRepository,
+	directories *environmentprovision.Repository,
 	groups *releasegroups.ExecutionRepository,
 ) (*GraphPublication, error) {
-	if ledger == nil || queue == nil || networks == nil || groups == nil {
-		return nil, errs.New(errs.KindInternal, "Direct Release graph publication dependencies are not configured")
+	if ledger == nil || queue == nil || networks == nil || directories == nil || groups == nil {
+		return nil, errs.New(
+			errs.KindInternal,
+			"Direct Release graph publication dependencies are not configured",
+		)
 	}
-	return &GraphPublication{ledger: ledger, queue: queue, networks: networks, groups: groups}, nil
+	return &GraphPublication{
+		ledger:      ledger,
+		queue:       queue,
+		networks:    networks,
+		directories: directories,
+		groups:      groups,
+	}, nil
 }
 
 func (owner *GraphPublication) PreparePublication(ctx context.Context, task workqueue.TaskSnapshot,
 	revision int64, at time.Time,
 ) (workdispatch.PublicationBatch, error) {
 	if ctx == nil || task.Revision <= 0 || revision < task.Revision || task.Task.PublicationComplete ||
-		task.Task.FinishedAt != nil || at.Before(task.Task.UpdatedAt) {
+		task.Task.FinishedAt != nil ||
+		at.Before(task.Task.UpdatedAt) {
 		return workdispatch.PublicationBatch{}, errs.New(
 			errs.KindStateConflict,
 			"Direct Release graph publication is no longer open",
@@ -82,22 +96,79 @@ func (owner *GraphPublication) PreparePublication(ctx context.Context, task work
 	}
 	guards := []keyvalue.Condition{guard,
 		{Key: workqueue.TaskKey(task.Task.ID), ModRevision: task.Revision},
-		{Key: workqueue.ItemKey(work.Item.Item.ID), ModRevision: work.Item.Revision}}
-	remote, err := owner.ledger.DirectReleaseRemoteConditions(ctx, request.Remote, revision)
-	if err != nil {
-		return workdispatch.PublicationBatch{}, err
+		{Key: workqueue.ItemKey(work.Item.Item.ID), ModRevision: work.Item.Revision},
+		{
+			Key: releaserender.ServiceRolloutKey(
+				task.Task.Scope.EnvironmentID,
+				task.Task.ID,
+				work.Item.Item.ID,
+			),
+			ModRevision: rollout.Revision,
+		},
 	}
-	guards = append(guards, remote...)
+	if request.Move != nil {
+		if err := verifyMovePublicationSuffix(request, task.Task, graph); err != nil {
+			return workdispatch.PublicationBatch{}, err
+		}
+	}
+	if request.Remote != nil && task.Task.Stop == nil {
+		if !at.Before(task.Task.Deadline) {
+			return stopRemotePublication(task, guards, at)
+		}
+		current, source, err := owner.ledger.MatchDirectReleaseSource(ctx, work, request)
+		if err != nil {
+			return workdispatch.PublicationBatch{}, err
+		}
+		guards = append(guards, source...)
+		if !current {
+			return stopRemotePublication(task, guards, at)
+		}
+		if request.Move != nil {
+			moveGuards, err := owner.ledger.MoveSourceConditions(ctx, task.Task, request, revision)
+			if err != nil {
+				return workdispatch.PublicationBatch{}, err
+			}
+			guards = append(guards, moveGuards...)
+		}
+	}
 	staged := workqueue.Change{Conditions: guards}
-	defer keyvalue.ZeroMutationBytes(staged.Mutations)
+	defer func() { keyvalue.ZeroMutationBytes(staged.Mutations) }()
 	prepared := 0
+	networkOffset := 0
+	if directory := request.RemoteDirectory; directory != nil {
+		part, ready, err := owner.directories.PrepareRemoteCapture(
+			ctx,
+			task,
+			graph[0],
+			*directory,
+			revision,
+		)
+		if err != nil {
+			return workdispatch.PublicationBatch{}, err
+		}
+		staged.Conditions = append(staged.Conditions, part.Conditions...)
+		staged.Mutations = append(staged.Mutations, part.Mutations...)
+		if ready {
+			guards = append(guards, part.Conditions...)
+		} else {
+			prepared++
+		}
+		networkOffset = 1
+	}
 	for index, network := range request.Networks {
 		input, err := network.Open(task.Task.Scope.EnvironmentID)
 		if err != nil {
 			return workdispatch.PublicationBatch{}, err
 		}
-		part, ready, err := owner.networks.PrepareReleaseEnsure(ctx, task, graph[index], input,
-			rollout.Record.Render.Projection.RevisionID, guards, revision)
+		part, ready, err := owner.networks.PrepareReleaseEnsure(
+			ctx,
+			task,
+			graph[index+networkOffset],
+			input,
+			rollout.Record.Render.Projection.RevisionID,
+			guards,
+			revision,
+		)
 		if err != nil {
 			return workdispatch.PublicationBatch{}, err
 		}
@@ -136,5 +207,19 @@ func (owner *GraphPublication) PreparePublication(ctx context.Context, task work
 		}
 		return workdispatch.PublicationBatch{Planning: true}, nil
 	}
-	return workdispatch.PublicationBatch{Graph: graph, Authority: workqueue.Change{Conditions: guards}}, nil
+	return workdispatch.PublicationBatch{
+		Graph:     graph,
+		Authority: workqueue.Change{Conditions: guards},
+	}, nil
+}
+
+func stopRemotePublication(task workqueue.TaskSnapshot, guards []keyvalue.Condition,
+	at time.Time,
+) (workdispatch.PublicationBatch, error) {
+	change, err := workqueue.PrepareStop(task, workexecution.Superseded, at)
+	if err != nil {
+		return workdispatch.PublicationBatch{}, err
+	}
+	change.Conditions = append(change.Conditions, guards...)
+	return workdispatch.PublicationBatch{Planning: true, Authority: change}, nil
 }

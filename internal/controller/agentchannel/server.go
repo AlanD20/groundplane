@@ -20,6 +20,7 @@ type Server struct {
 	environmentProvision   EnvironmentProvisionReporter
 	publicIngress          PublicIngressReporter
 	remoteImage            RemoteImageReporter
+	privateOrigin          PrivateOriginReporter
 	hierarchyReports       HierarchyReporter
 	attachReports          AttachReporter
 	attachProvisionReports AttachProvisionReporter

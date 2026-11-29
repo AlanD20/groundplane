@@ -3,6 +3,7 @@ package serviceobservation
 
 import (
 	"crypto/sha256"
+	"net/netip"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -121,6 +122,13 @@ func ValidateTarget(target *agentpb.ServiceObservationTarget) error {
 		) != 0 || target.ProxyImplementation != agentpb.ServiceProxyImplementation_SERVICE_PROXY_IMPLEMENTATION_UNSPECIFIED
 	if target.ProxyComposeName == "" && proxyFields {
 		return invalid()
+	}
+	if target.ProxyAddress != "" {
+		address, err := netip.ParseAddr(target.ProxyAddress)
+		if err != nil || address.String() != target.ProxyAddress || !address.Is4() || !address.IsPrivate() ||
+			target.ProxyComposeName == "" {
+			return invalid()
+		}
 	}
 	if target.ProxyComposeName != "" && (!composeNameValid(target.ProxyComposeName) ||
 		(target.ProxyImplementation != agentpb.ServiceProxyImplementation_SERVICE_PROXY_IMPLEMENTATION_CADDY &&

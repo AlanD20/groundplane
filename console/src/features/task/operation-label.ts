@@ -10,6 +10,8 @@ const operationLabels: Record<string, string> = {
   detach: "Disconnect Backing Service",
   script: "Run Script",
   network: "Apply Zone networking",
+  private_origin: "Publish private origin",
+  public_ingress: "Publish public ingress",
   volume: "Manage Volume",
   component: "Apply Component",
   dns_resolver: "Apply DNS configuration",

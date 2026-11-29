@@ -100,6 +100,7 @@ function taskTitle(
 ): string {
   const labels: Record<TaskType, string> = {
     deploy: "Deploy",
+    move: "Move Service",
     rollback: "Rollback",
     backup: "Backup",
     backup_prune: "Prune backups",

@@ -5,6 +5,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/ingressexecution"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
+	"github.com/AlanD20/groundplane/proto/agentpb"
 )
 
 type standaloneRecord struct {
@@ -18,6 +19,49 @@ func (journal *Journal) BeginPublicIngress(
 	ctx context.Context,
 	attempt workexecution.Attempt,
 ) (bool, *ingressexecution.Report, error) {
+	fresh, message, err := journal.beginStandalone(
+		ctx,
+		attempt,
+		func(record *attemptRecord) **standaloneRecord {
+			return &record.PublicIngress
+		},
+	)
+	if message == nil || err != nil {
+		return fresh, nil, err
+	}
+	_, report, err := ingressexecution.DecodeReport(
+		message.GetPublicIngressResultRequest(),
+		attempt.Executor,
+	)
+	return false, &report, err
+}
+
+// BeginPrivateOrigin preserves the exact report across an Agent reconnect.
+func (journal *Journal) BeginPrivateOrigin(
+	ctx context.Context, attempt workexecution.Attempt,
+) (bool, *ingressexecution.PrivateOriginReport, error) {
+	fresh, message, err := journal.beginStandalone(
+		ctx,
+		attempt,
+		func(record *attemptRecord) **standaloneRecord {
+			return &record.PrivateOrigin
+		},
+	)
+	if message == nil || err != nil {
+		return fresh, nil, err
+	}
+	_, report, err := ingressexecution.DecodePrivateOriginReport(
+		message.GetPrivateOriginResultRequest(),
+		attempt.Executor,
+	)
+	return false, &report, err
+}
+
+func (journal *Journal) beginStandalone(
+	ctx context.Context,
+	attempt workexecution.Attempt,
+	entry func(*attemptRecord) **standaloneRecord,
+) (bool, *agentpb.AgentMessage, error) {
 	if attempt.Validate() != nil || attempt.StartedAt == nil || attempt.FinishedAt != nil {
 		return false, nil, invalid()
 	}
@@ -38,12 +82,11 @@ func (journal *Journal) BeginPublicIngress(
 		if len(attempts) >= MaximumAttempts {
 			return false, nil, conflict()
 		}
-		err = journal.writeRecord(ctx, attemptRecord{
-			Attempt: attempt, UpdatedAt: *attempt.StartedAt, PublicIngress: &standaloneRecord{},
-		})
-		return true, nil, err
+		next := attemptRecord{Attempt: attempt, UpdatedAt: *attempt.StartedAt}
+		*entry(&next) = &standaloneRecord{}
+		return true, nil, journal.writeRecord(ctx, next)
 	}
-	if state.PublicIngress == nil || !workexecution.SameAssignment(state.Attempt, attempt) ||
+	if *entry(state) == nil || !workexecution.SameAssignment(state.Attempt, attempt) ||
 		state.Attempt.StartedAt == nil || !state.Attempt.StartedAt.Equal(*attempt.StartedAt) {
 		return false, nil, conflict()
 	}
@@ -51,11 +94,7 @@ func (journal *Journal) BeginPublicIngress(
 		return false, nil, nil
 	}
 	message, err := state.TerminalDelivery.Message()
-	if err != nil {
-		return false, nil, err
-	}
-	_, report, err := ingressexecution.DecodeReport(message.GetPublicIngressResultRequest(), attempt.Executor)
-	return false, &report, err
+	return false, message, err
 }
 
 func (record attemptRecord) validateStandalone(receipt *workexecution.Attempt) error {
@@ -71,12 +110,14 @@ func (record attemptRecord) validateStandalone(receipt *workexecution.Attempt) e
 		record.AttachRemoval != nil || record.EnvironmentFailure != nil || record.EnvironmentRemoval != nil ||
 		record.ScriptFailure != nil || record.ScriptRecovery != nil || len(record.Script) != 0 ||
 		record.Release != nil || record.Effect != nil || record.Completion != nil || record.Failure != nil ||
-		record.Recovery != nil || record.ScriptCompletion != nil {
+		record.Recovery != nil ||
+		record.ScriptCompletion != nil {
 		return invalid()
 	}
-	if receipt != nil && (receipt.Validate() != nil || !workexecution.SameAssignment(*receipt, record.Attempt) ||
-		receipt.FinishedAt == nil || receipt.Result == nil || receipt.StartedAt == nil ||
-		!receipt.StartedAt.Equal(*record.Attempt.StartedAt)) {
+	if receipt != nil &&
+		(receipt.Validate() != nil || !workexecution.SameAssignment(*receipt, record.Attempt) ||
+			receipt.FinishedAt == nil || receipt.Result == nil || receipt.StartedAt == nil ||
+			!receipt.StartedAt.Equal(*record.Attempt.StartedAt)) {
 		return invalid()
 	}
 	return nil

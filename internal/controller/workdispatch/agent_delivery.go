@@ -25,6 +25,7 @@ import (
 type AgentDeliveries struct {
 	publicIngress PublicIngressDeliveryOwner
 	remoteImage   RemoteImageDeliveryOwner
+	privateOrigin PrivateOriginDeliveryOwner
 	resolvers     ResolverDeliveryOwner
 	backings      BackingDeliveryOwner
 	environments  EnvironmentDeliveryOwner
@@ -222,7 +223,9 @@ func (delivery *AgentDeliveries) Dispatch(
 		if err != nil {
 			return issues, err
 		}
-		if !view.ActiveAttempt || view.Work.Task.Task.Stop == nil && !view.Work.Item.Item.ForwardRevoked {
+		task, item := view.Work.Task.Task, view.Work.Item.Item
+		stopped := task.Stop != nil && !workexecution.MoveDiscardGranted(task, item)
+		if !view.ActiveAttempt || !stopped && !item.ForwardRevoked {
 			continue
 		}
 		wire, err := workexecution.EncodeAgentAttempt(attempt)
@@ -287,6 +290,8 @@ func (delivery *AgentDeliveries) message(
 		return delivery.publicIngressAssignment(ctx, view)
 	case workexecution.RemoteImage:
 		return delivery.remoteImageAssignment(ctx, view)
+	case workexecution.PrivateOrigin:
+		return delivery.privateOriginAssignment(ctx, view)
 	case workexecution.Resolver:
 		assignment, err := delivery.resolvers.LoadWorkAssignment(ctx, view)
 		if err != nil {

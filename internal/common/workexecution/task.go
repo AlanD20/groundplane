@@ -12,6 +12,7 @@ type Action string
 
 const (
 	ActionDeploy      Action = "deploy"
+	ActionMove        Action = "move"
 	ActionRollback    Action = "rollback"
 	ActionBackup      Action = "backup"
 	ActionBackupPrune Action = "backup_prune"
@@ -94,6 +95,8 @@ type Task struct {
 	CollectionStartedAt *time.Time       `json:"collection_started_at,omitempty"`
 	Stop                *StopRequest     `json:"stop,omitempty"`
 	Activation          *ActivationGrant `json:"activation,omitempty"`
+
+	MoveCutover *MoveCutoverGrant `json:"move_cutover,omitempty"`
 }
 
 // StopRequest revokes future forward grants for the whole Task in one write.
@@ -115,7 +118,7 @@ func (scope Scope) Validate() error {
 
 func ValidAction(action Action) bool {
 	switch action {
-	case ActionDeploy, ActionRollback, ActionBackup, ActionBackupPrune, ActionRestore,
+	case ActionDeploy, ActionMove, ActionRollback, ActionBackup, ActionBackupPrune, ActionRestore,
 		ActionAttach, ActionDetach, ActionRun, ActionScript, ActionProvision,
 		ActionCreate, ActionUpdate, ActionRemove, ActionStart, ActionStop,
 		ActionDestroy, ActionRotate, ActionFetch, ActionPrepare, ActionApply, ActionActivate, ActionCheck:
@@ -181,6 +184,17 @@ func (task Task) Validate() error {
 			return invalid("software activation conflicts with task cancellation or timing")
 		}
 	}
+	if task.MoveCutover != nil {
+		if err := task.MoveCutover.validate(); err != nil {
+			return err
+		}
+		if task.Action != ActionMove || !task.PublicationComplete || task.Stop != nil || task.Activation != nil ||
+			ids.Validate(ids.KindService, task.TargetID) != nil || task.Scope.EnvironmentID == "" ||
+			task.MoveCutover.StartedAt.Before(task.CreatedAt) || task.MoveCutover.StartedAt.After(task.UpdatedAt) ||
+			!task.MoveCutover.StartedAt.Before(task.Deadline) {
+			return invalid("Move cutover start conflicts with Task identity, stop, or timing")
+		}
+	}
 	if task.Outcome != "" && !validOutcome(task.Outcome) {
 		return invalid("task outcome is invalid")
 	}
@@ -228,6 +242,10 @@ func CloneTask(task Task) Task {
 	if task.Activation != nil {
 		activation := *task.Activation
 		copy.Activation = &activation
+	}
+	if task.MoveCutover != nil {
+		cutover := *task.MoveCutover
+		copy.MoveCutover = &cutover
 	}
 	if task.Stop != nil {
 		stop := *task.Stop

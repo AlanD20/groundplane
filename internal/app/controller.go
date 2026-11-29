@@ -2,10 +2,13 @@ package app
 
 import (
 	"context"
-	"github.com/AlanD20/groundplane/internal/common/config"
-	"github.com/AlanD20/groundplane/internal/controller/attachments"
 	"log/slog"
 	"os"
+
+	"github.com/AlanD20/groundplane/internal/app/controllerlifecycle"
+	"github.com/AlanD20/groundplane/internal/common/config"
+	"github.com/AlanD20/groundplane/internal/controller/agentbootstrap"
+	"github.com/AlanD20/groundplane/internal/controller/attachments"
 )
 
 const DefaultControllerConfigPath = "/etc/groundplane/controller.yaml"
@@ -40,14 +43,15 @@ type Controller struct {
 
 	server                controllerServer
 	agent                 controllerRunLoop
-	scheduler             controllerScheduler
-	monitoring            controllerScheduler
+	agentBootstrap        *agentbootstrap.Server
+	scheduler             controllerlifecycle.Worker
+	monitoring            controllerlifecycle.Worker
 	workExecution         controllerRunLoop
 	gitDelivery           func(context.Context) error
-	runners               controllerScheduler
-	resolverConfiguration controllerScheduler
-	localAgent            controllerScheduler
-	taskAlerts            controllerScheduler
+	runners               controllerlifecycle.Worker
+	resolverConfiguration controllerlifecycle.Worker
+	localAgent            controllerlifecycle.Worker
+	taskAlerts            controllerlifecycle.Worker
 	attachMutations       *attachments.MutationService
 	container             ownedStore
 	etcdContainer         controllerEtcdLifecycle
@@ -56,10 +60,6 @@ type Controller struct {
 
 type controllerServer interface {
 	Serve(ctx context.Context, addresses []string) error
-}
-
-type controllerScheduler interface {
-	Run(ctx context.Context)
 }
 
 type controllerRunLoop interface {

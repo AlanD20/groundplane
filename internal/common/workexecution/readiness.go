@@ -35,6 +35,36 @@ type RetryDecision struct {
 	Deadline  time.Time
 }
 
+// ContinueMoveCleanup reopens a verified inspection boundary for the remaining
+// retirement work. The operation owner supplies the durable continuation and
+// proves the previous helper has stopped before committing the transition.
+func ContinueMoveCleanup(
+	task Task,
+	item Item,
+	inspection Attempt,
+	at, deadline time.Time,
+) (Item, error) {
+	if task.Action != ActionMove || task.Stop != nil && !MoveDiscardGranted(task, item) ||
+		task.FinishedAt != nil || !task.PublicationComplete ||
+		task.CollectionStartedAt != nil || item.Operation != ServiceLifecycle || item.ForwardRevoked ||
+		item.TaskID != task.ID || item.TargetID != task.TargetID ||
+		item.Phase != Settled || item.Cleanup != CleanupComplete || item.Input == nil ||
+		item.CleanupResult == nil || inspection.FinishedAt == nil || inspection.Result == nil ||
+		inspection.Direction != Recovery || inspection.TaskID != item.TaskID || inspection.WorkItemID != item.ID ||
+		inspection.Input != *item.Input || inspection.Number != item.AttemptNumber ||
+		*item.CleanupResult != *inspection.Result || !validTime(at) ||
+		at.Before(item.UpdatedAt) ||
+		!validTime(deadline) ||
+		!deadline.After(at) {
+		return Item{}, conflict("Move cleanup cannot continue from this inspection")
+	}
+	next := Clone(item)
+	next.Phase, next.Cleanup, next.Outcome = Ready, CleanupNone, ""
+	next.Result, next.CleanupResult = nil, nil
+	next.UpdatedAt, next.Deadline = at, deadline
+	return next, next.Validate()
+}
+
 func Retry(item Item, previous Attempt, decision RetryDecision, at time.Time) (Item, error) {
 	if err := item.Validate(); err != nil {
 		return Item{}, err
@@ -48,8 +78,11 @@ func Retry(item Item, previous Attempt, decision RetryDecision, at time.Time) (I
 	if previous.WorkItemID != item.ID || previous.TaskID != item.TaskID || previous.Number != item.AttemptNumber ||
 		previous.FinishedAt == nil || previous.Result == nil || *previous.Result != decision.Result ||
 		item.ActiveAttemptID != "" || item.Input == nil || *item.Input != previous.Input ||
-		at.Before(item.UpdatedAt) || !validTime(at) || !validTime(decision.NotBefore) ||
-		!validTime(decision.Deadline) || decision.NotBefore.Before(at) || !decision.Deadline.After(decision.NotBefore) {
+		at.Before(item.UpdatedAt) || !validTime(at) ||
+		!validTime(decision.NotBefore) ||
+		!validTime(decision.Deadline) ||
+		decision.NotBefore.Before(at) ||
+		!decision.Deadline.After(decision.NotBefore) {
 		return Item{}, conflict("retry does not match the completed captured execution")
 	}
 	next := Clone(item)
@@ -62,7 +95,8 @@ func Retry(item Item, previous Attempt, decision RetryDecision, at time.Time) (I
 		next.Cleanup, next.Outcome = CleanupNone, ""
 		next.Result, next.CleanupResult = nil, nil
 	case Recovery:
-		if item.Phase != Attention || item.Cleanup != CleanupRequired && item.Cleanup != CleanupStopped {
+		if item.Phase != Attention ||
+			item.Cleanup != CleanupRequired && item.Cleanup != CleanupStopped {
 			return Item{}, conflict("recovery retry requires unresolved captured cleanup")
 		}
 	default:
@@ -84,8 +118,11 @@ func ReleaseRetryWait(item Item, at time.Time) (Item, error) {
 	if err := item.Validate(); err != nil {
 		return Item{}, err
 	}
-	if item.Phase != Waiting || item.Wait == nil || item.Wait.Reason != WaitRetry || item.Wait.Until == nil ||
-		at.Before(*item.Wait.Until) || at.Before(item.UpdatedAt) || !at.Before(item.Deadline) ||
+	if item.Phase != Waiting || item.Wait == nil || item.Wait.Reason != WaitRetry ||
+		item.Wait.Until == nil ||
+		at.Before(*item.Wait.Until) ||
+		at.Before(item.UpdatedAt) ||
+		!at.Before(item.Deadline) ||
 		item.ForwardRevoked && item.Cleanup == CleanupNone {
 		return Item{}, conflict("captured retry is not ready")
 	}

@@ -1,18 +1,16 @@
 # Platform runtime and observation
 
 The [accepted Task replacement](task-execution-redesign.md#remote-agents-and-host-ownership)
-requires host-specific execution compatible with future remote Agents. It does
-not implement remote enrollment, lifecycle or placement. The single-host topology
-and lifecycle below remain the current runtime boundary.
+defines host-specific execution. The original single-host topology remains the
+default. The current unreleased implementation uses that execution boundary for
+opt-in remote registration, explicit stateless placement, and Service Move.
 
 Status: Accepted architecture. Delivery and qualification status belongs in
 [capabilities](../capabilities.md) and the linked feature documents.
 
-Groundplane has one native Controller, one Controller-managed local Agent
-container, one Docker host, and durable Task/work-item/attempt storage. The Controller owns
-policy and durable intent; the Agent applies bounded workload procedures. This
-document records the runtime boundary and the read-only observation paths that
-depend on it.
+Groundplane has one native Controller and durable Task, Work item and attempt
+storage. The Controller owns policy and durable intent. Each Host's authorized
+Agent applies bounded workload procedures through that Host's Docker engine.
 
 Product authority: [Platform runtime](../features/platform.md),
 [Services and Releases](../features/services-and-releases.md), and
@@ -63,7 +61,7 @@ Controller channel, runtime configuration, and token mounts. It never receives
 the host root, a generic runtime root, or workload materialization roots. Docker
 restart policy does not replace Controller reconciliation.
 
-Enrollment is an asynchronous operator capability across Console, CLI, and
+Local enrollment is an asynchronous operator capability across Console, CLI, and
 API. The Controller creates the Agent record and credential, injects runtime
 material, starts the container, and waits for authenticated readiness. Human
 surfaces never return a token, certificate, bootstrap file, or approval
@@ -71,11 +69,30 @@ artifact. Removing the Agent fences assignments, terminates owned work under
 the Task contract, revokes channel authority, and then removes runtime and
 durable state.
 
-Remote Agents, multiple hosts, mTLS, certificate rotation, and Agent-managed
-updates are outside the MVP.
-
 Current source: [Agent management](../../internal/controller/agentmanagement)
 and [Agent registration persistence](../../internal/infra/etcd/agentregistration).
+
+## Remote Agent ownership and public ingress
+
+Remote registration uses a separate private HTTPS endpoint and a short-lived
+registration secret. The Agent generates its private key on the destination
+Host. The Controller signs the certificate and binds it to the Host and Agent
+generation. The runtime channel uses mTLS and supports certificate renewal
+under that identity. See [remote registration](../features/platform.md#add-an-agent)
+and [registration authority](../../internal/controller/remotehost).
+
+The Controller captures the operator's destination before preparing a Release.
+The selected Agent owns its Docker effects. The managed ingress edge forwards
+approved Routes to the verified private origin for the active Release.
+During a Move, the Controller retains the incumbent while the destination
+starts. An acknowledged edge cutover publishes the destination as serving.
+The relay tracks requests by Release, including established connections. The
+source Agent retires the incumbent after the same relay process verifies drain.
+The edge and Work owners retain their captures through recovery. This keeps the
+traffic path independent of the Controller and Agent command channels. See
+[ingress authority](../../internal/controller/publicingressoperator),
+[relay admission and drain](../../internal/infra/publicingress), and
+[Service Move](../features/services-and-releases.md#move-a-serving-service).
 
 ## Agent runtime and identity
 

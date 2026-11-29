@@ -43,18 +43,28 @@ func (owner *AgentWork) LoadWorkAssignment(
 	return input, nil
 }
 
-func (owner *AgentWork) AuthorizeAgentStart(ctx context.Context, view workqueue.ResumeView) (workqueue.Change, error) {
+func (owner *AgentWork) AuthorizeAgentStart(
+	ctx context.Context,
+	view workqueue.ResumeView,
+) (workqueue.Change, error) {
 	if view.Attempt.Attempt.StartedAt != nil ||
 		view.Attempt.Attempt.Direction == workexecution.Forward &&
 			(view.Work.Task.Task.Stop != nil || view.Work.Item.Item.ForwardRevoked) {
-		return workqueue.Change{}, errs.New(errs.KindStateConflict, "Network execution cannot obtain a new start grant")
+		return workqueue.Change{}, errs.New(
+			errs.KindStateConflict,
+			"Network execution cannot obtain a new start grant",
+		)
 	}
 	_, guards, err := owner.capturedAssignment(ctx, view)
 	if err != nil {
 		return workqueue.Change{}, err
 	}
 	if view.Attempt.Attempt.Direction == workexecution.Forward {
-		placement, err := owner.releases.DirectReleaseNetworkConditions(ctx, view.Work, view.Attempt.Attempt.Executor)
+		placement, err := owner.releases.DirectReleaseNetworkConditions(
+			ctx,
+			view.Work,
+			view.Attempt.Attempt.Executor,
+		)
 		if err != nil {
 			return workqueue.Change{}, err
 		}
@@ -78,8 +88,14 @@ func (owner *AgentWork) AuthorizeAgentStart(ctx context.Context, view workqueue.
 	}
 	guards = append(
 		guards,
-		keyvalue.Condition{Key: workqueue.TaskKey(view.Work.Task.Task.ID), ModRevision: view.Work.Task.Revision},
-		keyvalue.Condition{Key: workqueue.ItemKey(view.Work.Item.Item.ID), ModRevision: view.Work.Item.Revision},
+		keyvalue.Condition{
+			Key:         workqueue.TaskKey(view.Work.Task.Task.ID),
+			ModRevision: view.Work.Task.Revision,
+		},
+		keyvalue.Condition{
+			Key:         workqueue.ItemKey(view.Work.Item.Item.ID),
+			ModRevision: view.Work.Item.Revision,
+		},
 	)
 	return workqueue.Change{Conditions: guards}, nil
 }
@@ -93,7 +109,10 @@ func (owner *AgentWork) capturedAssignment(
 		attempt.Executor.Executor != workexecution.Agent ||
 		workexecution.ValidateDelivery(item, attempt) != nil || !task.PublicationComplete ||
 		task.FinishedAt != nil || task.CollectionStartedAt != nil {
-		return nil, nil, errs.New(errs.KindStateConflict, "Network assignment no longer owns active host execution")
+		return nil, nil, errs.New(
+			errs.KindStateConflict,
+			"Network assignment no longer owns active host execution",
+		)
 	}
 	if attempt.Direction == workexecution.Recovery {
 		captured, err := owner.inputs.LoadRecoveryInput(ctx, view.Work, attempt)
@@ -130,7 +149,10 @@ func (owner *AgentWork) capturedAssignment(
 	}
 	if input.EnvironmentId != task.Scope.EnvironmentID || input.NetworkId != item.TargetID ||
 		!networkAssignmentParentMatches(task, item, input) {
-		return nil, nil, errs.New(errs.KindStateConflict, "Network assignment targets different captured resources")
+		return nil, nil, errs.New(
+			errs.KindStateConflict,
+			"Network assignment targets different captured resources",
+		)
 	}
 	owned, err := executionplan.OpenNetworkWorkInput(attempt, input)
 	if err != nil {
@@ -156,6 +178,9 @@ func networkAssignmentParentMatches(task workexecution.Task, item workexecution.
 		return input.Action == agentpb.NetworkWorkAction_NETWORK_WORK_ACTION_ENSURE &&
 			(ids.Validate(ids.KindService, task.TargetID) == nil ||
 				ids.Validate(ids.KindReleaseGroup, task.TargetID) == nil)
+	case workexecution.ActionMove:
+		return ids.Validate(ids.KindService, task.TargetID) == nil &&
+			executionplan.ValidateRemoteReleaseNetworkWorkInput(input) == nil
 	default:
 		return item.TargetID == task.TargetID
 	}

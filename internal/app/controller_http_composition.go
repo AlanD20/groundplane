@@ -3,12 +3,12 @@ package app
 import (
 	"context"
 	"fmt"
-	"github.com/AlanD20/groundplane/internal/app/gitdeliveryplatform"
-	"github.com/AlanD20/groundplane/internal/app/servicereadplatform"
 
+	"github.com/AlanD20/groundplane/internal/app/gitdeliveryplatform"
 	"github.com/AlanD20/groundplane/internal/app/hostplatform"
 	"github.com/AlanD20/groundplane/internal/app/publicingressplatform"
 	"github.com/AlanD20/groundplane/internal/app/remoteagentplatform"
+	"github.com/AlanD20/groundplane/internal/app/servicereadplatform"
 	"github.com/AlanD20/groundplane/internal/app/softwareplatform"
 	commonrunner "github.com/AlanD20/groundplane/internal/common/runner"
 	channeltransport "github.com/AlanD20/groundplane/internal/controller/agentchannel/transport"
@@ -76,6 +76,9 @@ type controllerHTTPDependencies struct {
 	hierarchyDeletions      *hierarchydeletion.Service
 	attachMutations         *attachments.MutationService
 	remoteHosts             *remotehost.Service
+	registration            *remotehost.RegistrationService
+	registrationOrigin      string
+	registrationPin         string
 }
 
 func newControllerHTTPComposition(ctx context.Context, dependencies controllerHTTPDependencies) (*Controller, error) {
@@ -144,7 +147,7 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		dependencies.authority.acceptedActions,
 		dependencies.authority.idempotency,
 		dependencies.authority.intentCoordinator,
-		dependencies.bootstrap.logger,
+		dependencies.bootstrap.logger, dependencies.agentRuntime.Registry,
 	)
 	if err != nil {
 		_, _ = hostTerminals.Close(), dependencies.platform.Close()
@@ -156,13 +159,18 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		dependencies.authority.acceptedActions,
 		dependencies.authority.intentCoordinator,
 		dependencies.authority.idempotency,
+		dependencies.authority.releaseLedger,
+		publicIngress.RemoteDeployServices(
+			dependencies.releaseOperations,
+			dependencies.bootstrap.config.Storage.VolumeRoot,
+		),
 	)
 	if err != nil {
 		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize Remote Host services: %w", err)
 	}
 	acceptedPreparations, extensions := hostplatform.DeploymentWork(
-		gitRuntime, publicIngress, remote.Images, dependencies.agentRuntime, acceptedPreparations,
+		gitRuntime, publicIngress, remote, dependencies.agentRuntime, acceptedPreparations,
 	)
 	workRuntime, err := dependencies.platform.NewWorkExecution(hostplatform.ExecutionDependencies{
 		AcceptedPreparations: acceptedPreparations,
@@ -182,46 +190,39 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		RunnerLifecycle: dependencies.runner.lifecycle,
 	})
 	if err != nil {
-		_ = hostTerminals.Close()
-		_ = dependencies.platform.Close()
+		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize execution storage: %w", err)
 	}
 	executionQueue := workRuntime.Queue
 	taskMutations, err := taskoperations.NewRetryService(executionQueue, workRuntime.Retries,
 		dependencies.authority.idempotency, dependencies.authority.intentCoordinator)
 	if err != nil {
-		_ = hostTerminals.Close()
-		_ = dependencies.platform.Close()
+		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize execution Retry: %w", err)
 	}
 	taskAborts, err := taskoperations.NewAbortService(executionQueue)
 	if err != nil {
-		_ = hostTerminals.Close()
-		_ = dependencies.platform.Close()
+		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize Task abort service: %w", err)
 	}
 	imageRecords, err := imageoperations.NewRepository(dependencies.store)
 	if err != nil {
-		_ = hostTerminals.Close()
-		_ = dependencies.platform.Close()
+		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize image execution inspection: %w", err)
 	}
 	executionDiagnostics, err := executiondiagnostics.New(dependencies.store, executionQueue)
 	if err != nil {
-		_ = hostTerminals.Close()
-		_ = dependencies.platform.Close()
+		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize execution diagnostics: %w", err)
 	}
 	hierarchyInspection, err := etcd.NewHierarchyDeletionRepository(dependencies.store)
 	if err != nil {
-		_ = hostTerminals.Close()
-		_ = dependencies.platform.Close()
+		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize removal inspection: %w", err)
 	}
 	componentInspection, err := componentwork.NewInputRepository(dependencies.store)
 	if err != nil {
-		_ = hostTerminals.Close()
-		_ = dependencies.platform.Close()
+		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize Component inspection: %w", err)
 	}
 	runnerInspection, err := runnerwork.NewRepository(dependencies.store)
@@ -299,12 +300,13 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		_ = dependencies.platform.Close() // Preserve the initialization error; cleanup is best-effort.
 		return nil, fmt.Errorf("controller: initialize Service reads: %w", err)
 	}
-	server := handlers.New(dependencies.store, dependencies.bootstrap.logger, handlers.Options{
-		GitDelivery:            gitRuntime.Operator,
-		PublicIngress:          publicIngress.Operator,
-		RunnerScopedMigration:  gitRuntime.Migration,
-		RunnerCLIGrants:        gitRuntime.CLIGrants,
-		RemoteHosts:            remote.Hosts,
+	options := handlers.Options{
+		GitDelivery:           gitRuntime.Operator,
+		PublicIngress:         publicIngress.Operator,
+		RunnerScopedMigration: gitRuntime.Migration,
+		RunnerCLIGrants:       gitRuntime.CLIGrants,
+		RemoteHosts: remote.HostOperator(dependencies.registration, dependencies.registrationOrigin,
+			dependencies.registrationPin, dependencies.agentRuntime.Registry),
 		RemoteImages:           remote.Fetch,
 		RunnerListener:         gitRuntime.RunnerAPI,
 		RunnerRegistryListener: gitRuntime.Registry,
@@ -399,7 +401,9 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		TenantChanges:         dependencies.hierarchy.tenantChanges,
 		Console:               dependencies.bootstrap.console.Assets,
 		Logs:                  serviceReads.Logs,
-	})
+	}
+	options = publicIngress.WithServiceMove(options, remote, serviceReads.Services, dependencies.releaseOperations)
+	server := handlers.New(dependencies.store, dependencies.bootstrap.logger, options)
 	if err := server.BindConsole(); err != nil {
 		_ = serviceReads.Close()
 		_, _ = hostTerminals.Close(), dependencies.platform.Close()

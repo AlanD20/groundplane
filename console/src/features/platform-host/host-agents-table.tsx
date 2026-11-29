@@ -2,6 +2,12 @@ import { ResourceRow, ResourceTable } from "@/components/common/resource-table";
 import { StatusDot } from "@/components/common/status-badge";
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import {
   Table,
@@ -16,10 +22,14 @@ import { SoftwareIdentity } from "@/features/image-delivery/software-identity";
 import { formatAgentLabels, formatLastReportAt } from "@/lib/agent-read-model";
 import { useStore } from "@/lib/store";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
-export function HostAgentsTable() {
+export function HostAgentsTable({
+  onAddRemoteAgent,
+}: {
+  onAddRemoteAgent: () => void;
+}) {
   const {
     platform,
     host,
@@ -29,30 +39,55 @@ export function HostAgentsTable() {
     joinAgent,
   } = useStore();
   const [joinOpen, setJoinOpen] = useState(false);
+  const openedSetup = useRef(false);
+  const localUnavailable = agentsLoading
+    ? "Loading the local Agent"
+    : agentError
+      ? "Local Agent state is unavailable"
+      : platform.agents.length > 0
+        ? "An Agent is already joined"
+        : undefined;
   return (
     <>
       <ResourcePanel
         title="Agents"
         actions={
-          <Button
-            size="sm"
-            disabled={
-              agentsLoading || agentError !== null || platform.agents.length > 0
-            }
-            title={
-              agentsLoading
-                ? "Loading the local Agent"
-                : agentError
-                  ? "Agent state is unavailable"
-                  : platform.agents.length > 0
-                    ? "The MVP supports one local Agent"
-                    : "Join the local Agent"
-            }
-            onClick={() => setJoinOpen(true)}
+          <DropdownMenu
+            onOpenChange={(open) => {
+              if (open) openedSetup.current = false;
+            }}
           >
-            <Plus className="size-3.5" />{" "}
-            {platform.agents.length > 0 ? "Agent joined" : "Join Agent"}
-          </Button>
+            <DropdownMenuTrigger render={<Button size="sm" />}>
+              <Plus aria-hidden className="size-3.5" /> Add Agent
+            </DropdownMenuTrigger>
+            <DropdownMenuContent finalFocus={() => !openedSetup.current}>
+              <DropdownMenuItem
+                className="flex-col items-start gap-0 data-[disabled]:opacity-60"
+                disabled={Boolean(localUnavailable)}
+                onClick={() => {
+                  openedSetup.current = true;
+                  setJoinOpen(true);
+                }}
+              >
+                <span>This host</span>
+                <span className="text-xs text-muted-foreground">
+                  {localUnavailable ?? "Join on the Controller host"}
+                </span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="flex-col items-start gap-0"
+                onClick={() => {
+                  openedSetup.current = true;
+                  onAddRemoteAgent();
+                }}
+              >
+                <span>Another host</span>
+                <span className="text-xs text-muted-foreground">
+                  Register an Agent on a remote Host
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         }
       >
         <ResourceTable>

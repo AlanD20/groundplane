@@ -115,6 +115,7 @@ func (admission *ScopedAdmission) mutation(
 	case runneraccess.DeployService:
 		input := request.Deploy
 		if input == nil || input.Image != grant.Image || input.Tag != "" || input.SourceReleaseID != "" ||
+			input.HostID != "" ||
 			input.Strategy != "" ||
 			input.OnFailure != "" {
 			return nil, nil

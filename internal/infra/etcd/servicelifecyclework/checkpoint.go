@@ -41,14 +41,18 @@ func PrepareCheckpoint(ctx context.Context, reader ReportReader, view workqueue.
 	if reader == nil || attempt.StartedAt == nil || !validOperation ||
 		view.Work.ReadRevision <= 0 || at.IsZero() || progress.UpdatedAt.After(at) ||
 		!task.PublicationComplete || task.CollectionStartedAt != nil {
-		return workqueue.Change{}, conflict("Service lifecycle report does not match a published execution")
+		return workqueue.Change{}, conflict(
+			"Service lifecycle report does not match a published execution",
+		)
 	}
 	if executionplan.ValidateServiceLifecycleWorkInput(input) != nil || attempt.Validate() != nil ||
 		attempt.Direction != workexecution.Forward ||
 		attempt.Executor.Executor != workexecution.Agent ||
 		input.CapturedSource.InputId != attempt.Input.ID ||
 		hex.EncodeToString(input.CapturedSource.Sha256) != attempt.Input.SHA256 {
-		return workqueue.Change{}, conflict("Service lifecycle report input differs from its captured assignment")
+		return workqueue.Change{}, conflict(
+			"Service lifecycle report input differs from its captured assignment",
+		)
 	}
 	raw, err := lifecycleexecution.EncodeProgress(attempt, input, progress)
 	if err != nil {
@@ -64,7 +68,10 @@ func PrepareCheckpoint(ctx context.Context, reader ReportReader, view workqueue.
 	if view.Checkpoint.Record != nil {
 		keys = append(keys, ReportKey(attempt.ID, view.Checkpoint.Record.Sequence))
 	}
-	read, err := reader.GetMany(ctx, keyvalue.GetManyRequest{Keys: keys, Revision: view.Work.ReadRevision})
+	read, err := reader.GetMany(
+		ctx,
+		keyvalue.GetManyRequest{Keys: keys, Revision: view.Work.ReadRevision},
+	)
 	if err != nil {
 		return workqueue.Change{}, err
 	}
@@ -88,14 +95,18 @@ func PrepareCheckpoint(ctx context.Context, reader ReportReader, view workqueue.
 		ack := view.Checkpoint.Record
 		if err != nil || cursor.AttemptID != ack.AttemptID || cursor.Sequence != ack.Sequence ||
 			cursor.StageID != ack.StageID || cursor.Evidence != ack.Evidence || !cursor.RecordedAt.Equal(ack.RecordedAt) {
-			return workqueue.Change{}, conflict("Service lifecycle report differs from its saved checkpoint")
+			return workqueue.Change{}, conflict(
+				"Service lifecycle report differs from its saved checkpoint",
+			)
 		}
 		previous = &saved
 	}
 	if existing := read.Values[0]; existing != nil {
 		if existing.Key != key || existing.ModRevision <= 0 || !bytes.Equal(existing.Value, raw) ||
 			view.Checkpoint.Record == nil || next.Sequence > view.Checkpoint.Record.Sequence {
-			return workqueue.Change{}, conflict("Service lifecycle report sequence already has different evidence")
+			return workqueue.Change{}, conflict(
+				"Service lifecycle report sequence already has different evidence",
+			)
 		}
 		return workqueue.Change{Conditions: []keyvalue.Condition{
 			{Key: key, ModRevision: existing.ModRevision},
@@ -103,10 +114,12 @@ func PrepareCheckpoint(ctx context.Context, reader ReportReader, view workqueue.
 		}, Mutations: []keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: key, Value: append([]byte(nil), raw...)}}}, nil
 	}
 	if !view.ActiveAttempt || task.FinishedAt != nil {
-		return workqueue.Change{}, conflict("Service lifecycle execution no longer accepts new reports")
+		return workqueue.Change{}, conflict(
+			"Service lifecycle execution no longer accepts new reports",
+		)
 	}
 	if (progress.BeganAt != nil) &&
-		(!view.CurrentExecutor || item.ForwardRevoked || task.Stop != nil || !at.Before(attempt.Deadline)) {
+		(!view.CurrentExecutor || item.ForwardRevoked || task.Stop != nil && !workexecution.MoveDiscardGranted(task, item) || !at.Before(attempt.Deadline)) {
 		return workqueue.Change{}, conflict(
 			"Service lifecycle cannot start another stage after execution was stopped or replaced",
 		)

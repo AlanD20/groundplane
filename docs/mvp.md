@@ -1,19 +1,22 @@
 # Product scope
 
-Groundplane lets a trusted operator organization run multiple projects on one
-Linux host through a Console, CLI and API. The Controller owns decisions and
-durable state; its local Agent executes planned workload operations.
+Groundplane lets a trusted operator organization run multiple projects through
+a Console, CLI and API. The Controller owns decisions and durable state. Agents
+execute planned workload operations on their own Hosts.
 
 This document owns shared product rules. The [feature guides](README.md#features)
 own feature-specific behavior; [capability status](capabilities.md) distinguishes
-implementation from qualification. This documentation cleanup changes neither
-product behavior nor the approval status of incomplete features.
+implementation from qualification.
 
 ## Supported deployment and trust boundary
 
-The MVP targets `linux/amd64` and `linux/arm64` without emulation or multi-host
-placement. Installation targets Ubuntu 24.04/26.04 and Debian 13; each combination
-still needs its own qualification.
+The original MVP runs on one Linux host. The current unreleased scope adds
+opt-in [remote Agent registration](features/platform.md#add-an-agent), explicit
+placement of eligible stateless Services, and
+[operator-initiated Service Move](features/services-and-releases.md#move-a-serving-service).
+The default remains a Controller and its local Agent. Deployment targets
+`linux/amd64` and `linux/arm64` without emulation, on Ubuntu 24.04/26.04 or
+Debian 13. Each combination needs its own qualification.
 
 The human API has no authentication. It defaults to loopback and may bind
 explicitly configured trusted private or Tailscale IPv4 interfaces. A separate
@@ -167,9 +170,9 @@ The replacement Task model is implemented, with partial [qualification](qa-matri
 It separates resource
 state, execution and diagnostic history, with one operator Task containing typed
 work items and execution attempts. Resource reads must not depend on completed
-Tasks or retained diagnostics. Its execution contract must accommodate a remote
-Agent managing each explicitly selected host without implying multi-host placement,
-networking or failover support in the current MVP.
+Tasks or retained diagnostics. A host-bound Work item names its Host and is
+assigned only to that Host's authorized Agent. The operator selects placement
+before Groundplane prepares an eligible remote Release or Move.
 
 The [replacement contract](decisions/task-execution-redesign.md) owns the
 execution protocol and clean-cutover design. It preserves feature semantics,
@@ -333,10 +336,11 @@ GP image/tooling replacement remains outside this update action.
 
 ## Outside the MVP
 
-Multi-host scheduling, remote-Agent identity, human-API public authentication,
-hostile-tenant network isolation, external registry management, build-on-deploy,
-replicated blue-green deployment, runtime Component plugins,
-automatic provider DNS/certificate setup, scheduled Scripts,
-Runner autoscaling, GP Runner image/tooling updates in place, and automatic empty-host disaster
-recovery are outside the current scope. Accepted-but-unimplemented Backup and
-Runner requirements remain documented; absence of code is not a scope reduction.
+General multi-host scheduling, automatic failover, shared workload networks
+and volumes across Hosts, human-API public authentication, hostile-tenant
+network isolation, external registry management, build-on-deploy, replicated
+blue-green deployment, runtime Component plugins, automatic provider
+DNS/certificate setup, scheduled Scripts, Runner autoscaling, GP Runner
+image/tooling updates in place, and automatic empty-host disaster recovery are
+outside the current scope.
+Accepted but unimplemented Backup and Runner requirements remain documented.

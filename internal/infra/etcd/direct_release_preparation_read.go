@@ -26,20 +26,32 @@ func (ledger *ReleaseLedger) ReadDirectReleasePreparation(
 	if ledger == nil || ledger.store == nil || work.Task.Revision <= 0 || work.Item.Revision <= 0 ||
 		work.ReadRevision < work.Task.Revision || work.ReadRevision < work.Item.Revision ||
 		task.Validate() != nil || item.Validate() != nil || item.TaskID != task.ID || item.Operation != workexecution.Release ||
-		task.Action != workexecution.ActionDeploy && task.Action != workexecution.ActionRollback {
+		!directReleaseTaskAction(task.Action) {
 		return DirectReleasePreparation{}, keyvalue.Condition{}, errs.New(
 			errs.KindValidationFailed,
 			"Direct Release preparation requires its native work snapshot",
 		)
 	}
 	if ids.Validate(ids.KindReleaseGroup, task.TargetID) == nil {
+		if task.Action == workexecution.ActionMove {
+			return DirectReleasePreparation{}, keyvalue.Condition{}, errs.New(
+				errs.KindStateConflict,
+				"Move requires a Service target",
+			)
+		}
 		return ledger.readGroupReleasePreparation(ctx, work)
 	}
-	request, guard, err := ledger.ReadDirectReleaseTaskPreparation(ctx, work.Task, work.ReadRevision)
+	request, guard, err := ledger.ReadDirectReleaseTaskPreparation(
+		ctx,
+		work.Task,
+		work.ReadRevision,
+	)
 	if err != nil {
 		return DirectReleasePreparation{}, keyvalue.Condition{}, err
 	}
-	if request.Configuration.WorkItemID != item.ID {
+	if request.Configuration.WorkItemID != item.ID ||
+		request.Configuration.Placement != item.Placement ||
+		request.Intent.ServiceID != item.TargetID {
 		return DirectReleasePreparation{}, keyvalue.Condition{}, errs.New(
 			errs.KindStateConflict,
 			"Direct Release preparation belongs to another work item",
@@ -48,19 +60,25 @@ func (ledger *ReleaseLedger) ReadDirectReleasePreparation(
 	return request, guard, nil
 }
 
-func (ledger *ReleaseLedger) ReadDirectReleaseTaskPreparation(ctx context.Context, snapshot workqueue.TaskSnapshot,
+func (ledger *ReleaseLedger) ReadDirectReleaseTaskPreparation(
+	ctx context.Context,
+	snapshot workqueue.TaskSnapshot,
 	revision int64,
 ) (DirectReleasePreparation, keyvalue.Condition, error) {
 	task := snapshot.Task
 	if ledger == nil || ledger.store == nil || ctx == nil || snapshot.Revision <= 0 || revision < snapshot.Revision ||
-		task.Validate() != nil || task.Action != workexecution.ActionDeploy && task.Action != workexecution.ActionRollback {
+		task.Validate() != nil ||
+		!directReleaseTaskAction(task.Action) {
 		return DirectReleasePreparation{}, keyvalue.Condition{}, errs.New(
 			errs.KindValidationFailed,
 			"Direct Release preparation requires its accepted Task",
 		)
 	}
 	key := DirectReleasePreparationKey(task.ID)
-	read, err := ledger.store.GetMany(ctx, keyvalue.GetManyRequest{Keys: []string{key}, Revision: revision})
+	read, err := ledger.store.GetMany(
+		ctx,
+		keyvalue.GetManyRequest{Keys: []string{key}, Revision: revision},
+	)
 	if err != nil {
 		return DirectReleasePreparation{}, keyvalue.Condition{}, err
 	}
@@ -83,6 +101,7 @@ func (ledger *ReleaseLedger) ReadDirectReleaseTaskPreparation(ctx context.Contex
 		return DirectReleasePreparation{}, keyvalue.Condition{}, err
 	}
 	if request.Configuration.TaskID != task.ID || request.Intent.ServiceID != task.TargetID ||
+		(task.Action == workexecution.ActionMove) != (request.Move != nil) ||
 		request.Source.ReadRevision > value.ModRevision {
 		return DirectReleasePreparation{}, keyvalue.Condition{}, errs.New(
 			errs.KindStateConflict,
@@ -90,6 +109,11 @@ func (ledger *ReleaseLedger) ReadDirectReleaseTaskPreparation(ctx context.Contex
 		)
 	}
 	return request, keyvalue.Condition{Key: key, ModRevision: value.ModRevision}, nil
+}
+
+func directReleaseTaskAction(action workexecution.Action) bool {
+	return action == workexecution.ActionDeploy || action == workexecution.ActionRollback ||
+		action == workexecution.ActionMove
 }
 
 // DirectReleasePreparationConditions compares the exact accepted source. It
@@ -117,8 +141,12 @@ func (ledger *ReleaseLedger) DirectReleasePreparationConditions(ctx context.Cont
 		return nil, err
 	}
 	defer clear(storedBytes)
-	if !bytes.Equal(expectedBytes, storedBytes) || rollout.Revision <= 0 || rollout.Revision > work.ReadRevision {
-		return nil, errs.New(errs.KindStateConflict, "Direct Release preparation changed before publication")
+	if !bytes.Equal(expectedBytes, storedBytes) || rollout.Revision <= 0 ||
+		rollout.Revision > work.ReadRevision {
+		return nil, errs.New(
+			errs.KindStateConflict,
+			"Direct Release preparation changed before publication",
+		)
 	}
 	guards, err := ledger.directReleaseSourceConditions(
 		ctx,
@@ -150,10 +178,20 @@ func (ledger *ReleaseLedger) DirectReleasePreparationConditions(ctx context.Cont
 	}), nil
 }
 
-func (ledger *ReleaseLedger) directReleaseSourceConditions(ctx context.Context, scope workexecution.Scope,
-	source DirectReleaseSource, serviceID string, revision int64,
+func (ledger *ReleaseLedger) directReleaseSourceConditions(
+	ctx context.Context,
+	scope workexecution.Scope,
+	source DirectReleaseSource,
+	serviceID string,
+	revision int64,
 ) ([]keyvalue.Condition, error) {
-	current, conditions, err := ledger.readDirectReleaseSourceMatch(ctx, scope, source, serviceID, revision)
+	current, conditions, err := ledger.readDirectReleaseSourceMatch(
+		ctx,
+		scope,
+		source,
+		serviceID,
+		revision,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +224,10 @@ func (ledger *ReleaseLedger) MatchDirectReleaseSource(
 		work.Item.Item.TaskID != work.Task.Task.ID ||
 		work.Item.Item.TargetID != request.Intent.ServiceID ||
 		work.Task.Task.Scope.EnvironmentID != request.Intent.EnvironmentID {
-		return false, nil, errs.New(errs.KindStateConflict, "Direct Release source does not own this native work")
+		return false, nil, errs.New(
+			errs.KindStateConflict,
+			"Direct Release source does not own this native work",
+		)
 	}
 	if request.GroupID != "" {
 		stored, _, err := ledger.ReadDirectReleasePreparation(ctx, work)
@@ -196,7 +237,10 @@ func (ledger *ReleaseLedger) MatchDirectReleaseSource(
 		captured, _, err := EncodeDirectReleasePreparation(stored)
 		defer clear(captured)
 		if err != nil || !bytes.Equal(captured, value) {
-			return false, nil, errs.New(errs.KindStateConflict, "Group Release source differs from its captured member")
+			return false, nil, errs.New(
+				errs.KindStateConflict,
+				"Group Release source differs from its captured member",
+			)
 		}
 	}
 	current, guards, err := ledger.readDirectReleaseSourceMatch(
@@ -216,8 +260,12 @@ func (ledger *ReleaseLedger) MatchDirectReleaseSource(
 	return current, append(guards, remote...), nil
 }
 
-func (ledger *ReleaseLedger) readDirectReleaseSourceMatch(ctx context.Context, scope workexecution.Scope,
-	source DirectReleaseSource, serviceID string, revision int64,
+func (ledger *ReleaseLedger) readDirectReleaseSourceMatch(
+	ctx context.Context,
+	scope workexecution.Scope,
+	source DirectReleaseSource,
+	serviceID string,
+	revision int64,
 ) (bool, []keyvalue.Condition, error) {
 	if ledger == nil || ledger.store == nil || ctx == nil || scope.Validate() != nil ||
 		scope.EnvironmentID == "" || revision < source.ReadRevision {
@@ -227,10 +275,19 @@ func (ledger *ReleaseLedger) readDirectReleaseSourceMatch(ctx context.Context, s
 		)
 	}
 	guards := []keyvalue.Condition{
-		{Key: hierarchy.EnvironmentKey(scope.EnvironmentID), ModRevision: source.EnvironmentRevision},
+		{
+			Key:         hierarchy.EnvironmentKey(scope.EnvironmentID),
+			ModRevision: source.EnvironmentRevision,
+		},
 		{Key: hierarchy.ProjectKey(scope.ProjectID), ModRevision: source.ProjectRevision},
-		{Key: blueprints.EnvironmentBlueprintHeadKey(scope.EnvironmentID), ModRevision: source.DesiredRevision},
-		{Key: hierarchy.EnvironmentMutationEpochKey(scope.EnvironmentID), ModRevision: source.EpochRevision},
+		{
+			Key:         blueprints.EnvironmentBlueprintHeadKey(scope.EnvironmentID),
+			ModRevision: source.DesiredRevision,
+		},
+		{
+			Key:         hierarchy.EnvironmentMutationEpochKey(scope.EnvironmentID),
+			ModRevision: source.EpochRevision,
+		},
 		{Key: deletions.TombstoneKey("environment", scope.EnvironmentID)},
 		{Key: deletions.TombstoneKey("project", scope.ProjectID)},
 		{Key: deletions.TombstoneKey("service", serviceID)},
@@ -238,7 +295,10 @@ func (ledger *ReleaseLedger) readDirectReleaseSourceMatch(ctx context.Context, s
 	if scope.TenantID != "" {
 		guards = append(
 			guards,
-			keyvalue.Condition{Key: hierarchy.TenantKey(scope.TenantID), ModRevision: source.TenantRevision},
+			keyvalue.Condition{
+				Key:         hierarchy.TenantKey(scope.TenantID),
+				ModRevision: source.TenantRevision,
+			},
 			keyvalue.Condition{Key: deletions.TombstoneKey("tenant", scope.TenantID)},
 		)
 	}
@@ -251,13 +311,17 @@ func (ledger *ReleaseLedger) readDirectReleaseSourceMatch(ctx context.Context, s
 		return false, nil, err
 	}
 	if read == nil || read.ReadRevision != revision || len(read.Values) != len(keys) {
-		return false, nil, errs.New(errs.KindStateConflict, "Direct Release source snapshot is incomplete")
+		return false, nil, errs.New(
+			errs.KindStateConflict,
+			"Direct Release source snapshot is incomplete",
+		)
 	}
 	defer keyvalue.ClearValues(read.Values)
 	current := true
 	for index, guard := range guards {
 		value := read.Values[index]
-		if value != nil && (value.Key != guard.Key || value.ModRevision <= 0 || value.ModRevision > revision) {
+		if value != nil &&
+			(value.Key != guard.Key || value.ModRevision <= 0 || value.ModRevision > revision) {
 			return false, nil, errs.New(
 				errs.KindStateConflict,
 				"Direct Release source snapshot has an invalid record revision",

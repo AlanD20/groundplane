@@ -1,6 +1,7 @@
 package config
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/netip"
@@ -73,6 +74,21 @@ type RemoteAgentTLSConfig struct {
 	PrivateKey              string `yaml:"private_key"`
 	HostID                  string `yaml:"host_id"`
 	Generation              uint64 `yaml:"generation"`
+}
+
+// AgentPrivateOriginCompanion stays outside the legacy Agent YAML schema.
+const AgentPrivateOriginCompanion = "private-origin"
+
+type AgentPrivateOriginConfig struct {
+	Image   string `yaml:"image"`
+	DNSName string `yaml:"dns_name"`
+}
+
+func LoadRemoteAgentCompanions(ctx context.Context, base string, cfg *AgentConfig) error {
+	if err := LoadCompanion(ctx, base, "remote-agent", &cfg.Remote); err != nil {
+		return err
+	}
+	return LoadCompanion(ctx, base, AgentPrivateOriginCompanion, &cfg.PrivateOrigin)
 }
 
 func (c RemoteAgentTLSConfig) Identity(agentID string) remotehost.Identity {

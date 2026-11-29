@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/AlanD20/groundplane/internal/common/controllerendpoint"
+	"github.com/AlanD20/groundplane/internal/common/dnsname"
 	"github.com/AlanD20/groundplane/internal/common/environmentpath"
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/imageref"
@@ -144,11 +145,12 @@ type AgentRuntimeConfig struct {
 // AgentConfig is the complete Controller-owned runtime document injected into
 // the managed Agent container.
 type AgentConfig struct {
-	AgentID string                `yaml:"agent_id"`
-	Remote  *RemoteAgentTLSConfig `yaml:"-"`
-	Log     LogConfig             `yaml:"log"`
-	Runtime AgentRuntimeConfig    `yaml:"runtime"`
-	Storage struct {
+	AgentID       string                    `yaml:"agent_id"`
+	Remote        *RemoteAgentTLSConfig     `yaml:"-"`
+	PrivateOrigin *AgentPrivateOriginConfig `yaml:"-"`
+	Log           LogConfig                 `yaml:"log"`
+	Runtime       AgentRuntimeConfig        `yaml:"runtime"`
+	Storage       struct {
 		VolumeRoot string `yaml:"volume_root"`
 	} `yaml:"storage"`
 }
@@ -335,6 +337,12 @@ func (c AgentConfig) Validate() error {
 		if err := c.Remote.validate(c.AgentID); err != nil {
 			return err
 		}
+	}
+	if c.PrivateOrigin != nil && (c.Remote == nil || !imageref.IsDigestPinned(c.PrivateOrigin.Image) ||
+		!dnsname.Valid(c.PrivateOrigin.DNSName)) {
+		return fmt.Errorf(
+			"config: agent private origin requires Remote Agent enrollment, a digest-pinned image and dns_name",
+		)
 	}
 	if c.Remote == nil {
 		if err := validateAgentRuntime("agent runtime", c.Runtime); err != nil {

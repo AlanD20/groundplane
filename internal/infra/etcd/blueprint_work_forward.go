@@ -91,7 +91,7 @@ func (ledger *ReleaseLedger) loadReleaseForwardSources(
 	if err != nil {
 		return empty, err
 	}
-	if task.Action == workexecution.ActionDeploy || task.Action == workexecution.ActionRollback {
+	if directReleaseTaskAction(task.Action) {
 		request, guard, err := ledger.ReadDirectReleasePreparation(ctx, work)
 		if err != nil {
 			return empty, err
@@ -121,6 +121,13 @@ func (ledger *ReleaseLedger) loadReleaseForwardSources(
 		sources.Conditions = append(sources.Conditions, remote...)
 		sources.Conditions = append(sources.Conditions, bridges...)
 		sources.Conditions = append(sources.Conditions, guard)
+		if request.Move != nil {
+			authority, err := ledger.loadMoveLaunchAuthority(ctx, work, request)
+			if err != nil {
+				return empty, err
+			}
+			sources.Conditions = append(sources.Conditions, authority.conditions...)
+		}
 	} else if task.Action == workexecution.ActionApply {
 		units, err := blueprintunits.NewRepository(ledger.store)
 		if err != nil {
@@ -167,6 +174,11 @@ func (ledger *ReleaseLedger) loadReleaseForwardSources(
 		return empty, err
 	}
 	sources.Conditions = append(sources.Conditions, configuration...)
+	if task.Action == workexecution.ActionMove {
+		// This node starts empty. The held incumbent checks above compare the
+		// global source without passing its runtime to the remote Agent.
+		return sources, nil
+	}
 	for _, predecessor := range sources.Predecessors {
 		keys := []string{
 			releases.ReleaseProjectionKey(predecessor.ServiceID),

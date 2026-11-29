@@ -1410,10 +1410,27 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stage an Agent certificate from a signed CSR */
-        post: operations["remote-host.stage-enrollment"];
+        post?: never;
         /** Revoke a remote Host's exact Agent generation */
         delete: operations["remote-host.revoke-enrollment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/remote-hosts/{id}/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue a short-lived Agent registration */
+        post: operations["remote-host.issue-registration"];
+        /** Cancel a pending Agent registration */
+        delete: operations["remote-host.cancel-registration"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1895,6 +1912,23 @@ export interface paths {
         get: operations["service.logs"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move a stateless Service to another Host */
+        post: operations["service.move"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3307,6 +3341,8 @@ export interface components {
             readonly $schema?: string;
             /** @description Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs */
             after?: string[] | null;
+            /** @description Stable ID of the destination Host for a remote Deploy with an explicit digest-pinned image */
+            host_id?: string;
             /** @description Host-local registry reference for this Release only; mutually exclusive with tag */
             image?: string;
             on_failure?: string;
@@ -4898,12 +4934,14 @@ export interface components {
              */
             readonly $schema?: string;
             agent_id?: string;
+            connected: boolean;
             /** Format: date-time */
             credential_expiry?: string;
             /** Format: int64 */
             generation: number;
             id: string;
             name: string;
+            registration?: components["schemas"]["RemoteHostRegistrationStatus"];
             /** @enum {string} */
             state: "unenrolled" | "enrolling" | "enrolled";
         };
@@ -4916,28 +4954,34 @@ export interface components {
             readonly $schema?: string;
             name: string;
         };
-        RemoteHostEnrollment: {
+        RemoteHostRegistration: {
             /**
              * Format: uri
              * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/RemoteHostEnrollment.json
+             * @example /api/v1/RemoteHostRegistration.json
              */
             readonly $schema?: string;
-            certificate: string;
             /** Format: date-time */
             expires_at: string;
             host: components["schemas"]["RemoteHost"];
+            install_command: string;
+            registration_id: string;
+            secret: string;
         };
-        RemoteHostEnrollmentRequest: {
+        RemoteHostRegistrationRequest: {
             /**
              * Format: uri
              * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/RemoteHostEnrollmentRequest.json
+             * @example /api/v1/RemoteHostRegistrationRequest.json
              */
             readonly $schema?: string;
-            csr: string;
             /** Format: int64 */
             expected_generation: number;
+        };
+        RemoteHostRegistrationStatus: {
+            /** Format: date-time */
+            expires_at: string;
+            id: string;
         };
         RemoteImageFetchRequest: {
             /**
@@ -5567,6 +5611,7 @@ export interface components {
             label?: string;
             logging?: components["schemas"]["ServiceLogging"];
             mounts?: components["schemas"]["ServiceMount"][] | null;
+            move?: components["schemas"]["ServiceMoveContext"];
             name: string;
             native_compose?: string;
             observation?: components["schemas"]["ServiceObservation"];
@@ -5665,6 +5710,27 @@ export interface components {
             mount: string;
             ro?: boolean;
             volume?: string;
+        };
+        ServiceMoveContext: {
+            edge_host_id: string;
+            source_host_id: string;
+            source_release_id: string;
+        };
+        ServiceMoveRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/ServiceMoveRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs */
+            after?: string[] | null;
+            /** @description Stable ID of the Host that will run the replacement */
+            destination_host_id: string;
+            /** @description Stable ID of the Host serving the current public ingress */
+            edge_host_id: string;
+            /** @description Stable ID of the currently serving Release reviewed for this Move */
+            source_release_id: string;
         };
         ServiceObservation: {
             containers?: components["schemas"]["ServiceContainerObservation"][] | null;
@@ -10838,7 +10904,59 @@ export interface operations {
             };
         };
     };
-    "remote-host.stage-enrollment": {
+    "remote-host.revoke-enrollment": {
+        parameters: {
+            query: {
+                generation: number;
+            };
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "remote-host.issue-registration": {
         parameters: {
             query?: never;
             header: {
@@ -10851,18 +10969,18 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RemoteHostEnrollmentRequest"];
+                "application/json": components["schemas"]["RemoteHostRegistrationRequest"];
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Created */
+            201: {
                 headers: {
-                    "Content-Type"?: string;
+                    "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RemoteHostEnrollment"];
+                    "application/json": components["schemas"]["RemoteHostRegistration"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -10894,10 +11012,10 @@ export interface operations {
             };
         };
     };
-    "remote-host.revoke-enrollment": {
+    "remote-host.cancel-registration": {
         parameters: {
             query: {
-                generation: number;
+                registration_id: string;
             };
             header: {
                 "Idempotency-Key": string;
@@ -10912,7 +11030,6 @@ export interface operations {
             /** @description No Content */
             204: {
                 headers: {
-                    "Content-Type"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -12834,6 +12951,62 @@ export interface operations {
             };
             /** @description Error */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service.move": {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskAccepted"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -2,12 +2,13 @@ package serviceread
 
 import (
 	"context"
+	"strings"
+
 	composerender "github.com/AlanD20/groundplane/internal/controller/composerender"
 	projectionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 	hierarchyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	servicerecord "github.com/AlanD20/groundplane/internal/infra/etcd/services"
-	"strings"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
 
@@ -15,7 +16,10 @@ import (
 )
 
 type Environments interface {
-	GetEnvironment(context.Context, string) (etcdstore.Versioned[hierarchyrecord.EnvironmentRecord], error)
+	GetEnvironment(
+		context.Context,
+		string,
+	) (etcdstore.Versioned[hierarchyrecord.EnvironmentRecord], error)
 	GetEnvironmentDesiredInput(
 		context.Context,
 		string,
@@ -24,12 +28,18 @@ type Environments interface {
 
 type Services interface {
 	GetService(context.Context, string) (etcdstore.Versioned[servicerecord.ServiceRecord], error)
-	ListServices(context.Context, string, etcdstore.PageRequest) (etcdstore.Page[servicerecord.ServiceRecord], error)
+	ListServices(
+		context.Context,
+		string,
+		etcdstore.PageRequest,
+	) (etcdstore.Page[servicerecord.ServiceRecord], error)
 }
 
 type Reader struct {
-	environments Environments
-	services     Services
+	environments   Environments
+	services       Services
+	moveReview     MoveReviewSource
+	moveEdgeHostID string
 }
 
 func (service *Reader) GetService(
@@ -95,7 +105,8 @@ func (service *Reader) GetServiceNativeCompose(
 	if ctx == nil {
 		return "", errs.New(errs.KindInternal, "Service detail context is required")
 	}
-	if ids.Validate(ids.KindEnvironment, environmentID) != nil || strings.TrimSpace(serviceName) == "" {
+	if ids.Validate(ids.KindEnvironment, environmentID) != nil ||
+		strings.TrimSpace(serviceName) == "" {
 		return "", errs.New(errs.KindValidationFailed, "Service detail identity is invalid")
 	}
 	environment, err := service.environments.GetEnvironment(ctx, environmentID)
@@ -110,7 +121,13 @@ func (service *Reader) GetServiceNativeCompose(
 		return "", errs.New(errs.KindInternal, "Service desired Compose projection is missing")
 	}
 	if projection.Record.EnvironmentID != environment.Record.ID {
-		return "", errs.New(errs.KindInternal, "Service desired Compose projection owner is invalid")
+		return "", errs.New(
+			errs.KindInternal,
+			"Service desired Compose projection owner is invalid",
+		)
 	}
-	return composerender.ProjectAuthoredServiceNativeCompose(projection.Record.Input.NormalizedCompose, serviceName)
+	return composerender.ProjectAuthoredServiceNativeCompose(
+		projection.Record.Input.NormalizedCompose,
+		serviceName,
+	)
 }

@@ -59,6 +59,42 @@ func (authority *Authority) CaptureProxyAt(
 	return route, guards, err
 }
 
+func (authority *Authority) acknowledgedProxyHost(
+	ctx context.Context, environmentID, serviceID string, revision int64,
+) (string, error) {
+	runtime, err := authority.acknowledgedProxyRuntime(ctx, environmentID, serviceID, revision)
+	if err != nil {
+		return "", err
+	}
+	owner := runtime.Record.Source.Executor
+	if owner.Validate() != nil || owner.Executor != workexecution.Agent {
+		return "", conflict("the public Route has no acknowledged Agent Host")
+	}
+	return owner.HostID, nil
+}
+
+func (authority *Authority) acknowledgedProxyRuntime(
+	ctx context.Context, environmentID, serviceID string, revision int64,
+) (keyvalue.Versioned[serviceruntimerecord.Record], error) {
+	runtimes, err := authority.releases.LoadAcknowledgedServiceRuntimesAtRevision(
+		ctx,
+		environmentID,
+		[]string{serviceID},
+		revision,
+	)
+	if err != nil {
+		return keyvalue.Versioned[serviceruntimerecord.Record]{}, err
+	}
+	if len(runtimes) != 1 || runtimes[0].ReadRevision != revision || runtimes[0].Revision <= 0 ||
+		runtimes[0].Revision > revision || runtimes[0].Record.EnvironmentID != environmentID ||
+		runtimes[0].Record.Runtime.ServiceID != serviceID {
+		return keyvalue.Versioned[serviceruntimerecord.Record]{}, incomplete(
+			"the public Route's Service runtime evidence is incomplete",
+		)
+	}
+	return runtimes[0], nil
+}
+
 func (authority *Authority) proxy(
 	ctx context.Context, executor workexecution.Identity, environmentID, serviceID, routeID string,
 	port uint16, revision int64,
@@ -107,19 +143,11 @@ func (authority *Authority) proxy(
 			"the public Route's target port is not a captured TCP Service proxy listener",
 		)
 	}
-	runtimes, err := authority.releases.LoadAcknowledgedServiceRuntimesAtRevision(
-		ctx,
-		environmentID,
-		[]string{serviceID},
-		revision,
-	)
+	snapshot, err := authority.acknowledgedProxyRuntime(ctx, environmentID, serviceID, revision)
 	if err != nil {
 		return endpoint, evidence, nil, err
 	}
-	if len(runtimes) != 1 || runtimes[0].ReadRevision != revision || runtimes[0].Revision <= 0 {
-		return endpoint, evidence, nil, incomplete("the public Route's Service runtime evidence is incomplete")
-	}
-	runtime := runtimes[0].Record
+	runtime := snapshot.Record
 	observation, expected, err := serviceruntimerecord.WorkloadObservation(runtime)
 	if err != nil {
 		return endpoint, evidence, nil, err
@@ -163,7 +191,7 @@ func (authority *Authority) proxy(
 		return endpoint, evidence, nil, conflict("the acknowledged Service proxy has no reserved private Zone address")
 	}
 	return edge.Endpoint{Kind: edge.EndpointServiceProxy, HostID: executor.HostID, EnvironmentID: environmentID,
-			ServiceID: serviceID, ReleaseID: intent.ID, RouteID: routeID, AcknowledgedRevision: runtimes[0].Revision},
+			ServiceID: serviceID, ReleaseID: intent.ID, RouteID: routeID, AcknowledgedRevision: snapshot.Revision},
 		NetworkRoute{
 			RouteID:          routeID,
 			EnvironmentID:    environmentID,
@@ -172,6 +200,7 @@ func (authority *Authority) proxy(
 			ProxyComposeName: native.Proxy.GetComposeName(),
 			ProxyDigest:      hex.EncodeToString(runtime.Runtime.ProxyConfigSHA256),
 			AgentGeneration:  executor.Generation,
+			ExpectedReplicas: expected,
 			Addresses:        addresses,
 			Target:           observation,
 		},
@@ -180,7 +209,7 @@ func (authority *Authority) proxy(
 			{Key: releases.ReleaseProjectionKey(serviceID), ModRevision: serving.ProjectionRevision},
 			{Key: releases.ReleaseIntentStagingKey("", intent.ID), ModRevision: serving.IntentRevision},
 			{Key: releases.ReleaseRenderInputStagingKey("", intent.ID), ModRevision: render.Revision},
-			{Key: serviceruntimerecord.Key(serviceID), ModRevision: runtimes[0].Revision},
+			{Key: serviceruntimerecord.Key(serviceID), ModRevision: snapshot.Revision},
 			{Key: deletions.TombstoneKey("service", serviceID)},
 		}, nil
 }

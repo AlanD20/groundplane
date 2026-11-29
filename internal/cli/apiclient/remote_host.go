@@ -3,7 +3,6 @@ package apiclient
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"math"
 	"net/http"
 
@@ -71,36 +70,6 @@ func (c *Client) CreateRemoteHost(ctx context.Context, name, key string) (api.Re
 	}
 	return decodeRemoteHostResponse[api.RemoteHost](
 		http.MethodPost, remoteHostsPath, response.HTTPResponse, response.Body, http.StatusCreated)
-}
-
-func (c *Client) StageRemoteHostEnrollment(
-	ctx context.Context,
-	id string,
-	input api.RemoteHostEnrollmentRequest,
-	key string,
-) (
-	api.RemoteHostEnrollment, error,
-) {
-	key, err := remoteHostKey(key)
-	if err != nil {
-		return api.RemoteHostEnrollment{}, err
-	}
-	client, err := c.generatedHumanClient()
-	if err != nil {
-		return api.RemoteHostEnrollment{}, err
-	}
-	body, err := json.Marshal(input)
-	if err != nil {
-		return api.RemoteHostEnrollment{}, errs.Wrap(errs.KindInternal, err)
-	}
-	path := remoteHostsPath + "/" + id + "/enrollment"
-	response, err := client.RemoteHostStageEnrollmentWithBodyWithResponse(ctx, id,
-		&generated.RemoteHostStageEnrollmentParams{IdempotencyKey: key}, "application/json", bytes.NewReader(body))
-	if err != nil {
-		return api.RemoteHostEnrollment{}, generatedCallError(ctx, http.MethodPost, path, err)
-	}
-	return decodeRemoteHostResponse[api.RemoteHostEnrollment](
-		http.MethodPost, path, response.HTTPResponse, response.Body, http.StatusOK)
 }
 
 func (c *Client) RevokeRemoteHostEnrollment(

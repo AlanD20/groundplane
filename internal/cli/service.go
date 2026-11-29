@@ -6,18 +6,21 @@ import (
 	"time"
 
 	clicommon "github.com/AlanD20/groundplane/internal/cli/common"
-	"github.com/AlanD20/groundplane/internal/common/ids"
 	apiTypes "github.com/AlanD20/groundplane/pkg/api"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/spf13/cobra"
 )
 
-// service (svc): list | show | add | edit | remove | deploy | rollback |
+// service (svc): list | show | add | edit | remove | deploy | move | rollback |
 // start | stop | destroy | logs | attach | detach. See mvp.md, "Service"
 // and "Deploy"/"Rollback", blueprint.md's "x-gp-release" for on_failure,
 // and api-cli.md's resource map.
 func newServiceCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "service", Aliases: []string{"svc"}, Short: "Services — one container or shared runtime"}
+	cmd := &cobra.Command{
+		Use:     "service",
+		Aliases: []string{"svc"},
+		Short:   "Services — one container or shared runtime",
+	}
 	cmd.AddCommand(newContainerTerminalCmd(resolveServiceTarget))
 
 	cmd.AddCommand(&cobra.Command{
@@ -90,7 +93,10 @@ func newServiceCmd() *cobra.Command {
 				EnvironmentID: environmentID, Name: args[0], Image: image, Zones: zones,
 				Strategy: strategy, OnFailure: apiTypes.OnFailure(onFailure),
 				RollingReplicaTimeoutSeconds: rollingReplicaTimeout,
-				Resources:                    apiTypes.ServiceResources{Mem: memory, CPUs: cpus}, Expose: expose,
+				Resources: apiTypes.ServiceResources{
+					Mem:  memory,
+					CPUs: cpus,
+				}, Expose: expose,
 				Restart: restart, Replicas: replicas,
 				Healthcheck: healthcheck,
 			})
@@ -105,7 +111,8 @@ func newServiceCmd() *cobra.Command {
 	add.Flags().StringSliceVar(&zones, "zone", nil, "Zone name (repeatable)")
 	add.Flags().
 		StringVar(&strategy, "strategy", "recreate", "declared default strategy: blue-green | recreate | rolling")
-	add.Flags().StringVar(&onFailure, "on-failure", "switch_back", "declared default: switch_back | leave_active")
+	add.Flags().
+		StringVar(&onFailure, "on-failure", "switch_back", "declared default: switch_back | leave_active")
 	add.Flags().StringVar(&memory, "memory", "", "memory limit, for example 512m")
 	add.Flags().Float64Var(&cpus, "cpus", 0, "CPU limit, for example 0.5")
 	add.Flags().
@@ -277,7 +284,8 @@ func newServiceCmd() *cobra.Command {
 	edit.Flags().StringVar(&editOnFailure, "on-failure", "", "switch_back | leave_active")
 	edit.Flags().StringVar(&editMemory, "memory", "", "memory limit")
 	edit.Flags().Float64Var(&editCPUs, "cpus", 0, "CPU limit")
-	edit.Flags().StringSliceVar(&editExpose, "expose", nil, "replacement container port[/tcp|/udp] list; no host ports")
+	edit.Flags().
+		StringSliceVar(&editExpose, "expose", nil, "replacement container port[/tcp|/udp] list; no host ports")
 	edit.Flags().StringVar(&editRestart, "restart", "", "unless-stopped | always | no")
 	edit.Flags().IntVar(&editReplicas, "replicas", 0, "desired replica count")
 	edit.Flags().
@@ -288,7 +296,8 @@ func newServiceCmd() *cobra.Command {
 		nil,
 		"replacement command argument (repeatable; use --command=--flag for leading dashes)",
 	)
-	edit.Flags().BoolVar(&resetCommand, "reset-command", false, "remove the command override and use the image default")
+	edit.Flags().
+		BoolVar(&resetCommand, "reset-command", false, "remove the command override and use the image default")
 	edit.MarkFlagsMutuallyExclusive("command", "reset-command")
 	edit.Flags().StringArrayVar(
 		&editEntrypoint,
@@ -303,7 +312,8 @@ func newServiceCmd() *cobra.Command {
 		"remove the entrypoint override and use the image default",
 	)
 	edit.MarkFlagsMutuallyExclusive("entrypoint", "reset-entrypoint")
-	edit.Flags().StringVar(&editWorkingDir, "working-dir", "", "replacement container working directory; empty resets")
+	edit.Flags().
+		StringVar(&editWorkingDir, "working-dir", "", "replacement container working directory; empty resets")
 	edit.Flags().StringVar(&editUser, "user", "", "replacement container user; empty resets")
 	edit.Flags().StringVar(
 		&editAliasesFile,
@@ -317,9 +327,12 @@ func newServiceCmd() *cobra.Command {
 		"",
 		"replacement Service dependency JSON object; {} clears; - reads stdin",
 	)
-	edit.Flags().StringVar(&editLogMaxSize, "log-max-size", "", "replacement Docker log max-size; empty clears")
-	edit.Flags().IntVar(&editLogMaxFile, "log-max-file", 0, "replacement Docker log max-file; zero clears")
-	edit.Flags().BoolVar(&resetLogging, "reset-logging", false, "clear supported Docker log rotation options")
+	edit.Flags().
+		StringVar(&editLogMaxSize, "log-max-size", "", "replacement Docker log max-size; empty clears")
+	edit.Flags().
+		IntVar(&editLogMaxFile, "log-max-file", 0, "replacement Docker log max-file; zero clears")
+	edit.Flags().
+		BoolVar(&resetLogging, "reset-logging", false, "clear supported Docker log rotation options")
 	edit.MarkFlagsMutuallyExclusive("log-max-size", "reset-logging")
 	edit.MarkFlagsMutuallyExclusive("log-max-file", "reset-logging")
 	cmd.AddCommand(edit)
@@ -349,50 +362,7 @@ func newServiceCmd() *cobra.Command {
 	addTaskAfterFlag(remove, &removeAfter)
 	cmd.AddCommand(remove)
 
-	var deployTag, deployImage, deploySourceReleaseID, deployStrategy, deployOnFailure string
-	var deployAfter []string
-	deploy := &cobra.Command{
-		Use:   "deploy <name>",
-		Short: "Deploy a Service, optionally promoting an image from a successful Release",
-		Long:  "Deploy a Service. Promotion uses the destination Service's declared strategy and failure policy.",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if cmd.Flags().Changed("source-release") && ids.Validate(ids.KindDeployment, deploySourceReleaseID) != nil {
-				return errs.New(errs.KindValidationFailed, "--source-release requires a stable Release ID")
-			}
-			after, err := validatedTaskAfter(deployAfter)
-			if err != nil {
-				return err
-			}
-			serviceID, err := resolveServiceTarget(cmd, args[0])
-			if err != nil {
-				return err
-			}
-			accepted, err := fromContext(cmd).Client.DeployService(cmd.Context(), serviceID, apiTypes.DeployRequest{
-				After: after, Tag: deployTag, Image: deployImage, SourceReleaseID: deploySourceReleaseID,
-				Strategy: deployStrategy, OnFailure: apiTypes.OnFailure(deployOnFailure),
-			})
-			if err != nil {
-				return err
-			}
-			return renderDispatchedTask(cmd, accepted)
-		},
-	}
-	deploy.Flags().
-		StringVar(&deployTag, "tag", "", "image tag to resolve and pin for this deployment (defaults to the current tag)")
-	deploy.Flags().
-		StringVar(&deployImage, "image", "", "host-local image reference for this Release only (does not edit Service configuration)")
-	deploy.Flags().
-		StringVar(&deploySourceReleaseID, "source-release", "", "promote the retained image of a successful sibling Environment Release by ID")
-	deploy.MarkFlagsMutuallyExclusive("tag", "image", "source-release")
-	deploy.Flags().
-		StringVar(&deployStrategy, "strategy", "", "blue-green | recreate | rolling")
-	deploy.Flags().
-		StringVar(&deployOnFailure, "on-failure", "", "switch_back | leave_active (defaults to the Service declaration)")
-	deploy.MarkFlagsMutuallyExclusive("source-release", "strategy")
-	deploy.MarkFlagsMutuallyExclusive("source-release", "on-failure")
-	addTaskAfterFlag(deploy, &deployAfter)
-	cmd.AddCommand(deploy)
+	cmd.AddCommand(newServiceDeployCmd(), newServiceMoveCmd())
 
 	var rollbackTag string
 	var rollbackAfter []string
@@ -418,7 +388,8 @@ func newServiceCmd() *cobra.Command {
 			return renderDispatchedTask(cmd, accepted)
 		},
 	}
-	rollback.Flags().StringVar(&rollbackTag, "tag", "", "explicit tag (overrides the auto-selected previous tag)")
+	rollback.Flags().
+		StringVar(&rollbackTag, "tag", "", "explicit tag (overrides the auto-selected previous tag)")
 	addTaskAfterFlag(rollback, &rollbackAfter)
 	cmd.AddCommand(rollback)
 
@@ -512,10 +483,15 @@ func newServiceCmd() *cobra.Command {
 				"tail":   strconv.FormatUint(uint64(tail), 10),
 				"follow": strconv.FormatBool(follow),
 			}
-			return app.Client.StreamLogs(cmd.Context(), path, q, func(event apiTypes.LogEvent) error {
-				_, err := fmt.Fprintln(cmd.OutOrStdout(), event.Line)
-				return err
-			})
+			return app.Client.StreamLogs(
+				cmd.Context(),
+				path,
+				q,
+				func(event apiTypes.LogEvent) error {
+					_, err := fmt.Fprintln(cmd.OutOrStdout(), event.Line)
+					return err
+				},
+			)
 		},
 	}
 	logs.Flags().Uint32Var(&tail, "tail", 200, "number of existing lines per container (0..1000)")
@@ -548,7 +524,11 @@ func resolveServiceTarget(cmd *cobra.Command, argument string) (string, error) {
 			}
 		}
 		if page.NextCursor == "" {
-			return "", errs.Newf(errs.KindServiceNotFound, "service name %q was not found", argument)
+			return "", errs.Newf(
+				errs.KindServiceNotFound,
+				"service name %q was not found",
+				argument,
+			)
 		}
 		cursor = page.NextCursor
 	}

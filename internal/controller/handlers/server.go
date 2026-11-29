@@ -68,6 +68,8 @@ type Server struct {
 	releaseGroupMutations   ReleaseGroupMutator
 	releases                ReleaseReader
 	releaseOperations       ReleaseOperator
+	serviceMoves            ServiceMover
+	serviceMoveReviews      ServiceMoveReviewer
 	zones                   ZoneReader
 	zoneMutations           ZoneMutator
 	routeReads              RouteReader
@@ -158,6 +160,8 @@ type Options struct {
 	ReleaseGroupMutations   ReleaseGroupMutator
 	Releases                ReleaseReader
 	ReleaseOperations       ReleaseOperator
+	ServiceMoves            ServiceMover
+	ServiceMoveReviews      ServiceMoveReviewer
 	Zones                   ZoneReader
 	ZoneMutations           ZoneMutator
 	Routes                  RouteReader
@@ -270,6 +274,8 @@ func New(store etcdstore.Store, logger *slog.Logger, options Options) *Server {
 		releaseGroupMutations:   options.ReleaseGroupMutations,
 		releases:                options.Releases,
 		releaseOperations:       options.ReleaseOperations,
+		serviceMoves:            options.ServiceMoves,
+		serviceMoveReviews:      options.ServiceMoveReviews,
 		zones:                   options.Zones,
 		zoneMutations:           options.ZoneMutations,
 		routeReads:              options.Routes,
@@ -343,6 +349,7 @@ func New(store etcdstore.Store, logger *slog.Logger, options Options) *Server {
 	s.registerServices()
 	s.registerReleaseGroups()
 	s.registerReleases()
+	s.registerServiceMove()
 	s.registerZones()
 	s.registerRoutes()
 	s.registerScripts()

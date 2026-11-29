@@ -63,6 +63,7 @@ func PrepareTask(task workexecution.Task, marker idempotency.IdempotencyMarker) 
 			{Type: keyvalue.MutationPut, Key: taskPublishingKey(task.ID), Value: []byte(task.ID)},
 		},
 	}
+	guardInitialPublication(&change, task)
 	if err := bindReplay(&change, task, marker); err != nil {
 		return Change{}, err
 	}
@@ -118,7 +119,7 @@ func PreparePublicationComplete(snapshot TaskSnapshot, items []workexecution.Ite
 }
 
 func taskChange(snapshot TaskSnapshot, next workexecution.Task) (Change, error) {
-	if snapshot.Revision <= 0 || snapshot.Task.ID != next.ID {
+	if snapshot.Revision <= 0 || snapshot.Task.ID != next.ID || snapshot.Task.Scope != next.Scope {
 		return Change{}, invalid("task update requires matching revisioned identity")
 	}
 	if !slices.Equal(snapshot.Task.After, next.After) ||
@@ -129,6 +130,9 @@ func taskChange(snapshot TaskSnapshot, next workexecution.Task) (Change, error) 
 	if snapshot.Task.Intent != next.Intent && (!snapshot.Task.PendingPreparation() ||
 		snapshot.Task.Progress.Total() != 0 || snapshot.Task.PublicationComplete || next.Intent.Validate() != nil) {
 		return Change{}, invalid("Task execution capture can only be published once after preparation")
+	}
+	if grant := snapshot.Task.MoveCutover; grant != nil && (next.MoveCutover == nil || *next.MoveCutover != *grant) {
+		return Change{}, invalid("Move cutover start authority is immutable")
 	}
 	value, err := EncodeTask(next)
 	if err != nil {
@@ -200,6 +204,15 @@ func countTransition(change *Change, task TaskSnapshot, before, after workexecut
 	if err != nil {
 		return err
 	}
+	return appendTaskTransition(change, task, next, before, after)
+}
+
+func appendTaskTransition(
+	change *Change,
+	task TaskSnapshot,
+	next workexecution.Task,
+	before, after workexecution.Item,
+) error {
 	part, err := taskChange(task, next)
 	if err != nil {
 		return err

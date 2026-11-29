@@ -14,7 +14,9 @@ import (
 )
 
 func (work *Work) ReportPublicIngress(
-	ctx context.Context, authorization agentregistration.WorkAuthorization, request *agentpb.PublicIngressResultRequest,
+	ctx context.Context,
+	authorization agentregistration.WorkAuthorization,
+	request *agentpb.PublicIngressResultRequest,
 ) (*agentpb.PublicIngressResultAck, error) {
 	attempt, report, err := ingressexecution.DecodeReport(request, authorization.Identity())
 	if err != nil {
@@ -24,7 +26,9 @@ func (work *Work) ReportPublicIngress(
 }
 
 func (work *Work) ReconcileInterrupted(
-	ctx context.Context, view workqueue.ResumeView, authorization agentregistration.WorkAuthorization,
+	ctx context.Context,
+	view workqueue.ResumeView,
+	authorization agentregistration.WorkAuthorization,
 ) error {
 	attempt := view.Attempt.Attempt
 	if view.CurrentExecutor || !view.ActiveAttempt || attempt.FinishedAt != nil ||
@@ -35,12 +39,19 @@ func (work *Work) ReconcileInterrupted(
 	if err != nil {
 		return err
 	}
-	_, err = work.report(ctx, receipt, attempt, ingressexecution.Report{Result: ingressexecution.Uncertain})
+	_, err = work.report(
+		ctx,
+		receipt,
+		attempt,
+		ingressexecution.Report{Result: ingressexecution.Uncertain},
+	)
 	return err
 }
 
 func (work *Work) report(
-	ctx context.Context, authorization agentregistration.WorkAuthorization, supplied workexecution.Attempt,
+	ctx context.Context,
+	authorization agentregistration.WorkAuthorization,
+	supplied workexecution.Attempt,
 	proof ingressexecution.Report,
 ) (*agentpb.PublicIngressResultAck, error) {
 	if err := proof.Validate(); err != nil {
@@ -50,12 +61,19 @@ func (work *Work) report(
 	if err != nil {
 		return nil, err
 	}
-	view, err := authorization.ReadResult(ctx, work.queue, supplied.TaskID, supplied.WorkItemID, supplied.ID)
+	view, err := authorization.ReadResult(
+		ctx,
+		work.queue,
+		supplied.TaskID,
+		supplied.WorkItemID,
+		supplied.ID,
+	)
 	if err != nil {
 		return nil, err
 	}
 	attempt, task, item := view.Attempt.Attempt, view.Work.Task.Task, view.Work.Item.Item
-	if !view.CanSettleResult() || !workexecution.SameAssignment(supplied, attempt) || !matchesHost(task, item) {
+	if !view.CanSettleResult() || !workexecution.SameAssignment(supplied, attempt) ||
+		!matchesHost(task, item) {
 		return nil, conflict("public ingress report does not match its authenticated assignment")
 	}
 	ref, err := ingressexecution.ResultReference(attempt, proof)
@@ -72,16 +90,24 @@ func (work *Work) report(
 	if err != nil {
 		return nil, err
 	}
-	owner, result, err := work.prepareResult(ctx, task, item, attempt, proof, ref)
+	at := time.Now().UTC()
+	owner, result, err := work.prepareResult(ctx, task, item, attempt, proof, ref, at)
 	if err != nil {
 		return nil, err
 	}
 	defer keyvalue.ClearMutationValues(owner.Mutations)
-	completion.Result, completion.At = result, time.Now().UTC()
+	completion.Result, completion.At = result, at
 	var change workqueue.Change
-	if !result.EffectsSettled && attempt.Direction == workexecution.Forward {
-		change, err = workqueue.PrepareCompletionWithRecovery(completion, completion.At.Add(activationTimeout))
-	} else {
+	switch {
+	case task.Action == workexecution.ActionMove && attempt.Direction == workexecution.Recovery &&
+		proof.Result == ingressexecution.Applied:
+		change, err = workqueue.PrepareRecoveredMoveCutover(completion)
+	case !result.EffectsSettled && attempt.Direction == workexecution.Forward:
+		change, err = workqueue.PrepareCompletionWithRecovery(
+			completion,
+			completion.At.Add(activationTimeout),
+		)
+	default:
 		change, err = workqueue.PrepareCompletion(completion)
 	}
 	if err != nil {
@@ -104,42 +130,66 @@ func (work *Work) report(
 }
 
 func (work *Work) prepareResult(
-	ctx context.Context, task workexecution.Task, item workexecution.Item, attempt workexecution.Attempt,
-	proof ingressexecution.Report, evidence workexecution.Input,
+	ctx context.Context,
+	task workexecution.Task,
+	item workexecution.Item,
+	attempt workexecution.Attempt,
+	proof ingressexecution.Report,
+	evidence workexecution.Input,
+	at time.Time,
 ) (workqueue.Change, workexecution.Completion, error) {
 	state, plan, err := work.captured(ctx, task, item)
 	if err != nil {
 		return workqueue.Change{}, workexecution.Completion{}, err
 	}
+	if err := proof.ValidateFor(plan); err != nil {
+		return workqueue.Change{}, workexecution.Completion{}, err
+	}
 	outcome := workexecution.Completion{Evidence: evidence, Outcome: workexecution.Failed}
 	if attempt.StartedAt == nil && attempt.Direction == workexecution.Forward {
 		if state.Pending.Authorized || proof.Result != ingressexecution.Uncertain {
-			return workqueue.Change{}, outcome, conflict("unstarted public ingress cannot prove host effects")
+			return workqueue.Change{}, outcome, conflict(
+				"unstarted public ingress cannot prove host effects",
+			)
 		}
 		if task.Stop != nil {
 			outcome.Outcome = task.Stop.Outcome
 		}
 		outcome.EffectsSettled = true
-		change, err := work.operator.ingress.PrepareCancel(ctx, task.TargetID, task.ID)
+		change, err := work.operator.ingress.PrepareCancel(ctx, item.TargetID, task.ID)
 		return change, outcome, err
 	}
 	if !state.Pending.Authorized {
-		return workqueue.Change{}, outcome, conflict("public ingress has no durable effect authorization")
+		return workqueue.Change{}, outcome, conflict(
+			"public ingress has no durable effect authorization",
+		)
 	}
 	switch proof.Result {
 	case ingressexecution.Applied:
-		if attempt.StartedAt == nil || proof.Receipt.Revision != plan.Revision ||
-			proof.Receipt.Digest != plan.Digest || plan.Predecessor != nil && proof.Receipt.RuntimeID != plan.Predecessor.RuntimeID {
-			return workqueue.Change{}, outcome, conflict("public ingress result differs from its reviewed activation")
+		if attempt.StartedAt == nil {
+			return workqueue.Change{}, outcome, conflict(
+				"unstarted public ingress cannot prove host effects",
+			)
 		}
 		// Recovery may independently verify a candidate whose result was
 		// lost. Publish that proof while retaining the failed forward attempt.
 		outcome.Outcome, outcome.EffectsSettled = workexecution.Succeeded, true
-		change, err := work.operator.ingress.PrepareSettle(ctx, task.TargetID, task.ID, storage.Receipt(*proof.Receipt))
+		change, err := work.operator.ingress.PrepareSettle(
+			ctx,
+			item.TargetID,
+			task.ID,
+			storage.Receipt(*proof.Receipt),
+			proof.PrivateEdge,
+		)
+		if err == nil && task.Action == workexecution.ActionMove {
+			change, err = work.joinMovePromotion(ctx, state, proof, evidence, at, change)
+		}
 		return change, outcome, err
 	case ingressexecution.Restored:
-		if attempt.StartedAt == nil || plan.Predecessor == nil || *proof.Receipt != *plan.Predecessor {
-			return workqueue.Change{}, outcome, conflict("public ingress recovery did not prove its predecessor")
+		if attempt.StartedAt == nil {
+			return workqueue.Change{}, outcome, conflict(
+				"unstarted public ingress cannot prove host effects",
+			)
 		}
 		if attempt.Direction == workexecution.Recovery {
 			outcome.Outcome = workexecution.Succeeded
@@ -147,12 +197,63 @@ func (work *Work) prepareResult(
 		outcome.EffectsSettled = true
 		change, err := work.operator.ingress.PrepareRestore(
 			ctx,
-			task.TargetID,
+			item.TargetID,
 			task.ID,
 			storage.Receipt(*proof.Receipt),
+			proof.PrivateEdge,
 		)
+		if err == nil && task.Action == workexecution.ActionMove {
+			change, err = joinMoveRestoration(state, task, item, attempt, proof, evidence, change)
+		}
 		return change, outcome, err
 	default:
 		return stateGuard(state), outcome, nil
 	}
+}
+
+func joinMoveRestoration(
+	state storage.State,
+	task workexecution.Task,
+	item workexecution.Item,
+	attempt workexecution.Attempt,
+	proof ingressexecution.Report,
+	evidence workexecution.Input,
+	edge workqueue.Change,
+) (workqueue.Change, error) {
+	restoration, err := storage.PrepareMoveRestoration(state, task, item, attempt, proof, evidence)
+	if err != nil {
+		keyvalue.ClearMutationValues(edge.Mutations)
+		return workqueue.Change{}, err
+	}
+	change, err := workqueue.JoinChanges(edge, restoration)
+	if err != nil {
+		keyvalue.ClearMutationValues(edge.Mutations)
+		keyvalue.ClearMutationValues(restoration.Mutations)
+	}
+	return change, err
+}
+
+func (work *Work) joinMovePromotion(
+	ctx context.Context,
+	state storage.State,
+	proof ingressexecution.Report,
+	evidence workexecution.Input,
+	at time.Time,
+	edge workqueue.Change,
+) (workqueue.Change, error) {
+	if work.movePromotion == nil {
+		keyvalue.ClearMutationValues(edge.Mutations)
+		return workqueue.Change{}, conflict("Move cutover has no configured serving authority")
+	}
+	promotion, err := work.movePromotion(ctx, state, proof, evidence, at)
+	if err != nil {
+		keyvalue.ClearMutationValues(edge.Mutations)
+		return workqueue.Change{}, err
+	}
+	change, err := workqueue.JoinChanges(edge, promotion)
+	if err != nil {
+		keyvalue.ClearMutationValues(edge.Mutations)
+		keyvalue.ClearMutationValues(promotion.Mutations)
+	}
+	return change, err
 }

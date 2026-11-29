@@ -173,8 +173,8 @@ func validatePublicIngressDraft(hostID string, draft api.PublicIngressDraft) err
 	if ids.Validate(ids.KindHost, hostID) != nil {
 		return errs.New(errs.KindValidationFailed, "Public ingress requires a stable Host ID")
 	}
-	if draft.Enabled && (len(draft.Addresses) == 0 || len(draft.RouteIDs) == 0) {
-		return errs.New(errs.KindValidationFailed, "Public ingress requires a bind address and at least one Route")
+	if draft.Enabled && len(draft.Addresses) == 0 {
+		return errs.New(errs.KindValidationFailed, "Public ingress requires a bind address")
 	}
 	addresses := make(map[netip.Addr]struct{}, len(draft.Addresses))
 	for _, input := range draft.Addresses {

@@ -2,7 +2,6 @@ package remotehosts
 
 import (
 	"context"
-	"math"
 
 	"github.com/AlanD20/groundplane/internal/common/remotehost"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
@@ -39,20 +38,7 @@ func credentialUpdateAllowed(previous, next remotehost.Host) bool {
 	if next.Agent != nil {
 		return false
 	}
-	if previous.Generation < math.MaxUint64 && next.Generation == previous.Generation+1 {
-		return next.Pending != nil && next.Pending.Certificate == nil
-	}
-	if next.Generation != previous.Generation || previous.Pending == nil {
-		return false
-	}
-	if next.Pending == nil {
-		return true
-	}
-	return next.Pending.AgentID == previous.Pending.AgentID &&
-		next.Pending.TokenDigest == previous.Pending.TokenDigest &&
-		next.Pending.KeyDigest == previous.Pending.KeyDigest &&
-		next.Pending.ExpiresAt.Equal(previous.Pending.ExpiresAt) &&
-		next.Pending.Certificate != nil
+	return next.Generation == previous.Generation && previous.Pending != nil && next.Pending == nil
 }
 
 func certificateUpdateAllowed(previous, next remotehost.AgentCredential) bool {

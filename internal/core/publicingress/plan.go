@@ -3,10 +3,12 @@
 package publicingress
 
 import (
+	"crypto/sha256"
 	"encoding/hex"
 	"net/netip"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
@@ -40,6 +42,9 @@ type Endpoint struct {
 	Address                                              netip.AddrPort
 	Relay                                                netip.AddrPort
 	RelayProof                                           string
+	PrivateRelay                                         bool
+	PrivateRouteKey                                      string `json:"PrivateRouteKey,omitempty"`
+	ProxyDigest                                          string `json:"ProxyDigest,omitempty"`
 	AcknowledgedRevision                                 int64
 }
 
@@ -84,7 +89,7 @@ func Build(input Input) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
-	routes, err := routesFor(input.Routes, input.Revision)
+	routes, err := routesFor(input.Routes, input.HostID, input.Revision)
 	if err != nil {
 		return Plan{}, err
 	}
@@ -127,7 +132,7 @@ func bindableAddress(address netip.Addr) bool {
 	return address.IsGlobalUnicast() && !address.Is4In6() && address.Zone() == ""
 }
 
-func routesFor(input []Route, revision int64) ([]Route, error) {
+func routesFor(input []Route, edgeHostID string, revision int64) ([]Route, error) {
 	if len(input) > maxRoutes {
 		return nil, errs.New(errs.KindValidationFailed, "public ingress route limit exceeded")
 	}
@@ -135,9 +140,12 @@ func routesFor(input []Route, revision int64) ([]Route, error) {
 	seenRoutes := make(map[string]bool, len(input))
 	seenMatches := make(map[string]bool, len(input))
 	result := slices.Clone(input)
-	for _, route := range result {
-		if err := validateRoute(route, revision); err != nil {
+	for index, route := range result {
+		if err := validateRoute(route, edgeHostID, revision); err != nil {
 			return nil, err
+		}
+		if route.Endpoint.PrivateRelay {
+			result[index].Endpoint.PrivateRouteKey = privateRouteKey(edgeHostID, route)
 		}
 		source := route.Source
 		if previous := owner[source.Host]; previous != "" && previous != route.EnvironmentID {
@@ -202,7 +210,7 @@ func overlaps(left, right string) bool {
 		rightWildcard && strings.HasPrefix(leftPath, rightPath)
 }
 
-func validateRoute(route Route, revision int64) error {
+func validateRoute(route Route, edgeHostID string, revision int64) error {
 	source := route.Source
 	if source.Exposure != "public" || source.Validate() != nil ||
 		ids.Validate(ids.KindRoute, source.ID) != nil ||
@@ -212,6 +220,10 @@ func validateRoute(route Route, revision int64) error {
 		return errs.New(errs.KindValidationFailed, "public ingress requires an unambiguous public Route")
 	}
 	endpoint := route.Endpoint
+	if endpoint.PrivateRelay != (endpoint.HostID != edgeHostID) ||
+		endpoint.PrivateRelay && (endpoint.Kind != EndpointServiceProxy || !validRelayProof(endpoint.ProxyDigest)) {
+		return errs.New(errs.KindStateConflict, "cross-Host ingress requires the authenticated Service proxy transport")
+	}
 	if endpoint.RouteID != source.ID || endpoint.EnvironmentID != route.EnvironmentID ||
 		endpoint.ServiceID != source.TargetServiceID ||
 		ids.Validate(ids.KindHost, endpoint.HostID) != nil ||
@@ -223,7 +235,15 @@ func validateRoute(route Route, revision int64) error {
 			"public ingress requires an acknowledged private endpoint for the exact Route",
 		)
 	}
-	if endpoint.Relay.IsValid() {
+	if endpoint.PrivateRelay {
+		if !endpoint.Relay.Addr().Is4() || !endpoint.Relay.Addr().IsPrivate() ||
+			endpoint.Relay.Port() != ingressexecution.PrivateRelayPort || endpoint.RelayProof != "" ||
+			endpoint.PrivateRouteKey != "" && endpoint.PrivateRouteKey != privateRouteKey(edgeHostID, route) {
+			return errs.New(errs.KindStateConflict, "public ingress has invalid private Route authority")
+		}
+	} else if endpoint.PrivateRouteKey != "" {
+		return errs.New(errs.KindStateConflict, "private Route authority requires the authenticated relay")
+	} else if endpoint.Relay.IsValid() {
 		if !endpoint.Relay.Addr().Is4() || !endpoint.Relay.Addr().IsPrivate() ||
 			endpoint.Relay.Port() != ingressexecution.RelayPort ||
 			!validRelayProof(endpoint.RelayProof) {
@@ -243,6 +263,19 @@ func validateRoute(route Route, revision int64) error {
 		}
 	}
 	return errs.New(errs.KindStateConflict, "public ingress endpoint does not match an approved proxy listener")
+}
+
+// privateRouteKey fixes Caddy's view to the declared route and edge listener.
+// The separately authorized relay binding selects the Host and serving Release.
+func privateRouteKey(edgeHostID string, route Route) string {
+	source := route.Source
+	scope := strings.Join([]string{
+		"groundplane.public-ingress.private-route.v1", edgeHostID, source.ID, route.EnvironmentID,
+		source.TargetServiceID, strconv.Itoa(int(source.TargetPort)), source.Host, strings.ToLower(matchPath(source.Path)),
+		route.Endpoint.Relay.String(),
+	}, "\x00")
+	digest := sha256.Sum256([]byte(scope))
+	return hex.EncodeToString(digest[:])
 }
 
 func validRelayProof(value string) bool {

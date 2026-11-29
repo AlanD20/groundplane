@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/ingressexecution"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/workdispatch"
@@ -19,6 +20,7 @@ func (work *Work) Admit(
 ) (workdispatch.Decision, error) {
 	task, item := request.Task.Task, request.Item.Item
 	if request.DecisionOnly || !matchesHost(task, item) ||
+		task.Action == workexecution.ActionMove && work.movePromotion == nil ||
 		request.Executor.Record.Identity.HostID != item.TargetID ||
 		request.Executor.Record.Identity.Executor != workexecution.Agent {
 		return workdispatch.Decision{}, conflict("public ingress cannot use this Host assignment")
@@ -41,7 +43,7 @@ func (work *Work) Admit(
 		change, err := work.cancelUnstarted(ctx, request.Task, request.Item, at)
 		return workdispatch.Decision{Disposition: workdispatch.Settle, Change: change}, err
 	} else {
-		reviewed, admission, err := work.operator.ingress.PrepareAuthorize(ctx, task.TargetID, task.ID)
+		reviewed, admission, err := work.operator.ingress.PrepareAuthorize(ctx, item.TargetID, task.ID)
 		defer keyvalue.ClearMutationValues(admission.Mutations)
 		if err != nil {
 			kind, _ := errs.KindOf(err)
@@ -69,6 +71,9 @@ func (work *Work) Admit(
 func (work *Work) Stop(
 	ctx context.Context, task workqueue.TaskSnapshot, item workqueue.ItemSnapshot, at time.Time,
 ) (workqueue.Change, error) {
+	if matchesMoveEdge(task.Task, item.Item) && item.Item.Input == nil && task.Task.Stop != nil {
+		return work.stopWaitingMoveEdge(ctx, task, item, at)
+	}
 	if task.Task.Stop == nil || !matchesHost(task.Task, item.Item) {
 		return workqueue.Change{}, conflict("public ingress work has no matching stop request")
 	}
@@ -116,6 +121,9 @@ func (work *Work) AuthorizeAgentStart(ctx context.Context, view workqueue.Resume
 		return workqueue.Change{}, conflict("public ingress work has no fresh Agent assignment")
 	}
 	task, item := view.Work.Task.Task, view.Work.Item.Item
+	if task.Action == workexecution.ActionMove && work.movePromotion == nil {
+		return workqueue.Change{}, conflict("Move edge Start has no configured serving authority")
+	}
 	state, _, err := work.captured(ctx, task, item)
 	if err != nil {
 		return workqueue.Change{}, err
@@ -129,7 +137,7 @@ func (work *Work) AuthorizeAgentStart(ctx context.Context, view workqueue.Resume
 	if state.Pending.Authorized {
 		return workqueue.Change{}, conflict("public ingress already has an authorized effect")
 	}
-	reviewed, change, err := work.operator.ingress.PrepareAuthorize(ctx, task.TargetID, task.ID)
+	reviewed, change, err := work.operator.ingress.PrepareAuthorize(ctx, item.TargetID, task.ID)
 	if err != nil {
 		return workqueue.Change{}, err
 	}
@@ -169,8 +177,11 @@ func (work *Work) captured(
 	if state.Pending == nil || state.Pending.TaskID != task.ID {
 		return storage.State{}, ingressexecution.Plan{}, conflict("public ingress publication is no longer pending")
 	}
-	plan := planFrom(state)
-	ref, err := planReference(plan, task.CreatedAt)
+	if task.Action == workexecution.ActionMove && !matchesMoveReservation(task, state) {
+		return storage.State{}, ingressexecution.Plan{}, conflict("Move does not own this reserved ingress publication")
+	}
+	plan := state.PendingPlan()
+	ref, err := edgeWorkReference(task, item.ID, plan)
 	if err != nil {
 		return storage.State{}, ingressexecution.Plan{}, err
 	}
@@ -181,7 +192,31 @@ func (work *Work) captured(
 }
 
 func matchesHost(task workexecution.Task, item workexecution.Item) bool {
-	return task.Action == TaskAction && item.Operation == workexecution.PublicIngress &&
-		item.TaskID == task.ID && item.TargetID == task.TargetID && item.Input != nil && *item.Input == task.Intent &&
-		item.Placement.Executor == workexecution.Agent && item.Placement.HostID == task.TargetID
+	if item.Input == nil || item.Operation != workexecution.PublicIngress || item.TaskID != task.ID ||
+		item.Placement.Executor != workexecution.Agent || item.Placement.HostID != item.TargetID {
+		return false
+	}
+	if task.Action == workexecution.ActionMove {
+		return matchesMoveEdge(task, item) && item.Input.ID == moveEdgeInputID(task, item.ID)
+	}
+	return task.Action == TaskAction && item.TargetID == task.TargetID && *item.Input == task.Intent
+}
+
+func matchesMoveEdge(task workexecution.Task, item workexecution.Item) bool {
+	return task.Action == workexecution.ActionMove && task.ExpectedItems > 1 && task.Scope.EnvironmentID != "" &&
+		ids.Validate(ids.KindService, task.TargetID) == nil && ids.Validate(ids.KindHost, item.TargetID) == nil &&
+		ids.Validate(
+			ids.KindWorkItem,
+			item.ID,
+		) == nil && item.Operation == workexecution.PublicIngress && item.TaskID == task.ID &&
+		item.Placement == (workexecution.Placement{Executor: workexecution.Agent, HostID: item.TargetID}) &&
+		len(
+			item.Claims,
+		) == 1 && item.Claims[0] == (workexecution.Claim{HostID: item.TargetID, ScopeID: item.TargetID}) &&
+		len(item.Dependencies) != 0
+}
+
+func matchesMoveReservation(task workexecution.Task, state storage.State) bool {
+	return state.Move != nil && state.Move.TaskID == task.ID && state.Move.ServiceID == task.TargetID &&
+		state.Move.EnvironmentID == task.Scope.EnvironmentID
 }

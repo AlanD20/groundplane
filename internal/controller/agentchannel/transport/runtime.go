@@ -35,6 +35,7 @@ type Runtime struct {
 	networkReports         agentchannel.NetworkReporter
 	publicIngressReports   agentchannel.PublicIngressReporter
 	remoteImageReports     agentchannel.RemoteImageReporter
+	privateOriginReports   agentchannel.PrivateOriginReporter
 	componentReports       agentchannel.ComponentReporter
 	backingReports         agentchannel.BackingReporter
 	resolverReports        agentchannel.ResolverReporter
@@ -127,6 +128,11 @@ func New(
 		}
 		if runtime.remoteImageReports != nil {
 			if err := channel.ConfigureRemoteImage(runtime.remoteImageReports); err != nil {
+				return nil, err
+			}
+		}
+		if runtime.privateOriginReports != nil {
+			if err := channel.ConfigurePrivateOrigin(runtime.privateOriginReports); err != nil {
 				return nil, err
 			}
 		}

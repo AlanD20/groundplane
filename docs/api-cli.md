@@ -461,7 +461,8 @@ The following non-product operations are outside that parity set:
 - Same-host diagnostics: `controller key show` and `controller etcd show`.
 - Local CLI tooling: `version` and `completion`.
 - Machine bootstrap: host installation and uninstall/reset scripts, immutable
-  release staging and the fixed private Controller startup/recovery modes.
+  release staging, local Agent install and runtime recovery, and the fixed
+  private Controller startup and recovery modes.
   These are not binary-upload APIs.
 
 Agent enrollment and normal Controller/Agent updates are operator capabilities,

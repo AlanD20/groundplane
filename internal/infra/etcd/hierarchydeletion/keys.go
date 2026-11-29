@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
@@ -86,7 +87,7 @@ func hierarchyDeletionOrdinalPrefix(collection string, operationID string) (stri
 }
 
 func HierarchyDeletionTombstoneKey(targetKind string, targetID string) string {
-	return hierarchyDeletionRuntimeRoot + "deletions/" + targetKind + "/" + targetID
+	return deletions.TombstoneKey(targetKind, targetID)
 }
 
 func HierarchyDeletionLockKey(targetKind string, targetID string) string {

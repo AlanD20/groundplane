@@ -41,6 +41,7 @@ type ExecutionDependencies struct {
 // WorkExtensions connects closed operation owners to the same native Task
 // runtime. Feature composition supplies these registrations before startup.
 type WorkExtensions struct {
+	Inputs        []workdispatch.InputRegistration
 	Admission     []workdispatch.Registration
 	Controller    []workdispatch.ControllerRegistration
 	Retry         []workdispatch.RetryRegistration
@@ -48,4 +49,5 @@ type WorkExtensions struct {
 	AgentStart    []workdispatch.AgentStartRegistration
 	Retention     []operationretention.WorkRegistration
 	AgentDelivery func(*workdispatch.AgentDeliveries) error
+	moveInputs    moveInputOwners
 }

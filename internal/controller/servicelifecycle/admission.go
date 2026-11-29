@@ -15,6 +15,9 @@ func (owner *AgentWork) Admit(
 	request workqueue.Assignment,
 	at time.Time,
 ) (workdispatch.Decision, error) {
+	if request.Task.Task.Action == workexecution.ActionMove {
+		return owner.move.Admit(ctx, request, at)
+	}
 	if request.Direction == workexecution.Recovery {
 		return owner.admitRecovery(ctx, request, at)
 	}
@@ -32,10 +35,21 @@ func (owner *AgentWork) Admit(
 			"Service lifecycle cannot obtain this host assignment",
 		)
 	}
-	view := workqueue.View{Task: request.Task, Item: request.Item, ReadRevision: request.ReadRevision}
-	if task.Stop != nil || item.ForwardRevoked || !at.Before(item.Deadline) || !at.Before(task.Deadline) {
+	view := workqueue.View{
+		Task:         request.Task,
+		Item:         request.Item,
+		ReadRevision: request.ReadRevision,
+	}
+	if task.Stop != nil || item.ForwardRevoked || !at.Before(item.Deadline) ||
+		!at.Before(task.Deadline) {
 		if item.AttemptNumber != 0 {
-			_, previous, err := owner.queue.ReadAttempt(ctx, task.ID, item.ID, item.AttemptNumber, request.ReadRevision)
+			_, previous, err := owner.queue.ReadAttempt(
+				ctx,
+				task.ID,
+				item.ID,
+				item.AttemptNumber,
+				request.ReadRevision,
+			)
 			if err != nil {
 				return workdispatch.Decision{}, err
 			}
@@ -59,7 +73,11 @@ func (owner *AgentWork) Admit(
 	if task.Deadline.Before(deadline) {
 		deadline = task.Deadline
 	}
-	return workdispatch.Decision{Disposition: workdispatch.Dispatch, Deadline: deadline, Change: change}, nil
+	return workdispatch.Decision{
+		Disposition: workdispatch.Dispatch,
+		Deadline:    deadline,
+		Change:      change,
+	}, nil
 }
 
 func (owner *AgentWork) Stop(
@@ -73,7 +91,10 @@ func (owner *AgentWork) Stop(
 	}
 	if task.Task.Stop == nil || item.Item.Operation != workexecution.ServiceLifecycle ||
 		item.Item.TaskID != task.Task.ID {
-		return workqueue.Change{}, errs.New(errs.KindStateConflict, "Service lifecycle has no matching stop request")
+		return workqueue.Change{}, errs.New(
+			errs.KindStateConflict,
+			"Service lifecycle has no matching stop request",
+		)
 	}
 	// Active effects retain their claim until completion or explicit recovery.
 	return workqueue.PrepareRevocation(task, item, task.Task.Stop.Outcome, at)

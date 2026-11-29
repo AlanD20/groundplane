@@ -3,7 +3,6 @@ package etcd
 import (
 	"context"
 
-	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprintunits"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
@@ -16,7 +15,7 @@ func (ledger *ReleaseLedger) ReadReleaseIntentMatch(ctx context.Context,
 	view workqueue.View,
 ) (bool, []keyvalue.Condition, error) {
 	task := view.Task.Task
-	if task.Action == workexecution.ActionDeploy || task.Action == workexecution.ActionRollback {
+	if directReleaseTaskAction(task.Action) {
 		captured, _, err := ledger.ReadDirectReleasePreparation(ctx, view)
 		if err != nil {
 			return false, nil, err

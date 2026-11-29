@@ -72,6 +72,9 @@ type reconnectWaiter func(context.Context, uint) error
 type Client struct {
 	publicIngress       *ingressruntime.Executor
 	remoteImage         *remotefetchruntime.Executor
+	privateOrigin       *ingressruntime.PrivateOriginExecutor
+	privateOriginPeer   *agentpb.PrivateOriginPeer
+	privateOriginExpiry time.Time
 	workJournal         *agentworkjournal.Journal
 	environmentExecutor *environmentruntime.Executor
 	lifecycleExecutor   *lifecycleruntime.Executor
@@ -175,6 +178,24 @@ func newClient(agentID, volumeRoot string, logger *slog.Logger, logReader agentp
 
 // Run authenticates, reconciles saved native results and runs typed handlers
 // with one shared capacity limit until shutdown or cancellation.
+func (c *Client) requireNativeExecutors() error {
+	if c.resolverExecutor == nil || c.backingExecutor == nil || c.backupExecutor == nil || c.removalRecovery == nil ||
+		c.lifecycleExecutor == nil ||
+		c.releaseExecutor == nil ||
+		c.releaseRecoveryExecutor == nil ||
+		c.scriptExecutor == nil ||
+		c.hierarchyExecutor == nil ||
+		c.attachRemovalExecutor == nil ||
+		c.attachProvisionExecutor == nil ||
+		c.volumeExecutor == nil ||
+		c.networkExecutor == nil ||
+		c.componentExecutor == nil ||
+		c.entryExecutor == nil {
+		return errs.New(errs.KindInternal, "native Release executor is not configured")
+	}
+	return nil
+}
+
 func (c *Client) Run(ctx context.Context) error {
 	token, err := c.takeToken()
 	if err != nil {

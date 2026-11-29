@@ -68,7 +68,7 @@ func NewAgent(ctx context.Context, configPath string) (result *Agent, resultErr 
 	if err := config.Load(ctx, configPath, &cfg); err != nil {
 		return nil, err
 	}
-	if err := config.LoadCompanion(ctx, configPath, "remote-agent", &cfg.Remote); err != nil {
+	if err := config.LoadRemoteAgentCompanions(ctx, configPath, &cfg); err != nil {
 		return nil, err
 	}
 	if err := cfg.Validate(); err != nil {
@@ -252,7 +252,7 @@ func NewAgent(ctx context.Context, configPath string) (result *Agent, resultErr 
 		return nil, preferAgentComposeCleanup(err, runtimeResources.Close())
 	}
 	if remoteConnection != nil {
-		if err := remoteagentplatform.ConfigureImageFetch(client, workJournal); err != nil {
+		if err := remoteagentplatform.ConfigureHostWork(ctx, cfg, client, workJournal); err != nil {
 			return nil, preferAgentComposeCleanup(err, runtimeResources.Close())
 		}
 	}

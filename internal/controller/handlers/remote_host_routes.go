@@ -16,13 +16,34 @@ type RemoteHostOperator interface {
 	ListRemoteHosts(context.Context, keyvalue.PageRequest) (api.Page[api.RemoteHost], error)
 	ShowRemoteHost(context.Context, string) (api.RemoteHost, error)
 	CreateRemoteHost(context.Context, string, string) (idempotency.IdempotencyResponse, error)
-	StageRemoteHostEnrollment(
+	RevokeRemoteHostEnrollment(context.Context, string, uint64, string) (idempotency.IdempotencyResponse, error)
+}
+
+type remoteHostRegistrationOperator interface {
+	IssueRemoteHostRegistration(
 		context.Context,
 		string,
-		api.RemoteHostEnrollmentRequest,
+		api.RemoteHostRegistrationRequest,
 		string,
-	) (idempotency.IdempotencyResponse, error)
-	RevokeRemoteHostEnrollment(context.Context, string, uint64, string) (idempotency.IdempotencyResponse, error)
+	) (api.RemoteHostRegistration, error)
+	CancelRemoteHostRegistration(context.Context, string, string) error
+}
+
+type remoteHostRegistrationInput struct {
+	RemoteHostPath
+	RemoteHostWrite
+	Body api.RemoteHostRegistrationRequest
+}
+
+type remoteHostRegistrationCancelInput struct {
+	RemoteHostPath
+	RemoteHostWrite
+	RegistrationID string `query:"registration_id" required:"true" pattern:"^[0-7][0-9A-HJKMNP-TV-Z]{25}$"`
+}
+
+type remoteHostRegistrationOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         api.RemoteHostRegistration
 }
 
 type RemoteHostPath struct {
@@ -41,12 +62,6 @@ type remoteHostListInput struct {
 type remoteHostCreateInput struct {
 	RemoteHostWrite
 	Body api.RemoteHostCreateRequest
-}
-
-type remoteHostStageInput struct {
-	RemoteHostPath
-	RemoteHostWrite
-	Body api.RemoteHostEnrollmentRequest
 }
 
 type remoteHostRevokeInput struct {
@@ -76,18 +91,22 @@ func (s *Server) registerRemoteHosts(operator RemoteHostOperator) {
 		remotehost.OperatorRoute,
 		"Register a remote Host",
 	)
-	stage := routes.operation("remote-host.stage-enrollment", http.MethodPost, remotehost.EnrollmentRoute,
-		"Stage an Agent certificate from a signed CSR")
 	revoke := routes.operation("remote-host.revoke-enrollment", http.MethodDelete, remotehost.EnrollmentRoute,
 		"Revoke a remote Host's exact Agent generation")
 	registry := s.API.OpenAPI().Components.Schemas
 	huma.Register(s.API, remoteHostMutation(create, http.StatusCreated,
 		openAPISchema[api.RemoteHost](registry, "RemoteHost")), routes.create)
-	huma.Register(s.API, remoteHostMutation(stage, http.StatusOK,
-		openAPISchema[api.RemoteHostEnrollment](registry, "RemoteHostEnrollment")), routes.stage)
 	huma.Register(s.API, remoteHostMutation(revoke, http.StatusNoContent, nil), routes.revoke)
+	issue := routes.operation("remote-host.issue-registration", http.MethodPost, remotehost.RegistrationRoute,
+		"Issue a short-lived Agent registration")
+	issue.DefaultStatus = http.StatusCreated
+	huma.Register(s.API, issue, routes.issueRegistration)
+	cancel := routes.operation("remote-host.cancel-registration", http.MethodDelete, remotehost.RegistrationRoute,
+		"Cancel a pending Agent registration")
+	cancel.DefaultStatus = http.StatusNoContent
+	huma.Register(s.API, cancel, routes.cancelRegistration)
 	s.setRoutePolicy("POST /api/v1"+remotehost.OperatorRoute, routePolicy{body: jsonBody})
-	s.setRoutePolicy("POST /api/v1"+remotehost.EnrollmentRoute, routePolicy{body: jsonBody})
+	s.setRoutePolicy("POST /api/v1"+remotehost.RegistrationRoute, routePolicy{body: jsonBody})
 }
 
 func (routes remoteHostRoutes) operation(id, method, path, summary string) huma.Operation {
@@ -142,15 +161,38 @@ func (routes remoteHostRoutes) create(
 	return routes.mutation(routes.operator.CreateRemoteHost(ctx, input.Body.Name, input.Key))
 }
 
-func (routes remoteHostRoutes) stage(ctx context.Context, input *remoteHostStageInput) (*serviceMutationOutput, error) {
-	return routes.mutation(routes.operator.StageRemoteHostEnrollment(ctx, input.ID, input.Body, input.Key))
-}
-
 func (routes remoteHostRoutes) revoke(
 	ctx context.Context,
 	input *remoteHostRevokeInput,
 ) (*serviceMutationOutput, error) {
 	return routes.mutation(routes.operator.RevokeRemoteHostEnrollment(ctx, input.ID, input.Generation, input.Key))
+}
+
+func (routes remoteHostRoutes) issueRegistration(ctx context.Context,
+	input *remoteHostRegistrationInput,
+) (*remoteHostRegistrationOutput, error) {
+	operator, ok := routes.operator.(remoteHostRegistrationOperator)
+	if !ok {
+		return nil, huma.Error503ServiceUnavailable("Remote Agent registration is unavailable")
+	}
+	result, err := operator.IssueRemoteHostRegistration(ctx, input.ID, input.Body, input.Key)
+	if err != nil {
+		return nil, normalizeProjectError(err)
+	}
+	return &remoteHostRegistrationOutput{CacheControl: "no-store", Body: result}, nil
+}
+
+func (routes remoteHostRoutes) cancelRegistration(ctx context.Context,
+	input *remoteHostRegistrationCancelInput,
+) (*struct{}, error) {
+	operator, ok := routes.operator.(remoteHostRegistrationOperator)
+	if !ok {
+		return nil, huma.Error503ServiceUnavailable("Remote Agent registration is unavailable")
+	}
+	if err := operator.CancelRemoteHostRegistration(ctx, input.ID, input.RegistrationID); err != nil {
+		return nil, normalizeProjectError(err)
+	}
+	return nil, nil
 }
 
 func (routes remoteHostRoutes) mutation(

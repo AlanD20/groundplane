@@ -16,6 +16,7 @@ type remoteListener struct {
 	certificate tls.Certificate
 	authority   *remotehost.Service
 	work        *RemoteWorkResolver
+	renewal     RemoteCertificateRenewal
 }
 
 // ConfigureRemote is an opt-in startup setting. Both listeners share the same
@@ -34,8 +35,8 @@ func (runtime *Runtime) ConfigureRemote(address netip.AddrPort, certificate tls.
 }
 
 func (runtime *Runtime) runWithRemote(ctx context.Context) error {
-	if ctx == nil || runtime.Registry == nil {
-		return errs.New(errs.KindInternal, "Remote Agent runtime requires context and registry")
+	if ctx == nil || runtime.Registry == nil || runtime.remote.renewal == nil {
+		return errs.New(errs.KindInternal, "remote Agent runtime requires context, registry and certificate renewal")
 	}
 	if ctx.Err() != nil {
 		return nil
@@ -54,7 +55,7 @@ func (runtime *Runtime) runWithRemote(ctx context.Context) error {
 	}()
 	go func() {
 		remote := runtime.remote
-		results <- RunRemote(runCtx, remote.address, remote.certificate, remote.authority, channel, remote.work)
+		results <- RunRemote(runCtx, remote.address, remote.certificate, remote.authority, channel, remote.work, remote.renewal)
 	}()
 	first := <-results
 	stop()

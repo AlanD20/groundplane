@@ -32,20 +32,6 @@ func NewRepository(store Store) *Repository {
 // Request handlers must join this key's authorized revision to protected writes.
 func Key(hostID string) string { return "/v1/remote-hosts/" + hostID }
 
-func (repository *Repository) CreateHost(ctx context.Context, host remotehost.Host) error {
-	if host.Agent != nil || host.Pending != nil || host.Generation != 0 {
-		return errs.New(errs.KindValidationFailed, "New Remote Host already contains enrollment state")
-	}
-	created, err := repository.write(ctx, 0, host, workqueue.Change{})
-	if err != nil {
-		return err
-	}
-	if !created {
-		return recordcodec.StateConflict(recordKind, host.ID)
-	}
-	return nil
-}
-
 func (repository *Repository) ReadHost(ctx context.Context, hostID string) (remotehost.VersionedHost, error) {
 	host, _, err := repository.readHost(ctx, hostID)
 	return host, err

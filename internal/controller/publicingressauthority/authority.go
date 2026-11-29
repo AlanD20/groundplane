@@ -4,6 +4,7 @@ package publicingressauthority
 
 import (
 	"context"
+	"net/netip"
 	"slices"
 	"strings"
 
@@ -68,15 +69,31 @@ type NetworkRequest = ingressexecution.NetworkRequest
 type NetworkRoute = ingressexecution.NetworkRoute
 
 type Authority struct {
-	store    keyvalue.Store
-	releases Releases
-	network  NetworkEvidence
+	store          keyvalue.Store
+	releases       Releases
+	network        NetworkEvidence
+	privateRelay   netip.AddrPort
+	originObserver OriginProxyObserver
 }
 
 var _ publicingress.Authority = (*Authority)(nil)
 
 func New(store keyvalue.Store, releases Releases, network NetworkEvidence) *Authority {
 	return &Authority{store: store, releases: releases, network: network}
+}
+
+// ConfigurePrivateRelay enables the explicitly approved Host relay listener.
+// It is called during composition, before the authority serves reviews.
+func (authority *Authority) ConfigurePrivateRelay(listener netip.AddrPort, observer OriginProxyObserver) error {
+	if observer == nil || !listener.Addr().Is4() || !listener.Addr().IsPrivate() ||
+		listener.Port() != ingressexecution.PrivateRelayPort {
+		return errs.New(
+			errs.KindValidationFailed,
+			"remote ingress requires a private edge listener and live Agent observer",
+		)
+	}
+	authority.privateRelay, authority.originObserver = listener, observer
+	return nil
 }
 
 func (authority *Authority) Capture(
@@ -108,8 +125,9 @@ func (authority *Authority) Capture(
 		return publicingress.Capture{}, err
 	}
 	capture := publicingress.Capture{
-		Input:  edge.Input{HostID: hostID, Revision: revision, Addresses: slices.Clone(desired.Addresses)},
-		Guards: append(slices.Clone(binding.Conditions), executorGuard, routeNames),
+		Input:       edge.Input{HostID: hostID, Revision: revision, Addresses: slices.Clone(desired.Addresses)},
+		Guards:      append(slices.Clone(binding.Conditions), executorGuard, routeNames),
+		PrivateEdge: authority.CapturePrivateEdge,
 	}
 	request := NetworkRequest{
 		HostID:    hostID,
@@ -153,6 +171,7 @@ func (authority *Authority) Capture(
 		}
 	}
 	allowed := make(map[string]bool)
+	localIndices := make([]int, 0, len(desired.RouteIDs))
 	for _, routeID := range desired.RouteIDs {
 		route, exists := byRoute[routeID]
 		if !exists || route.Desired.Exposure != "public" || route.Desired.Host == "" {
@@ -183,10 +202,26 @@ func (authority *Authority) Capture(
 		if err != nil {
 			return publicingress.Capture{}, err
 		}
-		endpoint, networkRoute, guards, err := authority.proxy(
-			ctx, executor, route.EnvironmentID, route.Desired.TargetServiceID, route.Desired.ID,
-			route.Desired.TargetPort, revision,
+		servingHost, err := authority.acknowledgedProxyHost(
+			ctx,
+			route.EnvironmentID,
+			route.Desired.TargetServiceID,
+			revision,
 		)
+		if err != nil {
+			return publicingress.Capture{}, err
+		}
+		var endpoint edge.Endpoint
+		var guards []keyvalue.Condition
+		if servingHost == hostID {
+			var networkRoute NetworkRoute
+			endpoint, networkRoute, guards, err = authority.proxy(ctx, executor, route.EnvironmentID,
+				route.Desired.TargetServiceID, route.Desired.ID, route.Desired.TargetPort, revision)
+			localIndices = append(localIndices, len(capture.Input.Routes))
+			request.Routes = append(request.Routes, networkRoute)
+		} else {
+			endpoint, guards, err = authority.captureRemoteRoute(ctx, route, servingHost, revision)
+		}
 		if err != nil {
 			return publicingress.Capture{}, err
 		}
@@ -195,7 +230,6 @@ func (authority *Authority) Capture(
 		capture.Input.Routes = append(capture.Input.Routes, edge.Route{
 			Source: route.Desired, EnvironmentID: route.EnvironmentID, Endpoint: endpoint,
 		})
-		request.Routes = append(request.Routes, networkRoute)
 	}
 	selected, err := authority.network.Verify(ctx, request)
 	if err != nil {
@@ -210,12 +244,12 @@ func (authority *Authority) Capture(
 		for _, candidate := range route.Addresses {
 			approved = approved || upstream.Address == candidate
 		}
-		if !approved || !upstream.Relay.IsValid() || upstream.Proof == "" {
+		if !approved || upstream.Private || !upstream.Relay.IsValid() || upstream.Proof == "" {
 			return publicingress.Capture{}, conflict(
 				"the Host did not verify an authorized relay for the captured stable Service proxy",
 			)
 		}
-		endpoint := &capture.Input.Routes[i].Endpoint
+		endpoint := &capture.Input.Routes[localIndices[i]].Endpoint
 		endpoint.Address, endpoint.Relay, endpoint.RelayProof = upstream.Address, upstream.Relay, upstream.Proof
 	}
 	return capture, nil

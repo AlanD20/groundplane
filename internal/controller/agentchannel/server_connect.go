@@ -408,16 +408,14 @@ func (s *Server) connect(stream agentpb.AgentChannel_ConnectServer, remote *remo
 					Staging: ready.GetStagingReady(), PublicIngress: ready.GetPublicIngressReady(),
 					RemoteImage: ready.GetRemoteImageReady(),
 				}
-				identity, err := s.authenticatedWorkIdentity(stream.Context(), session, authorization.Generation)
+				originReady, err := s.recordReadyWork(session, authorization.Generation, ready)
 				if err != nil {
-					return taskStoreStatus(err)
-				}
-				if err := s.workIdentities.RecordWorkPlatform(stream.Context(), identity, ready.OperatingSystem, ready.Architecture, ready.ArchitectureVariant); err != nil {
 					return taskStoreStatus(err)
 				}
 				if err := session.RecordReady(s.now(), ready.Capacity, ready.Version, source); err != nil {
 					return status.Error(codes.FailedPrecondition, "agent session is not current")
 				}
+				reportedReadiness.PrivateOrigin = originReady
 				currentConfig, err := configuration(stream.Context())
 				if err != nil {
 					return taskStoreStatus(err)

@@ -34,7 +34,7 @@ func (server *Server) admitHTTPMutation(request *http.Request) *errs.Error {
 		return nil
 	}
 	if request.Method == http.MethodPost {
-		if isReadOnlyEnvironmentPostPath(request.URL.Path) || request.URL.Path == "/api/v1/controller/update" {
+		if isReadOnlyPostPath(request.URL.Path) || request.URL.Path == "/api/v1/controller/update" {
 			// Native update owns protected same-Task replay before its active-journal
 			// check; a different acceptance cannot be published during recovery.
 			return nil
@@ -54,7 +54,7 @@ func storageAdmissionExempt(request *http.Request) bool {
 	if request.Method != http.MethodPost {
 		return false
 	}
-	if isReadOnlyEnvironmentPostPath(request.URL.Path) {
+	if isReadOnlyPostPath(request.URL.Path) {
 		return true
 	}
 	if remainder, found := strings.CutPrefix(request.URL.Path, "/api/v1/environments/"); found {

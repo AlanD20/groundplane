@@ -37,6 +37,8 @@ import {
 import { EnvVarsCard } from "@/features/entry/environment-entries";
 import { ServiceConfiguration } from "@/features/service/service-configuration";
 import { ServiceOverview } from "@/features/service/service-overview";
+import type { ServiceMoveReview } from "@/features/service/api";
+import { ServiceMoveForm } from "@/features/service/service-move-form";
 import { ServiceMonitoring } from "@/features/monitoring/service-monitoring";
 import {
   ServiceOperationDialog,
@@ -47,8 +49,10 @@ import { useVisibleServiceObservations } from "@/features/service/use-service-ob
 import { useRequiredParams } from "@/lib/router";
 import { useStore } from "@/lib/store";
 import type { Environment, Service } from "@/lib/types";
+import { useVisibleRefresh } from "@/lib/use-visible-refresh";
 import {
   ArrowLeft,
+  ArrowRightLeft,
   ArrowUpCircle,
   Ban,
   Boxes,
@@ -58,7 +62,7 @@ import {
   History,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 export function ServiceWorkspace({
@@ -85,7 +89,7 @@ export function ServiceWorkspace({
   );
   const service = {
     ...summary,
-    nativeCompose: detail?.nativeCompose,
+    nativeCompose: detail?.id === summary.id ? detail.nativeCompose : undefined,
     releaseLedger: releases,
   };
   const servingReleaseId =
@@ -104,6 +108,10 @@ export function ServiceWorkspace({
   const [releaseAction, setReleaseAction] = useState<
     "deploy" | "rollback" | null
   >(null);
+  const [moveAction, setMoveAction] = useState<{
+    serviceId: string;
+    review: ServiceMoveReview;
+  }>();
   const tab = serviceDestination(search);
   const clock = useVisibleServiceObservations({
     environmentIds: [],
@@ -135,29 +143,37 @@ export function ServiceWorkspace({
     });
   };
 
-  useEffect(() => {
-    if (tab !== "configuration") return;
-    let current = true;
-    void store
-      .getService(summary.id)
-      .then((detail) => {
-        if (current) {
-          setDetail(detail);
+  const openMove =
+    moveAction?.serviceId === summary.id ? moveAction : undefined;
+  const moveReview =
+    !detailError &&
+    detail?.id === summary.id &&
+    summary.runtimeIntent === "running" &&
+    (!servingReleaseId || detail.move?.sourceReleaseId === servingReleaseId)
+      ? detail.move
+      : undefined;
+  useVisibleRefresh(
+    async (signal) => {
+      try {
+        const current = await store.getService(summary.id, signal);
+        if (!signal.aborted) {
+          setDetail(current);
           setDetailError(undefined);
         }
-      })
-      .catch((error: unknown) => {
-        if (current)
+      } catch (cause) {
+        if (!signal.aborted)
           setDetailError(
-            error instanceof Error
-              ? error.message
+            cause instanceof Error
+              ? cause.message
               : "Unable to load Service details",
           );
-      });
-    return () => {
-      current = false;
-    };
-  }, [summary.id, servingReleaseId, reload, store.getService, tab]);
+      }
+    },
+    {
+      enabled: tab === "overview" || tab === "configuration" || !!openMove,
+      key: `${summary.id}:${servingReleaseId ?? ""}:${reload}`,
+    },
+  );
 
   const run = search.get(deploymentRunParam);
   if (tab === "releases" && run) {
@@ -189,6 +205,7 @@ export function ServiceWorkspace({
             <>
               <Button
                 variant="outline"
+                disabled={!!openMove}
                 onClick={() =>
                   setOperation(
                     service.runtimeIntent === "running" ? "stop" : "start",
@@ -206,6 +223,7 @@ export function ServiceWorkspace({
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger
+                  disabled={!!openMove}
                   className={buttonVariants({ variant: "outline" })}
                 >
                   Manage <ChevronDown className="size-4" />
@@ -226,8 +244,19 @@ export function ServiceWorkspace({
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
+              {tab === "overview" && moveReview && (
+                <Button
+                  variant="outline"
+                  disabled={!!openMove || releaseAction !== null}
+                  onClick={() =>
+                    setMoveAction({ serviceId: summary.id, review: moveReview })
+                  }
+                >
+                  <ArrowRightLeft /> Move Service
+                </Button>
+              )}
               <Button
-                disabled={releaseAction !== null}
+                disabled={releaseAction !== null || !!openMove}
                 onClick={() => setReleaseAction("deploy")}
               >
                 <ArrowUpCircle />
@@ -236,6 +265,32 @@ export function ServiceWorkspace({
             </>
           }
         />
+        {openMove && (
+          <ServiceMoveForm
+            key={openMove.serviceId}
+            serviceId={openMove.serviceId}
+            serviceName={service.name}
+            environmentName={env.name}
+            workspace={params.tenant}
+            review={openMove.review}
+            currentReview={moveReview}
+            onClose={() => setMoveAction(undefined)}
+            onMove={(body, idempotencyKey) =>
+              store.moveService(
+                env.id,
+                openMove.serviceId,
+                body,
+                idempotencyKey,
+              )
+            }
+            onSettled={async () => {
+              await Promise.all([
+                store.refreshEnvironmentReleases(env.id),
+                store.refreshEnvironmentServices(env.id),
+              ]);
+            }}
+          />
+        )}
         {releaseAction === "deploy" && (
           <DeployDialog
             env={env}
@@ -314,7 +369,7 @@ export function ServiceWorkspace({
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={releaseAction !== null}
+                      disabled={releaseAction !== null || !!openMove}
                       onClick={() => setReleaseAction("rollback")}
                     >
                       <History className="size-3.5" />

@@ -1,5 +1,13 @@
-import { useId, useRef, useState, type FormEvent } from "react";
-import { ChevronLeft, ChevronRight, Download, Plus } from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type FormEvent,
+  type Ref,
+} from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { CreationButton } from "@/components/common/creation-button";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import { ResourceTable } from "@/components/common/resource-table";
@@ -14,27 +22,22 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Textarea } from "@/components/ui/textarea";
 import { ControllerRequestError } from "@/lib/controller-request-errors";
 import { useVisibleRefresh } from "@/lib/use-visible-refresh";
 import { newULID } from "@/lib/utils";
 import { RemoteImageFetch } from "./remote-image-fetch";
+import { RemoteRegistrationDetails } from "./remote-registration-details";
 import {
+  cancelRemoteRegistration,
   createRemoteHost,
+  issueRemoteRegistration,
   listRemoteHosts,
   readRemoteHost,
   revokeRemoteEnrollment,
-  stageRemoteEnrollment,
   type RemoteHost,
-  type RemoteHostEnrollment,
   type RemoteHostPage,
+  type RemoteHostRegistration,
 } from "./remote-host-api";
-
-const stateLabels = {
-  unenrolled: "Unenrolled",
-  enrolling: "Enrollment pending",
-  enrolled: "Enrolled",
-};
 
 const failureClass =
   "rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive";
@@ -42,11 +45,26 @@ const formatDate = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
 });
-const csrPattern =
-  /^-----BEGIN CERTIFICATE REQUEST-----\r?\n(?:[A-Za-z0-9+/=]+\r?\n)+-----END CERTIFICATE REQUEST-----$/;
-
 type Edit =
-  { kind: "register" } | { kind: "stage" | "revoke"; host: RemoteHost };
+  | { kind: "register" }
+  | { kind: "issue" | "revoke"; host: RemoteHost }
+  | { kind: "cancel"; host: RemoteHost; registrationId: string };
+
+const submitLabels = {
+  register: "Get install command",
+  issue: "Issue registration",
+  cancel: "Cancel registration",
+  revoke: "Revoke enrollment",
+};
+
+function enrollmentStatus(host: RemoteHost) {
+  if (host.state === "enrolled") {
+    return host.connected ? "Connected" : "Enrolled · offline";
+  }
+  if (host.state === "enrolling") return "Waiting for Agent";
+  if (host.registration) return "Registration issued";
+  return "Unenrolled";
+}
 
 function explainError(cause: unknown) {
   if (cause instanceof ControllerRequestError && cause.status === 404)
@@ -56,19 +74,15 @@ function explainError(cause: unknown) {
     : "The request could not be completed.";
 }
 
-function saveCertificate(enrollment: RemoteHostEnrollment) {
-  const url = URL.createObjectURL(
-    new Blob([enrollment.certificate], { type: "application/x-pem-file" }),
-  );
-  const download = document.createElement("a");
-  download.href = url;
-  download.download = `${enrollment.host.id}-agent-cert.pem`;
-  download.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
+export type RemoteHostsPanelActions = { openRegistration: () => void };
 
-export function RemoteHostsPanel() {
+export function RemoteHostsPanel({
+  ref,
+}: {
+  ref?: Ref<RemoteHostsPanelActions>;
+}) {
   const inputId = useId();
+  const registerInput = useRef<HTMLInputElement>(null);
   const [cursors, setCursors] = useState([""]);
   const cursor = cursors[cursors.length - 1];
   const [page, setPage] = useState<{
@@ -84,13 +98,39 @@ export function RemoteHostsPanel() {
   const [retry, setRetry] = useState(0);
   const [edit, setEdit] = useState<Edit>();
   const [input, setInput] = useState("");
-  const [certificate, setCertificate] = useState<RemoteHostEnrollment>();
+  const [registration, setRegistration] = useState<RemoteHostRegistration>();
   const [working, setWorking] = useState(false);
   const busy = useRef(false);
   const intent = useRef<{ fingerprint: string; key: string }>(undefined);
   const currentPage = page?.cursor === cursor ? page.result : undefined;
   const host = selected?.id === selectedId ? selected : undefined;
   const nextCursor = currentPage?.next_cursor;
+  const registering = edit?.kind === "register";
+
+  useImperativeHandle(ref, () => ({
+    openRegistration() {
+      if (busy.current) return;
+      if (registering) registerInput.current?.focus();
+      else startEdit({ kind: "register" });
+    },
+  }));
+
+  useEffect(() => {
+    if (registering) registerInput.current?.focus();
+  }, [registering]);
+
+  useEffect(() => {
+    if (!registration) return;
+    const expiry = Date.parse(registration.expires_at);
+    const timer = setTimeout(
+      () =>
+        setRegistration((current) =>
+          current === registration ? undefined : current,
+        ),
+      Number.isFinite(expiry) ? Math.max(0, expiry - Date.now()) : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [registration]);
 
   useVisibleRefresh(
     async (signal) => {
@@ -113,6 +153,13 @@ export function RemoteHostsPanel() {
         const result = await readRemoteHost(selectedId, signal);
         if (signal.aborted) return;
         setSelected(result);
+        setRegistration((current) =>
+          current?.host.id === result.id &&
+          (result.state === "enrolled" ||
+            result.registration?.id !== current.registration_id)
+            ? undefined
+            : current,
+        );
         setDetailError("");
       } catch (cause) {
         if (!signal.aborted) setDetailError(explainError(cause));
@@ -131,7 +178,22 @@ export function RemoteHostsPanel() {
   function select(id?: string) {
     startEdit();
     setDetailError("");
+    setRegistration(undefined);
     setSelectedId(id);
+  }
+
+  function mutationKey(action: Edit, value = "") {
+    const fingerprint = JSON.stringify([
+      action.kind,
+      "host" in action ? action.host.id : "",
+      "host" in action ? action.host.generation : 0,
+      action.kind === "cancel" ? action.registrationId : "",
+      value,
+    ]);
+    if (intent.current?.fingerprint !== fingerprint) {
+      intent.current = { fingerprint, key: newULID() };
+    }
+    return intent.current.key;
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -144,44 +206,46 @@ export function RemoteHostsPanel() {
       return;
     }
     const value = input.trim();
-    if (edit.kind === "stage" && !csrPattern.test(value)) {
-      setMutationError(
-        "Paste one PEM certificate signing request from agent.csr.pem.",
-      );
-      return;
-    }
     if (edit.kind === "register" && !value) return;
-    const fingerprint = JSON.stringify([
-      edit.kind,
-      "host" in edit ? edit.host.id : "",
-      "host" in edit ? edit.host.generation : 0,
-      value,
-    ]);
-    if (intent.current?.fingerprint !== fingerprint)
-      intent.current = { fingerprint, key: newULID() };
-    const { key } = intent.current;
     busy.current = true;
     setWorking(true);
     setMutationError("");
     try {
+      let action = edit;
       if (edit.kind === "register") {
-        const registered = await createRemoteHost(value, key);
+        const registered = await createRemoteHost(
+          value,
+          mutationKey(edit, value),
+        );
         setSelectedId(registered.id);
         setSelected(registered);
+        setRegistration(undefined);
         setStatus(`${registered.name} registered.`);
-      } else if (edit.kind === "stage") {
-        const enrollment = await stageRemoteEnrollment(edit.host, value, key);
-        setSelected(enrollment.host);
-        setCertificate(enrollment);
-        setStatus(
-          "Certificate issued. Install it on the Agent host to complete enrollment.",
+        action = { kind: "issue", host: registered };
+        setEdit(action);
+        setInput("");
+      }
+      const key = mutationKey(action);
+      if (action.kind === "issue") {
+        const issued = await issueRemoteRegistration(action.host, key);
+        setSelected(issued.host);
+        setRegistration(issued);
+        setStatus("Registration issued.");
+      } else if (action.kind === "cancel") {
+        await cancelRemoteRegistration(
+          action.host.id,
+          action.registrationId,
+          key,
         );
-      } else {
-        await revokeRemoteEnrollment(edit.host, key);
+        setRegistration(undefined);
         setSelected(undefined);
-        if (certificate?.host.id === edit.host.id) setCertificate(undefined);
+        setStatus("Registration cancelled.");
+      } else if (action.kind === "revoke") {
+        await revokeRemoteEnrollment(action.host, key);
+        setSelected(undefined);
+        setRegistration(undefined);
         setStatus(
-          `Agent enrollment generation ${edit.host.generation} revoked.`,
+          `Agent enrollment generation ${action.host.generation} revoked.`,
         );
       }
       intent.current = undefined;
@@ -196,31 +260,16 @@ export function RemoteHostsPanel() {
     }
   }
 
-  const enrollment =
-    certificate &&
-    host &&
-    host.state !== "unenrolled" &&
-    certificate.host.id === host.id &&
-    certificate.host.generation === host.generation
-      ? certificate
+  const currentRegistration =
+    registration?.host.id === host?.id &&
+    registration?.registration_id === host?.registration?.id &&
+    host?.state !== "enrolled"
+      ? registration
       : undefined;
+  const canIssue = host?.state === "unenrolled" && !host.registration;
+  const pending = host?.state !== "enrolled" ? host?.registration : undefined;
   return (
-    <ResourcePanel
-      title="Remote Hosts"
-      actions={
-        <CreationButton
-          variant="outline"
-          size="sm"
-          active={edit?.kind === "register"}
-          disabled={!currentPage || Boolean(listError) || working}
-          onOpenChange={(open) =>
-            startEdit(open ? { kind: "register" } : undefined)
-          }
-        >
-          <Plus aria-hidden className="size-4" /> Register Host
-        </CreationButton>
-      }
-    >
+    <ResourcePanel title="Remote Hosts">
       {listError && (
         <div role="alert" className={failureClass}>
           <p>{listError}</p>
@@ -273,7 +322,7 @@ export function RemoteHostsPanel() {
                       {row.name}
                     </Button>
                   </TableCell>
-                  <TableCell>{stateLabels[row.state]}</TableCell>
+                  <TableCell>{enrollmentStatus(row)}</TableCell>
                   <TableCell className="tabular-nums">
                     {row.generation}
                   </TableCell>
@@ -331,19 +380,36 @@ export function RemoteHostsPanel() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-medium">{host.name}</h3>
             <div className="flex flex-wrap gap-2">
-              <CreationButton
-                variant="outline"
-                size="sm"
-                active={edit?.kind === "stage"}
-                disabled={working || Boolean(detailError)}
-                onOpenChange={(open) =>
-                  startEdit(open ? { kind: "stage", host } : undefined)
-                }
-              >
-                {host.state === "enrolled"
-                  ? "Replace certificate"
-                  : "Stage certificate"}
-              </CreationButton>
+              {canIssue && (
+                <CreationButton
+                  variant="outline"
+                  size="sm"
+                  active={edit?.kind === "issue"}
+                  disabled={working || Boolean(detailError)}
+                  onOpenChange={(open) =>
+                    startEdit(open ? { kind: "issue", host } : undefined)
+                  }
+                >
+                  Issue registration
+                </CreationButton>
+              )}
+              {pending && (
+                <CreationButton
+                  variant="outline"
+                  size="sm"
+                  active={edit?.kind === "cancel"}
+                  disabled={working || Boolean(detailError)}
+                  onOpenChange={(open) =>
+                    startEdit(
+                      open
+                        ? { kind: "cancel", host, registrationId: pending.id }
+                        : undefined,
+                    )
+                  }
+                >
+                  Cancel registration
+                </CreationButton>
+              )}
               {host.state !== "unenrolled" && (
                 <CreationButton
                   variant="outline"
@@ -367,7 +433,7 @@ export function RemoteHostsPanel() {
             <div>
               <dt className="text-muted-foreground">Enrollment</dt>
               <dd>
-                {stateLabels[host.state]} · Generation {host.generation}
+                {enrollmentStatus(host)} · Generation {host.generation}
               </dd>
             </div>
             {host.agent_id && (
@@ -386,6 +452,16 @@ export function RemoteHostsPanel() {
                 <dd>{formatDate.format(new Date(host.credential_expiry))}</dd>
               </div>
             )}
+            {pending && (
+              <div>
+                <dt className="text-muted-foreground">Registration expires</dt>
+                <dd>
+                  <time dateTime={pending.expires_at}>
+                    {formatDate.format(new Date(pending.expires_at))}
+                  </time>
+                </dd>
+              </div>
+            )}
           </dl>
           {host.state === "enrolled" && (
             <RemoteImageFetch
@@ -398,6 +474,7 @@ export function RemoteHostsPanel() {
       )}
       {edit && (
         <form
+          aria-label={submitLabels[edit.kind]}
           className="space-y-3 rounded-lg border border-border p-4"
           onSubmit={submit}
         >
@@ -405,6 +482,7 @@ export function RemoteHostsPanel() {
             <div className="max-w-lg space-y-1.5">
               <Label htmlFor={inputId}>Host name</Label>
               <Input
+                ref={registerInput}
                 id={inputId}
                 value={input}
                 disabled={working}
@@ -414,42 +492,17 @@ export function RemoteHostsPanel() {
               />
             </div>
           )}
-          {edit.kind === "stage" && (
-            <>
-              <p className="text-sm">
-                Run{" "}
-                <code className="break-words">
-                  groundplane remote-host prepare-enrollment ./agent-enrollment
-                </code>{" "}
-                on {edit.host.name}. Keep the private key on that Host.
-              </p>
-              <div className="space-y-1.5">
-                <Label htmlFor={inputId}>Certificate signing request</Label>
-                <Textarea
-                  id={inputId}
-                  value={input}
-                  disabled={working}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(value)) {
-                      setInput("");
-                      setMutationError(
-                        "Keep the private key on the Agent. Paste agent.csr.pem here.",
-                      );
-                    } else {
-                      setInput(value);
-                      setMutationError("");
-                    }
-                  }}
-                  spellCheck={false}
-                  maxLength={24000}
-                  rows={5}
-                  required
-                  className="font-mono"
-                  placeholder="-----BEGIN CERTIFICATE REQUEST-----"
-                />
-              </div>
-            </>
+          {edit.kind === "issue" && (
+            <p className="text-sm">
+              Create a one-time registration secret and install command for{" "}
+              {edit.host.name}.
+            </p>
+          )}
+          {edit.kind === "cancel" && (
+            <p className="text-sm">
+              Cancel the pending registration for {edit.host.name}. Its secret
+              will stop working.
+            </p>
           )}
           {edit.kind === "revoke" && (
             <p className="text-sm">
@@ -469,20 +522,22 @@ export function RemoteHostsPanel() {
               disabled={working}
               onClick={() => startEdit()}
             >
-              Cancel
+              Close
             </Button>
             <Button
               type="submit"
-              variant={edit.kind === "revoke" ? "destructive" : "default"}
-              disabled={working || (edit.kind !== "revoke" && !input.trim())}
+              variant={
+                edit.kind === "revoke" || edit.kind === "cancel"
+                  ? "destructive"
+                  : "default"
+              }
+              disabled={
+                working ||
+                (edit.kind === "register" &&
+                  (!input.trim() || !currentPage || Boolean(listError)))
+              }
             >
-              {working
-                ? "Submitting…"
-                : edit.kind === "register"
-                  ? "Register Host"
-                  : edit.kind === "stage"
-                    ? "Issue certificate"
-                    : "Revoke enrollment"}
+              {working ? "Submitting…" : submitLabels[edit.kind]}
             </Button>
           </div>
         </form>
@@ -492,30 +547,12 @@ export function RemoteHostsPanel() {
           {status}
         </p>
       )}
-      {enrollment && (
-        <section
-          aria-label="Issued Agent certificate"
-          className="space-y-3 rounded-lg border border-border p-4"
-        >
-          <h3 className="font-medium">Agent certificate</h3>
-          <p className="text-sm text-muted-foreground">
-            Install this certificate alongside the private key on{" "}
-            {enrollment.host.name}. Configure the Agent with the Host ID, Agent
-            ID, generation, private Controller endpoint and trust certificates.
-          </p>
-          <p className="text-sm text-muted-foreground">
-            Certificate expires{" "}
-            {formatDate.format(new Date(enrollment.expires_at))}.
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => saveCertificate(enrollment)}
-          >
-            <Download aria-hidden className="size-4" /> Download certificate
-          </Button>
-        </section>
+      {currentRegistration && (
+        <RemoteRegistrationDetails
+          key={currentRegistration.registration_id}
+          registration={currentRegistration}
+          onDismiss={() => setRegistration(undefined)}
+        />
       )}
     </ResourcePanel>
   );

@@ -16,7 +16,7 @@ func (ledger *ReleaseLedger) PrepareDirectReleasePreparationRetirement(
 	task, item := view.Task.Task, view.Item.Item
 	if ctx == nil || task.CollectionStartedAt == nil || task.FinishedAt == nil || task.Progress.Unsettled() != 0 ||
 		item.Phase != workexecution.Settled || item.ActiveAttemptID != "" ||
-		task.Action != workexecution.ActionDeploy && task.Action != workexecution.ActionRollback {
+		!directReleaseTaskAction(task.Action) {
 		return workqueue.Change{}, errs.New(
 			errs.KindStateConflict,
 			"Direct Release preparation retirement requires settled collecting work",

@@ -12,15 +12,29 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-func (host *RuntimeHost) InspectRecovery(ctx context.Context, input Input) (lifecycleexecution.RecoveryReport, error) {
-	if input.recovery == nil || input.recovery.ValidateFor(input.attempt, input.procedure) != nil ||
-		input.attempt.StartedAt == nil ||
-		input.recovery.Progress == nil ||
-		input.recovery.Progress.BeganAt == nil {
+func (host *RuntimeHost) InspectRecovery(
+	ctx context.Context,
+	input Input,
+) (lifecycleexecution.RecoveryReport, error) {
+	if input.recovery == nil ||
+		input.recovery.ValidateInspection(input.attempt, input.procedure) != nil ||
+		input.attempt.StartedAt == nil {
 		return lifecycleexecution.RecoveryReport{}, invalidInput()
 	}
 	if err := host.ownership.Check(); err != nil {
 		return lifecycleexecution.RecoveryReport{}, err
+	}
+	if input.recovery.Progress == nil || input.recovery.Progress.BeganAt == nil {
+		// No acknowledged before-effect checkpoint means no member command
+		// to inspect. This result is valid only for absence procedures.
+		report := lifecycleexecution.RecoveryReport{
+			AttemptID:        input.attempt.ID,
+			ForwardID:        input.recovery.Forward.ID,
+			Failure:          input.recovery.Evidence,
+			ExecutionStopped: true,
+			ObservedAt:       time.Now().UTC(),
+		}
+		return report, report.Validate(input.attempt, input.procedure, *input.recovery)
 	}
 	bounded, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -86,7 +100,13 @@ func (host *RuntimeHost) InspectRecovery(ctx context.Context, input Input) (life
 	if err := host.ownership.Check(); err != nil {
 		return lifecycleexecution.RecoveryReport{}, err
 	}
-	report := lifecycleexecution.RecoveryReport{AttemptID: input.attempt.ID, ForwardID: input.recovery.Forward.ID,
-		Failure: input.recovery.Evidence, ExecutionStopped: true, ObservedAt: time.Now().UTC(), Receipt: receipt}
+	report := lifecycleexecution.RecoveryReport{
+		AttemptID:        input.attempt.ID,
+		ForwardID:        input.recovery.Forward.ID,
+		Failure:          input.recovery.Evidence,
+		ExecutionStopped: true,
+		ObservedAt:       time.Now().UTC(),
+		Receipt:          receipt,
+	}
 	return report, report.Validate(input.attempt, input.procedure, *input.recovery)
 }

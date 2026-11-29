@@ -78,11 +78,13 @@ func (owner *GraphPublication) PrepareFinish(
 		snapshot, found := actual[expected.ID]
 		item := snapshot.Item
 		if !found || item.Operation != expected.Operation || item.TargetID != expected.TargetID ||
+			item.Operation == workexecution.PrivateOrigin && item.TargetName != expected.TargetName ||
 			item.Placement != expected.Placement || !item.CreatedAt.Equal(expected.CreatedAt) ||
 			item.AttemptNumber == 0 &&
 				!item.Deadline.Equal(expected.Deadline) || !slices.Equal(item.Claims, expected.Claims) ||
 			!slices.Equal(item.Dependencies, expected.Dependencies) ||
-			item.Operation == workexecution.Network && (item.Input == nil || *item.Input != *expected.Input) {
+			(item.Operation == workexecution.Network || item.Operation == workexecution.Environment) &&
+				(item.Input == nil || *item.Input != *expected.Input) {
 			return workqueue.Change{}, errs.New(
 				errs.KindStateConflict,
 				"Release completion membership differs from the accepted action",

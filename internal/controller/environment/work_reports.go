@@ -53,7 +53,7 @@ func (owner *Work) ReportEnvironmentProvision(
 		if report.ObservedAt.After(at) {
 			at = report.ObservedAt
 		}
-		proof, completionResult, err := owner.records.PrepareResult(ctx, view, report, at)
+		proof, completionResult, err := owner.prepareResult(ctx, view, report, at)
 		if err != nil {
 			return nil, err
 		}

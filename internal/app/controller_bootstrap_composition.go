@@ -25,6 +25,7 @@ import (
 
 type controllerBootstrapComposition struct {
 	config             config.ControllerConfig
+	agentBootstrap     *config.RemoteAgentBootstrapConfig
 	publicIngress      *config.PublicIngressConfig
 	controllerConfig   *controllerconfigstore.Store
 	tick               time.Duration
@@ -69,6 +70,10 @@ func newControllerBootstrapComposition(
 		return controllerBootstrapComposition{}, err
 	}
 	if err := cfg.Validate(); err != nil {
+		return controllerBootstrapComposition{}, err
+	}
+	agentBootstrap, err := config.LoadRemoteAgentBootstrap(ctx, configPath, cfg)
+	if err != nil {
 		return controllerBootstrapComposition{}, err
 	}
 	controllerConfig, err := controllerconfigstore.New(
@@ -159,6 +164,7 @@ func newControllerBootstrapComposition(
 	keepEtcdLifecycle = true
 	return controllerBootstrapComposition{
 		config:             cfg,
+		agentBootstrap:     agentBootstrap,
 		publicIngress:      publicIngress,
 		controllerConfig:   controllerConfig,
 		tick:               tick,

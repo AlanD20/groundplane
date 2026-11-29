@@ -6,6 +6,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	storage "github.com/AlanD20/groundplane/internal/infra/etcd/publicingress"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -13,7 +14,8 @@ import (
 func (work *Work) PrepareFinish(
 	_ context.Context, finished workqueue.FinishedWork, _ time.Time,
 ) (workqueue.Change, error) {
-	if finished.Task.Task.ExpectedItems != 1 || len(finished.Items) != 1 {
+	if finished.Task.Task.Action != TaskAction || finished.Task.Task.ExpectedItems != 1 ||
+		len(finished.Items) != 1 {
 		return workqueue.Change{}, conflict("public ingress Task has an unexpected work graph")
 	}
 	item := finished.Items[0]
@@ -64,9 +66,13 @@ func (work *Work) PrepareWorkRetry(
 }
 
 func (work *Work) RetireWork(
-	ctx context.Context, view workqueue.View, _ time.Time, _ bool,
+	ctx context.Context, view workqueue.View, _ time.Time, final bool,
 ) (bool, workqueue.Change, error) {
-	if !matchesHost(view.Task.Task, view.Item.Item) || view.Task.Task.CollectionStartedAt == nil {
+	task, item := view.Task.Task, view.Item.Item
+	unmaterialized := matchesMoveEdge(task, item) && item.Input == nil &&
+		item.Phase == workexecution.Settled &&
+		item.Result != nil
+	if (!matchesHost(task, item) && !unmaterialized) || task.CollectionStartedAt == nil {
 		return false, workqueue.Change{}, conflict("public ingress work has no collection fence")
 	}
 	state, err := work.operator.ingress.Read(ctx, view.Item.Item.TargetID)
@@ -76,7 +82,16 @@ func (work *Work) RetireWork(
 	if state.Pending != nil && state.Pending.TaskID == view.Task.Task.ID {
 		return false, workqueue.Change{}, nil
 	}
-	return true, stateGuard(state), nil
+	if state.Move != nil && state.Move.TaskID == task.ID {
+		return false, workqueue.Change{}, nil
+	}
+	change := stateGuard(state)
+	if final && task.Action == workexecution.ActionMove {
+		change.Mutations = append(change.Mutations, keyvalue.Mutation{
+			Type: keyvalue.MutationDelete, Key: storage.MoveRestorationKey(task.ID),
+		}, keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: storage.MoveReverseDrainKey(task.ID)})
+	}
+	return true, change, nil
 }
 
 func (work *Work) PrepareAttemptRetirement(

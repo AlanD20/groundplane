@@ -48,8 +48,12 @@ func PrepareStart(
 	executor ExecutorSnapshot,
 	at time.Time,
 ) (Change, error) {
-	if task.Task.Stop != nil && attempt.Attempt.Direction == workexecution.Forward {
-		return Change{}, errs.New(errs.KindStateConflict, "task no longer permits forward execution")
+	if task.Task.Stop != nil && attempt.Attempt.Direction == workexecution.Forward &&
+		!workexecution.MoveDiscardGranted(task.Task, item.Item) {
+		return Change{}, errs.New(
+			errs.KindStateConflict,
+			"task no longer permits forward execution",
+		)
 	}
 	if item.Revision <= 0 || attempt.Revision <= 0 {
 		return Change{}, invalid("execution start requires versioned ownership")
@@ -59,10 +63,16 @@ func PrepareStart(
 	}
 	if executor.Revision <= 0 || !executor.Record.Allows(item.Item.Operation) ||
 		executor.Record.Identity != attempt.Attempt.Executor {
-		return Change{}, errs.New(errs.KindStateConflict, "execution belongs to an unavailable or replaced executor")
+		return Change{}, errs.New(
+			errs.KindStateConflict,
+			"execution belongs to an unavailable or replaced executor",
+		)
 	}
 	if attempt.Attempt.StartedAt != nil {
-		return Change{}, errs.New(errs.KindStateConflict, "execution already started; resume from its saved checkpoint")
+		return Change{}, errs.New(
+			errs.KindStateConflict,
+			"execution already started; resume from its saved checkpoint",
+		)
 	}
 	next, started, err := workexecution.Start(item.Item, attempt.Attempt, at)
 	if err != nil {
@@ -87,13 +97,25 @@ func PrepareStart(
 			{Type: keyvalue.MutationPut, Key: AttemptKey(started.ID), Value: attemptBytes},
 		},
 	}
-	if item.Item.Placement.Executor == workexecution.Agent && started.Direction == workexecution.Forward {
+	if item.Item.Placement.Executor == workexecution.Agent &&
+		started.Direction == workexecution.Forward {
 		change.Conditions = append(
 			change.Conditions,
 			keyvalue.Condition{Key: HostForwardFenceKey(item.Item.Placement.HostID)},
 		)
 	}
-	if err := countTransition(&change, task, item.Item, next, at); err != nil {
+	progressed, err := workexecution.CountTransition(task.Task, item.Item, next, at)
+	if err != nil {
+		return Change{}, err
+	}
+	if task.Task.Action == workexecution.ActionMove &&
+		next.Operation == workexecution.PublicIngress {
+		progressed, err = workexecution.RecordMoveCutoverStart(progressed, next, started)
+		if err != nil {
+			return Change{}, err
+		}
+	}
+	if err := appendTaskTransition(&change, task, progressed, item.Item, next); err != nil {
 		return Change{}, err
 	}
 	return change, nil

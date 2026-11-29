@@ -17,6 +17,25 @@ type acceptedPreparationWait struct {
 	At     time.Time          `json:"at"`
 }
 
+// PrepareAcceptedReservationWait records a conflict before the operation
+// owner captures or publishes any source state for this Environment.
+func (repository *Repository) PrepareAcceptedReservationWait(ctx context.Context, task TaskSnapshot,
+	at time.Time,
+) (Change, bool, error) {
+	reservations, err := repository.readTaskReservations(ctx, task.Task, 0)
+	if err != nil || len(reservations) == 0 || reservations[0].Owner == nil {
+		return Change{}, false, err
+	}
+	reservation := reservations[0]
+	change, err := repository.PrepareAcceptedPreparationWait(ctx, task, workexecution.WaitConflict,
+		"Another Task holds this Environment until its work and recovery settle.", at)
+	if err == nil && len(change.Mutations) != 0 {
+		change.Conditions = append(change.Conditions,
+			keyvalue.Condition{Key: TaskReservationKey(reservation.Claim), ModRevision: reservation.Revision})
+	}
+	return change, true, err
+}
+
 func acceptedPreparationWaitKey(taskID string) string { return root + "accepted-waits/" + taskID }
 
 func (wait acceptedPreparationWait) validate() error {

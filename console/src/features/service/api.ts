@@ -14,6 +14,12 @@ type ReleasePageResponse =
   operations["release.list"]["responses"][200]["content"]["application/json"];
 type ReleasePageItem = NonNullable<ReleasePageResponse["items"]>[number];
 
+export type ServiceMoveReview = {
+  sourceHostId: string;
+  sourceReleaseId: string;
+  edgeHostId: string;
+};
+
 export type ServiceMutationInput = Pick<
   Service,
   | "name"
@@ -137,6 +143,14 @@ export function serviceFromAPI(service: ServiceDocument): Service {
     replicas: service.replicas ?? 1,
     runtimeIntent: service.runtime_intent,
     observation: serviceObservationFromAPI(service.observation),
+    move:
+      "move" in service && service.move
+        ? {
+            sourceHostId: service.move.source_host_id,
+            sourceReleaseId: service.move.source_release_id,
+            edgeHostId: service.move.edge_host_id,
+          }
+        : undefined,
     adapter: service.adapter,
     adapterVersion: service.adapter_version,
     hooks: service.hooks,
@@ -298,6 +312,10 @@ export type ServiceEditResponse =
   operations["service.edit"]["responses"][200]["content"]["application/json"];
 export type ServiceShowResponse =
   operations["service.show"]["responses"][200]["content"]["application/json"];
+export type ServiceMoveRequest =
+  operations["service.move"]["requestBody"]["content"]["application/json"];
+export type ServiceMoveReceipt =
+  operations["service.move"]["responses"][202]["content"]["application/json"];
 export type ServiceRuntimeTaskAccepted =
   operations["service.start"]["responses"][202]["content"]["application/json"];
 

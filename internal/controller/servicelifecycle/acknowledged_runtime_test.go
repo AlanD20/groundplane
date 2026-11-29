@@ -2,6 +2,7 @@ package servicelifecycle
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"slices"
@@ -61,12 +62,15 @@ func TestCaptureAcknowledgedRuntimePreservesReceiptBytesAndRetainedProxy(t *test
 			ReleaseID: retainedReleaseID, ServiceID: serviceID, EnvironmentID: environmentID,
 			Strategy: domain.StrategyBlueGreen, CandidateTarget: domain.WorkloadGreen,
 		},
-		Revision: 84, ReadRevision: revision,
+		Revision:     84,
+		ReadRevision: revision,
 	}
 	captured, err := CaptureAcknowledgedRuntime(
 		context.Background(),
 		reader,
-		testkeyvalue.Versioned[testenvironmentprojection.EnvironmentComposeProjection]{ReadRevision: revision},
+		testkeyvalue.Versioned[testenvironmentprojection.EnvironmentComposeProjection]{
+			ReadRevision: revision,
+		},
 		environmentID,
 		serviceID,
 	)
@@ -79,7 +83,10 @@ func TestCaptureAcknowledgedRuntimePreservesReceiptBytesAndRetainedProxy(t *test
 		t.Fatalf("capture identity = %#v", captured)
 	}
 	if !bytes.Equal(record.Runtime.CurrentArtifact, captured.CurrentArtifact) ||
-		captured.CurrentArtifactID != mustOpenRuntimeArtifact(t, record.Runtime.CurrentArtifact).GetArtifactId() {
+		captured.CurrentArtifactID != mustOpenRuntimeArtifact(
+			t,
+			record.Runtime.CurrentArtifact,
+		).GetArtifactId() {
 		t.Fatal("capture rewrote acknowledged runtime bytes or identity")
 	}
 	retained := new(agentpb.ComposeArtifact)
@@ -90,10 +97,13 @@ func TestCaptureAcknowledgedRuntimePreservesReceiptBytesAndRetainedProxy(t *test
 		t.Fatal("capture rewrote the retained acknowledged artifact")
 	}
 	current := new(agentpb.ComposeArtifact)
-	if proto.Unmarshal(captured.CurrentArtifact, current) != nil || len(current.GetServices()) != 2 ||
+	if proto.Unmarshal(captured.CurrentArtifact, current) != nil ||
+		len(current.GetServices()) != 2 ||
 		!bytes.Contains(current.GetCanonicalYaml(), []byte("attached-after-release")) ||
-		!bytes.Equal(current.GetServices()[1].GetProxyConfigJson(),
-			mustOpenRuntimeArtifact(t, record.Runtime.CurrentArtifact).GetServices()[1].GetProxyConfigJson()) {
+		!bytes.Equal(
+			current.GetServices()[1].GetProxyConfigJson(),
+			mustOpenRuntimeArtifact(t, record.Runtime.CurrentArtifact).GetServices()[1].GetProxyConfigJson(),
+		) {
 		t.Fatal("capture did not preserve acknowledged network, file, or proxy bytes")
 	}
 	for _, used := range reader.revisions {
@@ -149,11 +159,17 @@ func acknowledgedRuntimeFixtureReader(
 		authorityReader: &authorityReader{
 			serving: testreleasequeries.ServingRelease{Intent: domain.Intent{ID: releaseID},
 				ProjectionRevision: 81, IntentRevision: 82, Revision: revision},
-			renders: map[string]testkeyvalue.Versioned[testreleaserender.ReleaseRenderInput]{releaseID: {
-				Record: testreleaserender.ReleaseRenderInput{ReleaseID: releaseID, ServiceID: record.Runtime.ServiceID,
-					EnvironmentID: record.EnvironmentID, CandidateTarget: domain.WorkloadBlue},
-				Revision: 83, ReadRevision: revision,
-			}},
+			renders: map[string]testkeyvalue.Versioned[testreleaserender.ReleaseRenderInput]{
+				releaseID: {
+					Record: testreleaserender.ReleaseRenderInput{
+						ReleaseID:       releaseID,
+						ServiceID:       record.Runtime.ServiceID,
+						EnvironmentID:   record.EnvironmentID,
+						CandidateTarget: domain.WorkloadBlue,
+					},
+					Revision: 83, ReadRevision: revision,
+				},
+			},
 		},
 		runtimes: []testkeyvalue.Versioned[serviceruntimerecord.Record]{{
 			Record: record, Revision: 89, ReadRevision: revision,
@@ -169,7 +185,14 @@ func acknowledgedRuntimeFixture(
 	retainedReleaseID string,
 ) serviceruntimerecord.Record {
 	t.Helper()
-	current, proxyConfig := acknowledgedRuntimeArtifact(t, environmentID, serviceID, releaseID, "blue", true)
+	current, proxyConfig := acknowledgedRuntimeArtifact(
+		t,
+		environmentID,
+		serviceID,
+		releaseID,
+		"blue",
+		true,
+	)
 	runtime := executionplan.CandidateRuntime{
 		ServiceID: serviceID, ReleaseID: releaseID, Target: "blue", CurrentArtifact: current,
 	}
@@ -187,15 +210,26 @@ func acknowledgedRuntimeFixture(
 		EnvironmentID: environmentID,
 		Runtime:       runtime,
 		Source: serviceruntimerecord.Acknowledgement{
-			TaskID: ids.New(ids.KindTask), WorkItemID: ids.New(ids.KindWorkItem), AttemptID: attemptID,
-			Executor: workexecution.Identity{Executor: workexecution.Agent, HostID: ids.New(ids.KindHost),
-				AgentID: ids.New(ids.KindAgent), Generation: 1},
+			TaskID: ids.New(
+				ids.KindTask,
+			), WorkItemID: ids.New(ids.KindWorkItem), AttemptID: attemptID,
+			Executor: workexecution.Identity{
+				Executor:   workexecution.Agent,
+				HostID:     ids.New(ids.KindHost),
+				AgentID:    ids.New(ids.KindAgent),
+				Generation: 1,
+			},
 			Input: workexecution.Input{ID: ids.New(ids.KindPlan), SHA256: strings.Repeat("a", 64)},
-			Checkpoint: workexecution.Checkpoint{AttemptID: attemptID, Sequence: 1, StageID: ids.New(ids.KindStep),
+			Checkpoint: workexecution.Checkpoint{
+				AttemptID: attemptID,
+				Sequence:  1,
+				StageID:   ids.New(ids.KindStep),
 				Evidence: workexecution.Input{
 					ID:     ids.New(ids.KindPlan),
 					SHA256: strings.Repeat("b", 64),
-				}, RecordedAt: at},
+				},
+				RecordedAt: at,
+			},
 			RenderGeneration: 1, AcknowledgedAt: at,
 		},
 	}
@@ -228,13 +262,18 @@ func acknowledgedRuntimeArtifact(
 	yaml := []byte("services:\n  api--" + target + ":\n    image: " + image +
 		"\n    networks: [attached-after-release]\n    configs: [entry-file]\n")
 	artifact := &agentpb.ComposeArtifact{
-		ArtifactId: ids.New(ids.KindConfig), OwnerKind: agentpb.ComposeOwnerKind_COMPOSE_OWNER_KIND_ENVIRONMENT,
+		ArtifactId: ids.New(
+			ids.KindConfig,
+		), OwnerKind: agentpb.ComposeOwnerKind_COMPOSE_OWNER_KIND_ENVIRONMENT,
 		OwnerId: environmentID, ProjectName: "gp-" + strings.ToLower(environmentID),
-		AuthorizedVolumeDir: "/var/lib/groundplane/vol/receipt", CanonicalYaml: yaml,
-		Services: []*agentpb.ComposeService{workload},
+		AuthorizedVolumeDir: "/var/lib/groundplane/vol/" + environmentID,
+		Services:            []*agentpb.ComposeService{workload},
 	}
 	var proxyConfig []byte
 	if proxy {
+		yaml = append(
+			yaml,
+			[]byte("  api--proxy:\n    image: sha256:"+strings.Repeat("c", 64)+"\n")...)
 		var err error
 		proxyConfig, err = serviceproxy.Render(serviceproxy.Configuration{
 			Implementation: serviceproxy.Caddy,
@@ -252,10 +291,23 @@ func acknowledgedRuntimeArtifact(
 			Role:                agentpb.ComposeServiceRole_COMPOSE_SERVICE_ROLE_STABLE_PROXY,
 			ProxyImplementation: agentpb.ServiceProxyImplementation_SERVICE_PROXY_IMPLEMENTATION_CADDY,
 			ExpectedReplicas:    1, ImageReference: "sha256:" + strings.Repeat("c", 64),
-			ExpectedLabels:  []*agentpb.LabelPair{{Key: "com.groundplane.runtime-role", Value: "proxy"}},
+			ExpectedLabels: []*agentpb.LabelPair{
+				{Key: "com.groundplane.runtime-role", Value: "proxy"},
+			},
 			ProxyConfigJson: proxyConfig, ProxyConfigSha256: digest[:],
 		})
 	}
+	planID := ids.New(ids.KindPlan)
+	for _, service := range artifact.Services {
+		service.ExpectedLabels = append([]*agentpb.LabelPair{
+			{Key: "com.groundplane.plan-id", Value: planID},
+			{Key: "com.groundplane.render-generation", Value: "1"},
+		}, service.ExpectedLabels...)
+		slices.SortFunc(service.ExpectedLabels, func(a, b *agentpb.LabelPair) int {
+			return cmp.Compare(a.Key, b.Key)
+		})
+	}
+	artifact.CanonicalYaml = yaml
 	yamlDigest := sha256.Sum256(yaml)
 	artifact.YamlSha256 = yamlDigest[:]
 	value, err := (proto.MarshalOptions{Deterministic: true}).Marshal(artifact)

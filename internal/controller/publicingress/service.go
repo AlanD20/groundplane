@@ -11,7 +11,9 @@ import (
 	"strings"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/common/ingressexecution"
 	"github.com/AlanD20/groundplane/internal/common/jcs"
+	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	edge "github.com/AlanD20/groundplane/internal/core/publicingress"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	storage "github.com/AlanD20/groundplane/internal/infra/etcd/publicingress"
@@ -29,20 +31,61 @@ type Authority interface {
 }
 
 type Capture struct {
-	Input  edge.Input
-	Guards []keyvalue.Condition
+	Input       edge.Input
+	Guards      []keyvalue.Condition
+	PrivateEdge PrivateEdgeCapture
 }
+
+// PrivateEdgeRequest is passed only after rendering the exact reviewed Caddy
+// configuration. Its routes originate from the captured Controller authority.
+type PrivateEdgeRequest struct {
+	HostID       string
+	ReadRevision int64
+	Candidate    ingressexecution.Receipt
+	Predecessor  ingressexecution.Receipt
+	Applied      *storage.Publication
+	Pending      *storage.Publication
+	Routes       []edge.Route
+	Observed     *ingressexecution.PrivateEdgeObservation
+}
+
+// PrivateEdgeCapture reads approved publication and private relay authority
+// at the request revision and returns its durable comparisons.
+type PrivateEdgeCapture func(context.Context, PrivateEdgeRequest) (*ingressexecution.PrivateEdgeUpdate,
+	[]keyvalue.Condition, error)
 
 type Repository interface {
 	Read(context.Context, string) (storage.State, error)
+	ReadAt(context.Context, string, int64) (storage.State, error)
+	ReadMoveRestorationAt(
+		context.Context,
+		storage.State,
+		workexecution.Task,
+		workexecution.Item,
+		int64,
+	) (
+		keyvalue.Versioned[storage.MoveRestoration], error,
+	)
 	CheckClaims(context.Context, storage.State, storage.State) error
-	Replace(context.Context, storage.State, storage.State, []keyvalue.Condition) (storage.State, error)
-	PrepareReplace(context.Context, storage.State, storage.State, []keyvalue.Condition) (workqueue.Change, error)
+	Replace(
+		context.Context,
+		storage.State,
+		storage.State,
+		[]keyvalue.Condition,
+	) (storage.State, error)
+	PrepareReplace(
+		context.Context,
+		storage.State,
+		storage.State,
+		[]keyvalue.Condition,
+	) (workqueue.Change, error)
 }
 
 type Service struct {
-	repository Repository
-	authority  Authority
+	repository   Repository
+	authority    Authority
+	moveEdge     MoveEdgeCapture
+	moveObserver MoveObserver
 }
 
 func New(repository Repository, authority Authority) *Service {
@@ -59,7 +102,11 @@ func (service *Service) Read(ctx context.Context, hostID string) (storage.State,
 	return service.repository.Read(ctx, hostID)
 }
 
-func (service *Service) Preflight(ctx context.Context, hostID string, desired Desired) (Preview, error) {
+func (service *Service) Preflight(
+	ctx context.Context,
+	hostID string,
+	desired Desired,
+) (Preview, error) {
 	state, err := service.Read(ctx, hostID)
 	if err != nil {
 		return Preview{}, err
@@ -72,7 +119,7 @@ func (service *Service) Preflight(ctx context.Context, hostID string, desired De
 		preview.Desired = Desired{}
 		return preview, nil
 	}
-	item, _, err := service.capture(ctx, hostID, state.Revision, desired, state.Applied)
+	item, _, err := service.capture(ctx, state, state.Revision, state.LastIssued+1, desired)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -88,7 +135,11 @@ func (service *Service) Preflight(ctx context.Context, hostID string, desired De
 // PrepareBegin captures a publication and its global hostname claims in
 // the same transaction as the accepted Task and exact Idempotency-Key.
 func (service *Service) PrepareBegin(
-	ctx context.Context, hostID, taskID string, reviewedRevision int64, reviewToken string, desired Desired,
+	ctx context.Context,
+	hostID, taskID string,
+	reviewedRevision int64,
+	reviewToken string,
+	desired Desired,
 ) (storage.Publication, workqueue.Change, error) {
 	if ids.Validate(ids.KindTask, taskID) != nil || len(reviewToken) != 64 {
 		return storage.Publication{}, workqueue.Change{}, errs.New(
@@ -115,7 +166,7 @@ func (service *Service) PrepareBegin(
 	if err := available(state); err != nil {
 		return storage.Publication{}, workqueue.Change{}, err
 	}
-	item, guards, err := service.capture(ctx, hostID, reviewedRevision, desired, state.Applied)
+	item, guards, err := service.capture(ctx, state, reviewedRevision, state.LastIssued+1, desired)
 	if err != nil {
 		return storage.Publication{}, workqueue.Change{}, err
 	}
@@ -124,7 +175,7 @@ func (service *Service) PrepareBegin(
 			"public ingress routing or release changed since review",
 		)
 	}
-	item.TaskID, item.Revision = taskID, state.LastIssued+1
+	item.TaskID = taskID
 	next := state
 	next.LastIssued, next.Pending = item.Revision, &item
 	change, err := service.repository.PrepareReplace(ctx, state, next, guards)
@@ -136,7 +187,10 @@ func (service *Service) PrepareBegin(
 
 // Authorize rechecks the reviewed authority and its guards immediately
 // before dispatch. Queued work must not use an unverified stale upstream.
-func (service *Service) Authorize(ctx context.Context, hostID, taskID string) (storage.State, error) {
+func (service *Service) Authorize(
+	ctx context.Context,
+	hostID, taskID string,
+) (storage.State, error) {
 	state, next, guards, err := service.captureAuthorization(ctx, hostID, taskID)
 	if err != nil {
 		return storage.State{}, err
@@ -169,14 +223,29 @@ func (service *Service) captureAuthorization(
 		return storage.State{}, storage.State{}, nil, err
 	}
 	if state.Pending == nil || state.Pending.TaskID != taskID {
-		return storage.State{}, storage.State{}, nil, conflict("public ingress activation is not pending for this Task")
+		return storage.State{}, storage.State{}, nil, conflict(
+			"public ingress activation is not pending for this Task",
+		)
 	}
 	pending := *state.Pending
-	item, guards, err := service.capture(ctx, hostID, pending.ReviewedRevision, pending.Desired, state.Applied)
+	var item storage.Publication
+	var guards []keyvalue.Condition
+	if state.Move != nil && state.Move.TaskID == taskID {
+		item, guards, err = service.captureMoveCutover(
+			ctx,
+			state,
+			pending.ReviewedRevision,
+			pending.Revision,
+		)
+	} else {
+		item, guards, err = service.capture(ctx, state, pending.ReviewedRevision, pending.Revision, pending.Desired)
+	}
 	if err != nil {
 		return storage.State{}, storage.State{}, nil, err
 	}
-	if item.ReviewToken != pending.ReviewToken || item.Digest != pending.Digest {
+	if item.ReviewToken != pending.ReviewToken || item.Digest != pending.Digest ||
+		item.Revision != pending.Revision ||
+		!equalPrivateEdgeUpdate(item.PrivateEdge, pending.PrivateEdge) {
 		return storage.State{}, storage.State{}, nil, conflict(
 			"public ingress routing or release changed before activation",
 		)
@@ -193,8 +262,9 @@ func (service *Service) Settle(
 	ctx context.Context,
 	hostID, taskID string,
 	receipt storage.Receipt,
+	observation *ingressexecution.PrivateEdgeObservation,
 ) (storage.State, error) {
-	return service.finalize(ctx, hostID, taskID, receipt, promote)
+	return service.finalize(ctx, hostID, taskID, receipt, observation, promote)
 }
 
 // Restore settles a failed activation using independent evidence that the
@@ -204,40 +274,47 @@ func (service *Service) Restore(
 	ctx context.Context,
 	hostID, taskID string,
 	receipt storage.Receipt,
+	observation *ingressexecution.PrivateEdgeObservation,
 ) (storage.State, error) {
-	return service.finalize(ctx, hostID, taskID, receipt, restore)
+	return service.finalize(ctx, hostID, taskID, receipt, observation, restore)
 }
 
 func (service *Service) PrepareSettle(
 	ctx context.Context,
 	hostID, taskID string,
 	receipt storage.Receipt,
+	observation *ingressexecution.PrivateEdgeObservation,
 ) (workqueue.Change, error) {
-	return service.prepareFinalization(ctx, hostID, taskID, receipt, promote)
+	return service.prepareFinalization(ctx, hostID, taskID, receipt, observation, promote)
 }
 
 func (service *Service) PrepareRestore(
 	ctx context.Context,
 	hostID, taskID string,
 	receipt storage.Receipt,
+	observation *ingressexecution.PrivateEdgeObservation,
 ) (workqueue.Change, error) {
-	return service.prepareFinalization(ctx, hostID, taskID, receipt, restore)
+	return service.prepareFinalization(ctx, hostID, taskID, receipt, observation, restore)
 }
 
-func (service *Service) PrepareCancel(ctx context.Context, hostID, taskID string) (workqueue.Change, error) {
-	return service.prepareFinalization(ctx, hostID, taskID, storage.Receipt{}, cancel)
+func (service *Service) PrepareCancel(
+	ctx context.Context,
+	hostID, taskID string,
+) (workqueue.Change, error) {
+	return service.prepareFinalization(ctx, hostID, taskID, storage.Receipt{}, nil, cancel)
 }
 
-type finalization func(storage.State, string, storage.Receipt) (storage.State, bool, error)
+type finalization func(storage.State, string, storage.Receipt, *ingressexecution.PrivateEdgeObservation) (storage.State, bool, error)
 
 func (service *Service) finalize(
-	ctx context.Context, hostID, taskID string, receipt storage.Receipt, update finalization,
+	ctx context.Context, hostID, taskID string, receipt storage.Receipt,
+	observation *ingressexecution.PrivateEdgeObservation, update finalization,
 ) (storage.State, error) {
 	state, err := service.Read(ctx, hostID)
 	if err != nil {
 		return storage.State{}, err
 	}
-	next, changed, err := update(state, taskID, receipt)
+	next, changed, err := update(state, taskID, receipt, observation)
 	if err != nil || !changed {
 		return next, err
 	}
@@ -245,36 +322,61 @@ func (service *Service) finalize(
 }
 
 func (service *Service) prepareFinalization(
-	ctx context.Context, hostID, taskID string, receipt storage.Receipt, update finalization,
+	ctx context.Context, hostID, taskID string, receipt storage.Receipt,
+	observation *ingressexecution.PrivateEdgeObservation, update finalization,
 ) (workqueue.Change, error) {
 	state, err := service.Read(ctx, hostID)
 	if err != nil {
 		return workqueue.Change{}, err
 	}
-	next, changed, err := update(state, taskID, receipt)
+	next, changed, err := update(state, taskID, receipt, observation)
 	if err != nil || !changed {
 		return workqueue.Change{}, err
 	}
 	return service.repository.PrepareReplace(ctx, state, next, nil)
 }
 
-func promote(state storage.State, taskID string, receipt storage.Receipt) (storage.State, bool, error) {
+func promote(state storage.State, taskID string, receipt storage.Receipt,
+	observation *ingressexecution.PrivateEdgeObservation,
+) (storage.State, bool, error) {
 	if state.Applied != nil && state.Applied.TaskID == taskID && *state.Active == receipt {
+		if (state.Applied.PrivateEdge == nil) != (observation == nil) ||
+			observation != nil && !samePrivateEdgeObservation(state.PrivateEdge, observation) {
+			return storage.State{}, false, conflict(
+				"public ingress replay differs from its private edge observation",
+			)
+		}
 		return state, false, nil
 	}
 	if state.Pending == nil || state.Pending.TaskID != taskID || !state.Pending.Authorized ||
-		!state.Pending.Matches(receipt) || state.Active != nil && state.Active.RuntimeID != receipt.RuntimeID {
-		return storage.State{}, false, conflict("public ingress receipt does not match the exact pending activation")
+		!state.Pending.Matches(
+			receipt,
+		) || state.Active != nil && state.Active.RuntimeID != receipt.RuntimeID {
+		return storage.State{}, false, conflict(
+			"public ingress receipt does not match the exact pending activation",
+		)
+	}
+	if err := settleObservation(&state, ingressexecution.Applied, receipt, observation); err != nil {
+		return storage.State{}, false, err
 	}
 	state.Applied, state.Active, state.Pending = state.Pending, &receipt, nil
 	return state, true, nil
 }
 
-func restore(state storage.State, taskID string, receipt storage.Receipt) (storage.State, bool, error) {
+func restore(state storage.State, taskID string, receipt storage.Receipt,
+	observation *ingressexecution.PrivateEdgeObservation,
+) (storage.State, bool, error) {
 	if state.Active == nil || *state.Active != receipt {
-		return storage.State{}, false, conflict("public ingress restoration does not prove the last known good runtime")
+		return storage.State{}, false, conflict(
+			"public ingress restoration does not prove the last known good runtime",
+		)
 	}
 	if state.LastFailedTaskID == taskID {
+		if observation != nil && !samePrivateEdgeObservation(state.PrivateEdge, observation) {
+			return storage.State{}, false, conflict(
+				"public ingress replay differs from its private edge observation",
+			)
+		}
 		return state, false, nil
 	}
 	if state.Pending == nil || state.Pending.TaskID != taskID || !state.Pending.Authorized {
@@ -282,11 +384,19 @@ func restore(state storage.State, taskID string, receipt storage.Receipt) (stora
 			"public ingress restoration does not match the exact pending activation",
 		)
 	}
+	if err := settleObservation(&state, ingressexecution.Restored, receipt, observation); err != nil {
+		return storage.State{}, false, err
+	}
 	state.Pending, state.LastFailedTaskID = nil, taskID
 	return state, true, nil
 }
 
-func cancel(state storage.State, taskID string, _ storage.Receipt) (storage.State, bool, error) {
+func cancel(
+	state storage.State,
+	taskID string,
+	_ storage.Receipt,
+	_ *ingressexecution.PrivateEdgeObservation,
+) (storage.State, bool, error) {
 	if state.LastFailedTaskID == taskID {
 		return state, false, nil
 	}
@@ -297,6 +407,31 @@ func cancel(state storage.State, taskID string, _ storage.Receipt) (storage.Stat
 	}
 	state.Pending, state.LastFailedTaskID = nil, taskID
 	return state, true, nil
+}
+
+func settleObservation(
+	state *storage.State,
+	result ingressexecution.Result,
+	receipt storage.Receipt,
+	observation *ingressexecution.PrivateEdgeObservation,
+) error {
+	edgeReceipt := ingressexecution.Receipt(receipt)
+	proof := ingressexecution.Report{
+		Result:      result,
+		Receipt:     &edgeReceipt,
+		PrivateEdge: observation,
+	}
+	if err := proof.ValidateFor(state.PendingPlan()); err != nil {
+		return err
+	}
+	if observation != nil {
+		state.PrivateEdge = storage.ClonePrivateEdgeObservation(observation)
+	}
+	return nil
+}
+
+func samePrivateEdgeObservation(left, right *ingressexecution.PrivateEdgeObservation) bool {
+	return left != nil && right != nil && *left == *right
 }
 
 func conflict(message string) error { return errs.New(errs.KindStateConflict, message) }
@@ -311,6 +446,11 @@ func existingPublication(state storage.State, taskID string) *storage.Publicatio
 }
 
 func available(state storage.State) error {
+	if state.Move != nil {
+		return conflict(
+			"public ingress is owned by a Service move until its source cleanup settles",
+		)
+	}
 	if state.Pending != nil || state.LastIssued == math.MaxInt64 {
 		return conflict("public ingress has an activation to settle before another change")
 	}
@@ -331,7 +471,7 @@ func equalDesired(left, right Desired) bool {
 }
 
 func (service *Service) capture(
-	ctx context.Context, hostID string, reviewedRevision int64, desired Desired, applied *storage.Publication,
+	ctx context.Context, state storage.State, reviewedRevision, revision int64, desired Desired,
 ) (storage.Publication, []keyvalue.Condition, error) {
 	desired = normalize(desired)
 	if !desired.Enabled {
@@ -345,7 +485,7 @@ func (service *Service) capture(
 			"public ingress addresses or Routes are invalid or repeated",
 		)
 	}
-	if applied != nil && !slices.Equal(applied.Desired.Addresses, desired.Addresses) {
+	if state.Applied != nil && !slices.Equal(state.Applied.Desired.Addresses, desired.Addresses) {
 		return storage.Publication{}, nil, conflict(
 			"public ingress requires confirmed listener withdrawal before changing addresses",
 		)
@@ -353,11 +493,11 @@ func (service *Service) capture(
 	if service.authority == nil {
 		return storage.Publication{}, nil, conflict("public ingress authority is unavailable")
 	}
-	source, err := service.authority.Capture(ctx, hostID, desired)
+	source, err := service.authority.Capture(ctx, state.HostID, desired)
 	if err != nil {
 		return storage.Publication{}, nil, err
 	}
-	guards, err := validateCapture(hostID, desired, source)
+	guards, err := validateCapture(state.HostID, desired, source)
 	if err != nil {
 		return storage.Publication{}, nil, err
 	}
@@ -370,16 +510,29 @@ func (service *Service) capture(
 		return storage.Publication{}, nil, errs.Wrap(errs.KindInternal, err)
 	}
 	item := storage.Publication{
-		Desired: desired, Configuration: configuration, Digest: storage.Digest(configuration),
+		Desired: desired, Configuration: configuration, Digest: storage.Digest(configuration), Revision: revision,
 		Claims: claimsFor(plan.Routes), ReviewedRevision: reviewedRevision,
 	}
+	privateReview, err := capturePrivateEdge(ctx, state, item, source, plan.Routes)
+	if err != nil {
+		return storage.Publication{}, nil, err
+	}
+	if privateReview != nil {
+		item.PrivateEdge = privateReview.Update
+		source.Guards = append(slices.Clone(source.Guards), privateReview.Guards...)
+		guards, err = validateCapture(state.HostID, desired, source)
+		if err != nil {
+			return storage.Publication{}, nil, err
+		}
+	}
 	review, err := json.Marshal(struct {
-		HostID   string
-		Revision int64
-		Desired  Desired
-		Routes   []edge.Route
-		Digest   string
-	}{hostID, reviewedRevision, desired, plan.Routes, item.Digest})
+		HostID      string
+		Revision    int64
+		Desired     Desired
+		Routes      []edge.Route
+		Digest      string
+		PrivateEdge *privateEdgeReview `json:"PrivateEdge,omitempty"`
+	}{state.HostID, reviewedRevision, desired, plan.Routes, item.Digest, privateReview})
 	if err != nil {
 		return storage.Publication{}, nil, errs.Wrap(errs.KindInternal, err)
 	}
@@ -391,7 +544,10 @@ func claimsFor(routes []edge.Route) []storage.Claim {
 	var claims []storage.Claim
 	for _, route := range routes {
 		if len(claims) == 0 || claims[len(claims)-1].Hostname != route.Source.Host {
-			claims = append(claims, storage.Claim{Hostname: route.Source.Host, EnvironmentID: route.EnvironmentID})
+			claims = append(
+				claims,
+				storage.Claim{Hostname: route.Source.Host, EnvironmentID: route.EnvironmentID},
+			)
 		}
 	}
 	return claims
@@ -408,7 +564,9 @@ func validateCapture(hostID string, desired Desired, source Capture) ([]keyvalue
 	slices.Sort(routeIDs)
 	if hostID != input.HostID || !slices.Equal(desired.Addresses, addresses) ||
 		!slices.Equal(desired.RouteIDs, routeIDs) || len(source.Guards) == 0 {
-		return nil, conflict("public ingress authority did not capture the exact Host, Routes and listener bindings")
+		return nil, conflict(
+			"public ingress authority did not capture the exact Host, Routes and listener bindings",
+		)
 	}
 	guards := make([]keyvalue.Condition, 0, len(source.Guards))
 	seen := make(map[string]keyvalue.Condition, len(source.Guards))

@@ -2,9 +2,9 @@ package agent
 
 import (
 	"context"
-	"github.com/AlanD20/groundplane/internal/agent/containerterminal"
 	"time"
 
+	"github.com/AlanD20/groundplane/internal/agent/containerterminal"
 	"github.com/AlanD20/groundplane/internal/common/agentprotocol"
 	"github.com/AlanD20/groundplane/internal/common/attachexecution"
 	"github.com/AlanD20/groundplane/internal/common/backupconfigtransfer"
@@ -22,19 +22,8 @@ func (c *Client) runSession(
 	if err := ctx.Err(); err != nil {
 		return false, nil
 	}
-	if c.resolverExecutor == nil || c.backingExecutor == nil || c.backupExecutor == nil || c.removalRecovery == nil ||
-		c.lifecycleExecutor == nil ||
-		c.releaseExecutor == nil ||
-		c.releaseRecoveryExecutor == nil ||
-		c.scriptExecutor == nil ||
-		c.hierarchyExecutor == nil ||
-		c.attachRemovalExecutor == nil ||
-		c.attachProvisionExecutor == nil ||
-		c.volumeExecutor == nil ||
-		c.networkExecutor == nil ||
-		c.componentExecutor == nil ||
-		c.entryExecutor == nil {
-		return false, errs.New(errs.KindInternal, "native Release executor is not configured")
+	if err := c.requireNativeExecutors(); err != nil {
+		return false, err
 	}
 	if err := c.processOwnership.Check(); err != nil {
 		return false, err
@@ -142,7 +131,13 @@ func (c *Client) runSession(
 		return agentChannelTransportResult(ctx, err, "agent: send readiness", false)
 	}
 	if staging != nil {
-		if err := stream.Send(&agentpb.AgentMessage{Payload: &agentpb.AgentMessage_BackupStagingInventory{BackupStagingInventory: proto.CloneOf(staging.inventory)}}); err != nil {
+		if err := stream.Send(
+			&agentpb.AgentMessage{
+				Payload: &agentpb.AgentMessage_BackupStagingInventory{
+					BackupStagingInventory: proto.CloneOf(staging.inventory),
+				},
+			},
+		); err != nil {
 			return agentChannelTransportResult(ctx, err, "agent: send startup staging inventory", false)
 		}
 	}
@@ -231,6 +226,22 @@ func (c *Client) runSession(
 				return agentChannelTransportResult(ctx, err, "agent: deliver workload image result", received)
 			}
 		case sessionReadiness:
+			if remote, leaf := dueRemoteCertificateRenewal(connection, c.logger); remote != nil &&
+				localExecutionQuiescent(
+					streamCtx,
+					releases,
+					c.processOwnership,
+					images,
+					observations,
+					monitoring,
+					backingAccess,
+					dnsChecks,
+					edgeChecks,
+					terminals,
+					c.executionQuiescence,
+				) && remote.rotate(streamCtx, leaf, c.logger) {
+				return true, nil // Reconnect at idle to confirm the durable replacement.
+			}
 			if err := c.sendReady(stream); err != nil {
 				return agentChannelTransportResult(ctx, err, "agent: send readiness", false)
 			}
@@ -372,7 +383,11 @@ func (c *Client) runSession(
 				if staging == nil || !staging.ready || staging.reinspect.Load() {
 					return false, errs.New(errs.KindStateConflict, "Backup recovery requires reconciled staging")
 				}
-				if err := releases.submitBackupRecovery(assignment, c.availableWorkCapacity(), staging.runtime); err != nil {
+				if err := releases.submitBackupRecovery(
+					assignment,
+					c.availableWorkCapacity(),
+					staging.runtime,
+				); err != nil {
 					return false, err
 				}
 				receiveNext(streamCtx, stream, received)
@@ -409,6 +424,13 @@ func (c *Client) runSession(
 			}
 			if assignment := result.message.GetRemoteImageAssignment(); assignment != nil {
 				if err := releases.submitRemoteImage(assignment, c.availableWorkCapacity(), native); err != nil {
+					return false, err
+				}
+				receiveNext(streamCtx, stream, received)
+				continue
+			}
+			if assignment := result.message.GetPrivateOriginAssignment(); assignment != nil {
+				if err := releases.submitPrivateOrigin(assignment, c.availableWorkCapacity(), native); err != nil {
 					return false, err
 				}
 				receiveNext(streamCtx, stream, received)
@@ -484,7 +506,13 @@ func (c *Client) runSession(
 				receiveNext(streamCtx, stream, received)
 				continue
 			}
-			if handled, err := handleTelemetryRead(streamCtx, stream, result.message, observations, monitoring); handled {
+			if handled, err := handleTelemetryRead(
+				streamCtx,
+				stream,
+				result.message,
+				observations,
+				monitoring,
+			); handled {
 				if err != nil {
 					return agentChannelTransportResult(ctx, err, "agent: receive runtime telemetry", true)
 				}

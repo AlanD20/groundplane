@@ -154,11 +154,23 @@ ordinary configuration mutations remain blocked until that transition.
 
 New opt-in listener and remote Agent settings live in companion configuration
 files. Older binaries read the primary configuration without those settings.
-Qualification of a software update on an existing host leaves the new features
-disabled. Before enabling them, verify which new Task and runtime records the
-predecessor can read. A successful rollback before activation does not qualify
-a rollback after scoped Runners, public ingress or remote placement have
-published state.
+Qualify the upgrade from the exact installed predecessor with the new features
+disabled. Use coordinated **All** preparation and activation for the matching
+Controller, Agent and Console when the API or Agent messages change. An in-place
+activation preserves the existing etcd data, workloads, routing and held
+application connections. After qualification, enable the features separately.
+Before enabling Move, account for unresolved Environment Work admitted by the
+predecessor.
+
+The first incompatible write ends the binary rollback window. Accepting a Move
+Task already writes the new `move` action before preparing workload effects.
+Private-origin Work and private-edge ingress publications can introduce
+incompatible records independently. The predecessor at `b8dbba211` rejects
+those records even with matching storage and channel version numbers. After
+that boundary, recover with software that understands the saved records or use
+a qualified data-preserving migration. Keep the existing installation and its
+Work history intact during recovery. Apply the same predecessor-readability
+check before enabling scoped Runner state.
 
 ## Failure and interruption
 

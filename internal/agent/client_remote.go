@@ -28,8 +28,12 @@ type RemoteChannel struct {
 	ControllerName      string
 	Roots               *x509.CertPool
 	EnrollmentAuthority *x509.Certificate
-	Certificate         tls.Certificate `json:"-"`
 	Identity            remotehost.Identity
+	RenewStateDirectory string
+
+	// LoadCertificate supplies the current local key pair at startup and on
+	// each TLS handshake.
+	LoadCertificate func() (tls.Certificate, error) `json:"-"`
 }
 
 func NewRemoteClient(remote RemoteChannel, volumeRoot string, logger *slog.Logger,
@@ -37,15 +41,19 @@ func NewRemoteClient(remote RemoteChannel, volumeRoot string, logger *slog.Logge
 	host, rawPort, err := net.SplitHostPort(remote.Endpoint)
 	port, portErr := strconv.ParseUint(rawPort, 10, 16)
 	if err != nil || portErr != nil || host == "" || port == 0 || !remote.Identity.Valid() ||
-		remote.Roots == nil || remote.EnrollmentAuthority == nil ||
-		strings.TrimSpace(remote.ControllerName) != remote.ControllerName || remote.ControllerName == "" ||
-		len(remote.Certificate.Certificate) == 0 || remote.Certificate.PrivateKey == nil {
+		remote.Roots == nil || remote.EnrollmentAuthority == nil || remote.LoadCertificate == nil ||
+		remote.RenewStateDirectory == "" ||
+		strings.TrimSpace(remote.ControllerName) != remote.ControllerName || remote.ControllerName == "" {
 		return nil, errs.New(
 			errs.KindValidationFailed,
 			"Remote Agent requires a Controller endpoint, TLS credentials, and enrolled identity",
 		)
 	}
-	if err := VerifyRemoteCredential(remote.Certificate, remote.EnrollmentAuthority, remote.Identity); err != nil {
+	bootstrap := remote.LoadCertificate
+	remote.LoadCertificate = func() (tls.Certificate, error) {
+		return SelectedRemoteCertificate(remote.RenewStateDirectory, remote.Identity, bootstrap)
+	}
+	if _, err := remote.currentCertificate(); err != nil {
 		return nil, err
 	}
 	client, err := newClient(remote.Identity.AgentID, volumeRoot, logger, logReader)
@@ -53,17 +61,44 @@ func NewRemoteClient(remote RemoteChannel, volumeRoot string, logger *slog.Logge
 		return nil, err
 	}
 	client.remoteHostID = remote.Identity.HostID
-	security := credentials.NewTLS(&tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		ServerName:   remote.ControllerName,
-		RootCAs:      remote.Roots.Clone(),
-		Certificates: []tls.Certificate{remote.Certificate},
-	})
+	security := credentials.NewTLS(remote.clientTLS())
 	endpoint := remote.Endpoint
+	renewal := &remoteCertificateRenewal{
+		remote: remote, store: remoteCertificateStore{directory: remote.RenewStateDirectory, identity: remote.Identity},
+	}
 	client.connect = func(ctx context.Context, _ string) (agentStream, io.Closer, error) {
-		return connectRemoteGRPC(ctx, endpoint, security)
+		return connectRemoteGRPC(ctx, endpoint, security, renewal)
 	}
 	return client, nil
+}
+
+func (remote RemoteChannel) clientTLS() *tls.Config {
+	return &tls.Config{
+		MinVersion: tls.VersionTLS13,
+		ServerName: remote.ControllerName,
+		RootCAs:    remote.Roots.Clone(),
+		GetClientCertificate: func(request *tls.CertificateRequestInfo) (*tls.Certificate, error) {
+			certificate, err := remote.currentCertificate()
+			if err != nil {
+				return nil, err
+			}
+			if err := request.SupportsCertificate(certificate); err != nil {
+				return nil, errs.Wrap(errs.KindValidationFailed, err)
+			}
+			return certificate, nil
+		},
+	}
+}
+
+func (remote RemoteChannel) currentCertificate() (*tls.Certificate, error) {
+	certificate, err := remote.LoadCertificate()
+	if err != nil {
+		return nil, err
+	}
+	if err := VerifyRemoteCredential(certificate, remote.EnrollmentAuthority, remote.Identity); err != nil {
+		return nil, err
+	}
+	return &certificate, nil
 }
 
 // VerifyRemoteCredential checks the expected durable identity before any dial.
@@ -99,6 +134,7 @@ func connectRemoteGRPC(
 	ctx context.Context,
 	endpoint string,
 	security credentials.TransportCredentials,
+	renewal *remoteCertificateRenewal,
 ) (agentStream, io.Closer, error) {
 	connection, err := grpc.NewClient(
 		"passthrough:///groundplane-remote-agent",
@@ -121,5 +157,5 @@ func connectRemoteGRPC(
 		_ = connection.Close()
 		return nil, nil, err
 	}
-	return stream, connection, nil
+	return stream, &remoteAgentConnection{ClientConn: connection, renewal: renewal}, nil
 }

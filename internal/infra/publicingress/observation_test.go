@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/AlanD20/groundplane/internal/common/jcs"
 )
 
 func TestObservationRequiresExactSettledAndReadyRuntime(t *testing.T) {
@@ -85,6 +87,117 @@ func TestObservationRequiresExactSettledAndReadyRuntime(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSameConfigurationPublishesNewReceiptOnlyAfterProbe(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		ready       bool
+		interrupted bool
+	}{
+		{name: "prepared and committed", ready: true},
+		{name: "rejected during preparation"},
+		{name: "interrupted before commit", interrupted: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root, err := os.OpenRoot(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			if err := root.Chmod(".", 0o700); err != nil {
+				t.Fatal(err)
+			}
+			current := Configuration{RuntimeID: strings.Repeat("a", 64), Revision: 1, JSON: []byte(`{"routes":[]}`)}
+			prior, err := Describe(current)
+			if err != nil {
+				t.Fatal(err)
+			}
+			next := current
+			next.Revision++
+			candidate, err := Describe(next)
+			if err != nil {
+				t.Fatal(err)
+			}
+			runtime := &revisionProbeRuntime{
+				observationRuntime: observationRuntime{t: t, expected: prior, loaded: current.JSON},
+			}
+			store, err := New(root.Name(), runtime)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeObservationFixture(t, store, current.JSON, nil, prior, Receipt{}, false, false)
+			load := func() activation {
+				t.Helper()
+				raw, found, err := (&stateDirectory{root: root}).read(stateFilename, maximumStateBytes)
+				if err != nil || !found {
+					t.Fatalf("activation state unavailable: %v", err)
+				}
+				state, err := jcs.Decode[activation](raw)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return state
+			}
+			applyCtx, cancelApply := context.WithCancel(t.Context())
+			defer cancelApply()
+			store.candidateReady = func(ctx context.Context, wanted Receipt) error {
+				state := load()
+				if wanted != candidate || state.Current.Receipt != prior || state.Candidate == nil ||
+					state.Candidate.Receipt != wanted {
+					t.Fatal("new receipt was not staged with its intact predecessor before probing")
+				}
+				if test.interrupted {
+					cancelApply()
+					return ctx.Err()
+				}
+				if !test.ready {
+					return conflict("fixture private edge has withdrawn the candidate")
+				}
+				return nil
+			}
+			observed, err := store.Apply(applyCtx, prior, next)
+			if (err == nil) != test.ready || test.ready && observed != candidate {
+				t.Fatalf("same configuration produced receipt %v, error %v", observed, err)
+			}
+			state := load()
+			want := prior
+			if test.ready {
+				want = candidate
+			}
+			if (state.Candidate != nil) != test.interrupted || state.Current.Receipt != want {
+				t.Fatal("journal committed a receipt that was not proven ready")
+			}
+			runtime.probe = func(wanted Receipt) error {
+				if wanted != want || load().Current.Receipt != want {
+					t.Fatal("live readiness checked an uncommitted private publication")
+				}
+				return nil
+			}
+			if observed, err := store.Recover(t.Context(), prior, candidate); err != nil || observed != want {
+				t.Fatalf("same-byte recovery observed receipt %v, error %v", observed, err)
+			}
+			if state := load(); state.Candidate != nil || state.Current.Receipt != want {
+				t.Fatal("same-byte recovery did not settle the exact durable receipt")
+			}
+		})
+	}
+}
+
+type revisionProbeRuntime struct {
+	observationRuntime
+	probe func(Receipt) error
+}
+
+func (runtime *revisionProbeRuntime) Ready(_ context.Context, receipt Receipt) error {
+	return runtime.probe(receipt)
+}
+
+func (runtime *revisionProbeRuntime) Quiescent(_ context.Context, id string) error {
+	if id != runtime.expected.RuntimeID {
+		runtime.t.Fatalf("recovery observed the wrong runtime %q", id)
+	}
+	return nil
 }
 
 func writeObservationFixture(

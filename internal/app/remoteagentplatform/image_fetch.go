@@ -6,7 +6,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/registryimages"
 )
 
-func ConfigureImageFetch(client *agent.Client, journal remotefetchruntime.Journal) error {
+func configureImageFetch(client *agent.Client, journal remotefetchruntime.Journal) error {
 	executor, err := remotefetchruntime.New(journal, registryimages.Local{})
 	if err != nil {
 		return err

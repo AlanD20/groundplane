@@ -13,12 +13,15 @@ func ReleaseOperationKind(action workexecution.Action) (domain.OperationKind, er
 	switch action {
 	case workexecution.ActionApply:
 		return domain.OperationBlueprintApply, nil
-	case workexecution.ActionDeploy:
+	case workexecution.ActionDeploy, workexecution.ActionMove:
 		return domain.OperationDeploy, nil
 	case workexecution.ActionRollback:
 		return domain.OperationRollback, nil
 	default:
-		return "", errs.New(errs.KindValidationFailed, "Task action does not authorize a Service release")
+		return "", errs.New(
+			errs.KindValidationFailed,
+			"Task action does not authorize a Service release",
+		)
 	}
 }
 
@@ -38,7 +41,10 @@ func ServiceRolloutKey(environmentID, taskID, workItemID string) string {
 // MatchesWork validates provenance as well as ordinary input ownership. Direct
 // Deploy/Rollback retain their authored projection identity; Apply must own the
 // projection it accepted. None reads a desired head to fill missing input.
-func (capture ServiceRolloutCapture) MatchesWork(task workexecution.Task, item workexecution.Item) error {
+func (capture ServiceRolloutCapture) MatchesWork(
+	task workexecution.Task,
+	item workexecution.Item,
+) error {
 	render, err := OpenServiceRolloutCapture(capture)
 	if err != nil {
 		return err
@@ -47,9 +53,13 @@ func (capture ServiceRolloutCapture) MatchesWork(task workexecution.Task, item w
 		item.TaskID != task.ID || item.Operation != workexecution.Release ||
 		capture.TaskID != task.ID || capture.WorkItemID != item.ID || capture.Scope != task.Scope ||
 		capture.Placement != item.Placement || render.ServiceID != item.TargetID ||
-		!capture.CreatedAt.Equal(item.CreatedAt) || item.AttemptNumber == 0 && !capture.Deadline.Equal(item.Deadline) ||
+		!capture.CreatedAt.Equal(item.CreatedAt) ||
+		item.AttemptNumber == 0 && !capture.Deadline.Equal(item.Deadline) ||
 		capture.Deadline.After(task.Deadline) {
-		return errs.New(errs.KindStateConflict, "Service rollout belongs to another Task action, work item or host")
+		return errs.New(
+			errs.KindStateConflict,
+			"Service rollout belongs to another Task action, work item or host",
+		)
 	}
 	// Captured input keeps its original budget. An operation-authorized Retry
 	// may extend the item's scheduling deadline, never replace this capture.

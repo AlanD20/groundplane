@@ -29,7 +29,10 @@ type Executor struct {
 
 func NewExecutor(journal *agentworkjournal.Journal, host Host) (*Executor, error) {
 	if journal == nil || host == nil {
-		return nil, errs.New(errs.KindInternal, "public ingress requires a Host runtime and Agent journal")
+		return nil, errs.New(
+			errs.KindInternal,
+			"public ingress requires a Host runtime and Agent journal",
+		)
 	}
 	return &Executor{journal: journal, host: host}, nil
 }
@@ -41,7 +44,10 @@ func (executor *Executor) Run(
 	exchange Exchange,
 ) error {
 	if ctx == nil || exchange == nil {
-		return errs.New(errs.KindInternal, "public ingress requires an authenticated Agent exchange")
+		return errs.New(
+			errs.KindInternal,
+			"public ingress requires an authenticated Agent exchange",
+		)
 	}
 	if err := ingressexecution.ValidateAssignment(attempt, plan); err != nil {
 		return err
@@ -73,7 +79,7 @@ func (executor *Executor) Run(
 		}
 		report, err = action(effect, plan)
 		cancel()
-		if err != nil || !validResult(plan, report) {
+		if err != nil || report.ValidateFor(plan) != nil {
 			report = ingressexecution.Report{Result: ingressexecution.Uncertain}
 		}
 	}
@@ -85,19 +91,4 @@ func (executor *Executor) Run(
 		return err
 	}
 	return executor.journal.SettleTerminalDelivery(ctx, attempt.ID)
-}
-
-func validResult(plan ingressexecution.Plan, report ingressexecution.Report) bool {
-	if report.Validate() != nil {
-		return false
-	}
-	switch report.Result {
-	case ingressexecution.Applied:
-		return report.Receipt.Revision == plan.Revision && report.Receipt.Digest == plan.Digest &&
-			(plan.Predecessor == nil || report.Receipt.RuntimeID == plan.Predecessor.RuntimeID)
-	case ingressexecution.Restored:
-		return plan.Predecessor != nil && *report.Receipt == *plan.Predecessor
-	default:
-		return true
-	}
 }

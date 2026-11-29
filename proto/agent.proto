@@ -321,6 +321,38 @@ message PublicIngressReceipt {
   string digest = 3;
 }
 
+message PrivateOriginRoute {
+  bytes token = 1;
+  uint64 revision = 2;
+  string host = 3;
+  string path = 4;
+  string release_id = 5;
+  string proxy_digest = 6;
+  string workload = 7;
+  bool serving = 8;
+}
+
+message PrivateEdgePublication {
+  PublicIngressReceipt capture = 1;
+  string route_key = 2;
+  reserved 3;
+  PrivateOriginRoute origin = 4;
+  string endpoint = 5;
+  string origin_name = 6;
+  bytes origin_spki = 7;
+}
+
+message PrivateEdgeManifest {
+  uint64 generation = 1;
+  repeated PrivateEdgePublication publications = 2;
+}
+
+message PrivateEdgeUpdate {
+  uint64 previous_generation = 1;
+  string previous_digest = 2;
+  PrivateEdgeManifest manifest = 3;
+}
+
 message PublicIngressAssignment {
   WorkAttemptIdentity attempt = 1;
   string host_id = 2;
@@ -330,6 +362,7 @@ message PublicIngressAssignment {
   repeated string addresses = 6;
   bytes configuration = 7;
   PublicIngressReceipt predecessor = 8;
+  PrivateEdgeUpdate private_edge = 9;
 }
 
 enum PublicIngressOutcome {
@@ -339,13 +372,56 @@ enum PublicIngressOutcome {
   PUBLIC_INGRESS_OUTCOME_UNCERTAIN = 3;
 }
 
+// A present empty observation witnesses absence of the private edge manifest.
+message PrivateEdgeObservation {
+  uint64 generation = 1;
+  string digest = 2;
+}
+
 message PublicIngressResultRequest {
   WorkAttemptIdentity attempt = 1;
   PublicIngressOutcome outcome = 2;
   PublicIngressReceipt receipt = 3;
+  PrivateEdgeObservation private_edge = 4;
 }
 
 message PublicIngressResultAck {
+  WorkAttemptIdentity attempt = 1;
+  WorkInputReference evidence = 2;
+  string outcome = 3;
+  google.protobuf.Timestamp started_at = 4;
+  google.protobuf.Timestamp finished_at = 5;
+}
+
+message PrivateOriginManifest {
+  uint64 generation = 1;
+  repeated PrivateOriginRoute routes = 2;
+}
+
+message PrivateOriginAssignment {
+  WorkAttemptIdentity attempt = 1;
+  string host_id = 2;
+  string task_id = 3;
+  string environment_id = 4;
+  string service_id = 5;
+  string release_id = 6;
+  PrivateEdgeObservation previous = 7;
+  PrivateOriginManifest manifest = 8;
+  string origin_address = 9;
+  string origin_name = 10;
+  bytes origin_spki = 11;
+  PrivateOriginRoute added = 12;
+  string previous_runtime_id = 13;
+}
+
+message PrivateOriginResultRequest {
+  WorkAttemptIdentity attempt = 1;
+  PublicIngressOutcome outcome = 2;
+  PrivateEdgeObservation observation = 3;
+  string runtime_id = 4;
+}
+
+message PrivateOriginResultAck {
   WorkAttemptIdentity attempt = 1;
   WorkInputReference evidence = 2;
   string outcome = 3;
@@ -1041,11 +1117,22 @@ message ReleaseWorkRolling {
   repeated RollingReplica retained = 4;
 }
 
-// AgentChannel is the one authenticated bidirectional stream. The Agent
+// AgentChannel carries the authenticated bidirectional work stream. The Agent
 // sends Authenticate as the first message and keeps the stream open for the
 // life of the process, reconnecting with exponential backoff on drop.
 service AgentChannel {
   rpc Connect(stream AgentMessage) returns (stream ControllerMessage);
+  // Only the remote mTLS listener implements renewal. The active certificate
+  // identifies the enrollment and the replacement is confirmed on Connect.
+  rpc RenewCertificate(RenewCertificateRequest) returns (RenewCertificateResponse);
+}
+
+message RenewCertificateRequest {
+  bytes csr_der = 1;
+}
+
+message RenewCertificateResponse {
+  bytes certificate_der = 1;
 }
 
 message Authenticate {
@@ -1170,12 +1257,20 @@ message AgentMessage {
     ExecutionQuiescenceResult execution_quiescence_result = 115;
     PublicIngressResultRequest public_ingress_result_request = 116;
     RemoteImageResultRequest remote_image_result_request = 117;
+    PrivateOriginResultRequest private_origin_result_request = 118;
   }
 }
 
 message ExecutionQuiescenceResult {
   string request_id = 1;
   bool quiescent = 2;
+}
+
+// Public TLS identity of the configured destination origin. No key or trust material.
+message PrivateOriginPeer {
+  string address = 1;
+  string dns_name = 2;
+  bytes spki = 3;
 }
 
 message Ready {
@@ -1188,6 +1283,8 @@ message Ready {
   BuildProvenance source = 7; // exact immutable binary build provenance, when recorded
   bool public_ingress_ready = 8; // exact Host has a provisioned public ingress executor
   bool remote_image_ready = 9; // Agent accepts digest-only public image Fetch
+  bool private_origin_ready = 10; // Host has a provisioned destination private origin executor
+  PrivateOriginPeer private_origin_peer = 11;
 }
 
 message BuildProvenance {
@@ -1255,6 +1352,7 @@ message ServiceObservationTarget {
   string component_id = 14; // required only for an acknowledged Component singleton
   string compose_project = 15; // required only for a Component; exact captured Compose project
   ServiceProxyImplementation proxy_implementation = 16;
+  string proxy_address = 17; // optional exact private IPv4 on the acknowledged proxy
 }
 
 message ServiceWorkloadObservation {
@@ -1680,6 +1778,8 @@ message ControllerMessage {
     PublicIngressResultAck public_ingress_result_ack = 140;
     RemoteImageAssignment remote_image_assignment = 141;
     RemoteImageResultAck remote_image_result_ack = 142;
+    PrivateOriginAssignment private_origin_assignment = 143;
+    PrivateOriginResultAck private_origin_result_ack = 144;
   }
 }
 

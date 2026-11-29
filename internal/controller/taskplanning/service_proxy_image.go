@@ -1,13 +1,15 @@
 package taskplanning
 
 import (
+	"runtime"
+	"slices"
+
 	componentsdk "github.com/AlanD20/groundplane-component-sdk/component"
 	"github.com/AlanD20/groundplane/internal/common/serviceproxy"
 	releasedomain "github.com/AlanD20/groundplane/internal/core/release"
 	releaserender "github.com/AlanD20/groundplane/internal/infra/etcd/releaserender"
 
 	"github.com/AlanD20/groundplane/pkg/errs"
-	"runtime"
 )
 
 // EnableServiceProxyImages supplies the two closed compiled image assets.
@@ -18,19 +20,56 @@ func (resolver *TaskPlanResolver) EnableServiceProxyImages(caddy, envoy componen
 		return errs.New(errs.KindInternal, "compiled Service proxy image selection is invalid")
 	}
 	images := make(map[serviceproxy.Implementation]*releasedomain.ProxyImage, 2)
-	for implementation, image := range map[serviceproxy.Implementation]componentsdk.OCIImage{
+	catalog := map[serviceproxy.Implementation]componentsdk.OCIImage{
 		serviceproxy.Caddy: caddy, serviceproxy.Envoy: envoy,
-	} {
-		platform, _, found := image.Select(runtime.GOOS, runtime.GOARCH)
+	}
+	for implementation, image := range catalog {
+		asset, found := selectServiceProxyImage(image, runtime.GOOS, runtime.GOARCH, "")
 		if !found {
 			return errs.New(errs.KindInternal, "compiled Service proxy image is unavailable for this host")
 		}
-		images[implementation] = &releasedomain.ProxyImage{
-			Repository: image.Repository, IndexDigest: image.IndexDigest, Platform: platform, SelectedTag: image.Tag,
-		}
+		images[implementation] = &asset
+		image.Platforms = slices.Clone(image.Platforms)
+		catalog[implementation] = image
 	}
 	resolver.serviceProxyImages = images
+	resolver.serviceProxyCatalog = catalog
 	return nil
+}
+
+// SelectServiceProxyImageForPlatform selects only the compiled asset for the
+// Environment's stable proxy implementation and its selected Agent platform.
+func (resolver *TaskPlanResolver) SelectServiceProxyImageForPlatform(implementation serviceproxy.Implementation,
+	osName, architecture, variant string,
+) (releasedomain.ProxyImage, error) {
+	if resolver != nil {
+		asset, found := selectServiceProxyImage(
+			resolver.serviceProxyCatalog[implementation],
+			osName,
+			architecture,
+			variant,
+		)
+		if found {
+			return asset, nil
+		}
+	}
+	return releasedomain.ProxyImage{}, errs.New(
+		errs.KindStateConflict,
+		"compiled Service proxy image is unavailable for the selected Host",
+	)
+}
+
+func selectServiceProxyImage(image componentsdk.OCIImage, osName, architecture, variant string,
+) (releasedomain.ProxyImage, bool) {
+	platform, _, found := image.Select(osName, architecture)
+	if !found || platform.Variant != variant &&
+		!(architecture == "arm64" && (variant == "" || variant == "v8") &&
+			(platform.Variant == "" || platform.Variant == "v8")) {
+		return releasedomain.ProxyImage{}, false
+	}
+	return releasedomain.ProxyImage{
+		Repository: image.Repository, IndexDigest: image.IndexDigest, Platform: platform, SelectedTag: image.Tag,
+	}, true
 }
 
 // PrepareReleaseProxyImage freezes image selection before ledger staging.

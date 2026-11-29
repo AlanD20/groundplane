@@ -131,6 +131,10 @@ func (repository *Repository) PrepareAcceptedTaskPromotion(
 		return Change{}, err
 	}
 	change.Conditions = append(change.Conditions, dependencyGuard.Conditions...)
+	if prepared.Scope.EnvironmentID != "" {
+		claim := workexecution.Claim{ScopeID: prepared.Scope.EnvironmentID}
+		change.Conditions = append(change.Conditions, keyvalue.Condition{Key: TaskReservationKey(claim)})
+	}
 	for _, item := range initial {
 		part, err := prepareItemCreation(item)
 		if err != nil {

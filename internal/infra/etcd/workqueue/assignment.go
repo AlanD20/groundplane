@@ -32,16 +32,21 @@ type Assignment struct {
 // before committing; this function neither reads feature state nor runs effects.
 func PrepareAssignment(request Assignment) (Change, workexecution.Attempt, error) {
 	if request.DecisionOnly {
-		return Change{}, workexecution.Attempt{}, invalid("Controller decision cannot acquire an execution slot")
+		return Change{}, workexecution.Attempt{}, invalid(
+			"Controller decision cannot acquire an execution slot",
+		)
 	}
-	if request.Task.Task.Stop != nil && request.Direction == workexecution.Forward {
+	if request.Task.Task.Stop != nil && request.Direction == workexecution.Forward &&
+		!workexecution.MoveDiscardGranted(request.Task.Task, request.Item.Item) {
 		return Change{}, workexecution.Attempt{}, errs.New(
 			errs.KindStateConflict,
 			"task no longer permits forward execution",
 		)
 	}
 	if request.Item.Revision <= 0 || request.Executor.Revision <= 0 || request.QueueRevision <= 0 {
-		return Change{}, workexecution.Attempt{}, invalid("assignment requires versioned execution state")
+		return Change{}, workexecution.Attempt{}, invalid(
+			"assignment requires versioned execution state",
+		)
 	}
 	executor := request.Executor.Record
 	if err := executor.Validate(); err != nil {
@@ -66,7 +71,10 @@ func PrepareAssignment(request Assignment) (Change, workexecution.Attempt, error
 	if err != nil {
 		return Change{}, workexecution.Attempt{}, err
 	}
-	slotBytes, err := encode("execution_slot", Slot{TaskID: next.TaskID, WorkItemID: next.ID, AttemptID: attempt.ID})
+	slotBytes, err := encode(
+		"execution_slot",
+		Slot{TaskID: next.TaskID, WorkItemID: next.ID, AttemptID: attempt.ID},
+	)
 	if err != nil {
 		return Change{}, workexecution.Attempt{}, err
 	}
@@ -82,8 +90,16 @@ func PrepareAssignment(request Assignment) (Change, workexecution.Attempt, error
 		Mutations: []keyvalue.Mutation{
 			{Type: keyvalue.MutationPut, Key: ItemKey(next.ID), Value: itemBytes},
 			{Type: keyvalue.MutationPut, Key: AttemptKey(attempt.ID), Value: attemptBytes},
-			{Type: keyvalue.MutationPut, Key: AttemptIndexKey(next.ID, attempt.Number), Value: slotBytes},
-			{Type: keyvalue.MutationPut, Key: SlotKey(executor.Identity, request.Slot), Value: slotBytes},
+			{
+				Type:  keyvalue.MutationPut,
+				Key:   AttemptIndexKey(next.ID, attempt.Number),
+				Value: slotBytes,
+			},
+			{
+				Type:  keyvalue.MutationPut,
+				Key:   SlotKey(executor.Identity, request.Slot),
+				Value: slotBytes,
+			},
 			{Type: keyvalue.MutationDelete, Key: QueueKey(next)},
 		},
 	}
@@ -109,6 +125,13 @@ func PrepareAssignment(request Assignment) (Change, workexecution.Attempt, error
 		return Change{}, workexecution.Attempt{}, err
 	}
 	change.Conditions = append(change.Conditions, reservations...)
+	if environment := request.Task.Task.Scope.EnvironmentID; environment != "" {
+		// Item and Task CAS bind this durable membership to the same work across
+		// attempts. Other work in the Environment can still take its own claims.
+		change.Mutations = append(change.Mutations, keyvalue.Mutation{
+			Type: keyvalue.MutationPut, Key: environmentEffectKey(environment, next.ID), Value: []byte(next.TaskID),
+		})
+	}
 	if err := assignHostEffect(&change, next, request.HostEffect, request.Direction); err != nil {
 		return Change{}, workexecution.Attempt{}, err
 	}
@@ -137,7 +160,8 @@ func assignmentDependencies(request Assignment) error {
 	// Controller decision fence) therefore protects all these successful outputs
 	// without one transaction comparison per prerequisite. Claims remain atomic.
 	for _, dependency := range request.Dependencies {
-		if request.ReadRevision < request.Task.Revision || request.Task.Revision < dependency.Revision {
+		if request.ReadRevision < request.Task.Revision ||
+			request.Task.Revision < dependency.Revision {
 			return invalid("assignment dependencies do not belong to the captured Task snapshot")
 		}
 	}
@@ -147,7 +171,10 @@ func assignmentDependencies(request Assignment) error {
 // DependencyConditions binds successful prerequisite outputs both when preparing
 // an input and when assigning it. The operation owner supplies the exact
 // snapshots used to derive that input, never a later replacement output.
-func DependencyConditions(item workexecution.Item, dependencies []ItemSnapshot) ([]keyvalue.Condition, error) {
+func DependencyConditions(
+	item workexecution.Item,
+	dependencies []ItemSnapshot,
+) ([]keyvalue.Condition, error) {
 	if len(dependencies) != len(item.Dependencies) {
 		return nil, invalid("execution dependency evidence is incomplete")
 	}
@@ -180,7 +207,8 @@ func addClaims(change *Change, item workexecution.Item, snapshots []ClaimSnapsho
 	}
 	for index, claim := range item.Claims {
 		snapshot := snapshots[index]
-		if snapshot.Claim != claim || snapshot.Revision < 0 || (snapshot.Owner == nil) != (snapshot.Revision == 0) {
+		if snapshot.Claim != claim || snapshot.Revision < 0 ||
+			(snapshot.Owner == nil) != (snapshot.Revision == 0) {
 			return invalid("execution conflict snapshot is invalid")
 		}
 		if snapshot.Owner != nil && *snapshot.Owner != owner {

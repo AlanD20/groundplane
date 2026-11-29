@@ -19,7 +19,10 @@ import { useDraftField } from "@/lib/use-draft-field";
 import { ArrowUpCircle, History } from "lucide-react";
 import { useState } from "react";
 import { DeployReleaseGroupDialog } from "@/features/release-group/release-group-operation-dialogs";
+import { localDeploymentHost, useDeploymentHosts } from "./deployment-hosts";
 import { PromotionSourceFields, usePromotionSource } from "./promotion-source";
+
+const remoteImagePattern = /^[^\s@]+@sha256:[a-f0-9]{64}$/;
 
 export function DeployControls({
   env,
@@ -110,6 +113,22 @@ export function DeployDialog({
   const project = store.getProjectById(env.projectId);
   const promoting = !!project && sourceKind === "promotion";
   const promotion = usePromotionSource(open && promoting, env, promotionTarget);
+  const [hostId, setHostId] = useDraftField<string>(
+    localDeploymentHost,
+    promotionTarget,
+  );
+  const [remoteImage, setRemoteImage] = useDraftField<string>(
+    "",
+    `${promotionTarget}:${hostId}`,
+  );
+  const deploymentHosts = useDeploymentHosts(
+    open && !!svc && !group && !promoting,
+    promotionTarget,
+  );
+  const remote = !promoting && hostId !== localDeploymentHost;
+  const selectedHost = deploymentHosts.hosts.find((host) => host.id === hostId);
+  const remoteReference = remoteImage.trim();
+  const pinnedImage = remoteImagePattern.test(remoteReference);
   const sourceServiceName = project?.environments
     ?.find(
       (candidate) => candidate.id === promotion.source?.release.environment_id,
@@ -151,8 +170,21 @@ export function DeployDialog({
     );
   if (!svc)
     return <MissingServiceDialog open={open} onOpenChange={onOpenChange} />;
-  const rolloutStrategy = promoting ? svc.strategy : strategy;
-  const readinessError = deploymentReadinessError(svc, rolloutStrategy);
+  const rolloutStrategy = promoting
+    ? svc.strategy
+    : remote
+      ? "recreate"
+      : strategy;
+  const readinessError =
+    remote && svc.replicas !== 1
+      ? "Remote Deploy requires exactly one replica. Change the Service replica count before deploying."
+      : deploymentReadinessError(svc, rolloutStrategy);
+  const hostUnavailable =
+    remote &&
+    !selectedHost &&
+    !deploymentHosts.loading &&
+    !deploymentHosts.error;
+  const imageError = Boolean(remoteReference) && !pinnedImage;
 
   return (
     <TaskRunnerDialog
@@ -161,7 +193,9 @@ export function DeployDialog({
       onOpenChange={onOpenChange}
       variant="inline"
       title={`Deploy ${svc.name} · ${env.name}`}
-      description={promoting ? undefined : "Use an image already on this host."}
+      description={
+        promoting ? undefined : "Use an image already on the destination Host."
+      }
       type="deploy"
       target={env.id}
       workspace={params.tenant}
@@ -180,7 +214,7 @@ export function DeployDialog({
                   promotion.resetReview();
                 }}
                 options={[
-                  { value: "image", label: "Image on this host" },
+                  { value: "image", label: "Select an image" },
                   { value: "promotion", label: "Promote a Release" },
                 ]}
               />
@@ -196,41 +230,142 @@ export function DeployDialog({
             />
           ) : (
             <>
-              <div className="grid gap-3">
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="dep-strategy">Strategy</Label>
-                  <Select
-                    id="dep-strategy"
-                    value={strategy}
-                    onValueChange={(v) => setStrategy(v as Service["strategy"])}
-                    options={[
-                      { value: "blue-green", label: "blue-green" },
-                      { value: "recreate", label: "recreate" },
-                      { value: "rolling", label: "rolling" },
-                    ]}
-                  />
+              {(remote ||
+                deploymentHosts.options.length > 0 ||
+                deploymentHosts.error) && (
+                <div className="flex flex-col gap-1.5">
+                  {(remote || deploymentHosts.options.length > 0) && (
+                    <>
+                      <Label htmlFor="dep-host">Destination Host</Label>
+                      <Select
+                        id="dep-host"
+                        value={hostId}
+                        onValueChange={setHostId}
+                        options={[
+                          { value: localDeploymentHost, label: "Local Host" },
+                          ...deploymentHosts.options,
+                          ...(remote && !selectedHost
+                            ? [
+                                {
+                                  value: hostId,
+                                  label: "Previously selected Host",
+                                },
+                              ]
+                            : []),
+                        ]}
+                      />
+                    </>
+                  )}
+                  {remote && deploymentHosts.loading && (
+                    <p role="status" className="text-xs text-muted-foreground">
+                      Loading remote Hosts…
+                    </p>
+                  )}
+                  {deploymentHosts.error && (
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <p role="status">{deploymentHosts.error}</p>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={deploymentHosts.retry}
+                      >
+                        Retry
+                      </Button>
+                    </div>
+                  )}
+                  {hostUnavailable && (
+                    <p role="alert" className="text-sm text-destructive">
+                      The selected Host is no longer enrolled. Choose a
+                      different destination.
+                    </p>
+                  )}
                 </div>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="dep-image">Image for this Release</Label>
-                <ImagePicker id="dep-image" value={image} onChange={setImage} />
-              </div>
-              <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs">
-                <span className="w-24 text-muted-foreground">Image</span>
-                <span className="flex-1 truncate text-right text-muted-foreground">
-                  {svc.image}
-                </span>
-                <span className="mx-2 text-muted-foreground">→</span>
-                <span className="flex-1 truncate text-foreground">{image}</span>
-              </div>
-              <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs">
-                <span className="w-24 text-muted-foreground">Strategy</span>
-                <span className="flex-1 text-right text-muted-foreground">
-                  declared: {svc.strategy}
-                </span>
-                <span className="mx-2 text-muted-foreground">→</span>
-                <span className="flex-1 text-foreground">{strategy}</span>
-              </div>
+              )}
+              {remote ? (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="dep-remote-image">
+                    Image for this Release
+                  </Label>
+                  <Input
+                    id="dep-remote-image"
+                    value={remoteImage}
+                    onChange={(event) => setRemoteImage(event.target.value)}
+                    maxLength={512}
+                    spellCheck={false}
+                    aria-invalid={imageError}
+                    aria-describedby={
+                      imageError
+                        ? "dep-remote-image-help dep-remote-image-error"
+                        : "dep-remote-image-help"
+                    }
+                  />
+                  <p
+                    id="dep-remote-image-help"
+                    className="text-xs text-muted-foreground"
+                  >
+                    Paste the digest-pinned reference from a successful image
+                    Fetch on this Host. Remote Deploy uses recreate. Publish
+                    public routes separately from the edge Host’s Public ingress
+                    page.
+                  </p>
+                  {imageError && (
+                    <p
+                      id="dep-remote-image-error"
+                      className="text-xs text-destructive"
+                    >
+                      Use a repository reference ending in an exact SHA-256
+                      digest.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="grid gap-3">
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="dep-strategy">Strategy</Label>
+                      <Select
+                        id="dep-strategy"
+                        value={strategy}
+                        onValueChange={(v) =>
+                          setStrategy(v as Service["strategy"])
+                        }
+                        options={[
+                          { value: "blue-green", label: "blue-green" },
+                          { value: "recreate", label: "recreate" },
+                          { value: "rolling", label: "rolling" },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="dep-image">Image for this Release</Label>
+                    <ImagePicker
+                      id="dep-image"
+                      value={image}
+                      onChange={setImage}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs">
+                    <span className="w-24 text-muted-foreground">Image</span>
+                    <span className="flex-1 truncate text-right text-muted-foreground">
+                      {svc.image}
+                    </span>
+                    <span className="mx-2 text-muted-foreground">→</span>
+                    <span className="flex-1 truncate text-foreground">
+                      {image}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs">
+                    <span className="w-24 text-muted-foreground">Strategy</span>
+                    <span className="flex-1 text-right text-muted-foreground">
+                      declared: {svc.strategy}
+                    </span>
+                    <span className="mx-2 text-muted-foreground">→</span>
+                    <span className="flex-1 text-foreground">{strategy}</span>
+                  </div>
+                </>
+              )}
             </>
           )}
           {readinessError && (
@@ -248,7 +383,12 @@ export function DeployDialog({
         </div>
       }
       startDisabled={
-        !!readinessError || (promoting ? !promotion.source : !image.trim())
+        !!readinessError ||
+        (promoting
+          ? !promotion.source
+          : remote
+            ? !selectedHost || !pinnedImage
+            : !image.trim())
       }
       onDispatch={(after) => {
         if (promoting) {
@@ -266,7 +406,14 @@ export function DeployDialog({
         return store.commitDeploy(
           env.id,
           svc.id,
-          { image: image.trim(), strategy, onFailure: "switch_back" },
+          remote
+            ? {
+                image: remoteReference,
+                strategy: "recreate",
+                onFailure: "switch_back",
+                hostId,
+              }
+            : { image: image.trim(), strategy, onFailure: "switch_back" },
           after,
         );
       }}

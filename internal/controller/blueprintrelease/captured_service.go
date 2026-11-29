@@ -16,19 +16,23 @@ import (
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
-// PrepareCapturedService finalizes a direct Deploy/Rollback using only its
-// accepted rollout, configuration and hook sources. Blueprint authoring has its
-// separate preparation boundary; both publish the same typed Release input.
-func (service *Service) PrepareCapturedService(ctx context.Context, work workqueue.View,
-	request etcd.DirectReleasePreparation, rollout keyvalue.Versioned[releaserender.ServiceRolloutCapture],
+// PrepareCapturedService finalizes a direct Release using its accepted rollout,
+// configuration, and hook sources. A Move uses this path for its destination.
+func (service *Service) PrepareCapturedService(
+	ctx context.Context,
+	work workqueue.View,
+	request etcd.DirectReleasePreparation,
+	rollout keyvalue.Versioned[releaserender.ServiceRolloutCapture],
 ) (prepared Prepared, resultErr error) {
 	if ctx == nil || service == nil || service.ledger == nil || work.Task.Revision <= 0 || work.Item.Revision <= 0 ||
-		work.Task.Task.Action != workexecution.ActionDeploy && work.Task.Task.Action != workexecution.ActionRollback ||
+		work.Task.Task.Action != workexecution.ActionDeploy && work.Task.Task.Action != workexecution.ActionRollback &&
+			work.Task.Task.Action != workexecution.ActionMove ||
 		work.Task.Task.Stop != nil || work.Task.Task.FinishedAt != nil || work.Task.Task.CollectionStartedAt != nil ||
 		work.Item.Item.Phase != workexecution.Waiting || work.Item.Item.Wait == nil ||
 		work.Item.Item.Wait.Reason != workexecution.WaitInput || work.Item.Item.Input != nil ||
 		work.Item.Item.AttemptNumber != 0 || work.Item.Item.ForwardRevoked ||
-		!time.Now().Before(work.Item.Item.Deadline) || !time.Now().Before(work.Task.Task.Deadline) {
+		!time.Now().Before(work.Item.Item.Deadline) ||
+		!time.Now().Before(work.Task.Task.Deadline) {
 		return Prepared{}, errs.New(
 			errs.KindStateConflict,
 			"Direct Release is not waiting for its accepted executable input",
@@ -45,7 +49,9 @@ func (service *Service) PrepareCapturedService(ctx context.Context, work workque
 	}
 	capture := rollout.Record
 	hooks := preparedHooks{
-		members: []releaserender.ReleaseTaskRenderMember{{Intent: request.Intent, Render: capture.Render}},
+		members: []releaserender.ReleaseTaskRenderMember{
+			{Intent: request.Intent, Render: capture.Render},
+		},
 		sources: make(
 			map[string]scriptsourcequeries.ScriptExecutionSources,
 			len(request.Hooks),
@@ -55,7 +61,12 @@ func (service *Service) PrepareCapturedService(ctx context.Context, work workque
 	for _, hook := range request.Hooks {
 		hooks.sources[hook.ExecutionID] = hook.Sources
 	}
-	conditions, err := service.ledger.DirectReleasePreparationConditions(ctx, work, request, rollout)
+	conditions, err := service.ledger.DirectReleasePreparationConditions(
+		ctx,
+		work,
+		request,
+		rollout,
+	)
 	if err != nil {
 		return Prepared{}, err
 	}
@@ -88,6 +99,8 @@ func (service *Service) PrepareCapturedService(ctx context.Context, work workque
 			return ids.DeriveAt(kind, work.Item.Item.CreatedAt, work.Item.Item.ID, name)
 		},
 	}, preparedSelectedRuntime{capture: capture, manifest: request.Manifest, hooks: hooks,
-		predecessors: []etcd.BlueprintNativePredecessorCapture{request.Predecessor}, members: hooks.members,
+		predecessors: []etcd.BlueprintNativePredecessorCapture{
+			request.Predecessor,
+		}, members: hooks.members,
 		storageConditions: storage}, networkreservations.ProxyAddresses{})
 }

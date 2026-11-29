@@ -3,9 +3,8 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
-	"sync"
 
+	"github.com/AlanD20/groundplane/internal/app/controllerlifecycle"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
@@ -19,53 +18,37 @@ func (c *Controller) Run(ctx context.Context) error {
 	if c.workExecution == nil {
 		return errs.New(errs.KindInternal, "controller execution runtime is not configured")
 	}
-	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var workers sync.WaitGroup
-	for _, worker := range []controllerScheduler{c.scheduler, c.localAgent, c.runners, c.resolverConfiguration, c.taskAlerts, c.monitoring} {
-		if worker == nil {
-			continue
+	var serveAgentBootstrap func(context.Context) error
+	if c.agentBootstrap != nil {
+		if err := c.agentBootstrap.Bind(ctx); err != nil {
+			return c.closeAfterRun(wrapControllerRunError("bind remote Agent bootstrap", err))
 		}
-		workers.Add(1)
-		go func(worker controllerScheduler) { defer workers.Done(); worker.Run(runCtx) }(worker)
+		serveAgentBootstrap = c.agentBootstrap.Run
 	}
+	background := []controllerlifecycle.Worker{
+		c.scheduler,
+		c.localAgent,
+		c.runners,
+		c.resolverConfiguration,
+		c.taskAlerts,
+		c.monitoring,
+	}
+	runtimes := []controllerlifecycle.Runtime{
+		{Operation: "run execution runtime", Stopped: "execution runtime", Run: c.workExecution.Run},
+		{Operation: "run Git delivery", Stopped: "Git delivery runtime", Run: c.gitDelivery},
+		{Operation: "serve HTTP", Stopped: "http server", Run: c.serveHTTP},
+		{Operation: "serve Agent channel", Stopped: "agent channel", Run: c.agent.Run},
+		{Operation: "serve remote Agent bootstrap", Stopped: "remote Agent bootstrap", Run: serveAgentBootstrap},
+		{Operation: "reconcile etcd container", Stopped: "etcd container reconciliation", Run: c.etcdContainer.Run},
+	}
+	return c.closeAfterRun(controllerlifecycle.Run(ctx, background, runtimes)...)
+}
 
-	runtimes := []struct {
-		operation, stopped string
-		run                func(context.Context) error
-	}{
-		{"run execution runtime", "execution runtime", c.workExecution.Run},
-		{"run Git delivery", "Git delivery runtime", c.gitDelivery},
-		{"serve HTTP", "http server", func(ctx context.Context) error {
-			return c.server.Serve(ctx, c.Config.HTTPAddresses())
-		}},
-		{"serve Agent channel", "agent channel", c.agent.Run},
-		{"reconcile etcd container", "etcd container reconciliation", c.etcdContainer.Run},
-	}
-	done := make(chan struct{}, len(runtimes))
-	failures := make([]error, len(runtimes))
-	started := 0
-	for index, runtime := range runtimes {
-		if runtime.run == nil {
-			continue
-		}
-		started++
-		go func() {
-			err := runtime.run(runCtx)
-			if err == nil && runCtx.Err() == nil {
-				err = fmt.Errorf("%s stopped unexpectedly", runtime.stopped)
-			}
-			failures[index] = wrapControllerRunError(runtime.operation, err)
-			done <- struct{}{}
-		}()
-	}
-	<-done
-	cancel()
-	for range started - 1 {
-		<-done
-	}
-	workers.Wait()
+func (c *Controller) serveHTTP(ctx context.Context) error {
+	return c.server.Serve(ctx, c.Config.HTTPAddresses())
+}
 
+func (c *Controller) closeAfterRun(failures ...error) error {
 	joined := errors.Join(append(failures,
 		wrapControllerRunError("close platform runtime", c.container.Close()),
 		wrapControllerRunError("close etcd", c.store.Close()),
@@ -78,8 +61,5 @@ func (c *Controller) Run(ctx context.Context) error {
 }
 
 func wrapControllerRunError(operation string, err error) error {
-	if err == nil {
-		return nil
-	}
-	return fmt.Errorf("controller: %s: %w", operation, err)
+	return controllerlifecycle.Wrap(operation, err)
 }

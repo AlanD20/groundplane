@@ -19,8 +19,15 @@ import (
 // RunRemote starts the optional mTLS connection for already enrolled remote
 // Agents. The caller supplies a concrete listener address and a Controller
 // certificate. Local Agent channel does not pass through this listener.
-func RunRemote(ctx context.Context, address netip.AddrPort, certificate tls.Certificate,
-	authority *remotehost.Service, channel *agentchannel.Server, backend *RemoteWorkResolver) error {
+func RunRemote(
+	ctx context.Context,
+	address netip.AddrPort,
+	certificate tls.Certificate,
+	authority *remotehost.Service,
+	channel *agentchannel.Server,
+	backend *RemoteWorkResolver,
+	renewal RemoteCertificateRenewal,
+) error {
 	if ctx == nil || authority == nil || !address.IsValid() || address.Addr().IsUnspecified() ||
 		address.Addr().IsMulticast() || address.Port() == 0 ||
 		len(certificate.Certificate) == 0 || certificate.PrivateKey == nil {
@@ -29,8 +36,11 @@ func RunRemote(ctx context.Context, address netip.AddrPort, certificate tls.Cert
 			"Remote Agent listener requires a concrete address and TLS credentials",
 		)
 	}
-	if backend == nil {
-		return errs.New(errs.KindValidationFailed, "Remote Agent listener requires an execution authority")
+	if backend == nil || renewal == nil {
+		return errs.New(
+			errs.KindValidationFailed,
+			"remote Agent listener requires execution and certificate renewal authorities",
+		)
 	}
 	remote, err := channel.RemoteChannel(authority, backend)
 	if err != nil {
@@ -53,7 +63,7 @@ func RunRemote(ctx context.Context, address netip.AddrPort, certificate tls.Cert
 		grpc.MaxRecvMsgSize(agentChannelControllerMaximumReceiveMessageBytes),
 		grpc.MaxSendMsgSize(agentChannelControllerMaximumSendMessageBytes),
 	)
-	agentpb.RegisterAgentChannelServer(server, remote)
+	agentpb.RegisterAgentChannelServer(server, &remoteCertificateChannel{AgentChannelServer: remote, renew: renewal})
 	stop := context.AfterFunc(ctx, server.Stop)
 	defer stop()
 	defer server.Stop()
