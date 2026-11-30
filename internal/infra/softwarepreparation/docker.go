@@ -38,6 +38,7 @@ type dockerOperation struct {
 	dockerConfig   string
 	operationID    string
 	builder        string
+	builderVolume  string
 	builderCreated bool
 	ownedTags      []string
 }
@@ -58,10 +59,12 @@ func newDockerOperation(preparer *Preparer, directory, operationID string) (*doc
 	if err := os.Mkdir(configuration, 0o700); err != nil {
 		return nil, errs.Wrap(errs.KindInternal, err)
 	}
+	builder := preparationBuilder(operationID, directory)
 	return &dockerOperation{
 		preparer: preparer, directory: directory, operationID: operationID,
-		dockerConfig: configuration,
-		builder:      preparationBuilder(operationID, directory),
+		dockerConfig:  configuration,
+		builder:       builder,
+		builderVolume: preparationBuilderVolume(builder),
 	}, nil
 }
 
@@ -71,9 +74,10 @@ func staleDockerOperation(
 	operationID string,
 	source ResolvedSource,
 ) *dockerOperation {
+	builder := preparationBuilder(operationID, directory)
 	operation := &dockerOperation{
 		preparer: preparer, directory: directory, dockerConfig: filepath.Join(directory, "docker-config"),
-		operationID: operationID, builder: preparationBuilder(operationID, directory),
+		operationID: operationID, builder: builder, builderVolume: preparationBuilderVolume(builder),
 	}
 	if source.Selection.includesAgent() {
 		operation.ownedTags = append(operation.ownedTags,
@@ -105,6 +109,9 @@ func (operation *dockerOperation) ensureBuilder(ctx context.Context) error {
 		return nil
 	}
 	operation.builderCreated = true
+	if err := operation.ensureBuilderVolume(ctx); err != nil {
+		return err
+	}
 	_, err := operation.run(ctx, commandTimeout,
 		"buildx", "create", "--name", operation.builder, "--driver", "docker-container",
 		"--driver-opt", "image="+buildkitImage,
@@ -116,7 +123,10 @@ func (operation *dockerOperation) ensureBuilder(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return nil
+	if _, err := operation.run(ctx, buildTimeout, "buildx", "inspect", operation.builder, "--bootstrap"); err != nil {
+		return err
+	}
+	return operation.verifyBuilderVolume(ctx)
 }
 
 func (operation *dockerOperation) buildAgent(
@@ -406,13 +416,7 @@ func (operation *dockerOperation) cleanup(ctx context.Context) error {
 			cleanupErr = errors.Join(cleanupErr, err)
 		}
 	}
-	builderExists, err := operation.builderExists(ctx)
-	if err != nil {
-		cleanupErr = errors.Join(cleanupErr, err)
-	} else if builderExists {
-		_, err := operation.run(ctx, cleanupTimeout, "buildx", "rm", "--force", operation.builder)
-		cleanupErr = errors.Join(cleanupErr, err)
-	}
+	cleanupErr = errors.Join(cleanupErr, operation.cleanupBuilder(ctx))
 	return cleanupErr
 }
 
