@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -258,10 +259,11 @@ type OperationObserver interface {
 // builds, managed-registry publication and operation-owned cleanup behind two
 // methods. Durable Task ownership and retention stay with its caller.
 type Preparer struct {
-	commands      runner.Runner
-	workspaceRoot string
-	http          *http.Client
-	console       ConsoleStore
+	commands               runner.Runner
+	applicationStorageRoot string
+	workspaceRoot          string
+	http                   *http.Client
+	console                ConsoleStore
 }
 
 type ConsoleStore interface {
@@ -274,22 +276,31 @@ func NewPreparer(commands runner.Runner, workspaceRoot string) (*Preparer, error
 	return NewPreparerWithConsole(commands, workspaceRoot, nil)
 }
 
-func NewPreparerWithConsole(commands runner.Runner, workspaceRoot string, console ConsoleStore) (*Preparer, error) {
+func NewPreparerWithConsole(
+	commands runner.Runner,
+	applicationStorageRoot string,
+	console ConsoleStore,
+	preparationWorkspace ...string,
+) (*Preparer, error) {
 	if commands == nil {
 		return nil, errs.New(errs.KindInternal, "software preparation runner is required")
 	}
-	clean := filepath.Clean(workspaceRoot)
-	if !filepath.IsAbs(clean) || clean != workspaceRoot {
+	if len(preparationWorkspace) > 1 {
+		return nil, errs.New(errs.KindInternal, "software preparation accepts at most one workspace override")
+	}
+	applicationRoot := filepath.Clean(applicationStorageRoot)
+	if !filepath.IsAbs(applicationRoot) || applicationRoot != applicationStorageRoot {
 		return nil, errs.New(errs.KindInternal, "software preparation workspace must be an absolute clean path")
 	}
-	info, err := os.Lstat(clean)
-	if err != nil {
-		return nil, errs.Wrap(errs.KindInternal, err)
+	if err := validateWorkspaceRoot(applicationRoot); err != nil {
+		return nil, err
 	}
-	status, statusOK := info.Sys().(*syscall.Stat_t)
-	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm()&0o022 != 0 ||
-		!statusOK || status.Uid != uint32(os.Geteuid()) {
-		return nil, errs.New(errs.KindStateConflict, "software preparation workspace ownership is unsafe")
+	workspaceRoot := applicationRoot
+	if len(preparationWorkspace) == 1 && preparationWorkspace[0] != "" {
+		workspaceRoot = filepath.Clean(preparationWorkspace[0])
+		if !filepath.IsAbs(workspaceRoot) || workspaceRoot != preparationWorkspace[0] {
+			return nil, errs.New(errs.KindInternal, "software preparation workspace must be an absolute clean path")
+		}
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
@@ -308,7 +319,62 @@ func NewPreparerWithConsole(commands runner.Runner, workspaceRoot string, consol
 			return nil
 		},
 	}
-	return &Preparer{commands: commands, workspaceRoot: clean, http: client, console: console}, nil
+	return &Preparer{
+		commands:               commands,
+		applicationStorageRoot: applicationRoot,
+		workspaceRoot:          workspaceRoot,
+		http:                   client,
+		console:                console,
+	}, nil
+}
+
+func validateWorkspaceRoot(root string) error {
+	info, err := os.Lstat(root)
+	if err != nil {
+		return errs.Wrap(errs.KindInternal, err)
+	}
+	status, statusOK := info.Sys().(*syscall.Stat_t)
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm()&0o022 != 0 ||
+		!statusOK || status.Uid != uint32(os.Geteuid()) {
+		return errs.New(errs.KindStateConflict, "software preparation workspace ownership is unsafe")
+	}
+	return nil
+}
+
+func (preparer *Preparer) validateWorkspaceRoots() error {
+	if err := validateWorkspaceRoot(preparer.applicationStorageRoot); err != nil {
+		return err
+	}
+	if preparer.workspaceRoot == preparer.applicationStorageRoot {
+		return nil
+	}
+	return validateWorkspaceRoot(preparer.workspaceRoot)
+}
+
+func (preparer *Preparer) operationWorkspace(operationID string) (string, bool, error) {
+	roots := []string{preparer.workspaceRoot}
+	if preparer.applicationStorageRoot != preparer.workspaceRoot {
+		roots = append(roots, preparer.applicationStorageRoot)
+	}
+	var workspace string
+	for _, root := range roots {
+		candidate := filepath.Join(root, ".software-preparation-"+operationID)
+		_, err := os.Lstat(candidate)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", false, errs.Wrap(errs.KindInternal, err)
+		}
+		if workspace != "" {
+			return "", false, errs.New(
+				errs.KindStateConflict,
+				"software preparation operation workspace is duplicated across storage roots",
+			)
+		}
+		workspace = candidate
+	}
+	return workspace, workspace != "", nil
 }
 
 func trustedGitHubHost(host string) bool {

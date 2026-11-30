@@ -7,6 +7,8 @@ that every deployment or failure scenario has been qualified.
 
 ## 0.0.2 — pending publication
 
+- Let operators use a separate disk for software preparation while preserving
+  application volume paths and cleanup ownership for older preparations.
 - Deploy an existing OCI image with the first-deploy wizard. Review the
   generated Blueprint before applying Service configuration, networking and
   exposure.

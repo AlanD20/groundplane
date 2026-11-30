@@ -3,7 +3,6 @@ package softwarepreparation
 import (
 	"bytes"
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -27,16 +26,18 @@ func (preparer *Preparer) Reconcile(ctx context.Context, input Input, checkpoint
 	if err := ValidateResult(checkpoint, input.Source, true); err != nil {
 		return Reconciliation{}, err
 	}
-	if err := agentimagemetadata.Cleanup(ctx, input.OperationID); err != nil {
+	if err := preparer.validateWorkspaceRoots(); err != nil {
 		return Reconciliation{}, err
 	}
-	workspace := filepath.Join(preparer.workspaceRoot, ".software-preparation-"+input.OperationID)
-	info, err := os.Lstat(workspace)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return Reconciliation{}, errs.Wrap(errs.KindInternal, err)
+	workspace, found, err := preparer.operationWorkspace(input.OperationID)
+	if err != nil {
+		return Reconciliation{}, err
 	}
-	operation := staleDockerOperation(preparer, workspace, input.OperationID, input.Source)
-	if err == nil {
+	if found {
+		info, err := os.Lstat(workspace)
+		if err != nil {
+			return Reconciliation{}, errs.Wrap(errs.KindInternal, err)
+		}
 		status, ok := info.Sys().(*syscall.Stat_t)
 		if !info.IsDir() || info.Mode().Perm() != 0o700 || !ok || status.Uid != uint32(os.Geteuid()) {
 			return Reconciliation{}, errs.New(
@@ -44,6 +45,14 @@ func (preparer *Preparer) Reconcile(ctx context.Context, input Input, checkpoint
 				"software preparation cleanup workspace ownership is unsafe",
 			)
 		}
+	} else {
+		workspace = filepath.Join(preparer.workspaceRoot, ".software-preparation-"+input.OperationID)
+	}
+	if err := agentimagemetadata.Cleanup(ctx, input.OperationID); err != nil {
+		return Reconciliation{}, err
+	}
+	operation := staleDockerOperation(preparer, workspace, input.OperationID, input.Source)
+	if found {
 		if err := operation.cleanup(ctx); err != nil {
 			return Reconciliation{}, err
 		}

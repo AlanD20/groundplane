@@ -29,17 +29,18 @@ import (
 )
 
 type Dependencies struct {
-	Submitter         *acceptedaction.Submitter
-	Store             etcdstore.Store
-	Tasks             *etcd.TaskRepository
-	Evidence          *etcd.IdempotencyRepository
-	Intents           *requestidempotency.Coordinator
-	Agents            *localagent.Manager
-	ControllerUpdates *controllerupgrade.Service
-	Releases          *controllerrelease.Store
-	WorkspaceRoot     string
-	Logger            *slog.Logger
-	Console           *consolerelease.Store
+	Submitter            *acceptedaction.Submitter
+	Store                etcdstore.Store
+	Tasks                *etcd.TaskRepository
+	Evidence             *etcd.IdempotencyRepository
+	Intents              *requestidempotency.Coordinator
+	Agents               *localagent.Manager
+	ControllerUpdates    *controllerupgrade.Service
+	Releases             *controllerrelease.Store
+	WorkspaceRoot        string
+	PreparationWorkspace string
+	Logger               *slog.Logger
+	Console              *consolerelease.Store
 }
 
 type Composition struct {
@@ -52,7 +53,9 @@ func New(deps Dependencies) (*Composition, error) {
 	if deps.Logger == nil || deps.Submitter == nil {
 		return nil, errs.New(errs.KindInternal, "software runtime logging and accepted action submission are required")
 	}
-	preparer, err := preparation.NewPreparerWithConsole(runner.New(deps.Logger), deps.WorkspaceRoot, deps.Console)
+	preparer, err := preparation.NewPreparerWithConsole(
+		runner.New(deps.Logger), deps.WorkspaceRoot, deps.Console, deps.PreparationWorkspace,
+	)
 	if err != nil {
 		return nil, err
 	}

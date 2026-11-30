@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -39,6 +38,19 @@ func (preparer *Preparer) Prepare(
 	if err := ValidateInput(input); err != nil {
 		return Result{}, err
 	}
+	if err := preparer.validateWorkspaceRoots(); err != nil {
+		return Result{}, err
+	}
+	workspace, exists, err := preparer.operationWorkspace(input.OperationID)
+	if err != nil {
+		return Result{}, err
+	}
+	if exists {
+		return Result{}, errs.New(
+			errs.KindStateConflict,
+			"software preparation workspace already exists; reconcile the captured execution instead of rebuilding",
+		)
+	}
 	result = Result{Source: input.Source}
 	if err := reporter(ctx, Progress{Phase: PhasePreparing, Result: result}); err != nil {
 		return result, err
@@ -46,15 +58,7 @@ func (preparer *Preparer) Prepare(
 	if err := checkWorkspaceCapacity(preparer.workspaceRoot); err != nil {
 		return result, err
 	}
-	workspace := filepath.Join(preparer.workspaceRoot, ".software-preparation-"+input.OperationID)
-	if _, statErr := os.Lstat(workspace); statErr == nil {
-		return result, errs.New(
-			errs.KindStateConflict,
-			"software preparation workspace already exists; reconcile the captured execution instead of rebuilding",
-		)
-	} else if !errors.Is(statErr, os.ErrNotExist) {
-		return result, errs.Wrap(errs.KindInternal, statErr)
-	}
+	workspace = filepath.Join(preparer.workspaceRoot, ".software-preparation-"+input.OperationID)
 	if err := os.Mkdir(workspace, 0o700); err != nil {
 		return result, errs.Wrap(errs.KindInternal, err)
 	}

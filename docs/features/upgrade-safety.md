@@ -41,6 +41,10 @@ Docker on the GP host for its architecture; host Go/Node toolchains are not
 required. Both resolves one source commit, or the matching component release
 tags. Published release inputs download verified artifacts instead of rebuilding.
 
+Software preparation needs at least 10 GiB free in its workspace. On hosts with
+a separate build disk, point preparation at a dedicated directory there. See
+[software preparation storage](../deployment.md#software-preparation-storage).
+
 Controller and Agent build descriptors retain the source kind, resolved commit,
 binary hash and channel format. Preparation verifies the captured source and
 immutable artifacts without running candidate executables; staging checks that

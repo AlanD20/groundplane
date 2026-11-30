@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -63,4 +64,20 @@ func (c *ControllerConfig) loadGitDeliveryCompanion(ctx context.Context, path st
 	c.Listen.GitHubWebhooks = companion.GitHubWebhooks
 	c.Runner.ScopedImage = companion.ScopedRunnerImage
 	return c.Validate()
+}
+
+func (c *ControllerConfig) loadSoftwarePreparationCompanion(ctx context.Context, path string) error {
+	var companion struct {
+		WorkspaceRoot string `yaml:"workspace_root"`
+	}
+	if err := LoadCompanion(ctx, path, "software-preparation", &companion); err != nil {
+		return err
+	}
+	root := companion.WorkspaceRoot
+	if root != "" && (!filepath.IsAbs(root) || filepath.Clean(root) != root || root == "/" ||
+		strings.ContainsAny(root, "\x00\r\n")) {
+		return fmt.Errorf("config: software preparation workspace_root must be a clean absolute directory")
+	}
+	c.Storage.SoftwarePreparationWorkspace = root
+	return nil
 }

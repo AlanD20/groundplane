@@ -245,6 +245,24 @@ Source installation builds the backup-tool artifact locally and publishes it to
 the host's managed registry before building the Controller; allow space and memory
 for that build as well as the Controller, Console, Agent and fresh-install Runner.
 
+## Software preparation storage
+
+Software preparation uses `storage.volume_root` by default. To use a separate
+filesystem, create a Controller-owned directory inside that filesystem and set
+its absolute path in `/etc/groundplane/controller.yaml.software-preparation.yaml`.
+Use permissions that prevent group and other users from writing to the directory.
+
+```yaml
+workspace_root: /mnt/build-disk/groundplane-preparation
+```
+
+The Controller reads this file at startup. Keep the workspace mounted while any
+preparation using it is running or needs cleanup. The Controller can also
+reconcile outstanding preparations from the original workspace. The setting
+leaves application volume paths and native activation staging in their original
+locations. Allow separate capacity for Docker build layers and retained release
+artifacts.
+
 ## Updates, staging and repeat runs
 
 On an existing guarded installation, the installer stages and follows normal

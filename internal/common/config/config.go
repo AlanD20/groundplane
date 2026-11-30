@@ -71,7 +71,8 @@ type ControllerConfig struct {
 	Maintenance MaintenanceConfig          `yaml:"maintenance"`
 	RemoteAgent *RemoteControllerTLSConfig `yaml:"-"`
 	Storage     struct {
-		VolumeRoot string `yaml:"volume_root"`
+		VolumeRoot                   string `yaml:"volume_root"`
+		SoftwarePreparationWorkspace string `yaml:"-"`
 	} `yaml:"storage"`
 	Agent struct {
 		Image   string             `yaml:"image"`
@@ -490,6 +491,9 @@ func LoadControllerDocument(
 		return ControllerConfig{}, nil, err
 	}
 	if err := cfg.loadGitDeliveryCompanion(ctx, path); err != nil {
+		return ControllerConfig{}, nil, err
+	}
+	if err := cfg.loadSoftwarePreparationCompanion(ctx, path); err != nil {
 		return ControllerConfig{}, nil, err
 	}
 	return cfg, content, nil
