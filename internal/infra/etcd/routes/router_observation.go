@@ -2,6 +2,9 @@ package routes
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"slices"
 	"strings"
 
@@ -26,13 +29,36 @@ type RouterObservation struct {
 }
 
 type RouterRoute struct {
-	Desired    core.Route `json:"desired"`
-	Generation uint64     `json:"generation"`
+	ID               string `json:"id"`
+	Generation       uint64 `json:"generation"`
+	DefinitionSHA256 string `json:"definition_sha256"`
+}
+
+func NewRouterRoute(desired core.Route, generation uint64) (RouterRoute, error) {
+	if ids.Validate(ids.KindRoute, desired.ID) != nil ||
+		ids.Validate(ids.KindService, desired.TargetServiceID) != nil ||
+		desired.Validate() != nil ||
+		generation == 0 {
+		return RouterRoute{}, recordcodec.CorruptRecord()
+	}
+	// Route is the closed desired definition. Its typed JSON has deterministic
+	// field order and contains no runtime observation or generation fields.
+	definition, err := json.Marshal(desired)
+	if err != nil {
+		return RouterRoute{}, err
+	}
+	digest := sha256.Sum256(definition)
+	return RouterRoute{ID: desired.ID, Generation: generation, DefinitionSHA256: hex.EncodeToString(digest[:])}, nil
+}
+
+func (route RouterRoute) Matches(desired core.Route, generation uint64) bool {
+	expected, err := NewRouterRoute(desired, generation)
+	return err == nil && route == expected
 }
 
 func (observation RouterObservation) Lookup(routeID string) (RouterRoute, bool) {
 	index, found := slices.BinarySearchFunc(observation.Routes, routeID, func(route RouterRoute, id string) int {
-		return strings.Compare(route.Desired.ID, id)
+		return strings.Compare(route.ID, id)
 	})
 	if !found {
 		return RouterRoute{}, false
@@ -41,7 +67,7 @@ func (observation RouterObservation) Lookup(routeID string) (RouterRoute, bool) 
 }
 
 func RouterObservationKey(environmentID string) string {
-	return "/v1/records/environment-router-route-observations/" + environmentID
+	return "/v1/records/environment-router-route-digests/" + environmentID
 }
 
 func (observation RouterObservation) Validate() error {
@@ -62,11 +88,11 @@ func (observation RouterObservation) Validate() error {
 	}
 	var previous string
 	for _, route := range observation.Routes {
-		if route.Desired.Validate() != nil || route.Generation == 0 ||
-			route.Generation > observation.Provider.InputGeneration || route.Desired.ID <= previous {
+		if ids.Validate(ids.KindRoute, route.ID) != nil || !recordcodec.ValidSHA256(route.DefinitionSHA256) ||
+			route.Generation == 0 || route.Generation > observation.Provider.InputGeneration || route.ID <= previous {
 			return recordcodec.CorruptRecord()
 		}
-		previous = route.Desired.ID
+		previous = route.ID
 	}
 	return nil
 }
@@ -75,7 +101,7 @@ func EncodeRouterObservation(observation RouterObservation) ([]byte, error) {
 	if err := observation.Validate(); err != nil {
 		return nil, err
 	}
-	value, err := recordcodec.Encode("environment-router-route-observation", observation)
+	value, err := recordcodec.Encode("environment-router-route-digests", observation)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +113,7 @@ func EncodeRouterObservation(observation RouterObservation) ([]byte, error) {
 }
 
 func DecodeRouterObservation(raw []byte) (RouterObservation, error) {
-	observation, err := recordcodec.Decode[RouterObservation](raw, "environment-router-route-observation")
+	observation, err := recordcodec.Decode[RouterObservation](raw, "environment-router-route-digests")
 	if err != nil {
 		return RouterObservation{}, err
 	}
@@ -134,7 +160,7 @@ func ReadSelectedObservation(ctx context.Context, store observationReader, envir
 			return ObservationSelection{}, recordcodec.CorruptRecord()
 		}
 		member, found := record.Lookup(desired.ID)
-		if found && member == (RouterRoute{Desired: desired, Generation: generation}) {
+		if found && member.Matches(desired, generation) {
 			selected.Observation.Status, selected.Observation.Provider = ObservedServed, record.Provider
 			selected.ConfigurationSHA256 = record.ConfigurationSHA256
 		} else if found {

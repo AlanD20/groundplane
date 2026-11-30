@@ -33,8 +33,12 @@ func TestSelectRouterObservationUsesLatestExactAuthority(t *testing.T) {
 		TargetServiceID: ids.New(ids.KindService), TargetPort: 8080}
 	provider := ProviderObservation{ComponentID: component, DefinitionDigest: strings.Repeat("a", 64),
 		CatalogDigest: strings.Repeat("b", 64), InputRevision: 10, InputGeneration: 8}
+	member, err := NewRouterRoute(desired, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
 	router := RouterObservation{EnvironmentID: environment, ComponentID: component, Provider: provider,
-		ConfigurationSHA256: strings.Repeat("c", 64), Routes: []RouterRoute{{Desired: desired, Generation: 7}}}
+		ConfigurationSHA256: strings.Repeat("c", 64), Routes: []RouterRoute{member}}
 	directKey, routerKey := ObservationKey(desired.ID), RouterObservationKey(environment)
 	store := routerObservationStore{}
 	putRouter := func(observation RouterObservation, revision int64) {

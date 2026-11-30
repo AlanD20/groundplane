@@ -39,13 +39,14 @@ func CaptureRouterObservation(candidate components.Record, input *agentpb.Compon
 		if route.EnvironmentID != observation.EnvironmentID {
 			return nil, conflict("router projection includes a Route from another Environment")
 		}
-		observation.Routes = append(
-			observation.Routes,
-			routes.RouterRoute{Desired: route.Desired, Generation: route.DesiredGeneration},
-		)
+		member, err := routes.NewRouterRoute(route.Desired, route.DesiredGeneration)
+		if err != nil {
+			return nil, err
+		}
+		observation.Routes = append(observation.Routes, member)
 	}
 	slices.SortFunc(observation.Routes, func(left, right routes.RouterRoute) int {
-		return strings.Compare(left.Desired.ID, right.Desired.ID)
+		return strings.Compare(left.ID, right.ID)
 	})
 	value, err := routes.EncodeRouterObservation(*observation)
 	clear(value)

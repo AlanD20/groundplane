@@ -30,8 +30,8 @@ func (capture Capture) matchRouter(input *agentpb.ComponentWorkInput) error {
 	if direct := capture.Route; direct != nil {
 		readRevision = direct.Provider.InputRevision
 		member, found := router.Lookup(direct.Record.Desired.ID)
-		expected := routes.RouterRoute{Desired: direct.Record.Desired, Generation: direct.Record.DesiredGeneration}
-		if direct.Provider != router.Provider || found == direct.Remove || found && member != expected {
+		if direct.Provider != router.Provider || found == direct.Remove ||
+			found && !member.Matches(direct.Record.Desired, direct.Record.DesiredGeneration) {
 			return conflict("managed router observation differs from the direct Route operation")
 		}
 	}
@@ -46,7 +46,7 @@ func (capture Capture) matchRouter(input *agentpb.ComponentWorkInput) error {
 	return nil
 }
 
-func routerCaptureKey(workID string) string { return InputPrefix(workID) + "router-observation" }
+func routerCaptureKey(workID string) string { return InputPrefix(workID) + "router-route-digests" }
 
 func (repository *InputRepository) loadRouterCapture(ctx context.Context, view workqueue.View,
 	inputRevision int64,
