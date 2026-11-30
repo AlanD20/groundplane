@@ -12,6 +12,12 @@ import (
 func (planner *authoredUnitPlanner) serviceRouterTopology() core.ComponentSpec {
 	router := planner.input.desired.Input.Components[string(core.ComponentCapabilityHTTPRouter)]
 	router.ImplementationConfig = core.ComponentImplementationConfig{}
+	// Declaring the implicit, unconfigured Caddy slot disabled leaves the
+	// Service proxy topology unchanged.
+	if !router.Enabled && router.Implementation == core.ComponentKindIngressCaddy &&
+		core.ComponentConfigForSpec(router).Empty() {
+		return core.ComponentSpec{}
+	}
 	return router
 }
 

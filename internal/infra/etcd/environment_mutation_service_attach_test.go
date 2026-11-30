@@ -11,6 +11,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/core"
 	testbackupruntime "github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
 	testblueprints "github.com/AlanD20/groundplane/internal/infra/etcd/blueprints"
+	testcomponents "github.com/AlanD20/groundplane/internal/infra/etcd/components"
 	testdeletions "github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
 	testenvironmentprojection "github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 	testenvironmentqueries "github.com/AlanD20/groundplane/internal/infra/etcd/environmentqueries"
@@ -81,6 +82,135 @@ func TestServiceMutationUsesFixedRevisionAndAdvancesEpoch(t *testing.T) {
 	if err != nil || !equalDirectServiceDesired(resolved.Record.Desired, record.Desired) ||
 		resolved.Record.Runtime.RuntimeIntent != core.ServiceRuntimeIntentRunning {
 		t.Fatalf("GetService() = %#v, %v", resolved, err)
+	}
+}
+
+// Rationale: a direct Service mutation can render effective Component slots
+// without making those implicit slots part of the operator's authored state.
+func TestServiceMutationDoesNotAdoptImplicitComponentOwnership(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	_, store, environment, project := serviceRepositoryTestHierarchy(t)
+	environment = readyServiceMutationEnvironment(t, ctx, store, environment)
+	fixture := seedDesiredServiceFixture(t, ctx, store, environment.Record.ID, core.Service{
+		ID: ids.NewAt(ids.KindService, testAttachTime, 960), Name: "implicit-component", Image: "app:latest",
+		Strategy: core.StrategyRecreate,
+	}, "", 961, false, false)
+	implicitTunnel := serviceMutationComponent(t, environment.Record.ID, 962, core.ComponentKindEdgeCloudflare)
+	implicitRouter := serviceMutationComponent(t, environment.Record.ID, 963, core.ComponentKindIngressCaddy)
+	fixture.Projection.Record.Components = []testcomponents.Record{implicitRouter, implicitTunnel}
+	marker := directServiceMutationMarker(
+		environment.Record.ID,
+		fixture.Service.Record.Desired.ID,
+		"implicit-component",
+	)
+	claim := stageDirectServicePublicationForTest(t, ctx, store, fixture, marker, 0)
+	repository, err := newHierarchyRepository(store)
+	if err != nil {
+		t.Fatalf("newHierarchyRepository() error = %v", err)
+	}
+	result, err := repository.PublishEnvironmentServiceDesiredRevisionDirect(ctx, EnvironmentServiceDesiredPublication{
+		Project: project, Environment: environment, ExpectedHeadRevision: 0,
+		Claim: claim, Revision: testblueprints.EnvironmentDesiredRevisionIdentity{
+			EnvironmentID: environment.Record.ID, RevisionID: fixture.Projection.Record.RevisionID,
+		}, Projection: fixture.Projection.Record,
+		Change: testblueprints.EnvironmentBlueprintServiceChange{Record: fixture.Service.Record}, Marker: marker,
+	})
+	if err != nil {
+		t.Fatalf("PublishEnvironmentServiceDesiredRevisionDirect() error = %v", err)
+	}
+	if outcome, _, conflict, classifyErr := result.Classify(); classifyErr != nil ||
+		conflict != nil || outcome != IdempotencyKnownApplied {
+		t.Fatalf("direct Service publication = %v/%v/%v", outcome, conflict, classifyErr)
+	}
+	owned, found, err := repository.GetEnvironmentOwnedIdentities(ctx, environment.Record.ID)
+	if err != nil || !found || owned.Record.RevisionID != fixture.Projection.Record.RevisionID ||
+		len(owned.Record.Components) != 0 {
+		t.Fatalf("direct Service authored Component identities = %#v/%v/%v", owned, found, err)
+	}
+	effective, found, err := repository.GetEnvironmentComposeProjection(ctx, environment.Record.ID)
+	if err != nil || !found || len(effective.Record.Components) != 2 ||
+		effective.Record.Components[0].Desired.ID != implicitRouter.Desired.ID ||
+		effective.Record.Components[1].Desired.ID != implicitTunnel.Desired.ID {
+		t.Fatalf("direct Service effective Components = %#v/%v/%v", effective, found, err)
+	}
+}
+
+// Rationale: an unrelated direct Service mutation must carry the exact prior
+// authored Component ownership and birth instead of replacing it with runtime slots.
+func TestServiceMutationRetainsPreviouslyAuthoredComponentOwnership(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	_, store, environment, project := serviceRepositoryTestHierarchy(t)
+	environment = readyServiceMutationEnvironment(t, ctx, store, environment)
+	desired := core.Service{
+		ID: ids.NewAt(ids.KindService, testAttachTime, 970), Name: "authored-component", Image: "app:v1",
+		Strategy: core.StrategyRecreate,
+	}
+	previous := seedDesiredServiceFixture(t, ctx, store, environment.Record.ID, desired, "", 971, true, true)
+	authoredTunnel := serviceMutationComponent(t, environment.Record.ID, 972, core.ComponentKindEdgeCloudflare)
+	authoredRouter := serviceMutationComponent(t, environment.Record.ID, 973, core.ComponentKindIngressCaddy)
+	previous.Projection.Record.Components = []testcomponents.Record{authoredRouter, authoredTunnel}
+	seedEffectiveBlueprintFixture(t, store, previous.Projection.Record)
+	repository, err := newHierarchyRepository(store)
+	if err != nil {
+		t.Fatalf("newHierarchyRepository() error = %v", err)
+	}
+	priorOwned, found, err := repository.GetEnvironmentOwnedIdentities(ctx, environment.Record.ID)
+	if err != nil || !found || len(priorOwned.Record.Components) != 2 ||
+		priorOwned.Record.Components[0].ID != authoredTunnel.Desired.ID ||
+		priorOwned.Record.Components[1].ID != authoredRouter.Desired.ID {
+		t.Fatalf("previous authored Component identities = %#v/%v/%v", priorOwned, found, err)
+	}
+	services, err := newServiceRepository(store)
+	if err != nil {
+		t.Fatalf("newServiceRepository() error = %v", err)
+	}
+	current, err := services.GetService(ctx, desired.ID)
+	if err != nil {
+		t.Fatalf("GetService() error = %v", err)
+	}
+	replacement := current.Record.Desired
+	replacement.Image = "app:v2"
+	replacementRecord, err := testservices.ReplaceServiceDesired(current.Record, replacement)
+	if err != nil {
+		t.Fatalf("ReplaceServiceDesired() error = %v", err)
+	}
+	next := seedDesiredServiceFixture(t, ctx, store, environment.Record.ID, replacement, "", 974, false, false)
+	next.Projection.Record.RenderGeneration = previous.Projection.Record.RenderGeneration + 1
+	next.Claim.RenderGeneration = next.Projection.Record.RenderGeneration
+	implicitTunnel := serviceMutationComponent(t, environment.Record.ID, 975, core.ComponentKindEdgeCloudflare)
+	implicitRouter := serviceMutationComponent(t, environment.Record.ID, 976, core.ComponentKindIngressCaddy)
+	next.Projection.Record.Components = []testcomponents.Record{implicitRouter, implicitTunnel}
+	marker := directServiceMutationMarker(environment.Record.ID, desired.ID, "retain-authored-component")
+	claim := stageDirectServicePublicationForTest(t, ctx, store, next, marker, previous.Projection.Revision)
+	result, err := repository.PublishEnvironmentServiceDesiredRevisionDirect(ctx, EnvironmentServiceDesiredPublication{
+		Project: project, Environment: environment, ExpectedHeadRevision: previous.Projection.Revision,
+		Claim: claim, Revision: testblueprints.EnvironmentDesiredRevisionIdentity{
+			EnvironmentID: environment.Record.ID, RevisionID: next.Projection.Record.RevisionID,
+		}, Projection: next.Projection.Record,
+		Change: testblueprints.EnvironmentBlueprintServiceChange{
+			Current: &current, Record: replacementRecord,
+		}, Marker: marker,
+	})
+	if err != nil {
+		t.Fatalf("PublishEnvironmentServiceDesiredRevisionDirect() error = %v", err)
+	}
+	if outcome, _, conflict, classifyErr := result.Classify(); classifyErr != nil ||
+		conflict != nil || outcome != IdempotencyKnownApplied {
+		t.Fatalf("replacement Service publication = %v/%v/%v", outcome, conflict, classifyErr)
+	}
+	owned, found, err := repository.GetEnvironmentOwnedIdentities(ctx, environment.Record.ID)
+	if err != nil || !found || owned.Record.RevisionID != next.Projection.Record.RevisionID ||
+		len(owned.Record.Components) != 2 || owned.Record.Components[0] != priorOwned.Record.Components[0] ||
+		owned.Record.Components[1] != priorOwned.Record.Components[1] {
+		t.Fatalf("replacement authored Component identities = %#v/%v/%v", owned, found, err)
+	}
+	effective, found, err := repository.GetEnvironmentComposeProjection(ctx, environment.Record.ID)
+	if err != nil || !found || len(effective.Record.Components) != 2 ||
+		effective.Record.Components[0].Desired.ID != implicitRouter.Desired.ID ||
+		effective.Record.Components[1].Desired.ID != implicitTunnel.Desired.ID {
+		t.Fatalf("replacement effective Components = %#v/%v/%v", effective, found, err)
 	}
 }
 
@@ -386,6 +516,23 @@ func directServiceMutationMarker(environmentID string, serviceID string, key str
 	marker.RetainUntil = testAttachTime.Add(testidempotency.MarkerRetention)
 	marker.Response.Body = []byte(`{"id":"` + serviceID + `"}`)
 	return marker
+}
+
+func serviceMutationComponent(
+	t *testing.T,
+	environmentID string,
+	seed int64,
+	kind core.ComponentKind,
+) testcomponents.Record {
+	t.Helper()
+	record, err := testcomponents.NewRecord(core.Component{
+		ID:    ids.NewAt(ids.KindComponent, testAttachTime, seed),
+		Owner: core.ComponentOwnerEnvironment, OwnerID: environmentID, Kind: kind,
+	})
+	if err != nil {
+		t.Fatalf("NewComponentRecord() error = %v", err)
+	}
+	return record
 }
 
 func stageDirectServicePublicationForTest(

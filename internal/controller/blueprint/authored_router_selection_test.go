@@ -39,6 +39,35 @@ func TestAuthoredRouterPolicyDoesNotSelectServiceReleases(t *testing.T) {
 	}
 }
 
+func TestDeclaringDisabledRouterOnlyReleasesWhenProxyTopologyChanges(t *testing.T) {
+	for _, fixture := range []struct {
+		implementation string
+		release        bool
+	}{
+		{implementation: "caddy"},
+		{implementation: "envoy", release: true},
+	} {
+		t.Run(fixture.implementation, func(t *testing.T) {
+			document := authoredServiceDocument("")
+			before := planAuthoredServiceFixture(t, document, nil)
+			after := planAuthoredServiceFixture(t, document+"x-gp-components:\n  http-router:\n"+
+				"    implementation: "+fixture.implementation+"\n    enabled: false\n", nil)
+			for _, unit := range after.units {
+				if unit.Target.Kind == ids.KindComponent {
+					before.units = append(before.units, unit)
+				}
+			}
+			selection := selectAuthoredServiceFixture(t, before, after)
+			for name, target := range after.services {
+				if fixture.release && !containsAuthoredFixtureTarget(selection.Ready, target) ||
+					!fixture.release && !containsAuthoredFixtureTarget(selection.Satisfied, target) {
+					t.Fatalf("unexpected release decision for Service %s: %#v", name, selection)
+				}
+			}
+		})
+	}
+}
+
 // Skipping matched Service work must not hide a changed managed environment
 // input, or redeploy an unrelated Service that cannot consume that Entry.
 func TestAuthoredServiceEntryChangeSelectsOnlyItsConsumer(t *testing.T) {

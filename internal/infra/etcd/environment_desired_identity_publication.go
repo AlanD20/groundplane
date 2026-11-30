@@ -44,6 +44,11 @@ func prepareEnvironmentDesiredIdentityPublication(
 	if err != nil {
 		return environmentDesiredIdentityPublication{}, err
 	}
+	if sourceKind == blueprints.EnvironmentBlueprintSourceMutation {
+		// An unrelated direct mutation cannot adopt implicit Component slots
+		// from the effective runtime projection as authored ownership.
+		ownedIdentities.Components = nil
+	}
 	var birthConditions []etcdstore.Condition
 	if expectedHeadRevision != 0 {
 		previous, found, readErr := blueprints.ReadCurrentOwnedIdentities(
@@ -65,6 +70,7 @@ func prepareEnvironmentDesiredIdentityPublication(
 			ownedIdentities.Attaches = append([]projectionrecord.OwnedIdentity(nil), previous.Record.Attaches...)
 			ownedIdentities.Scripts = append([]projectionrecord.OwnedIdentity(nil), previous.Record.Scripts...)
 			ownedIdentities.DNSRecords = append([]projectionrecord.OwnedIdentity(nil), previous.Record.DNSRecords...)
+			ownedIdentities.Components = append([]projectionrecord.OwnedIdentity(nil), previous.Record.Components...)
 		}
 		ownedIdentities, err = projectionrecord.RetainOwnedIdentityBirths(ownedIdentities, previous.Record)
 		if err != nil {

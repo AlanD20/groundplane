@@ -35,9 +35,8 @@ func PrepareControllerDisabledComponentSettlement(
 	if err != nil {
 		return MutationPlan{}, err
 	}
-	if !slices.Contains(selection.Ready, blueprintreconcile.ResourceKey{
-		Kind: unit.Target.Kind, ID: unit.Target.ID,
-	}) {
+	target := blueprintreconcile.ResourceKey{Kind: unit.Target.Kind, ID: unit.Target.ID}
+	if !slices.Contains(selection.Ready, target) && !slices.Contains(selection.Satisfied, target) {
 		return MutationPlan{}, errs.New(errs.KindStateConflict, "Blueprint Component unit is not ready")
 	}
 	state := Applied
