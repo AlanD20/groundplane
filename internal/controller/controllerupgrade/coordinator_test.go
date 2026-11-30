@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	upgrade "github.com/AlanD20/groundplane/internal/common/controllerupgrade"
@@ -204,6 +205,21 @@ func TestCoordinatorBusyDrainLeavesRuntimeAndDispatchUntouched(t *testing.T) {
 		len(h.agents.goals) != 0 || !session.AssignmentsAllowed() {
 		t.Fatalf("busy preparation = %s, %v, dispatch %t", status.Outcome, err, session.AssignmentsAllowed())
 	}
+}
+
+func TestCoordinatorDrainDeadlinePreservesOccupiedWorkReason(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newCoordinatorHarness(t)
+		coordinator := h.coordinator(t, h.input.PreviousController)
+		h.work.busy = true
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer cancel()
+
+		err := coordinator.validateAndDrain(ctx, &nativeOperation{expected: h.expected})
+		if failure := taskprogress.CaptureControllerFailure(err); failure == nil || failure.Code != "resource_in_use" {
+			t.Fatalf("expired drain lost the occupied work reason: %v", err)
+		}
+	})
 }
 
 // Rationale: candidate failure cannot claim success or rely on candidate code

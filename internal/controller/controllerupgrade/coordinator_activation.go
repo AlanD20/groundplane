@@ -167,8 +167,13 @@ func (coordinator *Coordinator) validateAndDrain(ctx context.Context, operation 
 		if !errors.Is(err, errs.New(errs.KindResourceInUse, "")) || !coordinator.now().Before(deadline) {
 			return err
 		}
-		if err := waitPass(ctx); err != nil {
-			return err
+		if waitErr := waitPass(ctx); waitErr != nil {
+			// Once the drain reports occupied work, its admission reason is
+			// more useful than the timer that ended the wait.
+			if errors.Is(waitErr, context.DeadlineExceeded) {
+				return err
+			}
+			return waitErr
 		}
 	}
 }
