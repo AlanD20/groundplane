@@ -23,6 +23,14 @@ func (repository *Repository) ReadRunningClaimGuards(
 		view.Work.Task.Task.ID != item.TaskID || workexecution.ValidateDelivery(item, attempt) != nil {
 		return nil, errs.New(errs.KindStateConflict, "new execution stage requires its current running owner")
 	}
+	return repository.readResourceClaimGuards(ctx, item, view.Work.ReadRevision)
+}
+
+func (repository *Repository) readResourceClaimGuards(
+	ctx context.Context,
+	item workexecution.Item,
+	revision int64,
+) ([]keyvalue.Condition, error) {
 	keys := make([]string, len(item.Claims))
 	for index, claim := range item.Claims {
 		keys[index] = ClaimKey(claim)
@@ -30,7 +38,7 @@ func (repository *Repository) ReadRunningClaimGuards(
 	if len(keys) == 0 {
 		return nil, nil
 	}
-	read, err := repository.read(ctx, keys, view.Work.ReadRevision)
+	read, err := repository.read(ctx, keys, revision)
 	if err != nil {
 		return nil, err
 	}

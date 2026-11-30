@@ -61,7 +61,7 @@ func TestPreparedAgentMaintenanceUsesExecutorGenerationNotCredentialGeneration(t
 		t.Fatal(err)
 	}
 	sessions := agentchannel.NewRegistry()
-	maintenance, err := agentruntime.NewWork(queue, agents, sessions)
+	maintenance, err := agentruntime.NewWork(queue, agents, sessions, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestAgentMaintenanceIdleCheckPreservesAssignedWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	maintenance, err := agentruntime.NewWork(queue, agents, agentchannel.NewRegistry())
+	maintenance, err := agentruntime.NewWork(queue, agents, agentchannel.NewRegistry(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +238,7 @@ func TestAgentMaintenanceCancellationRetainsUnsettledEffects(t *testing.T) {
 	}
 	taskID, itemID := seedAgentMaintenanceWork(t, store, queue, agents, record.ID, record.Generation)
 	backend.taskKey = workqueue.TaskKey(taskID)
-	maintenance, err := agentruntime.NewWork(queue, agents, agentchannel.NewRegistry())
+	maintenance, err := agentruntime.NewWork(queue, agents, agentchannel.NewRegistry(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

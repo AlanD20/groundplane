@@ -132,10 +132,7 @@ func (platform *Platform) newWorkOwners(
 	if err != nil {
 		return nil, err
 	}
-	hierarchyRecords, err := etcd.NewHierarchyDeletionRepository(platform.dependencies.Store)
-	if err != nil {
-		return nil, err
-	}
+	hierarchyRecords := platform.hierarchyRecords
 	hierarchyController, err := hierarchydeletion.NewControllerWork(hierarchyRecords)
 	if err != nil {
 		return nil, err

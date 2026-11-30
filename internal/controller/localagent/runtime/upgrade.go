@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 
+	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
@@ -16,7 +17,18 @@ func (owner *localAgentWork) RequireUpgradeReady(
 	generation uint64,
 	maximum int32,
 ) error {
-	return owner.requireUpgradeReady(ctx, agentID, generation, maximum, "")
+	return owner.requireUpgradeReady(ctx, agentID, generation, maximum, "", false)
+}
+
+// RequireControllerOnlyUpgradeReady preserves stopped Environment ownership
+// while the compatible Controller changes and the Agent image stays installed.
+func (owner *localAgentWork) RequireControllerOnlyUpgradeReady(
+	ctx context.Context,
+	agentID string,
+	generation uint64,
+	maximum int32,
+) error {
+	return owner.requireUpgradeReady(ctx, agentID, generation, maximum, "", true)
 }
 
 func (owner *localAgentWork) RequirePreparedReplacementReady(
@@ -26,7 +38,7 @@ func (owner *localAgentWork) RequirePreparedReplacementReady(
 	maximum int32,
 	taskID string,
 ) error {
-	return owner.requireUpgradeReady(ctx, agentID, generation, maximum, taskID)
+	return owner.requireUpgradeReady(ctx, agentID, generation, maximum, taskID, false)
 }
 
 func (owner *localAgentWork) requireUpgradeReady(
@@ -35,6 +47,7 @@ func (owner *localAgentWork) requireUpgradeReady(
 	generation uint64,
 	maximum int32,
 	preparedTaskID string,
+	controllerOnly bool,
 ) error {
 	if err := validateWorkBound(maximum); err != nil {
 		return err
@@ -43,7 +56,13 @@ func (owner *localAgentWork) requireUpgradeReady(
 	if err != nil {
 		return err
 	}
-	ready, retained, err := owner.queue.HostUpgradeWindow(ctx, execution.Identity, execution.Binding.ReadRevision)
+	check := owner.queue.HostUpgradeWindow
+	if controllerOnly {
+		check = func(ctx context.Context, identity workexecution.Identity, revision int64) (bool, bool, error) {
+			return owner.queue.ControllerUpgradeWindow(ctx, identity, revision, owner.qualifyRemoval)
+		}
+	}
+	ready, retained, err := check(ctx, execution.Identity, execution.Binding.ReadRevision)
 	if err != nil {
 		return err
 	}
@@ -73,11 +92,11 @@ func (owner *localAgentWork) requireUpgradeReady(
 		execution.Binding.HostID != confirmed.Binding.HostID {
 		return errs.New(errs.KindStateConflict, "Agent executor changed during execution qualification")
 	}
-	ready, _, err = owner.queue.HostUpgradeWindow(ctx, confirmed.Identity, confirmed.Binding.ReadRevision)
+	ready, confirmedRetained, err := check(ctx, confirmed.Identity, confirmed.Binding.ReadRevision)
 	if err != nil {
 		return err
 	}
-	if !ready {
+	if !ready || confirmedRetained && !retained {
 		return errs.New(
 			errs.KindResourceInUse,
 			"Agent work changed during upgrade qualification; ownership is retained",

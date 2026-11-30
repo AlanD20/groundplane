@@ -67,20 +67,21 @@ type Dependencies struct {
 // Platform owns native release handles and the Agent container
 // client for the same process lifetime. It composes platform modules only.
 type Platform struct {
-	dependencies   Dependencies
-	agents         *localagent.Manager
-	AgentMutations *agentmanagement.MutationService
-	AgentReads     *agentmanagement.ReadService
-	Host           *host.HostService
-	reconciliation reconciliationScheduler
-	Upgrades       *controllerupgrade.Service
-	EtcdConfig     *etcdconfig.Service
-	preparations   *softwarepreparation.Service
-	activations    *softwareactivation.Service
-	controllerWork *controllerupgrade.Work
-	Readiness      *controllerupgrade.Readiness
-	container      *agentcontainer.Manager
-	releases       *controllerrelease.Store
+	dependencies     Dependencies
+	agents           *localagent.Manager
+	AgentMutations   *agentmanagement.MutationService
+	AgentReads       *agentmanagement.ReadService
+	Host             *host.HostService
+	reconciliation   reconciliationScheduler
+	Upgrades         *controllerupgrade.Service
+	EtcdConfig       *etcdconfig.Service
+	preparations     *softwarepreparation.Service
+	activations      *softwareactivation.Service
+	controllerWork   *controllerupgrade.Work
+	hierarchyRecords *etcd.HierarchyDeletionRepository
+	Readiness        *controllerupgrade.Readiness
+	container        *agentcontainer.Manager
+	releases         *controllerrelease.Store
 }
 
 func (platform *Platform) Close() error {
@@ -115,7 +116,14 @@ func New(
 	if err != nil {
 		return nil, err
 	}
-	work, err := agentruntime.NewWork(maintenanceQueue, dependencies.Agents, dependencies.Channel.Registry)
+	hierarchyRecords, err := etcd.NewHierarchyDeletionRepository(dependencies.Store)
+	if err != nil {
+		return nil, err
+	}
+	work, err := agentruntime.NewWork(
+		maintenanceQueue, dependencies.Agents, dependencies.Channel.Registry,
+		hierarchyRecords.QualifyStoppedEnvironmentRemoval,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +143,7 @@ func New(
 	if err != nil {
 		return nil, err
 	}
-	platform := &Platform{container: container, dependencies: dependencies}
+	platform := &Platform{container: container, dependencies: dependencies, hierarchyRecords: hierarchyRecords}
 	defer func() {
 		if result != nil {
 			_ = platform.Close()

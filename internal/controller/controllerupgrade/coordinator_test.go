@@ -222,6 +222,30 @@ func TestCoordinatorDrainDeadlinePreservesOccupiedWorkReason(t *testing.T) {
 	})
 }
 
+func TestCoordinatorDrainDeadlineDuringReadPreservesOccupiedWorkReason(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newCoordinatorHarness(t)
+		coordinator := h.coordinator(t, h.input.PreviousController)
+		ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
+		defer cancel()
+		h.work.busy = true
+		checks := 0
+		h.work.onCheck = func() {
+			checks++
+			if checks == 2 {
+				<-ctx.Done()
+				h.work.checkErr = ctx.Err()
+			}
+		}
+
+		err := coordinator.validateAndDrain(ctx, &nativeOperation{expected: h.expected})
+		if failure := taskprogress.CaptureControllerFailure(err); checks != 2 || failure == nil ||
+			failure.Code != "resource_in_use" {
+			t.Fatalf("interrupted drain read lost the occupied work reason after %d checks: %v", checks, err)
+		}
+	})
+}
+
 // Rationale: candidate failure cannot claim success or rely on candidate code
 // to restore the old executable. The predecessor resumes Agent recovery later.
 func TestCoordinatorBadCandidateRequestsNativeRollbackAndPredecessorRecovers(t *testing.T) {
@@ -514,16 +538,21 @@ func (agents *coordinatorAgents) recover(
 }
 
 type coordinatorWork struct {
-	retained bool
-	busy     bool
-	onCheck  func()
+	retained        bool
+	removalRetained bool
+	busy            bool
+	onCheck         func()
+	checkErr        error
 }
 
 func (work *coordinatorWork) RequireIdle(context.Context, string, uint64, int32) error {
 	if work.onCheck != nil {
 		work.onCheck()
 	}
-	if work.busy || work.retained {
+	if work.checkErr != nil {
+		return work.checkErr
+	}
+	if work.busy || work.retained || work.removalRetained {
 		return errs.New(errs.KindResourceInUse, "active work")
 	}
 	return nil
@@ -541,39 +570,54 @@ func (owner *coordinatorWork) RequireUpgradeReady(
 	return owner.RequireIdle(ctx, agentID, generation, maximum)
 }
 
+func (owner *coordinatorWork) RequireControllerOnlyUpgradeReady(
+	ctx context.Context,
+	agentID string,
+	generation uint64,
+	maximum int32,
+) error {
+	if owner.removalRetained && !owner.busy {
+		return nil
+	}
+	return owner.RequireUpgradeReady(ctx, agentID, generation, maximum)
+}
+
 // A retained-recovery exception may include a same-channel Agent replacement,
 // but it cannot silently cross the closed channel format. Observe actual
 // staging and handoff rather than method selection alone.
 func TestControllerRecoveryAdmissionRequiresSameChannel(t *testing.T) {
-	for _, changedAgent := range []bool{false, true} {
-		for _, changedChannel := range []bool{false, true} {
-			h := newCoordinatorHarness(t)
-			if !changedAgent {
-				h.expected.Manifest.AgentImage = h.expected.Agent.Image
-			}
-			if changedChannel {
-				h.expected.Manifest.ChannelSchema++
-			}
-			h.store.manifest = h.expected.Manifest
-			h.work.retained = true
-			h.work.onCheck = func() { h.now = h.now.Add(121 * time.Second) }
-			coordinator := h.coordinator(t, h.input.PreviousController)
-			ctx, cancel := context.WithCancel(t.Context())
-			h.unit.launch = cancel
-			if err := coordinator.Restore(ctx, h.expected); err != nil {
-				t.Fatal(err)
-			}
-			result, err := coordinator.Execute(ctx, h.expected, true, h.progress(ctx))
-			allowed := !changedChannel
-			if allowed {
-				if !errors.Is(err, context.Canceled) || !h.store.found || h.unit.launches != 1 ||
-					h.store.current().Phase != upgrade.PhaseActivating {
-					t.Fatalf("preserved Agent handoff=%v error=%v launches=%d", result, err, h.unit.launches)
+	for _, retainedRemoval := range []bool{false, true} {
+		for _, changedAgent := range []bool{false, true} {
+			for _, changedChannel := range []bool{false, true} {
+				h := newCoordinatorHarness(t)
+				if !changedAgent {
+					h.expected.Manifest.AgentImage = h.expected.Agent.Image
 				}
-			} else if err != nil || result.Outcome != workexecution.Failed || h.store.found || h.unit.launches != 0 {
-				t.Fatalf("unsafe handoff changedAgent=%v changedChannel=%v result=%v error=%v launches=%d", changedAgent, changedChannel, result, err, h.unit.launches)
+				if changedChannel {
+					h.expected.Manifest.ChannelSchema++
+				}
+				h.store.manifest = h.expected.Manifest
+				h.work.retained = !retainedRemoval
+				h.work.removalRetained = retainedRemoval
+				h.work.onCheck = func() { h.now = h.now.Add(121 * time.Second) }
+				coordinator := h.coordinator(t, h.input.PreviousController)
+				ctx, cancel := context.WithCancel(t.Context())
+				h.unit.launch = cancel
+				if err := coordinator.Restore(ctx, h.expected); err != nil {
+					t.Fatal(err)
+				}
+				result, err := coordinator.Execute(ctx, h.expected, true, h.progress(ctx))
+				allowed := !changedChannel && (!retainedRemoval || !changedAgent)
+				if allowed {
+					if !errors.Is(err, context.Canceled) || !h.store.found || h.unit.launches != 1 ||
+						h.store.current().Phase != upgrade.PhaseActivating {
+						t.Fatalf("preserved Agent handoff=%v error=%v launches=%d", result, err, h.unit.launches)
+					}
+				} else if err != nil || result.Outcome != workexecution.Failed || h.store.found || h.unit.launches != 0 {
+					t.Fatalf("unsafe handoff changedAgent=%v changedChannel=%v result=%v error=%v launches=%d", changedAgent, changedChannel, result, err, h.unit.launches)
+				}
+				cancel()
 			}
-			cancel()
 		}
 	}
 }

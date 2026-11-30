@@ -155,18 +155,28 @@ func (coordinator *Coordinator) validateAndDrain(ctx context.Context, operation 
 	}
 	maximum := agents[0].Agent.Config.MaxConcurrentTasks * agents[0].Agent.Config.MaxParallelOperationsPerTask
 	deadline := minTime(expected.CandidateDeadline(), coordinator.now().Add(upgrade.DrainTimeoutSeconds*time.Second))
-	for {
-		check := coordinator.work.RequireIdle
-		if expected.Manifest.ChannelSchema == coordinator.channelSchema {
-			check = coordinator.work.RequireUpgradeReady
+	check := coordinator.work.RequireIdle
+	if expected.Manifest.ChannelSchema == coordinator.channelSchema {
+		check = coordinator.work.RequireUpgradeReady
+		if expected.Agent.Image == expected.Manifest.AgentImage {
+			check = coordinator.work.RequireControllerOnlyUpgradeReady
 		}
+	}
+	var occupied error
+	for {
 		err := check(ctx, expected.Agent.ID, expected.Agent.Generation, maximum)
 		if err == nil {
 			return nil
 		}
+		if occupied != nil && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == context.DeadlineExceeded {
+			// A read interrupted by the drain deadline cannot supersede the
+			// last observed reason that the Agent could not drain.
+			return occupied
+		}
 		if !errors.Is(err, errs.New(errs.KindResourceInUse, "")) || !coordinator.now().Before(deadline) {
 			return err
 		}
+		occupied = err
 		if waitErr := waitPass(ctx); waitErr != nil {
 			// Once the drain reports occupied work, its admission reason is
 			// more useful than the timer that ended the wait.

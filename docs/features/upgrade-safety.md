@@ -126,6 +126,11 @@ journals remain available for explicit recovery afterward. A stopped cleanup
 label alone does not supply this proof. A coordinated Agent replacement repeats
 the fresh check after Controller handoff, before replacing the Agent.
 
+A same-channel update that keeps the installed Agent image can also preserve
+stopped Environment removal recovery. Groundplane verifies the sealed removal
+input, terminal failure receipt, resource claims, and fresh Agent quiescence.
+The preserved removal still requires explicit recovery.
+
 If that candidate never becomes ready, the recovered predecessor Controller uses
 the original native update journal and its continuously closed assignment hold
 to authorize rollback. It does not wait for an offline candidate to answer a

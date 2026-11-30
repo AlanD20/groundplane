@@ -16,6 +16,27 @@ func (repository *Repository) HostUpgradeWindow(
 	identity workexecution.Identity,
 	revision int64,
 ) (bool, bool, error) {
+	return repository.hostUpgradeWindow(ctx, identity, revision, nil)
+}
+
+// ControllerUpgradeWindow can also carry a stopped Environment removal
+// through a same-channel Controller update with the existing Agent image.
+// The operation owner must verify the sealed input and durable failure.
+func (repository *Repository) ControllerUpgradeWindow(
+	ctx context.Context,
+	identity workexecution.Identity,
+	revision int64,
+	qualifyRemoval func(context.Context, View, workexecution.Attempt) (bool, error),
+) (bool, bool, error) {
+	return repository.hostUpgradeWindow(ctx, identity, revision, qualifyRemoval)
+}
+
+func (repository *Repository) hostUpgradeWindow(
+	ctx context.Context,
+	identity workexecution.Identity,
+	revision int64,
+	qualifyRemoval func(context.Context, View, workexecution.Attempt) (bool, error),
+) (bool, bool, error) {
 	if identity.Validate() != nil || identity.Executor != workexecution.Agent || revision <= 0 {
 		return false, false, invalid("host upgrade read requires a fixed binding revision")
 	}
@@ -43,8 +64,10 @@ func (repository *Repository) HostUpgradeWindow(
 		for _, view := range page.Work {
 			retained = true
 			item := view.Item.Item
-			if item.Operation != workexecution.EntryConfiguration || item.Phase != workexecution.Attention ||
-				item.ActiveAttemptID != "" || item.Input == nil ||
+			stoppedRemoval := item.Operation == workexecution.Hierarchy && qualifyRemoval != nil &&
+				item.Cleanup == workexecution.CleanupStopped
+			if (item.Operation != workexecution.EntryConfiguration && !stoppedRemoval) ||
+				item.Phase != workexecution.Attention || item.ActiveAttemptID != "" || item.Input == nil ||
 				(item.Cleanup != workexecution.CleanupRequired && item.Cleanup != workexecution.CleanupStopped) {
 				return false, retained, nil
 			}
@@ -57,6 +80,18 @@ func (repository *Repository) HostUpgradeWindow(
 				attempt.Executor.HostID != identity.HostID || attempt.Executor.AgentID != identity.AgentID ||
 				attempt.Executor.Generation > identity.Generation {
 				return false, retained, nil
+			}
+			if stoppedRemoval {
+				if attempt.StartedAt == nil || attempt.Outcome != workexecution.Failed {
+					return false, retained, nil
+				}
+				if _, err := repository.readResourceClaimGuards(ctx, item, revision); err != nil {
+					return false, retained, err
+				}
+				qualified, err := qualifyRemoval(ctx, view, attempt)
+				if err != nil || !qualified {
+					return false, retained, err
+				}
 			}
 		}
 		if !page.More {

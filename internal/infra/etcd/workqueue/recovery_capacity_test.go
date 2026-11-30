@@ -20,7 +20,9 @@ import (
 // original failure when cleanup eventually succeeds. Atomic-CAS storage proof;
 // operation authorization, public request replay and host effects are not run.
 func TestNativeStoppedRecoveryRetainsClaimsAndRetryIdentity(t *testing.T) {
-	for _, operation := range []workexecution.Operation{workexecution.Release, workexecution.EntryConfiguration} {
+	for _, operation := range []workexecution.Operation{
+		workexecution.Release, workexecution.EntryConfiguration, workexecution.Hierarchy,
+	} {
 		t.Run(string(operation), func(t *testing.T) { checkStoppedRecovery(t, operation) })
 	}
 }
@@ -39,6 +41,9 @@ func checkStoppedRecovery(t *testing.T, operation workexecution.Operation) {
 	store.values[TaskKey(initial.Task.Task.ID)] = keyvalue.KeyValue{Value: taskBytes, ModRevision: 1}
 	initial.Executor.Record.Identity.Generation = 2
 	initial.Executor.Record.Operations = append(initial.Executor.Record.Operations, workexecution.EntryConfiguration)
+	if operation == workexecution.Hierarchy {
+		initial.Executor.Record.Operations = append(initial.Executor.Record.Operations, operation)
+	}
 	executorBytes, err := EncodeExecutor(initial.Executor.Record)
 	if err != nil {
 		t.Fatal(err)
@@ -181,6 +186,22 @@ func checkStoppedRecovery(t *testing.T, operation workexecution.Operation) {
 	)
 	if err != nil || window != (operation == workexecution.EntryConfiguration) || !retained {
 		t.Fatalf("stopped recovery upgrade window = %v, retained=%v: %v", window, retained, err)
+	}
+	if operation == workexecution.Hierarchy {
+		for _, approved := range []bool{false, true} {
+			window, retained, err := repository.ControllerUpgradeWindow(
+				t.Context(), initial.Executor.Record.Identity, store.revision,
+				func(_ context.Context, view View, attempt workexecution.Attempt) (bool, error) {
+					if view.Item.Item.ID != workID || attempt.ID != cleanup.ID || attempt.FinishedAt == nil {
+						t.Fatalf("unexpected retained work %s and attempt %s", view.Item.Item.ID, attempt.ID)
+					}
+					return approved, nil
+				},
+			)
+			if err != nil || window != approved || !retained {
+				t.Fatalf("Controller-only removal window approved=%v: %v %v %v", approved, window, retained, err)
+			}
+		}
 	}
 	for _, alternate := range []workexecution.Identity{
 		{Executor: workexecution.Agent, HostID: initial.Executor.Record.Identity.HostID, AgentID: initial.Executor.Record.Identity.AgentID, Generation: 1},
