@@ -21,8 +21,17 @@ func scopeAuthoredPlan(full blueprintunits.DesiredPlan, snapshot blueprintunits.
 		return full, full, "", nil
 	}
 	var empty blueprintunits.DesiredPlan
-	if snapshot.HeadRevision <= 0 || len(snapshot.Executions) != 0 {
-		return empty, empty, "", selectedBlueprintBaselinePending()
+	if snapshot.HeadRevision <= 0 {
+		return empty, empty, "", errs.New(
+			errs.KindResourceInUse,
+			"Apply the Environment Blueprint before selecting one Service",
+		)
+	}
+	if len(snapshot.Executions) != 0 {
+		return empty, empty, "", errs.New(
+			errs.KindResourceInUse,
+			"Finish the active Blueprint work before applying one Service",
+		)
 	}
 	serviceID := ""
 	for _, identity := range identities.Services {
@@ -44,7 +53,11 @@ func scopeAuthoredPlan(full blueprintunits.DesiredPlan, snapshot blueprintunits.
 	for _, versioned := range snapshot.Applied {
 		receipt := versioned.Record
 		if receipt.State == blueprintunits.Diverged || receipt.State == blueprintunits.Uncertain {
-			return empty, empty, "", selectedBlueprintBaselinePending()
+			return empty, empty, "", errs.Newf(
+				errs.KindResourceInUse,
+				"Reconcile Blueprint resource %s before applying one Service",
+				receipt.Target.ID,
+			)
 		}
 		if versioned.Revision > 0 && versioned.Revision <= snapshot.ReadRevision {
 			applied[receipt.Target] = receipt
@@ -55,7 +68,9 @@ func scopeAuthoredPlan(full blueprintunits.DesiredPlan, snapshot blueprintunits.
 	service := blueprintunits.ResourceKey{Kind: ids.KindService, ID: serviceID}
 	for _, unit := range full.Units {
 		if unit.Removal {
-			return empty, empty, "", selectedBlueprintBaselinePending()
+			return empty, empty, "", errs.Newf(
+				errs.KindResourceInUse, "This Blueprint also removes resource %s. Review a full Apply", unit.Target.ID,
+			)
 		}
 		units[unit.Target] = unit
 		if unit.Target == service {
@@ -66,7 +81,7 @@ func scopeAuthoredPlan(full blueprintunits.DesiredPlan, snapshot blueprintunits.
 			continue
 		}
 		if !entryTargets[unit.Target] {
-			return empty, empty, "", selectedBlueprintBaselinePending()
+			return empty, empty, "", selectedBlueprintBaselinePending(unit.Target)
 		}
 		work[unit.Target] = true
 	}
@@ -88,7 +103,7 @@ func scopeAuthoredPlan(full blueprintunits.DesiredPlan, snapshot blueprintunits.
 			}
 			prior, exists := units[dependency]
 			if !exists || !exactAppliedBlueprintUnit(prior, applied[dependency]) {
-				return empty, empty, "", selectedBlueprintBaselinePending()
+				return empty, empty, "", selectedBlueprintBaselinePending(dependency)
 			}
 		}
 		unit.After = after
@@ -103,7 +118,7 @@ func exactAppliedBlueprintUnit(unit blueprintunits.Unit, receipt blueprintunits.
 		receipt.Fingerprint == unit.Fingerprint
 }
 
-func selectedBlueprintBaselinePending() error {
-	return errs.New(errs.KindResourceInUse,
-		"selected-Service Apply requires acknowledged shared resources; finish or run full Blueprint Apply")
+func selectedBlueprintBaselinePending(target blueprintunits.ResourceKey) error {
+	return errs.Newf(errs.KindResourceInUse,
+		"Blueprint resource %s must be acknowledged at its current inputs before applying one Service", target.ID)
 }
