@@ -161,7 +161,7 @@ class ReleaseStore:
         finally:
             os.close(fd)
 
-    def stage(self, bundle: Path, agent_image: str) -> str:
+    def stage(self, bundle: Path, agent_image: str, *, publish_only: bool = False) -> str:
         source = directory(bundle, self.uid, private=True)
         try:
             with regular(source, "controller-release.json", self.uid, MAX_METADATA) as metadata:
@@ -172,14 +172,16 @@ class ReleaseStore:
             identity = "sha256:" + hashlib.sha256(raw).hexdigest()
             with regular(source, "controller", self.uid, MAX_BINARY) as binary:
                 with self.locked():
-                    self.assert_selector()
+                    if not publish_only:
+                        self.assert_selector()
                     # Verify source on replay too: a stale descriptor must never
                     # make changed transfer bytes look like the selected release.
                     if digest_stream(binary) != manifest["controller_sha256"]:
                         raise ValueError("release Controller digest does not match build metadata")
                     binary.seek(0)
                     self.publish(identity, raw, binary, manifest["controller_sha256"])
-                    self.select(identity)
+                    if not publish_only:
+                        self.select(identity)
             return identity
         finally:
             os.close(source)
@@ -264,12 +266,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
     parser.add_argument("agent_image")
+    parser.add_argument("--publish-only", action="store_true",
+                        help="publish by digest without replacing the selected update candidate")
     args = parser.parse_args()
     if os.geteuid() != 0:
         raise ValueError("native release staging requires root")
     store = ReleaseStore(RELEASE_ROOT, 0)
     try:
-        print(store.stage(args.bundle, args.agent_image))
+        print(store.stage(args.bundle, args.agent_image, publish_only=args.publish_only))
     finally:
         store.close()
 

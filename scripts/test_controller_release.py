@@ -80,6 +80,21 @@ class ControllerReleaseStageTest(unittest.TestCase):
         self.assertEqual(json.loads((self.store_path / "candidate.json").read_bytes()), {"release": identity})
         self.assertEqual(len(list((self.store_path / "releases").iterdir())), 1)
 
+    def test_publish_only_preserves_pending_update(self):
+        update = self.store.stage(self.bundle, self.agent)
+        selector = self.store_path / "candidate.json"
+        selected = selector.read_bytes()
+        inode = selector.stat().st_ino
+        self.metadata["controller_version"] = "0.1.0-repair"
+        self.write_metadata()
+        repair = self.store.stage(self.bundle, self.agent, publish_only=True)
+        self.assertNotEqual(repair, update)
+        self.assertEqual(selector.read_bytes(), selected)
+        self.assertEqual(selector.stat().st_ino, inode)
+        published = self.store_path / "releases" / repair[7:]
+        self.assertEqual((published / "controller").read_bytes(), self.binary)
+        self.assertEqual(self.digest((published / "manifest.json").read_bytes()), repair)
+
     # QA: UP-03; local filesystem trust checks, not installed-host ownership.
     # Rationale: symlink substitution and writable release inputs must not gain
     # immutable release authority through staging.
