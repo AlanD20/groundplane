@@ -13,6 +13,7 @@ import (
 	domain "github.com/AlanD20/groundplane/internal/core/release"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/releasequeries"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 )
 
@@ -128,6 +129,13 @@ func (service *Service) AcceptedPreparations() []taskdependencies.Registration {
 		),
 		acceptedaction.Registration(
 			service.acceptedActions,
+			"group-git-deploy",
+			workexecution.ActionDeploy,
+			ids.KindReleaseGroup,
+			service.prepareAcceptedGitGroupDeploy,
+		),
+		acceptedaction.Registration(
+			service.acceptedActions,
 			"group-rollback",
 			workexecution.ActionRollback,
 			ids.KindReleaseGroup,
@@ -139,12 +147,18 @@ func (service *Service) AcceptedPreparations() []taskdependencies.Registration {
 func (service *Service) prepareAcceptedServiceDeploy(
 	ctx context.Context,
 	task workqueue.TaskSnapshot,
-	_ int64,
+	revision int64,
 	_ time.Time,
 	request acceptedServiceDeploy,
 ) (taskdependencies.Prepared, error) {
 	ctx = imagefence.WithScope(ctx)
-	scope, err := service.ledger.LoadPlanningScope(ctx, task.Task.Scope.EnvironmentID)
+	var scope releasequeries.ReleasePlanningScope
+	var err error
+	if request.GitPredecessor != nil {
+		scope, err = service.ledger.LoadPlanningScopeAtRevision(ctx, task.Task.Scope.EnvironmentID, revision)
+	} else {
+		scope, err = service.ledger.LoadPlanningScope(ctx, task.Task.Scope.EnvironmentID)
+	}
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
@@ -157,12 +171,21 @@ func (service *Service) prepareAcceptedServiceDeploy(
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
+	if predecessor := request.GitPredecessor; predecessor != nil {
+		projection := planning[0].Projection
+		if !predecessor.valid() || request.Source == nil || request.SourceReleaseID != "" ||
+			projection.ServingReleaseID != predecessor.ServingReleaseID || projection.ActiveOperationID != "" ||
+			predecessor.ServingReleaseID == "" &&
+				(projection.CurrentSuccessfulReleaseID != "" || projection.ServingSlot != "") {
+			return taskdependencies.Prepared{}, staleGitPredecessor()
+		}
+	}
 	if request.HostID != "" {
-		if service.remotePlacement == nil || request.Source != nil {
+		if service.remotePlacement == nil || request.GitPredecessor == nil && request.Source != nil {
 			return taskdependencies.Prepared{}, remotePlacementUnavailable()
 		}
-		if request.RemoteDesiredRevision <= 0 ||
-			planning[0].Service.Revision != request.RemoteDesiredRevision {
+		if request.GitPredecessor == nil && (request.RemoteDesiredRevision <= 0 ||
+			planning[0].Service.Revision != request.RemoteDesiredRevision) {
 			return taskdependencies.Prepared{}, staleDeploySource()
 		}
 	}
@@ -185,7 +208,14 @@ func (service *Service) prepareAcceptedServiceDeploy(
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
+	candidate.gitPredecessor = request.GitPredecessor
 	if request.HostID != "" {
+		if candidate.gitPredecessor != nil {
+			if request.HostID != candidate.gitPredecessor.HostID {
+				return taskdependencies.Prepared{}, staleGitPredecessor()
+			}
+			return service.prepareAcceptedGitRefreshDeploy(ctx, scope, candidate, task)
+		}
 		return service.prepareRemoteServiceWork(ctx, scope, candidate, task.Task, request.HostID)
 	}
 	return service.prepareServiceWork(ctx, scope, candidate, task.Task)

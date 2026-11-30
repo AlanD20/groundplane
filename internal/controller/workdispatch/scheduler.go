@@ -18,7 +18,12 @@ import (
 // unstarted work instead. Neither this call nor a successful read grants effects.
 type Admission interface {
 	Admit(context.Context, workqueue.Assignment, time.Time) (Decision, error)
-	Stop(context.Context, workqueue.TaskSnapshot, workqueue.ItemSnapshot, time.Time) (workqueue.Change, error)
+	Stop(
+		context.Context,
+		workqueue.TaskSnapshot,
+		workqueue.ItemSnapshot,
+		time.Time,
+	) (workqueue.Change, error)
 }
 
 type Disposition uint8
@@ -59,15 +64,23 @@ type Scheduler struct {
 	decisions []workexecution.Operation
 }
 
-func NewScheduler(queue *workqueue.Repository, forward *ForwardGate, registrations []Registration) (*Scheduler, error) {
+func NewScheduler(
+	queue *workqueue.Repository,
+	forward *ForwardGate,
+	registrations []Registration,
+) (*Scheduler, error) {
 	if queue == nil || forward == nil || len(registrations) == 0 {
-		return nil, errs.New(errs.KindInternal, "work scheduler requires storage and operation owners")
+		return nil, errs.New(
+			errs.KindInternal,
+			"work scheduler requires storage and operation owners",
+		)
 	}
 	owners := make(map[admissionKey]Admission, len(registrations))
 	var decisions []workexecution.Operation
 	for _, registration := range registrations {
 		if !workexecution.ValidOperation(registration.Operation) || registration.Owner == nil ||
-			registration.Executor != workexecution.Controller && registration.Executor != workexecution.Agent ||
+			registration.Executor != workexecution.Controller &&
+				registration.Executor != workexecution.Agent ||
 			registration.DecisionOnly && registration.Executor != workexecution.Controller {
 			return nil, errs.New(errs.KindInternal, "work scheduler registration is invalid")
 		}
@@ -146,7 +159,13 @@ func (scheduler *Scheduler) Schedule(
 		if err := ctx.Err(); err != nil {
 			return result, err
 		}
-		candidate, err := scheduler.queue.ReadCandidate(ctx, entry, identity, at, scheduler.decisions)
+		candidate, err := scheduler.queue.ReadCandidate(
+			ctx,
+			entry,
+			identity,
+			at,
+			scheduler.decisions,
+		)
 		if err != nil {
 			result.issue(entry, err)
 			continue
@@ -158,7 +177,10 @@ func (scheduler *Scheduler) Schedule(
 		if candidate.Stopped {
 			owner := scheduler.owner(candidate.Assignment.Item.Item)
 			if owner == nil {
-				result.issue(entry, errs.New(errs.KindInternal, "stopped work has no registered operation owner"))
+				result.issue(
+					entry,
+					errs.New(errs.KindInternal, "stopped work has no registered operation owner"),
+				)
 				continue
 			}
 			change, err := owner.Stop(ctx, candidate.Assignment.Task, candidate.Assignment.Item, at)
@@ -175,8 +197,12 @@ func (scheduler *Scheduler) Schedule(
 			continue
 		}
 		if candidate.RetryDue {
-			change, err := workqueue.PrepareRetryReady(candidate.Assignment.Task, candidate.Assignment.Item,
-				candidate.Assignment.QueueRevision, at)
+			change, err := workqueue.PrepareRetryReady(
+				candidate.Assignment.Task,
+				candidate.Assignment.Item,
+				candidate.Assignment.QueueRevision,
+				at,
+			)
 			if err != nil {
 				result.issue(entry, err)
 				continue
@@ -191,10 +217,15 @@ func (scheduler *Scheduler) Schedule(
 		request := candidate.Assignment
 		task, item := request.Task.Task, request.Item.Item
 		if request.Direction == workexecution.Forward &&
-			(workexecution.IsMoveRetirement(task, item) || workqueue.MayRenewMoveDiscard(task, item)) &&
+			(workexecution.IsMoveRetirement(task, item) || workqueue.MayRenewMoveDiscard(task, item) ||
+				workexecution.IsGitCompensation(task, item)) &&
 			(!at.Before(task.Deadline) || !at.Before(item.Deadline)) {
-			view := workqueue.View{Task: request.Task, Item: request.Item, ReadRevision: request.ReadRevision}
-			renewed, err := renewMoveWindow(ctx, scheduler.queue, view, at)
+			view := workqueue.View{
+				Task:         request.Task,
+				Item:         request.Item,
+				ReadRevision: request.ReadRevision,
+			}
+			renewed, err := renewCompensationWindow(ctx, scheduler.queue, view, at)
 			if err != nil {
 				result.issue(entry, err)
 			} else if renewed {
@@ -204,7 +235,10 @@ func (scheduler *Scheduler) Schedule(
 		}
 		owner := scheduler.owner(candidate.Assignment.Item.Item)
 		if owner == nil {
-			result.issue(entry, errs.New(errs.KindInternal, "queued operation has no registered owner"))
+			result.issue(
+				entry,
+				errs.New(errs.KindInternal, "queued operation has no registered owner"),
+			)
 			continue
 		}
 		if !candidate.Assignment.DecisionOnly {
@@ -226,7 +260,8 @@ func (scheduler *Scheduler) Schedule(
 			result.deferWork(entry, *decision.Wait)
 			continue
 		}
-		if decision.Disposition == Settle || decision.Disposition == NeedsAttention || decision.Disposition == Advance {
+		if decision.Disposition == Settle || decision.Disposition == NeedsAttention ||
+			decision.Disposition == Advance {
 			fence := workqueue.Change{}
 			if candidate.Assignment.DecisionOnly && decision.Disposition != Advance {
 				if !candidate.Assignment.Item.Item.Deadline.After(at) {
@@ -255,7 +290,13 @@ func (scheduler *Scheduler) Schedule(
 		}
 		request = candidate.Assignment
 		if request.DecisionOnly {
-			result.issue(entry, errs.New(errs.KindInternal, "Controller decision cannot dispatch an execution attempt"))
+			result.issue(
+				entry,
+				errs.New(
+					errs.KindInternal,
+					"Controller decision cannot dispatch an execution attempt",
+				),
+			)
 			continue
 		}
 		request.At, request.Deadline = at, decision.Deadline
@@ -303,12 +344,14 @@ func (decision Decision) validate(at, deadline time.Time) error {
 	invalid := func() error { return errs.New(errs.KindInternal, "operation admission returned an invalid decision") }
 	switch decision.Disposition {
 	case Dispatch:
-		if decision.Wait != nil || !decision.Deadline.After(at) || decision.Deadline.After(deadline) ||
+		if decision.Wait != nil || !decision.Deadline.After(at) ||
+			decision.Deadline.After(deadline) ||
 			len(decision.Change.Conditions) == 0 {
 			return invalid()
 		}
 	case Wait:
-		if decision.Wait == nil || !decision.Deadline.IsZero() || len(decision.Change.Conditions) != 0 ||
+		if decision.Wait == nil || !decision.Deadline.IsZero() ||
+			len(decision.Change.Conditions) != 0 ||
 			len(decision.Change.Mutations) != 0 {
 			return invalid()
 		}
@@ -316,7 +359,8 @@ func (decision Decision) validate(at, deadline time.Time) error {
 			return invalid()
 		}
 	case Settle, NeedsAttention, Advance:
-		if decision.Wait != nil || !decision.Deadline.IsZero() || len(decision.Change.Conditions) == 0 ||
+		if decision.Wait != nil || !decision.Deadline.IsZero() ||
+			len(decision.Change.Conditions) == 0 ||
 			len(decision.Change.Mutations) == 0 {
 			return invalid()
 		}
@@ -327,9 +371,15 @@ func (decision Decision) validate(at, deadline time.Time) error {
 }
 
 func (sweep *Sweep) issue(entry workqueue.QueueEntry, err error) {
-	sweep.Issues = append(sweep.Issues, Issue{TaskID: entry.TaskID, WorkID: entry.WorkItemID, Err: err})
+	sweep.Issues = append(
+		sweep.Issues,
+		Issue{TaskID: entry.TaskID, WorkID: entry.WorkItemID, Err: err},
+	)
 }
 
 func (sweep *Sweep) deferWork(entry workqueue.QueueEntry, reason workexecution.Wait) {
-	sweep.Deferred = append(sweep.Deferred, Deferred{TaskID: entry.TaskID, WorkID: entry.WorkItemID, Reason: reason})
+	sweep.Deferred = append(
+		sweep.Deferred,
+		Deferred{TaskID: entry.TaskID, WorkID: entry.WorkItemID, Reason: reason},
+	)
 }

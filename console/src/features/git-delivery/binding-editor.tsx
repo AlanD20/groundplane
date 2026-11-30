@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { ChoiceError, Field } from "./binding-fields";
+import { runnerPoolCanQueue } from "./runner-readiness";
 import { WorkflowFields } from "./workflow-fields";
 import type {
   GitDeliveryBinding,
@@ -179,11 +180,9 @@ export function BindingEditor({
     : draft.runnerLabel
       ? runnerKey(resolvedRunner ?? explicitRunner)
       : null;
-  const runnerIsEligible =
-    resolvedRunner?.status === "ready" ||
-    resolvedRunner?.status === "busy" ||
-    resolvedRunner?.status === "offline" ||
-    resolvedRunner?.status === "unavailable";
+  const runnerIsEligible = Boolean(
+    resolvedRunner && runnerPoolCanQueue(resolvedRunner.status),
+  );
   const automaticRefConflict =
     draft.automatic &&
     draft.branch.trim() !== "" &&
@@ -428,7 +427,6 @@ export function BindingEditor({
                       ready: "Eligible",
                       busy: "Busy · builds queue",
                       offline: "Offline",
-                      unavailable: "Unavailable",
                       ineligible: "Ineligible",
                     }[resolvedRunner.status]
                   }

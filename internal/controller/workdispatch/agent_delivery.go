@@ -5,13 +5,6 @@ import (
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/attachexecution"
-	"github.com/AlanD20/groundplane/internal/common/backingprovision"
-	"github.com/AlanD20/groundplane/internal/common/environmentexecution"
-	"github.com/AlanD20/groundplane/internal/common/executionplan"
-	"github.com/AlanD20/groundplane/internal/common/hierarchyexecution"
-	"github.com/AlanD20/groundplane/internal/common/releaseexecution"
-	"github.com/AlanD20/groundplane/internal/common/resolverexecution"
-	"github.com/AlanD20/groundplane/internal/common/scriptexecution"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/agentregistration"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
@@ -70,10 +63,16 @@ func NewAgentDeliveries(
 		return nil, errs.New(errs.KindInternal, "Agent delivery requires a DNS resolver owner")
 	}
 	if restorations == nil {
-		return nil, errs.New(errs.KindInternal, "Agent delivery requires a captured Release restoration owner")
+		return nil, errs.New(
+			errs.KindInternal,
+			"Agent delivery requires a captured Release restoration owner",
+		)
 	}
 	if environments == nil || backings == nil {
-		return nil, errs.New(errs.KindInternal, "Agent delivery requires an Environment provisioning owner")
+		return nil, errs.New(
+			errs.KindInternal,
+			"Agent delivery requires an Environment provisioning owner",
+		)
 	}
 	if backups == nil {
 		return nil, errs.New(errs.KindInternal, "Agent delivery requires a Backup owner")
@@ -81,7 +80,8 @@ func NewAgentDeliveries(
 	if lifecycles == nil || removals == nil {
 		return nil, errs.New(errs.KindInternal, "Agent delivery requires a Service lifecycle owner")
 	}
-	if queue == nil || scheduler == nil || scheduler.queue != queue || releases == nil || scripts == nil ||
+	if queue == nil || scheduler == nil || scheduler.queue != queue || releases == nil ||
+		scripts == nil ||
 		hierarchy == nil ||
 		volumes == nil ||
 		networks == nil ||
@@ -90,7 +90,10 @@ func NewAgentDeliveries(
 		entries == nil ||
 		attaches == nil ||
 		scheduler.forward == nil {
-		return nil, errs.New(errs.KindInternal, "Agent delivery requires one queue, scheduler and Release owner")
+		return nil, errs.New(
+			errs.KindInternal,
+			"Agent delivery requires one queue, scheduler and Release owner",
+		)
 	}
 	return &AgentDeliveries{
 		resolvers:    resolvers,
@@ -124,7 +127,8 @@ func (delivery *AgentDeliveries) Dispatch(
 	delivered map[string]string,
 	send func(*agentpb.ControllerMessage) (bool, error),
 ) ([]Issue, error) {
-	if delivery == nil || ctx == nil || capacity < 0 || capacity > 256 || delivered == nil || send == nil {
+	if delivery == nil || ctx == nil || capacity < 0 || capacity > 256 || delivered == nil ||
+		send == nil {
 		return nil, errs.New(errs.KindInternal, "Agent dispatch arguments are invalid")
 	}
 	guards, err := authorization.Conditions()
@@ -140,8 +144,12 @@ func (delivery *AgentDeliveries) Dispatch(
 	if err != nil {
 		return nil, err
 	}
-	if registration.Revision == 0 || registration.Record.Identity != identity || !registration.Record.Ready {
-		return nil, errs.New(errs.KindStateConflict, "Agent must finish startup reconciliation before dispatch")
+	if registration.Revision == 0 || registration.Record.Identity != identity ||
+		!registration.Record.Ready {
+		return nil, errs.New(
+			errs.KindStateConflict,
+			"Agent must finish startup reconciliation before dispatch",
+		)
 	}
 	if capacity > 0 {
 		release, allowed := delivery.scheduler.forward.Begin(ctx)
@@ -157,7 +165,12 @@ func (delivery *AgentDeliveries) Dispatch(
 		if err != nil {
 			return nil, err
 		}
-		sweep, err := delivery.scheduler.Schedule(ctx, identity, cursor.Record.After, time.Now().UTC())
+		sweep, err := delivery.scheduler.Schedule(
+			ctx,
+			identity,
+			cursor.Record.After,
+			time.Now().UTC(),
+		)
 		if err != nil {
 			return nil, err
 		}
@@ -200,7 +213,13 @@ func (delivery *AgentDeliveries) Dispatch(
 			at.Before(attempt.Deadline) {
 			continue
 		}
-		view, err := delivery.queue.ReadResume(ctx, attempt.TaskID, attempt.WorkItemID, attempt.ID, identity)
+		view, err := delivery.queue.ReadResume(
+			ctx,
+			attempt.TaskID,
+			attempt.WorkItemID,
+			attempt.ID,
+			identity,
+		)
 		if err != nil {
 			return issues, err
 		}
@@ -208,7 +227,10 @@ func (delivery *AgentDeliveries) Dispatch(
 			continue
 		}
 		if err := delivery.networks.ExpireUnstarted(ctx, view, authorization, at); err != nil {
-			issues = append(issues, Issue{TaskID: attempt.TaskID, WorkID: attempt.WorkItemID, Err: err})
+			issues = append(
+				issues,
+				Issue{TaskID: attempt.TaskID, WorkID: attempt.WorkItemID, Err: err},
+			)
 		}
 	}
 	// Cancel hints use no worker capacity and must be sent even when every slot
@@ -219,12 +241,18 @@ func (delivery *AgentDeliveries) Dispatch(
 		if attempt.Direction != workexecution.Forward {
 			continue
 		}
-		view, err := delivery.queue.ReadResume(ctx, attempt.TaskID, attempt.WorkItemID, attempt.ID, identity)
+		view, err := delivery.queue.ReadResume(
+			ctx,
+			attempt.TaskID,
+			attempt.WorkItemID,
+			attempt.ID,
+			identity,
+		)
 		if err != nil {
 			return issues, err
 		}
 		task, item := view.Work.Task.Task, view.Work.Item.Item
-		stopped := task.Stop != nil && !workexecution.MoveDiscardGranted(task, item)
+		stopped := task.Stop != nil && !workexecution.PermitsStoppedCompensation(task, item)
 		if !view.ActiveAttempt || !stopped && !item.ForwardRevoked {
 			continue
 		}
@@ -234,7 +262,9 @@ func (delivery *AgentDeliveries) Dispatch(
 		}
 		_, err = send(
 			&agentpb.ControllerMessage{
-				Payload: &agentpb.ControllerMessage_WorkCancel{WorkCancel: &agentpb.WorkCancel{Attempt: wire}},
+				Payload: &agentpb.ControllerMessage_WorkCancel{
+					WorkCancel: &agentpb.WorkCancel{Attempt: wire},
+				},
 			},
 		)
 		if err != nil {
@@ -252,7 +282,13 @@ func (delivery *AgentDeliveries) Dispatch(
 		if delivered[attempt.WorkItemID] == attempt.ID {
 			continue
 		}
-		view, err := delivery.queue.ReadResume(ctx, attempt.TaskID, attempt.WorkItemID, attempt.ID, identity)
+		view, err := delivery.queue.ReadResume(
+			ctx,
+			attempt.TaskID,
+			attempt.WorkItemID,
+			attempt.ID,
+			identity,
+		)
 		if err != nil {
 			return issues, err
 		}
@@ -261,7 +297,10 @@ func (delivery *AgentDeliveries) Dispatch(
 		}
 		message, err := delivery.message(ctx, view)
 		if err != nil {
-			issues = append(issues, Issue{TaskID: attempt.TaskID, WorkID: attempt.WorkItemID, Err: err})
+			issues = append(
+				issues,
+				Issue{TaskID: attempt.TaskID, WorkID: attempt.WorkItemID, Err: err},
+			)
 			continue
 		}
 		sent, err := send(message)
@@ -279,309 +318,4 @@ func (delivery *AgentDeliveries) Dispatch(
 		capacity--
 	}
 	return issues, nil
-}
-
-func (delivery *AgentDeliveries) message(
-	ctx context.Context,
-	view workqueue.ResumeView,
-) (*agentpb.ControllerMessage, error) {
-	switch view.Work.Item.Item.Operation {
-	case workexecution.PublicIngress:
-		return delivery.publicIngressAssignment(ctx, view)
-	case workexecution.RemoteImage:
-		return delivery.remoteImageAssignment(ctx, view)
-	case workexecution.PrivateOrigin:
-		return delivery.privateOriginAssignment(ctx, view)
-	case workexecution.Resolver:
-		assignment, err := delivery.resolvers.LoadWorkAssignment(ctx, view)
-		if err != nil {
-			return nil, err
-		}
-		input, err := resolverexecution.DecodeAssignment(assignment, view.Attempt.Attempt.Executor)
-		if err != nil || !workexecution.SameAssignment(input.Attempt, view.Attempt.Attempt) {
-			return nil, errs.New(errs.KindStateConflict, "DNS resolver delivery differs from its captured assignment")
-		}
-		return &agentpb.ControllerMessage{
-			Payload: &agentpb.ControllerMessage_ResolverWorkAssignment{ResolverWorkAssignment: assignment},
-		}, nil
-	case workexecution.BackingProvision:
-		assignment, err := delivery.backings.LoadWorkAssignment(ctx, view)
-		if err != nil {
-			return nil, err
-		}
-		input, err := backingprovision.DecodeAssignment(assignment, view.Attempt.Attempt.Executor)
-		if err != nil || !workexecution.SameAssignment(input.Attempt, view.Attempt.Attempt) {
-			return nil, errs.New(
-				errs.KindStateConflict,
-				"backing creation delivery differs from its captured assignment",
-			)
-		}
-		return &agentpb.ControllerMessage{
-			Payload: &agentpb.ControllerMessage_BackingProvisionAssignment{BackingProvisionAssignment: assignment},
-		}, nil
-	case workexecution.Environment:
-		assignment, err := delivery.environments.LoadWorkAssignment(ctx, view)
-		if err != nil {
-			return nil, err
-		}
-		input, err := environmentexecution.DecodeAssignment(assignment, view.Attempt.Attempt.Executor)
-		if err != nil || !workexecution.SameAssignment(input.Attempt, view.Attempt.Attempt) {
-			return nil, errs.New(errs.KindStateConflict, "Environment delivery differs from its captured assignment")
-		}
-		return &agentpb.ControllerMessage{
-			Payload: &agentpb.ControllerMessage_EnvironmentProvisionAssignment{
-				EnvironmentProvisionAssignment: assignment,
-			},
-		}, nil
-	case workexecution.Backup, workexecution.Restore, workexecution.BackupPrune:
-		if view.Attempt.Attempt.Direction == workexecution.Recovery {
-			assignment, err := delivery.backups.LoadRecoveryAssignment(ctx, view)
-			if err != nil {
-				return nil, err
-			}
-			owned, attempt, _, err := executionplan.OpenBackupRecoveryAssignment(
-				assignment,
-				view.Attempt.Attempt.Executor,
-			)
-			if err != nil || !workexecution.SameAssignment(attempt, view.Attempt.Attempt) {
-				return nil, errs.New(
-					errs.KindStateConflict,
-					"Backup recovery delivery differs from its durable assignment",
-				)
-			}
-			return &agentpb.ControllerMessage{
-				Payload: &agentpb.ControllerMessage_BackupRecoveryAssignment{BackupRecoveryAssignment: owned},
-			}, nil
-		}
-		assignment, err := delivery.backups.LoadWorkAssignment(ctx, view)
-		if err != nil {
-			return nil, err
-		}
-		owned, attempt, err := executionplan.OpenBackupWorkAssignment(assignment, view.Attempt.Attempt.Executor)
-		if err != nil || !workexecution.SameAssignment(attempt, view.Attempt.Attempt) {
-			return nil, errs.New(errs.KindStateConflict, "Backup delivery differs from its durable assignment")
-		}
-		return &agentpb.ControllerMessage{
-			Payload: &agentpb.ControllerMessage_BackupWorkAssignment{BackupWorkAssignment: owned},
-		}, nil
-	case workexecution.ServiceRemoval:
-		return delivery.removalMessage(ctx, view)
-	case workexecution.Attach:
-		if view.Attempt.Attempt.Direction == workexecution.Recovery {
-			assignment, err := delivery.attaches.LoadRecoveryAssignment(ctx, view)
-			if err != nil {
-				return nil, err
-			}
-			input, err := attachexecution.DecodeProvisionRecoveryAssignment(assignment, view.Attempt.Attempt.Executor)
-			if err != nil || !workexecution.SameAssignment(input.Attempt, view.Attempt.Attempt) {
-				return nil, errs.New(
-					errs.KindStateConflict,
-					"Attach inspection delivery differs from its durable assignment",
-				)
-			}
-			return &agentpb.ControllerMessage{
-				Payload: &agentpb.ControllerMessage_AttachProvisionRecoveryAssignment{
-					AttachProvisionRecoveryAssignment: assignment,
-				},
-			}, nil
-		}
-		assignment, err := delivery.attaches.LoadWorkAssignment(ctx, view)
-		if err != nil {
-			return nil, err
-		}
-		attempt, err := workexecution.DecodeAgentAttempt(assignment.GetAttempt(), view.Attempt.Attempt.Executor)
-		if err != nil || !workexecution.SameAssignment(attempt, view.Attempt.Attempt) {
-			attachexecution.ClearProvision(assignment.GetProvision())
-			return nil, errs.New(errs.KindStateConflict, "Attach delivery differs from its durable assignment")
-		}
-		return &agentpb.ControllerMessage{
-			Payload: &agentpb.ControllerMessage_AttachProvisionAssignment{AttachProvisionAssignment: assignment},
-		}, nil
-	case workexecution.EntryConfiguration:
-		assignment, err := delivery.entries.LoadWorkAssignment(ctx, view)
-		if err != nil {
-			return nil, err
-		}
-		attempt, err := workexecution.DecodeAgentAttempt(assignment.GetAttempt(), view.Attempt.Attempt.Executor)
-		if err != nil || !workexecution.SameAssignment(attempt, view.Attempt.Attempt) {
-			return nil, errs.New(errs.KindStateConflict, "Entry delivery differs from its durable assignment")
-		}
-		return &agentpb.ControllerMessage{
-			Payload: &agentpb.ControllerMessage_EntryConfigurationWorkAssignment{
-				EntryConfigurationWorkAssignment: assignment,
-			},
-		}, nil
-	case workexecution.Component:
-		assignment, err := delivery.components.LoadWorkAssignment(ctx, view)
-		if err != nil {
-			return nil, err
-		}
-		attempt, err := workexecution.DecodeAgentAttempt(assignment.GetAttempt(), view.Attempt.Attempt.Executor)
-		if err != nil || !workexecution.SameAssignment(attempt, view.Attempt.Attempt) {
-			return nil, errs.New(errs.KindStateConflict, "Component delivery differs from its durable assignment")
-		}
-		return &agentpb.ControllerMessage{
-			Payload: &agentpb.ControllerMessage_ComponentWorkAssignment{ComponentWorkAssignment: assignment},
-		}, nil
-	case workexecution.Network:
-		assignment, err := delivery.networks.LoadWorkAssignment(ctx, view)
-		if err != nil {
-			return nil, err
-		}
-		attempt, err := workexecution.DecodeAgentAttempt(assignment.GetAttempt(), view.Attempt.Attempt.Executor)
-		if err != nil || !workexecution.SameAssignment(attempt, view.Attempt.Attempt) {
-			return nil, errs.New(errs.KindStateConflict, "Network delivery differs from its durable assignment")
-		}
-		return &agentpb.ControllerMessage{
-			Payload: &agentpb.ControllerMessage_NetworkWorkAssignment{NetworkWorkAssignment: assignment},
-		}, nil
-	case workexecution.ServiceLifecycle:
-		assignment, err := delivery.lifecycles.LoadWorkAssignment(ctx, view)
-		if err != nil {
-			return nil, err
-		}
-		attempt, err := workexecution.DecodeAgentAttempt(assignment.GetAttempt(), view.Attempt.Attempt.Executor)
-		if err != nil || !workexecution.SameAssignment(attempt, view.Attempt.Attempt) {
-			return nil, errs.New(
-				errs.KindStateConflict,
-				"Service lifecycle delivery differs from its durable assignment",
-			)
-		}
-		return &agentpb.ControllerMessage{
-			Payload: &agentpb.ControllerMessage_ServiceLifecycleAssignment{ServiceLifecycleAssignment: assignment},
-		}, nil
-	case workexecution.Volume:
-		assignment, err := delivery.volumes.LoadWorkAssignment(ctx, view)
-		if err != nil {
-			return nil, err
-		}
-		attempt, err := workexecution.DecodeAgentAttempt(assignment.GetAttempt(), view.Attempt.Attempt.Executor)
-		if err != nil || !workexecution.SameAssignment(attempt, view.Attempt.Attempt) {
-			return nil, errs.New(errs.KindStateConflict, "Volume delivery differs from its durable assignment")
-		}
-		return &agentpb.ControllerMessage{
-			Payload: &agentpb.ControllerMessage_VolumeWorkAssignment{VolumeWorkAssignment: assignment},
-		}, nil
-	case workexecution.Hierarchy, workexecution.Detach:
-		var message *agentpb.ControllerMessage
-		var err error
-		if view.Work.Item.Item.Operation == workexecution.Detach {
-			message, err = delivery.detaches.DetachAssignment(ctx, view)
-		} else {
-			message, err = delivery.hierarchy.HierarchyAssignment(ctx, view)
-		}
-		if err != nil {
-			return nil, err
-		}
-		if message == nil {
-			return nil, errs.New(errs.KindStateConflict, "removal delivery has no typed assignment")
-		}
-		var attempt workexecution.Attempt
-		switch payload := message.Payload.(type) {
-		case *agentpb.ControllerMessage_EnvironmentRemovalAssignment:
-			if view.Work.Item.Item.Operation != workexecution.Hierarchy {
-				return nil, errs.New(errs.KindStateConflict, "Detach cannot deliver Environment removal authority")
-			}
-			input, decodeErr := hierarchyexecution.DecodeEnvironmentAssignment(payload.EnvironmentRemovalAssignment, view.Attempt.Attempt.Executor)
-			attempt, err = input.Attempt, decodeErr
-		case *agentpb.ControllerMessage_AttachRemovalAssignment:
-			input, decodeErr := attachexecution.DecodeRemovalAssignment(payload.AttachRemovalAssignment, view.Attempt.Attempt.Executor)
-			attempt, err = input.Attempt, decodeErr
-			attachexecution.ClearRemoval(input.Removal)
-		case *agentpb.ControllerMessage_AttachRecoveryAssignment:
-			input, decodeErr := attachexecution.DecodeRecoveryAssignment(payload.AttachRecoveryAssignment, view.Attempt.Attempt.Executor)
-			attempt, err = input.Attempt, decodeErr
-			attachexecution.ClearRecoveryInput(&input)
-		default:
-			err = errs.New(errs.KindStateConflict, "removal delivery uses an unsupported assignment")
-		}
-		if err != nil || !workexecution.SameAssignment(attempt, view.Attempt.Attempt) {
-			attachexecution.ClearRemoval(message.GetAttachRemovalAssignment().GetRemoval())
-			attachexecution.ClearRecoveryAssignment(message.GetAttachRecoveryAssignment())
-			return nil, errs.New(errs.KindStateConflict, "removal delivery differs from its durable assignment")
-		}
-		return message, nil
-	case workexecution.Script:
-		if view.Attempt.Attempt.Direction == workexecution.Recovery {
-			input, err := delivery.scripts.LoadRecoveryInput(ctx, view)
-			if err != nil {
-				return nil, err
-			}
-			if !workexecution.SameAssignment(input.Attempt, view.Attempt.Attempt) {
-				return nil, errs.New(
-					errs.KindStateConflict,
-					"Script recovery delivery differs from its durable assignment",
-				)
-			}
-			assignment, err := scriptexecution.EncodeRecoveryAssignment(input)
-			if err != nil {
-				return nil, err
-			}
-			return &agentpb.ControllerMessage{
-				Payload: &agentpb.ControllerMessage_ScriptRecoveryAssignment{ScriptRecoveryAssignment: assignment},
-			}, nil
-		}
-		assignment, err := delivery.scripts.LoadWorkAssignment(ctx, view)
-		if err != nil {
-			workexecution.ClearScriptAssignment(assignment)
-			return nil, err
-		}
-		attempt, err := workexecution.DecodeAgentAttempt(assignment.GetAttempt(), view.Attempt.Attempt.Executor)
-		if err != nil || !workexecution.SameAssignment(attempt, view.Attempt.Attempt) ||
-			attempt.Direction != workexecution.Forward {
-			workexecution.ClearScriptAssignment(assignment)
-			return nil, errs.New(errs.KindStateConflict, "Script delivery differs from its durable assignment")
-		}
-		return &agentpb.ControllerMessage{
-			Payload: &agentpb.ControllerMessage_ScriptWorkAssignment{ScriptWorkAssignment: assignment},
-		}, nil
-	case workexecution.ReleaseRestoration:
-		input, err := delivery.restorations.LoadRecoveryInput(ctx, view)
-		if err != nil {
-			return nil, err
-		}
-		if input.Group == nil || !workexecution.SameAssignment(input.Input.Attempt, view.Attempt.Attempt) {
-			return nil, errs.New(
-				errs.KindStateConflict,
-				"Group restoration delivery differs from its durable assignment",
-			)
-		}
-		assignment, err := releaseexecution.EncodeRecoveryAssignment(input)
-		if err != nil {
-			return nil, err
-		}
-		return &agentpb.ControllerMessage{
-			Payload: &agentpb.ControllerMessage_ReleaseRecoveryAssignment{ReleaseRecoveryAssignment: assignment},
-		}, nil
-	case workexecution.Release:
-		if view.Attempt.Attempt.Direction == workexecution.Recovery {
-			input, err := delivery.releases.LoadRecoveryInput(ctx, view)
-			if err != nil {
-				return nil, err
-			}
-			if !workexecution.SameAssignment(input.Input.Attempt, view.Attempt.Attempt) {
-				return nil, errs.New(errs.KindStateConflict, "Recovery delivery differs from its durable assignment")
-			}
-			assignment, err := releaseexecution.EncodeRecoveryAssignment(input)
-			if err != nil {
-				return nil, err
-			}
-			return &agentpb.ControllerMessage{
-				Payload: &agentpb.ControllerMessage_ReleaseRecoveryAssignment{ReleaseRecoveryAssignment: assignment},
-			}, nil
-		}
-		assignment, err := delivery.releases.LoadWorkAssignment(ctx, view)
-		if err != nil {
-			return nil, err
-		}
-		attempt, _, err := workexecution.DecodeReleaseDelivery(assignment, view.Attempt.Attempt.Executor)
-		if err != nil || !workexecution.SameAssignment(attempt, view.Attempt.Attempt) {
-			return nil, errs.New(errs.KindStateConflict, "Release delivery differs from its durable assignment")
-		}
-		return &agentpb.ControllerMessage{
-			Payload: &agentpb.ControllerMessage_ReleaseWorkAssignment{ReleaseWorkAssignment: assignment},
-		}, nil
-	default:
-		return nil, errs.New(errs.KindStateConflict, "Agent operation has no native delivery owner")
-	}
 }

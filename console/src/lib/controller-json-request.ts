@@ -15,13 +15,15 @@ export async function controllerRequest<Response>(
     signal?: AbortSignal;
     idempotencyKey?: string;
     ifMatch?: string;
+    readOnlyPost?: boolean;
     onResponseHeaders?: (headers: Headers) => void;
   } = {},
 ): Promise<Response> {
   const method = init.method ?? "GET";
+  const mutating = method !== "GET" && !(method === "POST" && init.readOnlyPost);
   const headers = new Headers({ Accept: "application/json" });
   if (init.body !== undefined) headers.set("Content-Type", "application/json");
-  if (method !== "GET")
+  if (mutating)
     headers.set("Idempotency-Key", init.idempotencyKey ?? newULID());
   if (init.ifMatch) headers.set("If-Match", init.ifMatch);
   const requestBody =
@@ -51,7 +53,7 @@ export async function controllerRequest<Response>(
   init.onResponseHeaders?.(response.headers);
   const body: unknown =
     response.status === 204 ? undefined : await response.json();
-  if (method !== "GET") {
+  if (mutating) {
     reportResourceChange(true);
     reportAcceptedTasks(body);
   }

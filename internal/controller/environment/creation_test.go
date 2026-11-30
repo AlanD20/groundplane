@@ -67,6 +67,20 @@ func (repository *fakeEnvironmentCreationRepository) PrepareEnvironmentCreation(
 	return workqueue.Change{}, nil
 }
 
+func (*fakeEnvironmentCreationRepository) PreparePreviewEnvironmentAllocation(
+	context.Context, netip.Prefix, testnetworkreservations.PreviewLeaseIdentity, string, int64,
+) (testnetworkreservations.PreviewEnvironmentAllocation, error) {
+	panic("unexpected preview allocation")
+}
+
+func (*fakeEnvironmentCreationRepository) PreparePreviewEnvironmentCreation(
+	context.Context, string, testkeyvalue.Versioned[testhierarchy.ProjectRecord],
+	testnetworkreservations.PreviewEnvironmentAllocation, testhierarchy.EnvironmentRecord, []testcomponents.Record,
+	environmentprovision.Input, []testkeyvalue.Condition,
+) (workqueue.Change, error) {
+	panic("unexpected preview creation")
+}
+
 func TestEnvironmentCreationCapturesProvisioningFromAcceptedTask(t *testing.T) {
 	project := testkeyvalue.Versioned[testhierarchy.ProjectRecord]{
 		Record: testhierarchy.ProjectRecord{

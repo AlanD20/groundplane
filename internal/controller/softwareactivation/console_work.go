@@ -4,12 +4,14 @@ import (
 	"context"
 	"time"
 
+	upgrade "github.com/AlanD20/groundplane/internal/common/controllerupgrade"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/workdispatch"
 	"github.com/AlanD20/groundplane/internal/infra/consolerelease"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	activation "github.com/AlanD20/groundplane/internal/infra/etcd/softwareactivation"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
+	preparation "github.com/AlanD20/groundplane/internal/infra/softwarepreparation"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
@@ -155,6 +157,9 @@ func (owner *ConsoleWork) AuthorizeStart(ctx context.Context, delivery workqueue
 	if err := owner.store.Compatible(artifact); err != nil {
 		return workqueue.Change{}, err
 	}
+	if err := verifyPairedConsole(owner.store, record.Record); err != nil {
+		return workqueue.Change{}, err
+	}
 	return activationGuard(record), nil
 }
 
@@ -177,13 +182,19 @@ func (owner *ConsoleWork) Execute(ctx context.Context, delivery workqueue.Delive
 	if delivery.Attempt.Attempt.StartedAt == nil {
 		return errs.New(errs.KindStateConflict, "Console activation requires its durable start")
 	}
-	return owner.store.Activate(record.Record.Input.Preparation.Progress.Result.Console.Artifact)
+	if record.Record.Input.Preparation.Source.Selection == preparation.SelectionAll {
+		return verifyPairedConsole(owner.store, record.Record)
+	}
+	return owner.store.Activate(ctx, record.Record.Input.Preparation.Progress.Result.Console.Artifact)
 }
 
 func (owner *ConsoleWork) Reconcile(ctx context.Context, delivery workqueue.Delivery) error {
 	_, record, err := owner.load(ctx, delivery)
 	if err != nil {
 		return err
+	}
+	if record.Record.Input.Preparation.Source.Selection == preparation.SelectionAll {
+		return verifyPairedConsole(owner.store, record.Record)
 	}
 	desired := record.Record.Input.Preparation.Progress.Result.Console.Artifact
 	current, found := owner.store.Current()
@@ -204,6 +215,9 @@ func (owner *ConsoleWork) Settle(
 		return err
 	}
 	current, found := owner.store.Current()
+	if err := verifyPairedConsole(owner.store, record.Record); err != nil {
+		found = false
+	}
 	receipt, completion, err := activation.PrepareConsoleReceipt(record, view.Attempt.Attempt, current, found, at)
 	if err != nil {
 		return err
@@ -234,6 +248,17 @@ func (owner *ConsoleWork) Settle(
 		return errs.New(errs.KindStateConflict, "Console activation changed before settlement")
 	}
 	return nil
+}
+
+func verifyPairedConsole(store *consolerelease.Store, record activation.Record) error {
+	if record.Input.Preparation.Source.Selection != preparation.SelectionAll {
+		return nil
+	}
+	prepared := record.Input.Preparation.Progress.Result
+	if prepared.Controller == nil || prepared.Console == nil {
+		return errs.New(errs.KindStateConflict, "paired activation is missing its verified Console or Controller")
+	}
+	return store.VerifyTrial(record.TaskID, upgrade.Digest(prepared.Controller.BinarySHA256), prepared.Console.Artifact)
 }
 
 func (owner *ConsoleWork) RetireWork(

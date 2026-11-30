@@ -5,8 +5,6 @@ import (
 	"context"
 	cryptorand "crypto/rand"
 	"errors"
-	"github.com/AlanD20/groundplane/internal/agent/backupruntime"
-	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"io"
 	"log/slog"
 	"math/rand/v2"
@@ -15,6 +13,10 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/AlanD20/groundplane/internal/agent/backupruntime"
+	"github.com/AlanD20/groundplane/internal/common/remotehost"
+	"github.com/AlanD20/groundplane/internal/common/workexecution"
 
 	"github.com/AlanD20/groundplane/internal/agent/attachruntime"
 	"github.com/AlanD20/groundplane/internal/agent/backingruntime"
@@ -72,6 +74,7 @@ type reconnectWaiter func(context.Context, uint) error
 type Client struct {
 	publicIngress       *ingressruntime.Executor
 	remoteImage         *remotefetchruntime.Executor
+	managedGitProof     managedGitProof
 	privateOrigin       *ingressruntime.PrivateOriginExecutor
 	privateOriginPeer   *agentpb.PrivateOriginPeer
 	privateOriginExpiry time.Time
@@ -82,6 +85,8 @@ type Client struct {
 	removalRecovery     *removalruntime.Runtime
 	socketPath          string
 	remoteHostID        string
+	remoteEnrollment    remotehost.Identity
+	ingressObservation  *ingressObservation
 	agentID             string
 	token               [agentprotocol.RawTokenBytes]byte
 	processGeneration   [16]byte

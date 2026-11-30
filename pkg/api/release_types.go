@@ -63,6 +63,19 @@ type ReleaseDetail struct {
 	PriorSuccessfulReleaseID string                   `json:"prior_successful_release_id,omitempty"`
 	RenderInputDigest        string                   `json:"render_input_digest"`
 	RollbackMaterial         *ReleaseRollbackMaterial `json:"rollback_material,omitempty"`
+	GitProvenance            *ReleaseGitProvenance    `json:"git_provenance,omitempty"`
+}
+
+// ReleaseGitProvenance identifies the verified build and native Tasks that produced a Release.
+type ReleaseGitProvenance struct {
+	RunID        string `json:"run_id"`
+	Commit       string `json:"commit"`
+	GitHubURL    string `json:"github_url,omitempty"`
+	ImageDigest  string `json:"image_digest"`
+	FetchTaskID  string `json:"fetch_task_id,omitempty"`
+	DeployTaskID string `json:"deploy_task_id"`
+	GroupID      string `json:"group_id,omitempty"`
+	GroupRunID   string `json:"group_run_id,omitempty"`
 }
 
 // ReleaseGroup coordinates multiple services under one task lock and

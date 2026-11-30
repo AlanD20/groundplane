@@ -88,7 +88,10 @@ func LoadRemoteAgentCompanions(ctx context.Context, base string, cfg *AgentConfi
 	if err := LoadCompanion(ctx, base, "remote-agent", &cfg.Remote); err != nil {
 		return err
 	}
-	return LoadCompanion(ctx, base, AgentPrivateOriginCompanion, &cfg.PrivateOrigin)
+	if err := LoadCompanion(ctx, base, AgentPrivateOriginCompanion, &cfg.PrivateOrigin); err != nil {
+		return err
+	}
+	return cfg.loadManagedGitCompanion(ctx, base)
 }
 
 func (c RemoteAgentTLSConfig) Identity(agentID string) remotehost.Identity {

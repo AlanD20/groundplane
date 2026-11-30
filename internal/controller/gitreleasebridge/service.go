@@ -13,13 +13,9 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/gitdelivery"
 	"github.com/AlanD20/groundplane/internal/controller/imagedelivery"
 	"github.com/AlanD20/groundplane/internal/controller/releaseoperation"
-	"github.com/AlanD20/groundplane/internal/core"
+	"github.com/AlanD20/groundplane/internal/controller/remoteimage"
 	"github.com/AlanD20/groundplane/internal/core/release"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
-	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprints"
-	"github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
-	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentqueries"
-	"github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/hostbindings"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
@@ -29,11 +25,13 @@ import (
 )
 
 type Service struct {
-	images   *imagedelivery.Service
-	releases *releaseoperation.Service
-	queue    *workqueue.Repository
-	ledger   *etcd.ReleaseLedger
-	store    hostbindings.Reader
+	images           *imagedelivery.Service
+	releases         *releaseoperation.Service
+	queue            *workqueue.Repository
+	ledger           *etcd.ReleaseLedger
+	store            hostbindings.Reader
+	managedGit       *remoteimage.Service
+	managedGitDeploy bool
 }
 
 var _ gitdelivery.Releases = (*Service)(nil)
@@ -45,62 +43,123 @@ func New(images *imagedelivery.Service, releases *releaseoperation.Service, queu
 }
 
 func (service *Service) Fetch(ctx context.Context, input gitdelivery.FetchInput) (string, error) {
+	if len(input.Authority) == 0 {
+		return "", errs.New(errs.KindStateConflict, "Git Fetch requires captured Host authority")
+	}
 	image, err := verifiedImage(input.Target, input.RequestID, input.ImageRepository, input.Digest)
 	if err != nil {
 		return "", err
 	}
-	_, guards, err := service.scopeConditions(ctx, input.Target)
+	if input.Placement.Remote {
+		if len(input.PreviewForward) > 0 {
+			return "", previewServingChanged()
+		}
+		return service.fetchManagedGit(ctx, input, image)
+	}
+	placement, err := service.requirePlacement(ctx, input.Target, input.Placement)
 	if err != nil {
 		return "", err
 	}
-	response, err := service.images.FetchServiceImageGuarded(
-		ctx,
-		input.Target.ServiceID,
-		image,
-		"git.fetch."+input.RequestID,
-		nil,
-		append(guards, input.Authority...),
-		targetScope(input.Target),
-	)
+	guards := append(placement.Conditions, input.Authority...)
+	key := "git.fetch." + input.RequestID
+	var response idempotency.IdempotencyResponse
+	if len(input.PreviewForward) > 0 {
+		response, err = service.images.FetchServiceImageForPreviewGuarded(ctx, input.Target.ServiceID, image, key,
+			guards, input.PreviewForward, targetScope(input.Target))
+	} else {
+		response, err = service.images.FetchServiceImageGuarded(ctx, input.Target.ServiceID, image, key,
+			nil, guards, targetScope(input.Target))
+	}
 	if err != nil {
 		return "", err
 	}
 	return acceptedTaskID(response)
 }
 
+func (service *Service) FetchReceipt(
+	ctx context.Context,
+	input gitdelivery.FetchInput,
+) (string, keyvalue.Condition, error) {
+	image, err := verifiedImage(input.Target, input.RequestID, input.ImageRepository, input.Digest)
+	if err != nil {
+		return "", keyvalue.Condition{}, err
+	}
+	var response *idempotency.IdempotencyResponse
+	var absent keyvalue.Condition
+	if input.Placement.Remote {
+		if service.managedGit == nil {
+			return "", keyvalue.Condition{}, managedGitUnavailable()
+		}
+		response, absent, err = service.managedGit.ReadManagedGitFetchReceipt(ctx, managedGitInput(input, image))
+	} else {
+		response, absent, err = service.images.ReadServiceFetchReceipt(
+			ctx, input.Target.ServiceID, image, "git.fetch."+input.RequestID, targetScope(input.Target),
+		)
+	}
+	if err != nil || response == nil {
+		return "", absent, err
+	}
+	taskID, err := acceptedTaskID(*response)
+	if err != nil {
+		return "", keyvalue.Condition{}, err
+	}
+	snapshot, revision, err := service.queue.ReadTask(ctx, taskID, 0)
+	if err != nil {
+		return "", keyvalue.Condition{}, err
+	}
+	if err := service.validateFetch(ctx, snapshot.Task, revision, input.Target, input.Placement, image); err != nil {
+		return "", keyvalue.Condition{}, err
+	}
+	return taskID, keyvalue.Condition{}, nil
+}
+
 func (service *Service) Deploy(ctx context.Context, input gitdelivery.DeployInput) (string, error) {
+	if input.Placement.Remote && len(input.PreviewForward) > 0 {
+		return "", previewServingChanged()
+	}
+	if input.Placement.Remote && !service.managedGitDeploy {
+		return "", managedGitDeployUnavailable()
+	}
 	request, err := deploymentRequest(input)
 	if err != nil {
 		return "", err
 	}
-	if input.Fence.Key == "" || input.Fence.Prefix || input.Fence.ModRevision <= 0 {
+	if input.Fence.Key == "" || input.Fence.Prefix || input.Fence.ModRevision <= 0 || len(input.Authority) == 0 {
 		return "", errs.New(errs.KindValidationFailed, "Git deployment requires a captured activation fence")
 	}
 	fetch, revision, err := service.queue.ReadTask(ctx, input.FetchTaskID, 0)
 	if err != nil {
 		return "", err
 	}
-	if err := service.validateFetch(ctx, fetch.Task, revision, input.Target, request.Image); err != nil {
+	if err := service.validateFetch(ctx, fetch.Task, revision, input.Target, input.Placement, request.Image); err != nil {
 		return "", err
 	}
 	if taskState(fetch.Task) != gitdelivery.TaskSucceeded || fetch.Task.CollectionStartedAt != nil {
 		return "", errs.New(errs.KindStateConflict, "Git deployment requires its successful image Fetch Task")
 	}
-	_, guards, err := service.scopeConditions(ctx, input.Target)
+	placement, err := service.requirePlacement(ctx, input.Target, input.Placement)
 	if err != nil {
 		return "", err
 	}
-	guards = append(guards, input.Fence, keyvalue.Condition{
+	guards := append(placement.Conditions, input.Fence, keyvalue.Condition{
 		Key: workqueue.TaskKey(fetch.Task.ID), ModRevision: fetch.Revision,
 	})
 	guards = append(guards, input.Authority...)
-	response, err := service.releases.DeployServiceGuarded(
-		ctx,
-		input.Target.ServiceID,
-		request,
-		"git.deploy."+input.RequestID,
-		guards,
-	)
+	key := "git.deploy." + input.RequestID
+	predecessor := releaseoperation.GitPredecessor{
+		HostID:           placement.HostID,
+		ServingReleaseID: placement.ServingReleaseID,
+	}
+	var response idempotency.IdempotencyResponse
+	if len(input.PreviewForward) > 0 {
+		response, err = service.releases.DeployServiceForGitPreviewGuarded(
+			ctx, input.Target.ServiceID, request, key, predecessor, guards, input.PreviewForward,
+		)
+	} else {
+		response, err = service.releases.DeployServiceForGitGuarded(
+			ctx, input.Target.ServiceID, request, key, predecessor, guards,
+		)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -145,72 +204,62 @@ func deploymentRequest(input gitdelivery.DeployInput) (release.ServiceDeployInpu
 			"Git deployment requires its captured rollout policy",
 		)
 	}
-	return release.ServiceDeployInput{
+	request := release.ServiceDeployInput{
 		Image:     image,
 		After:     []string{input.FetchTaskID},
 		Strategy:  input.Policy.Strategy,
 		OnFailure: input.Policy.OnFailure,
-	}, nil
+	}
+	if input.Placement.Remote {
+		if ids.Validate(ids.KindHost, input.Placement.HostID) != nil ||
+			ids.Validate(
+				ids.KindDeployment,
+				input.Placement.ServingReleaseID,
+			) != nil || !input.Policy.SupportsManagedGitDeploy() {
+			return release.ServiceDeployInput{}, managedGitConflict()
+		}
+		request.HostID = input.Placement.HostID
+	}
+	return request, nil
 }
 
 func (service *Service) Policy(
 	ctx context.Context,
 	target gitdelivery.Target,
-) (gitdelivery.RolloutPolicy, []keyvalue.Condition, error) {
-	desired, guards, err := service.scopeConditions(ctx, target)
+) (gitdelivery.RolloutPolicy, gitdelivery.Placement, []keyvalue.Condition, error) {
+	placed, err := service.CapturePlacement(ctx, target)
 	if err != nil {
-		return gitdelivery.RolloutPolicy{}, nil, err
+		return gitdelivery.RolloutPolicy{}, gitdelivery.Placement{}, nil, err
 	}
-	strategy, err := release.DeploymentStrategy("", string(desired.Strategy))
+	policy, err := service.placementPolicy(placed)
 	if err != nil {
-		return gitdelivery.RolloutPolicy{}, nil, err
+		return gitdelivery.RolloutPolicy{}, gitdelivery.Placement{}, nil, err
 	}
-	return gitdelivery.RolloutPolicy{
-		Strategy:  strategy,
-		OnFailure: release.OnFailure(desired.OnFailure.WithDefault()),
-	}, guards, nil
+	return policy, gitdelivery.Placement{
+		HostID: placed.HostID, ServingReleaseID: placed.ServingReleaseID, Remote: placed.Remote,
+	}, placed.Conditions, nil
 }
 
-func (service *Service) scopeConditions(
-	ctx context.Context,
-	target gitdelivery.Target,
-) (core.Service, []keyvalue.Condition, error) {
-	scope, err := service.ledger.LoadPlanningScope(ctx, target.EnvironmentID)
+func (service *Service) requirePlacement(ctx context.Context, target gitdelivery.Target,
+	expected gitdelivery.Placement,
+) (Placement, error) {
+	current, err := service.CapturePlacement(ctx, target)
 	if err != nil {
-		return core.Service{}, nil, err
+		return Placement{}, err
 	}
-	if scope.Tenant.Record.ID != target.TenantID || scope.Project.Record.ID != target.ProjectID ||
-		scope.Environment.Record.ID != target.EnvironmentID {
-		return core.Service{}, nil, errs.New(
-			errs.KindStateConflict,
-			"Git deployment target no longer has its captured ancestry",
-		)
+	if current.Remote != expected.Remote || expected.HostID != "" &&
+		(expected.HostID != current.HostID || expected.ServingReleaseID != current.ServingReleaseID) {
+		return Placement{}, placementConflict()
 	}
-	for _, desired := range environmentqueries.OrdinaryServices(scope.Compose.Record) {
-		if desired.Desired.ID == target.ServiceID {
-			return desired.Desired, []keyvalue.Condition{
-				{Key: hierarchy.TenantKey(target.TenantID), ModRevision: scope.Tenant.Revision},
-				{Key: hierarchy.ProjectKey(target.ProjectID), ModRevision: scope.Project.Revision},
-				{Key: hierarchy.EnvironmentKey(target.EnvironmentID), ModRevision: scope.Environment.Revision},
-				{
-					Key:         blueprints.EnvironmentBlueprintHeadKey(target.EnvironmentID),
-					ModRevision: scope.Compose.Revision,
-				},
-				{
-					Key:         hierarchy.EnvironmentMutationEpochKey(target.EnvironmentID),
-					ModRevision: scope.EnvironmentEpochRevision,
-				},
-				{Key: deletions.TombstoneKey("tenant", target.TenantID)},
-				{Key: deletions.TombstoneKey("project", target.ProjectID)},
-				{Key: deletions.TombstoneKey("environment", target.EnvironmentID)},
-				{Key: deletions.TombstoneKey("service", target.ServiceID)},
-			}, nil
+	if current.Remote {
+		if expected.HostID == "" || expected.ServingReleaseID == "" {
+			return Placement{}, placementConflict()
+		}
+		if _, err := service.placementPolicy(current); err != nil {
+			return Placement{}, err
 		}
 	}
-	return core.Service{}, nil, errs.New(
-		errs.KindServiceNotFound,
-		"Git deployment Service was not found in the captured Environment",
-	)
+	return current, nil
 }
 
 func verifiedImage(target gitdelivery.Target, requestID, repository, digest string) (string, error) {

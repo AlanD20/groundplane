@@ -6,6 +6,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/agent/ingressruntime"
 	"github.com/AlanD20/groundplane/internal/common/ingressexecution"
+	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/protobuf/proto"
@@ -32,7 +33,7 @@ func (workers *executionWorkers) submitPublicIngress(
 	if workers.publicIngress == nil {
 		return errs.New(errs.KindStateConflict, "public ingress is unavailable on this Agent")
 	}
-	attempt, plan, err := ingressexecution.DecodeAssignment(message, workers.identity)
+	attempt, run, err := openPublicIngressAssignment(workers.publicIngress, message, workers.identity, exchange)
 	if err != nil {
 		return err
 	}
@@ -58,7 +59,7 @@ func (workers *executionWorkers) submitPublicIngress(
 	workers.wait.Add(1)
 	go func() {
 		defer workers.wait.Done()
-		err := workers.publicIngress.Run(workers.executionContext(attempt), attempt, plan, exchange)
+		err := run(workers.executionContext(attempt))
 		err = errors.Join(err, lease.Close())
 		select {
 		case workers.outputs <- executionOutput{attempt: attempt, err: err}:
@@ -68,12 +69,41 @@ func (workers *executionWorkers) submitPublicIngress(
 	return nil
 }
 
+func openPublicIngressAssignment(executor *ingressruntime.Executor, message *agentpb.PublicIngressAssignment,
+	identity workexecution.Identity, exchange ingressruntime.Exchange,
+) (workexecution.Attempt, func(context.Context) error, error) {
+	if message.GetRestoredPrivateEdgePrune() != nil {
+		attempt, plan, err := ingressexecution.DecodeRestoredPrivateEdgePruneAssignment(message, identity)
+		if err != nil {
+			return workexecution.Attempt{}, nil, err
+		}
+		return attempt, func(ctx context.Context) error {
+			return executor.RunRestoredPrivateEdgePrune(ctx, attempt, plan, exchange)
+		}, nil
+	}
+	attempt, plan, err := ingressexecution.DecodeAssignment(message, identity)
+	if err != nil {
+		return workexecution.Attempt{}, nil, err
+	}
+	return attempt, func(ctx context.Context) error { return executor.Run(ctx, attempt, plan, exchange) }, nil
+}
+
 func (exchange *nativeExchange) ReportPublicIngress(
 	ctx context.Context,
 	request *agentpb.PublicIngressResultRequest,
+	stage ingressexecution.FailureStage,
 ) error {
-	_, err := exchange.request(ctx, &agentpb.AgentMessage{Payload: &agentpb.AgentMessage_PublicIngressResultRequest{
-		PublicIngressResultRequest: request,
-	}}, request.GetAttempt(), "public_ingress_result", "")
+	response, err := exchange.request(
+		ctx,
+		&agentpb.AgentMessage{Payload: &agentpb.AgentMessage_PublicIngressResultRequest{
+			PublicIngressResultRequest: request,
+		}},
+		request.GetAttempt(),
+		"public_ingress_result",
+		"",
+	)
+	if err == nil && response.GetPublicIngressResultAck() != nil {
+		exchange.offerIngressFailureDiagnostic(ctx, request, stage)
+	}
 	return err
 }

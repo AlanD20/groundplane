@@ -8,15 +8,14 @@ import (
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
-// CheckRestoration uses the captured cause without turning a successful Group
-// member into a fictitious failed attempt. Failed-attempt cleanup retains its
-// existing exact-work/attempt exclusion. Group restoration has a separate native
-// work item and may proceed only after the successful source's local worker left.
+// CheckRestoration binds failed-attempt cleanup or a separate Group or Git
+// restoration to the exact active local worker. A successful source is already
+// terminal and its local worker must have left before a separate restoration.
 func (lease *Lease) CheckRestoration(input releaseexecution.RecoveryInput) error {
 	if err := input.ValidateIdentity(); err != nil {
 		return err
 	}
-	if input.Group == nil {
+	if !input.SeparateRestoration() {
 		return lease.CheckRecovery(input.Forward, input.Input.Attempt)
 	}
 	if err := lease.Check(); err != nil {
@@ -26,11 +25,15 @@ func (lease *Lease) CheckRestoration(input releaseexecution.RecoveryInput) error
 	defer lease.mu.Unlock()
 	current, exists := lease.active[input.Input.Attempt.WorkItemID]
 	_, sourceRunning := lease.active[input.Forward.WorkItemID]
-	if lease.closed || !lease.held || sourceRunning || !exists ||
+	edgeRunning := false
+	if input.Git != nil {
+		_, edgeRunning = lease.active[input.Git.EdgeWorkItemID()]
+	}
+	if lease.closed || !lease.held || sourceRunning || edgeRunning || !exists ||
 		!workexecution.SameAssignment(current, input.Input.Attempt) {
 		return errs.New(
 			errs.KindStateConflict,
-			"Group restoration must exclusively own its local worker after the successful member stops executing",
+			"Release restoration must exclusively own its local worker after the captured work stops executing",
 		)
 	}
 	return nil

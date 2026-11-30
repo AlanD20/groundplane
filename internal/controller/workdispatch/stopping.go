@@ -13,7 +13,11 @@ import (
 // walking membership, but the Task-level stop gate already prevents execution.
 // Active executors receive revocation through their normal ownership reads; this
 // walk does not assume they disconnected or release any active reservation.
-func (scheduler *Scheduler) ContinueStop(ctx context.Context, cursor workqueue.StopCursorSnapshot, at time.Time) error {
+func (scheduler *Scheduler) ContinueStop(
+	ctx context.Context,
+	cursor workqueue.StopCursorSnapshot,
+	at time.Time,
+) error {
 	task, revision, err := scheduler.queue.ReadTask(ctx, cursor.Record.TaskID, 0)
 	if err != nil {
 		return err
@@ -34,7 +38,8 @@ func (scheduler *Scheduler) ContinueStop(ctx context.Context, cursor workqueue.S
 			return nil
 		}
 		if current.Item.Item.Phase == workexecution.Settled || current.Item.Item.ForwardRevoked ||
-			workexecution.MoveDiscardGranted(current.Task.Task, current.Item.Item) {
+			workexecution.MoveDiscardGranted(current.Task.Task, current.Item.Item) ||
+			workexecution.IsGitCompensation(current.Task.Task, current.Item.Item) {
 			continue
 		}
 		owner := scheduler.owner(current.Item.Item)

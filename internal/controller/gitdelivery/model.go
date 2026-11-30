@@ -109,6 +109,7 @@ type StartInput struct {
 	IdempotencyKey string
 	ExpectedCommit string
 	Automatic      bool
+	groupRunID     string
 }
 
 type RolloutPolicy struct {
@@ -157,6 +158,7 @@ type Run struct {
 	Commit           string        `json:"commit"`
 	EligibleRunners  []int64       `json:"eligible_runners"`
 	Policy           RolloutPolicy `json:"policy"`
+	Placement        Placement     `json:"-"`
 	Phase            Phase         `json:"phase"`
 	GitHubRunID      int64         `json:"github_run_id,omitempty"`
 	GitHubURL        string        `json:"github_url,omitempty"`
@@ -191,6 +193,7 @@ func (run Run) validate() error {
 		run.BindingRevision <= 0 ||
 		!commitPattern.MatchString(run.Commit) ||
 		run.Policy.validate() != nil ||
+		(run.Placement != (Placement{}) && !run.Placement.valid()) ||
 		!validRunners(run.EligibleRunners) ||
 		!recordcodec.IsCanonicalUTC(run.CreatedAt) ||
 		!recordcodec.IsCanonicalUTC(run.UpdatedAt) ||

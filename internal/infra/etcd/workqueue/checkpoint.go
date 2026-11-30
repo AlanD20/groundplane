@@ -49,7 +49,7 @@ func PrepareStart(
 	at time.Time,
 ) (Change, error) {
 	if task.Task.Stop != nil && attempt.Attempt.Direction == workexecution.Forward &&
-		!workexecution.MoveDiscardGranted(task.Task, item.Item) {
+		!workexecution.PermitsStoppedCompensation(task.Task, item.Item) {
 		return Change{}, errs.New(
 			errs.KindStateConflict,
 			"task no longer permits forward execution",
@@ -108,12 +108,15 @@ func PrepareStart(
 	if err != nil {
 		return Change{}, err
 	}
-	if task.Task.Action == workexecution.ActionMove &&
-		next.Operation == workexecution.PublicIngress {
+	switch {
+	case task.Task.Action == workexecution.ActionMove && next.Operation == workexecution.PublicIngress:
 		progressed, err = workexecution.RecordMoveCutoverStart(progressed, next, started)
-		if err != nil {
-			return Change{}, err
-		}
+	case task.Task.Action == workexecution.ActionDeploy && next.Operation == workexecution.PublicIngress &&
+		next.ID == workexecution.GitRefreshEdgeWorkID(task.Task):
+		progressed, err = workexecution.RecordGitRefreshCutoverStart(progressed, next, started)
+	}
+	if err != nil {
+		return Change{}, err
 	}
 	if err := appendTaskTransition(&change, task, progressed, item.Item, next); err != nil {
 		return Change{}, err

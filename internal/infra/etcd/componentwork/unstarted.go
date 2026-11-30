@@ -75,13 +75,17 @@ func (repository *InputRepository) PrepareUnstarted(
 		clear(value)
 		return workqueue.Change{}, err
 	}
-	fence, err := repository.settleAddresses(ctx, view, capture, capture.Current)
-	if err != nil {
-		keyvalue.ZeroMutationBytes(change.Mutations)
-		return workqueue.Change{}, err
+	// A direct Route captures its existing router without reserving an address.
+	// An unstarted Route has no Component address changes to settle.
+	if capture.Route == nil {
+		fence, err := repository.settleAddresses(ctx, view, capture, capture.Current)
+		if err != nil {
+			keyvalue.ZeroMutationBytes(change.Mutations)
+			return workqueue.Change{}, err
+		}
+		change.Conditions = append(change.Conditions, fence.Conditions...)
+		change.Mutations = append(change.Mutations, fence.Mutations...)
 	}
-	change.Conditions = append(change.Conditions, fence.Conditions...)
-	change.Mutations = append(change.Mutations, fence.Mutations...)
 	change.Conditions = append(change.Conditions, guards...)
 	change.Conditions = append(change.Conditions, keyvalue.Condition{Key: UnstartedKey(item.ID)})
 	change.Mutations = append(

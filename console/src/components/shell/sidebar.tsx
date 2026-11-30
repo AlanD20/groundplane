@@ -17,6 +17,7 @@ import {
   Layers,
   Braces,
   GitBranch,
+  GitPullRequest,
   Settings,
   FolderKanban,
   Activity,
@@ -153,12 +154,23 @@ export function Sidebar({
             ...item("Environments", projectPath, Layers),
             active:
               pathname === projectPath &&
-              !["runners", "monitoring"].includes(search.get("view") ?? ""),
+              !["runners", "monitoring", "previews"].includes(
+                search.get("view") ?? "",
+              ),
           },
           {
             ...item("Runners", `${projectPath}?view=runners`, GitBranch),
             active:
               pathname === projectPath && search.get("view") === "runners",
+          },
+          {
+            ...item(
+              "PR previews",
+              `${projectPath}?view=previews`,
+              GitPullRequest,
+            ),
+            active:
+              pathname === projectPath && search.get("view") === "previews",
           },
           {
             ...item("Monitoring", `${projectPath}?view=monitoring`, Activity),

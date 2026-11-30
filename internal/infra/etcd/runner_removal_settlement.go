@@ -42,7 +42,7 @@ func (repository *RunnerRepository) PrepareRunnerRemovalResult(ctx context.Conte
 		return change, nil
 	case runnerwork.NoEffects:
 		change.Mutations = []keyvalue.Mutation{{Type: keyvalue.MutationDelete, Key: tombstone}}
-		return change, nil
+		return runnerAuthorityChange(change, capture.Desired.TenantID)
 	case runnerwork.RuntimeRemoved:
 		// Validate above requires every removal receipt, including daemon,
 		// network and filesystem cleanup. Outcome remains independent of cleanup.
@@ -118,5 +118,5 @@ func (repository *RunnerRepository) PrepareRunnerRemovalResult(ctx context.Conte
 		runners.RunnerObservationKey(id), allocation.Owner.Key, allocation.Slug.Key, allocation.Host.Key, migrationKey} {
 		change.Mutations = append(change.Mutations, keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: key})
 	}
-	return change, nil
+	return runnerAuthorityChange(change, capture.Desired.TenantID)
 }

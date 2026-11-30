@@ -81,6 +81,7 @@ func (s *Session) RecordProcessAuthentication(authenticate *agentpb.Authenticate
 		return errs.New(errs.KindStateConflict, "Agent process authentication is already recorded")
 	}
 	s.state.processAuthentication = tuple
+	s.state.remotePeer = s.remote
 	return nil
 }
 

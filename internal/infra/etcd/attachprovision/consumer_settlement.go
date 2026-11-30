@@ -6,6 +6,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/attachexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprintattachinputs"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releases"
@@ -152,13 +153,19 @@ func (repository *InputRepository) prepareConsumerAcknowledgement(
 		clear(value)
 		return workqueue.Change{}, err
 	}
-	return workqueue.Change{Conditions: guards, Mutations: []keyvalue.Mutation{
+	mutations := []keyvalue.Mutation{
 		{
 			Type:  keyvalue.MutationPut,
 			Key:   keys[1],
 			Value: value,
 		}, {Type: keyvalue.MutationPut, Key: keys[0], Value: receipt},
-	}}, nil
+	}
+	marked, err := gitgroupauthority.AppendMutations(mutations, gitgroupauthority.Environment(next.EnvironmentID))
+	if err != nil {
+		keyvalue.ClearMutationValues(mutations)
+		return workqueue.Change{}, err
+	}
+	return workqueue.Change{Conditions: guards, Mutations: marked}, nil
 }
 
 func acknowledgedConsumer(

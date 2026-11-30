@@ -40,9 +40,19 @@ type Runtime interface {
 	Quiescent(context.Context, string) error
 }
 
+// ListenerRuntime controls only the exact Docker runtime already selected by
+// ownership verification. Withdrawal never removes the container or its TLS
+// volume, bridge, or state directory.
+type ListenerRuntime interface {
+	Running(context.Context, string) (bool, error)
+	Stop(context.Context, string) error
+	Start(context.Context, string) error
+}
+
 type Store struct {
 	stateRoot      string
 	runtime        Runtime
+	listener       ListenerRuntime
 	candidateReady func(context.Context, Receipt) error
 }
 
@@ -340,6 +350,19 @@ func Describe(cfg Configuration) (Receipt, error) {
 }
 
 func (store *Store) verify(ctx context.Context, cfg recordedConfig) (Receipt, error) {
+	if cfg.Withdraw {
+		if store.listener == nil {
+			return Receipt{}, conflict("public ingress listener withdrawal is unavailable")
+		}
+		running, err := store.listener.Running(ctx, cfg.RuntimeID)
+		if err != nil {
+			return Receipt{}, err
+		}
+		if running {
+			return Receipt{}, conflict("public ingress listener is still running")
+		}
+		return cfg.Receipt, nil
+	}
 	if err := store.requireActive(ctx, cfg); err != nil {
 		return Receipt{}, err
 	}

@@ -37,7 +37,7 @@ func PrepareAssignment(request Assignment) (Change, workexecution.Attempt, error
 		)
 	}
 	if request.Task.Task.Stop != nil && request.Direction == workexecution.Forward &&
-		!workexecution.MoveDiscardGranted(request.Task.Task, request.Item.Item) {
+		!workexecution.PermitsStoppedCompensation(request.Task.Task, request.Item.Item) {
 		return Change{}, workexecution.Attempt{}, errs.New(
 			errs.KindStateConflict,
 			"task no longer permits forward execution",
@@ -117,7 +117,25 @@ func PrepareAssignment(request Assignment) (Change, workexecution.Attempt, error
 	if err := assignmentDependencies(request); err != nil {
 		return Change{}, workexecution.Attempt{}, err
 	}
+	retainedPrune := retainsGitPruneRetryEffect(
+		request.Task.Task,
+		request.Item.Item,
+		request.Direction,
+	)
+	if retainedPrune {
+		owner := ClaimOwner{TaskID: next.TaskID, WorkItemID: next.ID}
+		for _, claim := range request.Claims {
+			if claim.Revision <= 0 || claim.Owner == nil || *claim.Owner != owner {
+				return Change{}, workexecution.Attempt{}, invalid(
+					"Git edge prune continuation lost its retained claim",
+				)
+			}
+		}
+	}
 	if err := addClaims(&change, next, request.Claims); err != nil {
+		return Change{}, workexecution.Attempt{}, err
+	}
+	if err := addRunnerClaimTenantEpoch(&change, next, request.Task.Task); err != nil {
 		return Change{}, workexecution.Attempt{}, err
 	}
 	reservations, err := taskReservationConditions(request.Task.Task, next, request.Reservations)
@@ -132,7 +150,7 @@ func PrepareAssignment(request Assignment) (Change, workexecution.Attempt, error
 			Type: keyvalue.MutationPut, Key: environmentEffectKey(environment, next.ID), Value: []byte(next.TaskID),
 		})
 	}
-	if err := assignHostEffect(&change, next, request.HostEffect, request.Direction); err != nil {
+	if err := assignHostEffect(&change, next, request.HostEffect, request.Direction, retainedPrune); err != nil {
 		return Change{}, workexecution.Attempt{}, err
 	}
 	if err := countTransition(&change, request.Task, request.Item.Item, next, request.At); err != nil {

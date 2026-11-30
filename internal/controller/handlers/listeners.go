@@ -34,7 +34,7 @@ func (s *Server) Serve(ctx context.Context, addresses []string) error {
 		restricted http.Handler
 		streaming  bool
 	}
-	listeners := make([]binding, 0, len(addresses)+3)
+	listeners := make([]binding, 0, len(addresses)+4)
 	closeOpened := func() {
 		for _, opened := range listeners {
 			_ = opened.listener.Close()
@@ -51,11 +51,14 @@ func (s *Server) Serve(ctx context.Context, addresses []string) error {
 	if len(listeners) == 0 {
 		return errs.New(errs.KindValidationFailed, "controller HTTP listeners are required")
 	}
-	for _, runner := range []*RunnerListener{s.runnerListener, s.runnerRegistryListener, s.githubWebhookListener} {
+	for _, runner := range []*RunnerListener{
+		s.runnerListener, s.runnerRegistryListener, s.githubWebhookListener, s.managedGitRegistryListener,
+	} {
 		if runner == nil {
 			continue
 		}
-		if runner.Address == "" || runner.Handler == nil || (runner == s.runnerRegistryListener && runner.TLS == nil) {
+		streaming := runner == s.runnerRegistryListener || runner == s.managedGitRegistryListener
+		if runner.Address == "" || runner.Handler == nil || (streaming && runner.TLS == nil) {
 			closeOpened()
 			return errs.New(errs.KindInternal, "machine HTTP listener is incomplete")
 		}
@@ -70,7 +73,7 @@ func (s *Server) Serve(ctx context.Context, addresses []string) error {
 		}
 		listeners = append(listeners, binding{
 			listener:   &readyListener{Listener: transport, ready: make(chan struct{})},
-			restricted: runner.Handler, streaming: runner == s.runnerRegistryListener,
+			restricted: runner.Handler, streaming: streaming,
 		})
 	}
 	runCtx, cancel := context.WithCancel(ctx)

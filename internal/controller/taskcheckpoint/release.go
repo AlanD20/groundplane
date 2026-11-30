@@ -157,6 +157,13 @@ func (service *ReleaseCheckpointService) CheckpointRelease(
 	if decision.RevokedAt != nil {
 		return nil, service.recordForwardRevocation(ctx, view, guards, decision)
 	}
+	if report.Progress.InFlight {
+		preview, err := service.queue.PreviewForwardConditions(ctx, view.Work.Task.Task, view.Work.ReadRevision)
+		if err != nil {
+			return nil, err
+		}
+		guards = append(guards, preview...)
+	}
 	result, err := service.queue.Commit(
 		ctx,
 		workqueue.Change{Conditions: guards},

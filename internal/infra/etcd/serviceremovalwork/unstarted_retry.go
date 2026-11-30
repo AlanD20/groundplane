@@ -7,6 +7,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprints"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/runtimeconfiguration"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/services"
@@ -56,6 +57,14 @@ func (repository *Repository) prepareRetryFence(
 	input Input,
 	at time.Time,
 ) (workqueue.Change, error) {
+	queue, err := workqueue.NewRepository(repository.store)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	reservation, err := queue.EnvironmentWriteCondition(ctx, view)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
 	desired, err := repository.DesiredGuard(ctx, input, view.ReadRevision)
 	if err != nil {
 		return workqueue.Change{}, err
@@ -65,7 +74,7 @@ func (repository *Repository) prepareRetryFence(
 		return workqueue.Change{}, err
 	}
 	fenceKey := deletions.TombstoneKey(string(deletions.DeletionTargetService), input.ServiceID)
-	conditions := append(pins, desired,
+	conditions := append(pins, desired, reservation,
 		keyvalue.Condition{Key: fenceKey},
 		keyvalue.Condition{Key: services.ServiceRuntimeKey(input.ServiceID), ModRevision: input.RuntimeRevision},
 		keyvalue.Condition{Key: serviceruntimerecord.Key(input.ServiceID), ModRevision: input.RuntimeSourceRevision})
@@ -93,8 +102,13 @@ func (repository *Repository) prepareRetryFence(
 	if err != nil {
 		return workqueue.Change{}, err
 	}
-	return workqueue.Change{
-		Conditions: conditions,
-		Mutations:  []keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: fenceKey, Value: tombstone}},
-	}, nil
+	mutations, err := gitgroupauthority.AppendMutations(
+		[]keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: fenceKey, Value: tombstone}},
+		gitgroupauthority.Environment(input.Scope.EnvironmentID),
+	)
+	if err != nil {
+		clear(tombstone)
+		return workqueue.Change{}, err
+	}
+	return workqueue.Change{Conditions: conditions, Mutations: mutations}, nil
 }

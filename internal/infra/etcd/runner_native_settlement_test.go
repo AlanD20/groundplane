@@ -1,6 +1,7 @@
 package etcd
 
 import (
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +39,14 @@ func TestRunnerNativeSettlementAndSameWorkRetry(t *testing.T) {
 				t.Fatal(err)
 			}
 			fixture.publish(t, repository)
+			epochKey := gitgroupauthority.Tenant(tenantID).Key()
 			queue, owner, view := startRunnerStorageWork(t, store, fixture)
+			entry := mustOptionalKey(t, store, epochKey)
+			claimKey := workqueue.ClaimKey(workexecution.Claim{ScopeID: desired.ID})
+			claim := mustOptionalKey(t, store, claimKey)
+			if entry == nil || claim == nil || entry.ModRevision != claim.ModRevision {
+				t.Fatal("Runner assignment did not publish its Claim and Tenant epoch atomically")
+			}
 			input, result := recordRunnerStorageResult(t, owner, view, effects)
 			resource, err := repository.PrepareRunnerCreationResult(t.Context(), input, result)
 			if err != nil {
@@ -72,6 +80,10 @@ func TestRunnerNativeSettlementAndSameWorkRetry(t *testing.T) {
 			)
 			if err != nil {
 				t.Fatal(err)
+			}
+			epoch := mustOptionalKey(t, store, epochKey)
+			if epoch == nil || epoch.ModRevision != current.Record.LifecycleRevision {
+				t.Fatal("Runner settlement did not publish lifecycle and Tenant epoch atomically")
 			}
 			if current.Record.LifecycleRevision != finished.Work.Item.Revision ||
 				finished.Work.Task.Revision != finished.Work.Item.Revision || finished.Attempt.Revision != finished.Work.Item.Revision {

@@ -168,6 +168,7 @@ func newProjectCmd() *cobra.Command {
 	}
 	addTaskAfterFlag(remove, &deleteAfter)
 	cmd.AddCommand(remove)
+	cmd.AddCommand(newProjectPreviewCmd())
 
 	return cmd
 }

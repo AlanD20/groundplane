@@ -70,6 +70,10 @@ func (service *Service) PrepareCheckpointEvidence(
 	if !report.Progress.InFlight {
 		return releasework.ForwardCheckpointDecision{Change: workqueue.Change{Conditions: sources.Conditions}}, nil
 	}
+	git, err := service.gitForwardConditions(ctx, view.Work, sources)
+	if err != nil {
+		return releasework.ForwardCheckpointDecision{}, err
+	}
 	artifact, err := releaserender.OpenReleaseCandidateArtifact(sources.Rollout.Record)
 	if err != nil {
 		return releasework.ForwardCheckpointDecision{}, err
@@ -84,6 +88,6 @@ func (service *Service) PrepareCheckpointEvidence(
 		return releasework.ForwardCheckpointDecision{}, err
 	}
 	return releasework.ForwardCheckpointDecision{
-		Change: workqueue.Change{Conditions: append(sources.Conditions, storage...)},
+		Change: workqueue.Change{Conditions: append(append(sources.Conditions, storage...), git...)},
 	}, nil
 }

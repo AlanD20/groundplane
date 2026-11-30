@@ -5,6 +5,8 @@ import (
 	projectionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 	idempotencyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
 	"time"
+
+	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 )
 
 const (
@@ -73,6 +75,7 @@ type EnvironmentBlueprintSeal struct {
 // EnvironmentBlueprintStageClaimRequest contains the stable candidate and
 // protected replay evidence reserved before any chunk write.
 type EnvironmentBlueprintStageClaimRequest struct {
+	Guards []keyvalue.Condition
 	// AcceptedTaskRevision binds post-dependency compilation to an existing
 	// pure operator Task. Zero is reserved for internal staging before publication.
 	AcceptedTaskRevision int64
@@ -110,6 +113,7 @@ type EnvironmentBlueprintStageClaim struct {
 }
 
 type EnvironmentBlueprintStageRequest struct {
+	Guards           []keyvalue.Condition
 	Claim            EnvironmentBlueprintStageClaim
 	Blueprint        *EnvironmentBlueprintRevision
 	Mutation         *EnvironmentDesiredMutationAudit

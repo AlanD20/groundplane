@@ -81,6 +81,16 @@ func (work *Work) report(
 		return nil, err
 	}
 	if attempt.FinishedAt != nil {
+		switch {
+		case workexecution.IsGitRefreshPrune(task, item):
+			if err := work.validateGitPruneReport(ctx, view.Work, proof); err != nil {
+				return nil, err
+			}
+		case task.Action == workexecution.ActionDeploy:
+			if _, _, err := work.readGitRefreshPreparation(ctx, view.Work); err != nil {
+				return nil, err
+			}
+		}
 		if attempt.Result == nil || *attempt.Result != ref {
 			return nil, conflict("public ingress report differs from its saved result")
 		}
@@ -91,7 +101,16 @@ func (work *Work) report(
 		return nil, err
 	}
 	at := time.Now().UTC()
-	owner, result, err := work.prepareResult(ctx, task, item, attempt, proof, ref, at)
+	var owner workqueue.Change
+	var result workexecution.Completion
+	prune := workexecution.IsGitRefreshPrune(task, item)
+	if prune {
+		owner, result, err = work.prepareGitPruneResult(ctx, view, proof, ref)
+	} else if task.Action == workexecution.ActionDeploy {
+		owner, result, err = work.prepareGitRefreshResult(ctx, view, proof, ref)
+	} else {
+		owner, result, err = work.prepareResult(ctx, task, item, attempt, proof, ref, at)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -99,6 +118,11 @@ func (work *Work) report(
 	completion.Result, completion.At = result, at
 	var change workqueue.Change
 	switch {
+	case prune && attempt.Direction == workexecution.Forward && attempt.StartedAt == nil:
+		change, err = workqueue.PrepareCompletion(completion)
+	case task.Action == workexecution.ActionDeploy && attempt.Direction == workexecution.Recovery &&
+		proof.Result == ingressexecution.Applied && task.Stop == nil && !item.ForwardRevoked:
+		change, err = work.prepareRecoveredGitRefresh(ctx, view.Work, completion)
 	case task.Action == workexecution.ActionMove && attempt.Direction == workexecution.Recovery &&
 		proof.Result == ingressexecution.Applied:
 		change, err = workqueue.PrepareRecoveredMoveCutover(completion)

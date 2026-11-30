@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"net"
 	"net/netip"
 	"strconv"
@@ -27,7 +28,9 @@ func (local *Local) Verify(
 	ctx context.Context, request ingressexecution.NetworkRequest,
 ) (map[string]ingressexecution.NetworkEndpoint, error) {
 	if ctx == nil || request.HostID != local.config.HostID || ids.Validate(ids.KindAgent, request.AgentID) != nil ||
-		len(request.Addresses) == 0 || len(request.Addresses) > 16 || len(request.Routes) > 512 {
+		len(
+			request.Addresses,
+		) == 0 || len(request.Addresses) > 16 || len(request.Routes) > 512 || len(request.Routers) > len(request.Routes) {
 		return nil, conflict("public ingress network request is outside its configured Host")
 	}
 	listeners := localListeners(request.Addresses)
@@ -60,6 +63,8 @@ func (local *Local) Verify(
 	known := make(map[string]bool)
 	addresses := make(map[string]ingressexecution.NetworkEndpoint, len(request.Routes))
 	checked := make(map[netip.AddrPort]bool, len(request.Routes))
+	verifiedRouters := make(map[string]ingressexecution.EnvironmentRouterRuntime)
+	remainingRouters := maps.Clone(request.Routers)
 	for _, route := range request.Routes {
 		members, err := findOriginProxy(ctx, engine, route)
 		if err != nil {
@@ -84,7 +89,17 @@ func (local *Local) Verify(
 			}
 			checked[endpoint] = true
 		}
+		if router, found := request.Routers[route.RouteID]; found {
+			if err := local.verifyRouteRouter(ctx, engine, route, router, verifiedRouters); err != nil {
+				return nil, err
+			}
+			delete(remainingRouters, route.RouteID)
+			endpoint = router.Listener
+		}
 		addresses[route.RouteID] = local.endpoint(route.RouteID, endpoint)
+	}
+	if len(remainingRouters) > 0 {
+		return nil, conflict("public ingress router evidence has no exact captured Route")
 	}
 	return addresses, nil
 }

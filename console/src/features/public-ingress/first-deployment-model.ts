@@ -8,7 +8,7 @@ import {
 export type FirstDeploymentEntry = {
   id: string;
   key: string;
-  source: "literal" | "secret_ref";
+  source: "literal" | "secret_ref" | "new_secret";
   value: string;
 };
 
@@ -42,10 +42,21 @@ export type FirstDeploymentDraft = {
 
 const resourceSlug = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
+export function firstDeploymentHasOtherServices(
+  source: string,
+  service: string,
+): boolean {
+  const services = parseDocument(source).get("services", true);
+  return (
+    isMap(services) && services.items.some(({ key }) => String(key) !== service)
+  );
+}
+
 export function firstDeploymentBlueprint(
   source: string,
   draft: FirstDeploymentDraft,
   backingOptions: readonly FirstDeploymentBackingOption[] = [],
+  staged = false,
 ): string {
   const document = parseDocument(source, { intAsBigInt: true });
   if (
@@ -66,12 +77,12 @@ export function firstDeploymentBlueprint(
   )
     throw new Error("Enter a Service name and an OCI image reference.");
   const servicePath = ["services", service];
-  if (draft.newService === document.hasIn(servicePath))
+  if ((draft.newService && !staged) === document.hasIn(servicePath))
     throw new Error(
       "The selected Service changed. Reload its Environment and review again.",
     );
 
-  if (draft.newService) {
+  if (draft.newService && !staged) {
     const port = Number(draft.port);
     if (!/^\d+$/.test(draft.port) || port < 1 || port > 65535)
       throw new Error("Enter a container port between 1 and 65535.");
@@ -115,10 +126,10 @@ export function firstDeploymentBlueprint(
         "x-gp-release": { default_strategy: "recreate" },
       }),
     );
-    addStorageAndMigration(document, service, draft);
   } else {
     document.setIn([...servicePath, "image"], image);
   }
+  if (draft.newService) addStorageAndMigration(document, service, draft);
 
   for (const entry of draft.entries) {
     const key = entry.key.trim();
@@ -127,6 +138,18 @@ export function firstDeploymentBlueprint(
       throw new Error(
         "Configuration keys must be valid environment variable names.",
       );
+    if (staged && entry.source === "new_secret") {
+      const source = document.getIn([...path, "source"], true);
+      const blankLiteral =
+        isMap(source) &&
+        (source.items.length === 0 ||
+          (source.items.length === 1 && source.get("literal") === ""));
+      if (document.getIn([...path, "secret"]) !== true || !blankLiteral)
+        throw new Error(
+          `Saved secret ${key} is missing or changed in the Blueprint.`,
+        );
+      continue;
+    }
     if (document.hasIn(path))
       throw new Error(
         `Configuration already contains ${key}. Manage shared values in the Environment settings.`,
@@ -136,11 +159,16 @@ export function firstDeploymentBlueprint(
     document.setIn(path, {
       kind: "env",
       source: {
-        [entry.source]:
-          entry.source === "secret_ref" ? entry.value.trim() : entry.value,
+        [entry.source === "secret_ref" ? "secret_ref" : "literal"]:
+          entry.source === "new_secret"
+            ? ""
+            : entry.source === "secret_ref"
+              ? entry.value.trim()
+              : entry.value,
       },
       exposure: [service],
-      secret: entry.source === "secret_ref",
+      secret: entry.source !== "literal",
+      ...(entry.source === "new_secret" ? { encryption: "age" } : {}),
     });
   }
 

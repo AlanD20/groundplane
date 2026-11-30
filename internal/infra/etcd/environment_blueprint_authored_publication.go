@@ -45,6 +45,9 @@ type BlueprintAuthoredPublication struct {
 	RetainedAttachConditions []keyvalue.Condition
 	Parent                   workexecution.Task
 	Graph                    blueprintunits.CapturedGraph
+	DesiredPlan              blueprintunits.DesiredPlan
+	SelectedServiceID        string
+	RouterDrift              bool
 	Baseline                 blueprintunits.Snapshot
 	Marker                   idempotency.IdempotencyMarker
 	ScriptPublication        BlueprintScriptPublication
@@ -98,6 +101,24 @@ func (repository *EnvironmentBlueprintRepository) PrepareEnvironmentBlueprintAut
 	}
 	if err := parent.Validate(); err != nil {
 		return BlueprintAuthoredCapture{}, err
+	}
+	scope, err := blueprintunits.PrepareAuthoredGraphScope(
+		ctx, repository.store, parent, input.Graph, input.DesiredPlan, input.Baseline, input.SelectedServiceID,
+	)
+	if err != nil {
+		return BlueprintAuthoredCapture{}, err
+	}
+	defer keyvalue.ClearMutationValues(scope.Mutations)
+	if input.RouterDrift {
+		guard, err := repository.RequireBlueprintRouterUnclaimed(
+			ctx,
+			environment.Record.ID,
+			input.Baseline.ReadRevision,
+		)
+		if err != nil {
+			return BlueprintAuthoredCapture{}, err
+		}
+		scope.Conditions = append(scope.Conditions, guard)
 	}
 	if err := input.ScriptPublication.validate(environment.Record.ID, claim.SourceKind); err != nil {
 		return BlueprintAuthoredCapture{}, err
@@ -255,6 +276,15 @@ func (repository *EnvironmentBlueprintRepository) PrepareEnvironmentBlueprintAut
 		},
 		prerequisites.mutation,
 	}
+	routeGuard, routeWrite, hasRouteGenerations, err := repository.prepareAuthoredRouteGenerations(ctx, input)
+	if err != nil {
+		return BlueprintAuthoredCapture{}, err
+	}
+	if hasRouteGenerations {
+		defer clear(routeWrite.Value)
+		conditions = append(conditions, routeGuard)
+		mutations = append(mutations, routeWrite)
+	}
 	conditions = append(conditions, prerequisites.conditions...)
 	placementConditions, err := repository.blueprintWorkPlacementConditions(ctx, input.Graph)
 	if err != nil {
@@ -360,10 +390,7 @@ func (repository *EnvironmentBlueprintRepository) PrepareEnvironmentBlueprintAut
 		return failAttach(err)
 	}
 	defer keyvalue.ClearMutationValues(graph.Mutations)
-	desiredPlan, err := blueprintunits.PrepareAuthoredPlanPublication(input.Baseline, blueprintunits.DesiredPlan{
-		EnvironmentID: parent.Scope.EnvironmentID, ParentTaskID: parent.ID,
-		Complete: true, Units: captured.Units,
-	})
+	desiredPlan, err := blueprintunits.PrepareAuthoredPlanPublication(input.Baseline, input.DesiredPlan)
 	if err != nil {
 		return failAttach(err)
 	}
@@ -384,7 +411,7 @@ func (repository *EnvironmentBlueprintRepository) PrepareEnvironmentBlueprintAut
 		return failAttach(err)
 	}
 	conditions = append(conditions, input.RetainedAttachConditions...)
-	acceptance, err := workqueue.JoinChanges(graph, credentials,
+	acceptance, err := workqueue.JoinChanges(graph, credentials, scope,
 		workqueue.Change{Conditions: conditions, Mutations: mutations})
 	if err != nil {
 		return failAttach(err)

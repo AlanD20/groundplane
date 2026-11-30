@@ -70,17 +70,27 @@ func (resolver *RemoteWorkResolver) RegisterRemoteWorkProcess(
 	limits workexecution.AgentConcurrency,
 	installed []workexecution.Operation,
 ) (workexecution.Identity, error) {
+	operations, err := resolver.availableOperations(installed)
+	if err != nil {
+		return workexecution.Identity{}, err
+	}
+	return resolver.repository.RegisterRemoteWorkProcess(ctx, authority, process, limits, operations)
+}
+
+func (resolver *RemoteWorkResolver) availableOperations(installed []workexecution.Operation) (
+	[]workexecution.Operation, error,
+) {
 	operations := make([]workexecution.Operation, 0, len(resolver.operations))
 	for _, operation := range resolver.operations {
 		if !slices.Contains(installed, operation) {
-			if operation == workexecution.PrivateOrigin {
-				continue // Destination publication is an optional Controller capability.
+			if operation == workexecution.PrivateOrigin || operation == workexecution.PublicIngress {
+				continue // Ingress owners require explicit Controller configuration.
 			}
-			return workexecution.Identity{}, errs.New(errs.KindInternal, "Remote Agent operation owner is unavailable")
+			return nil, errs.New(errs.KindInternal, "Remote Agent operation owner is unavailable")
 		}
 		operations = append(operations, operation)
 	}
-	return resolver.repository.RegisterRemoteWorkProcess(ctx, authority, process, limits, operations)
+	return operations, nil
 }
 
 func (resolver *RemoteWorkResolver) ResolveRemoteWorkIdentity(ctx context.Context, authority remotehost.Authorization,

@@ -79,6 +79,9 @@ type PublishAuthoredInput struct {
 	Locator                  idempotency.IdempotencyLocator
 	Parent                   workexecution.Task
 	Graph                    blueprintunits.CapturedGraph
+	DesiredPlan              blueprintunits.DesiredPlan
+	SelectedServiceID        string
+	RouterDrift              bool
 	Baseline                 blueprintunits.Snapshot
 	ScriptPublication        etcd.BlueprintScriptPublication
 }
@@ -133,7 +136,9 @@ func PrepareAuthored(
 		Claim: claim, DesiredInput: desired, OwnedIdentities: input.OwnedIdentities, ZoneReservations: input.ZoneReservations,
 		PrerequisiteAuthority: input.PrerequisiteAuthority, AttachInputGenerations: input.AttachInputGenerations,
 		DetachInputs: input.DetachInputs, RetainedAttachConditions: input.RetainedAttachConditions, Parent: input.Parent,
-		Graph: input.Graph, Baseline: input.Baseline, Marker: marker, ScriptPublication: input.ScriptPublication})
+		Graph: input.Graph, DesiredPlan: input.DesiredPlan, SelectedServiceID: input.SelectedServiceID,
+		RouterDrift: input.RouterDrift,
+		Baseline:    input.Baseline, Marker: marker, ScriptPublication: input.ScriptPublication})
 	if err != nil {
 		return taskdependencies.Prepared{}, abandonKnownFailure(ctx, repository, claim, err)
 	}

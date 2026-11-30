@@ -121,6 +121,12 @@ func (ledger *ReleaseLedger) loadReleaseForwardSources(
 		sources.Conditions = append(sources.Conditions, remote...)
 		sources.Conditions = append(sources.Conditions, bridges...)
 		sources.Conditions = append(sources.Conditions, guard)
+		gitRefresh, err := ledger.gitRefreshForwardConditions(ctx, request, task, work.ReadRevision)
+		if err != nil {
+			return empty, err
+		}
+		sources.Conditions = append(sources.Conditions, gitRefresh...)
+		sources.GitRefresh = request.GitRefresh
 		if request.Move != nil {
 			authority, err := ledger.loadMoveLaunchAuthority(ctx, work, request)
 			if err != nil {

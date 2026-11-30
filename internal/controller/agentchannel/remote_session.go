@@ -273,3 +273,15 @@ func controllerAssignment(message *agentpb.ControllerMessage) (*agentpb.WorkAtte
 		return nil, false
 	}
 }
+
+// matchesIngressPeer is checked against the remote enrollment captured for
+// the authenticated connection. The caller still compares durable enrollment
+// and executor revisions when accepting the observed state.
+func (remote *remoteSession) matchesIngressPeer(request *agentpb.ObservePublicIngress) bool {
+	if request == nil {
+		return true
+	}
+	return remote != nil && remote.initial.Identity == (hostidentity.Identity{
+		HostID: request.HostId, AgentID: request.AgentId, Generation: request.EnrollmentGeneration,
+	})
+}

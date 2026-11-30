@@ -2,13 +2,12 @@ package handlers
 
 import (
 	"context"
-	releasequeries "github.com/AlanD20/groundplane/internal/infra/etcd/releasequeries"
 	"log/slog"
 	"net/http"
 	"time"
 
 	domain "github.com/AlanD20/groundplane/internal/core/release"
-
+	"github.com/AlanD20/groundplane/internal/infra/etcd/releasequeries"
 	apiTypes "github.com/AlanD20/groundplane/pkg/api"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/danielgtaylor/huma/v2"
@@ -17,6 +16,10 @@ import (
 type ReleaseReader interface {
 	Get(context.Context, string) (releasequeries.ReleaseView, error)
 	List(context.Context, releasequeries.ReleasePageRequest) (releasequeries.ReleasePage, error)
+}
+
+type releaseGitProvenanceReader interface {
+	ReadReleaseGitProvenance(context.Context, domain.Intent, int64) (*apiTypes.ReleaseGitProvenance, error)
 }
 
 type releaseListInput struct {
@@ -114,7 +117,15 @@ func (s *Server) showRelease(ctx context.Context, input *releaseShowInput) (*rel
 	if err != nil {
 		return nil, normalizeProjectError(err)
 	}
-	return &releaseOutput{Body: releaseDetail(view)}, nil
+	detail := releaseDetail(view)
+	if s.releaseGitProvenance != nil && view.PromotionSourceReleaseID == "" {
+		provenance, err := s.releaseGitProvenance.ReadReleaseGitProvenance(ctx, view.Intent, view.Revision)
+		if err != nil {
+			return nil, normalizeProjectError(err)
+		}
+		detail.GitProvenance = provenance
+	}
+	return &releaseOutput{Body: detail}, nil
 }
 
 func (s *Server) deployService(

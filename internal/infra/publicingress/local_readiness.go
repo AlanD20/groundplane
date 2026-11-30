@@ -18,7 +18,25 @@ import (
 
 func edgeName(hostID string) string { return "gp-public-ingress-" + strings.ToLower(hostID) }
 
-func (local *Local) store(identity DockerIdentity) (*Store, error) {
+// activationCheck retains only the first failed check of the exact candidate.
+// Later verification of a predecessor cannot replace the candidate's evidence.
+type activationCheck struct {
+	revision int64
+	digest   string
+	failure  ingressexecution.FailureStage
+}
+
+func (check *activationCheck) record(wanted Receipt, stage ingressexecution.FailureStage) {
+	if check != nil && wanted.Revision == check.revision && wanted.Digest == check.digest && check.failure == "" {
+		check.failure = stage
+	}
+}
+
+func uncertainCheck(stage ingressexecution.FailureStage, err error) (ingressexecution.Report, error) {
+	return ingressexecution.Report{Result: ingressexecution.Uncertain, FailureStage: stage}, err
+}
+
+func (local *Local) store(identity DockerIdentity, check *activationCheck) (*Store, error) {
 	owner, err := NewDockerOwner(
 		local.runner,
 		identity,
@@ -39,7 +57,8 @@ func (local *Local) store(identity DockerIdentity) (*Store, error) {
 		if err != nil {
 			return err
 		}
-		if err := local.checkPrivateTransportAndTLS(ctx, identity, wanted, origins, prepared); err != nil {
+		if stage, err := local.checkPrivateTransportAndTLS(ctx, identity, wanted, origins, prepared); err != nil {
+			check.record(wanted, stage)
 			return err
 		}
 		if slices.ContainsFunc(origins, func(origin routeOrigin) bool { return origin.private }) {
@@ -60,6 +79,7 @@ func (local *Local) store(identity DockerIdentity) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	store.listener = owner
 	store.candidateReady = func(ctx context.Context, wanted Receipt) error {
 		return probe(ctx, wanted, true)
 	}
@@ -180,9 +200,9 @@ func (local *Local) checkPrivateTransportAndTLS(
 	wanted Receipt,
 	origins []routeOrigin,
 	prepared bool,
-) error {
+) (ingressexecution.FailureStage, error) {
 	if err := local.checkOriginTransport(ctx, identity, wanted, origins, prepared); err != nil {
-		return err
+		return ingressexecution.FailureOrigin, err
 	}
 	hosts := make([]string, 0, len(origins))
 	for _, origin := range origins {
@@ -195,24 +215,35 @@ func (local *Local) checkPrivateTransportAndTLS(
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
-		last := checkTLSOnce(bounded, identity.Listeners, hosts)
+		stage, last := checkTLSOnce(bounded, identity.Listeners, hosts)
 		if last == nil {
-			return nil
+			return "", nil
 		}
 		select {
 		case <-bounded.Done():
-			return last
+			return stage, last
 		case <-ticker.C:
 		}
 	}
 }
 
-func checkTLSOnce(ctx context.Context, listeners []netip.AddrPort, hosts []string) error {
+func checkTLSOnce(
+	ctx context.Context,
+	listeners []netip.AddrPort,
+	hosts []string,
+) (ingressexecution.FailureStage, error) {
+	checks, checkContext := errgroup.WithContext(ctx)
+	checks.SetLimit(probeParallelism)
+	for _, endpoint := range listeners {
+		checks.Go(func() error { return checkListener(checkContext, endpoint) })
+	}
+	if err := checks.Wait(); err != nil {
+		return ingressexecution.FailureListener, err
+	}
 	group, ctx := errgroup.WithContext(ctx)
 	group.SetLimit(probeParallelism)
 	families := make(map[bool]bool, 2)
 	for _, endpoint := range listeners {
-		group.Go(func() error { return checkListener(ctx, endpoint) })
 		if endpoint.Port() != 443 || families[endpoint.Addr().Is4()] {
 			continue
 		}
@@ -235,7 +266,10 @@ func checkTLSOnce(ctx context.Context, listeners []netip.AddrPort, hosts []strin
 			})
 		}
 	}
-	return group.Wait()
+	if err := group.Wait(); err != nil {
+		return ingressexecution.FailureTLS, err
+	}
+	return "", nil
 }
 
 func (local *Local) checkOriginTransport(

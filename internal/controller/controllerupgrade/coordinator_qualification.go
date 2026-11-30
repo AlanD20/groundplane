@@ -36,7 +36,9 @@ func (coordinator *Coordinator) qualify(
 		err = coordinator.recoverAgent(qualification, operation, localagent.UpdateFinish, progress)
 	}
 	if err == nil {
-		err = progress.Run(qualification, "controller_final_check", coordinator.readiness.Ready)
+		err = progress.Run(qualification, "controller_final_check", func(ctx context.Context) error {
+			return coordinator.finalCandidateCheck(ctx, operation)
+		})
 	}
 	if err != nil {
 		if ctx.Err() != nil {
@@ -47,16 +49,36 @@ func (coordinator *Coordinator) qualify(
 	if err := qualification.Err(); err != nil {
 		return coordinator.requestRollback(ctx, operation, err, progress)
 	}
-	if _, err := coordinator.journal.Advance(
+	journal, err := coordinator.journal.Advance(
 		qualification, expected.TaskID, upgrade.PhaseStarting, upgrade.PhaseHealthy,
-	); err != nil {
+	)
+	if err != nil {
 		return "", err
 	}
+	coordinator.publishQualifiedConsole(qualification, journal)
 	return coordinator.settle(operation, workexecution.Succeeded), nil
+}
+
+func (coordinator *Coordinator) finalCandidateCheck(ctx context.Context, operation *nativeOperation) error {
+	if err := coordinator.readiness.Ready(ctx); err != nil {
+		return err
+	}
+	if coordinator.trialConsole == nil {
+		return nil
+	}
+	journal, found, err := coordinator.current(ctx, operation)
+	if err != nil {
+		return err
+	}
+	if !found || journal.Phase != upgrade.PhaseStarting {
+		return errs.New(errs.KindStateConflict, "Controller trial lost Console qualification authority")
+	}
+	return coordinator.trialConsole(ctx, journal)
 }
 
 func (coordinator *Coordinator) confirmHealthy(
 	ctx context.Context, operation *nativeOperation,
+	journal upgrade.Journal,
 	progress Progress,
 ) (workexecution.Outcome, error) {
 	if coordinator.process != operation.expected.Manifest.ControllerSHA256 {
@@ -70,7 +92,18 @@ func (coordinator *Coordinator) confirmHealthy(
 	if err := coordinator.recoverAgent(ctx, operation, localagent.UpdateFinish, progress); err != nil {
 		return "", err
 	}
+	coordinator.publishQualifiedConsole(ctx, journal)
 	return coordinator.settle(operation, workexecution.Succeeded), nil
+}
+
+func (coordinator *Coordinator) publishQualifiedConsole(ctx context.Context, journal upgrade.Journal) {
+	if coordinator.qualifiedConsole == nil {
+		return
+	}
+	if err := coordinator.qualifiedConsole(ctx, journal); err != nil {
+		coordinator.logger.WarnContext(ctx, "qualified Console receipt publication deferred", "task_id", journal.TaskID,
+			"error", err)
+	}
 }
 
 func (coordinator *Coordinator) recoverPredecessor(

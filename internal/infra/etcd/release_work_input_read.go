@@ -19,6 +19,7 @@ type ReleaseWorkSources struct {
 	Rollout      keyvalue.Versioned[releaserender.ServiceRolloutCapture]
 	Conditions   []keyvalue.Condition
 	Predecessors []BlueprintNativePredecessor
+	GitRefresh   *DirectReleaseGitRefresh
 }
 
 // LoadReleaseWorkInput resolves only the input selected by native work.

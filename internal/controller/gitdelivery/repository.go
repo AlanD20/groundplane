@@ -7,8 +7,10 @@ import (
 	"strings"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
@@ -65,12 +67,16 @@ type admission struct {
 }
 
 type runView struct {
-	run      Run
-	rev      int64
-	head     int64
-	lock     int64
-	lockID   string
-	isLatest bool
+	run               Run
+	rev               int64
+	readRevision      int64
+	placementRevision int64
+	group             *groupMembership
+	groupRevision     int64
+	head              int64
+	lock              int64
+	lockID            string
+	isLatest          bool
 }
 
 func bindingKey(serviceID string) string { return root + "bindings/" + serviceID }
@@ -86,6 +92,9 @@ func requestKey(serviceID string, input StartInput) string {
 	replayKey := "manual:" + input.IdempotencyKey
 	if input.Automatic {
 		replayKey = "automatic:" + input.IdempotencyKey
+	}
+	if input.groupRunID != "" {
+		replayKey = "group:" + input.groupRunID + ":" + input.IdempotencyKey
 	}
 	digest := sha256.Sum256([]byte(replayKey))
 	return root + "requests/" + serviceID + "/" + hex.EncodeToString(digest[:])
@@ -120,6 +129,10 @@ func (repository *Repository) bind(
 	}
 	mutations = append(mutations, webhookTargets...)
 	conditions, mutations, err = applyEffects(binding, conditions, mutations, effects)
+	if err != nil {
+		return BindingSnapshot{}, err
+	}
+	mutations, err = gitgroupauthority.AppendMutations(mutations, gitgroupauthority.Environment(binding.EnvironmentID))
 	if err != nil {
 		return BindingSnapshot{}, err
 	}
@@ -185,17 +198,11 @@ func (repository *Repository) latestIntent(ctx context.Context, captured admissi
 	if ids.Validate(ids.KindOperation, captured.headID) != nil {
 		return Run{}, errs.New(errs.KindInternal, "GitHub deployment head has an invalid Run ID")
 	}
-	read, err := repository.store.GetMany(ctx, keyvalue.GetManyRequest{
-		Keys: []string{runKey(captured.headID)}, Revision: captured.readRevision,
-	})
+	run, err := repository.readPlacedRun(ctx, captured.headID, captured.readRevision)
 	if err != nil {
-		return Run{}, err
-	}
-	if read == nil || read.ReadRevision != captured.readRevision || len(read.Values) != 1 || read.Values[0] == nil {
-		return Run{}, errs.New(errs.KindInternal, "GitHub deployment head has no captured Run")
-	}
-	run, err := decodeRun(read.Values[0], captured.headID)
-	if err != nil {
+		if kind, _ := errs.KindOf(err); kind == errs.KindRequestNotFound {
+			return Run{}, errs.New(errs.KindInternal, "GitHub deployment head has no captured Run")
+		}
 		return Run{}, err
 	}
 	if run.Binding.Target != captured.binding.Binding.Target {
@@ -212,10 +219,19 @@ func (repository *Repository) createRun(
 	guards []keyvalue.Condition,
 	effects []RunEffects,
 ) error {
+	if !run.Placement.valid() {
+		return errs.New(errs.KindInternal, "new Git deployment is missing its captured placement")
+	}
 	if err := run.validate(); err != nil {
 		return err
 	}
 	runValue, err := recordcodec.Encode(runKind, run)
+	if err != nil {
+		return err
+	}
+	placementValue, err := recordcodec.Encode(placementKind, placementRecord{
+		RunID: run.ID, Target: run.Binding.Target, Placement: run.Placement,
+	})
 	if err != nil {
 		return err
 	}
@@ -233,17 +249,26 @@ func (repository *Repository) createRun(
 		condition(headKey(serviceID), captured.head),
 		condition(lockKey(serviceID), 0),
 		condition(acceptedAddress, 0), condition(runKey(run.ID), 0),
+		condition(placementKey(run.ID), 0),
 		condition(indexAddress, 0), condition(activeKey(run.ID), 0),
 	}
 	conditions = append(conditions, guards...)
 	mutations := []keyvalue.Mutation{
 		put(acceptedAddress, acceptedValue),
 		put(runKey(run.ID), runValue),
+		put(placementKey(run.ID), placementValue),
 		put(headKey(serviceID), []byte(run.ID)),
 		put(indexAddress, []byte(run.ID)),
 		put(activeKey(run.ID), []byte(run.ID)),
 	}
 	conditions, mutations, err = applyEffects(run, conditions, mutations, effects)
+	if err != nil {
+		return err
+	}
+	mutations, err = gitgroupauthority.AppendMutations(
+		mutations,
+		gitgroupauthority.Environment(run.Binding.EnvironmentID),
+	)
 	if err != nil {
 		return err
 	}
@@ -258,23 +283,48 @@ func (repository *Repository) createRun(
 }
 
 func (repository *Repository) run(ctx context.Context, id string) (runView, error) {
-	result, err := repository.store.Get(ctx, runKey(id))
+	return repository.runAt(ctx, id, 0)
+}
+
+func (repository *Repository) runAt(ctx context.Context, id string, at int64) (runView, error) {
+	result, err := repository.store.GetMany(ctx, keyvalue.GetManyRequest{
+		Keys: []string{runKey(id)}, Revision: at,
+	})
 	if err != nil {
 		return runView{}, err
 	}
-	run, err := decodeRun(result.Entry, id)
+	if result == nil || result.ReadRevision <= 0 || (at > 0 && result.ReadRevision != at) || len(result.Values) != 1 {
+		return runView{}, errs.New(errs.KindInternal, "Git deployment run read is incomplete")
+	}
+	entry := result.Values[0]
+	run, err := decodeRun(entry, id)
 	if err != nil {
 		return runView{}, err
 	}
 	serviceID := run.Binding.ServiceID
 	read, err := repository.store.GetMany(ctx, keyvalue.GetManyRequest{
-		Keys: []string{bindingKey(serviceID), headKey(serviceID), lockKey(serviceID)}, Revision: result.ReadRevision,
+		Keys: []string{
+			bindingKey(serviceID), headKey(serviceID), lockKey(serviceID), placementKey(id), groupMemberKey(id),
+		},
+		Revision: result.ReadRevision,
 	})
 	if err != nil {
 		return runView{}, err
 	}
+	if read == nil || read.ReadRevision != result.ReadRevision || len(read.Values) != 5 {
+		return runView{}, errs.New(errs.KindInternal, "Git deployment state read is incomplete")
+	}
+	run, err = attachRunPlacement(run, entry.ModRevision, read.Values[3], result.ReadRevision)
+	if err != nil {
+		return runView{}, err
+	}
+	group, err := decodeGroupMember(run, read.Values[4], result.ReadRevision)
+	if err != nil {
+		return runView{}, err
+	}
 	return runView{
-		run: run, rev: result.Entry.ModRevision,
+		run: run, rev: entry.ModRevision, readRevision: result.ReadRevision, placementRevision: revision(read.Values[3]),
+		group: group, groupRevision: revision(read.Values[4]),
 		head: revision(read.Values[1]), lock: revision(read.Values[2]), lockID: identity(read.Values[2]),
 		isLatest: identity(read.Values[1]) == id && revision(read.Values[0]) == run.BindingRevision,
 	}, nil
@@ -287,43 +337,11 @@ func (repository *Repository) updateRun(
 	guards []keyvalue.Condition,
 	effects ...RunEffects,
 ) (Run, error) {
-	serviceID := previous.run.Binding.ServiceID
-	conditions := []keyvalue.Condition{
-		condition(runKey(updated.ID), previous.rev),
-		condition(headKey(serviceID), previous.head),
-		condition(lockKey(serviceID), previous.lock),
-	}
-	if updated.Phase != Superseded {
-		conditions = append(conditions, condition(bindingKey(serviceID), previous.run.BindingRevision))
-	}
-	conditions = append(conditions, guards...)
-	value, err := recordcodec.Encode(runKind, updated)
+	change, err := prepareRunUpdate(previous, updated, guards, effects...)
 	if err != nil {
 		return Run{}, err
 	}
-	if err := updated.validate(); err != nil {
-		return Run{}, err
-	}
-	mutations := []keyvalue.Mutation{put(runKey(updated.ID), value)}
-	if updated.Phase.terminal() {
-		mutations = append(mutations, remove(activeKey(updated.ID)))
-	}
-	if previous.run.Phase.activationOwned() && !updated.Phase.activationOwned() {
-		if previous.lockID != updated.ID {
-			return Run{}, errs.New(errs.KindInternal, "GitHub activation claim has changed ownership")
-		}
-		mutations = append(mutations, remove(lockKey(serviceID)))
-	} else if !previous.run.Phase.activationOwned() && updated.Phase.activationOwned() {
-		if previous.lock != 0 {
-			return Run{}, errs.New(errs.KindStateConflict, "another GitHub activation is in progress")
-		}
-		mutations = append(mutations, put(lockKey(serviceID), []byte(updated.ID)))
-	}
-	conditions, mutations, err = applyEffects(updated, conditions, mutations, effects)
-	if err != nil {
-		return Run{}, err
-	}
-	result, err := repository.store.Transact(ctx, conditions, mutations)
+	result, err := repository.store.Transact(ctx, change.Conditions, change.Mutations)
 	if err != nil {
 		return Run{}, err
 	}
@@ -333,12 +351,65 @@ func (repository *Repository) updateRun(
 	return updated, nil
 }
 
-func (repository *Repository) get(ctx context.Context, id string) (Run, error) {
-	result, err := repository.store.Get(ctx, runKey(id))
-	if err != nil {
-		return Run{}, err
+func prepareRunUpdate(previous runView, updated Run, guards []keyvalue.Condition, effects ...RunEffects) (
+	workqueue.Change, error,
+) {
+	if updated.Placement != previous.run.Placement {
+		return workqueue.Change{}, errs.New(
+			errs.KindStateConflict,
+			"Git deployment placement cannot change after acceptance",
+		)
 	}
-	return decodeRun(result.Entry, id)
+	serviceID := previous.run.Binding.ServiceID
+	conditions := []keyvalue.Condition{
+		condition(runKey(updated.ID), previous.rev),
+		condition(placementKey(updated.ID), previous.placementRevision),
+		condition(groupMemberKey(updated.ID), previous.groupRevision),
+		condition(headKey(serviceID), previous.head),
+		condition(lockKey(serviceID), previous.lock),
+	}
+	if updated.Phase != Superseded {
+		conditions = append(conditions, condition(bindingKey(serviceID), previous.run.BindingRevision))
+	}
+	conditions = append(conditions, guards...)
+	value, err := recordcodec.Encode(runKind, updated)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	if err := updated.validate(); err != nil {
+		return workqueue.Change{}, err
+	}
+	mutations := []keyvalue.Mutation{put(runKey(updated.ID), value)}
+	if updated.Phase.terminal() {
+		mutations = append(mutations, remove(activeKey(updated.ID)))
+	}
+	if previous.run.Phase.activationOwned() && !updated.Phase.activationOwned() {
+		if previous.lockID != updated.ID {
+			return workqueue.Change{}, errs.New(errs.KindInternal, "GitHub activation claim has changed ownership")
+		}
+		mutations = append(mutations, remove(lockKey(serviceID)))
+	} else if !previous.run.Phase.activationOwned() && updated.Phase.activationOwned() {
+		if previous.lock != 0 {
+			return workqueue.Change{}, errs.New(errs.KindStateConflict, "another GitHub activation is in progress")
+		}
+		mutations = append(mutations, put(lockKey(serviceID), []byte(updated.ID)))
+	}
+	conditions, mutations, err = applyEffects(updated, conditions, mutations, effects)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	mutations, err = gitgroupauthority.AppendMutations(
+		mutations,
+		gitgroupauthority.Environment(updated.Binding.EnvironmentID),
+	)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	return workqueue.Change{Conditions: conditions, Mutations: mutations}, nil
+}
+
+func (repository *Repository) get(ctx context.Context, id string) (Run, error) {
+	return repository.readPlacedRun(ctx, id, 0)
 }
 
 func (repository *Repository) list(

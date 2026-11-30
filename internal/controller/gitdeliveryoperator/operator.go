@@ -32,15 +32,16 @@ type RunnerAuthorityEvidence struct {
 }
 
 type Operator struct {
-	store       keyvalue.Store
-	authority   RunnerAuthority
-	hierarchy   *hierarchy.Reader
-	services    *environmentqueries.ServiceReader
-	runners     *runners.Reader
-	connections *githubconnection.Repository
-	delivery    *gitdelivery.Service
-	idempotency *requestidempotency.Coordinator
-	replays     *etcd.IdempotencyRepository
+	store                    keyvalue.Store
+	authority                RunnerAuthority
+	hierarchy                *hierarchy.Reader
+	services                 *environmentqueries.ServiceReader
+	runners                  *runners.Reader
+	connections              *githubconnection.Repository
+	delivery                 *gitdelivery.Service
+	pullRequestWakeAdmission PullRequestWakeAdmission
+	idempotency              *requestidempotency.Coordinator
+	replays                  *etcd.IdempotencyRepository
 }
 
 var _ gitdelivery.GitHub = (*Operator)(nil)

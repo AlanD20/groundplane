@@ -131,13 +131,16 @@ function environmentComponentFromAPI(
     const secretID = "secret_id" in config ? config.secret_id : undefined;
     const tokenEntry = "token_entry" in config ? config.token_entry : undefined;
     const zoneIDs = "zone_ids" in config ? config.zone_ids : undefined;
+    const publicHostnames = "public_hostnames" in config ? config.public_hostnames : undefined;
     if (
       (typeof secretID !== "string" && typeof tokenEntry !== "string") ||
       (typeof secretID === "string" && typeof tokenEntry === "string") ||
       !Array.isArray(zoneIDs) ||
       zoneIDs.length === 0 ||
       zoneIDs.some((id) => typeof id !== "string") ||
-      new Set(zoneIDs).size !== zoneIDs.length
+      new Set(zoneIDs).size !== zoneIDs.length ||
+      (publicHostnames !== undefined &&
+        (!Array.isArray(publicHostnames) || publicHostnames.some((name) => typeof name !== "string")))
     ) {
       throw new Error(
         "Controller returned invalid Cloudflare Tunnel Component configuration",
@@ -146,7 +149,11 @@ function environmentComponentFromAPI(
     return {
       ...common,
       kind: "cloudflare-tunnel",
-      config: { zone_ids: [...zoneIDs], ...(typeof tokenEntry === "string" ? {token_entry: tokenEntry} : {secret_id: secretID}) },
+      config: {
+        zone_ids: [...zoneIDs],
+        ...(typeof tokenEntry === "string" ? { token_entry: tokenEntry } : { secret_id: secretID }),
+        ...(publicHostnames === undefined ? {} : { public_hostnames: [...publicHostnames] }),
+      },
       state: {},
     };
   }

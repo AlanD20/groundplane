@@ -47,5 +47,13 @@ func (runtime *Runtime) Start(ctx context.Context, capacity uint16, config Runti
 	if err != nil {
 		return err
 	}
+	if config.ControllerReady != nil {
+		if err := ownership.Check(); err != nil {
+			return err
+		}
+		if err := config.ControllerReady(ctx, identity); err != nil {
+			return err
+		}
+	}
 	return runtime.Run(ctx, ownership, identity, config)
 }

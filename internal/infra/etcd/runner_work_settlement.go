@@ -120,5 +120,5 @@ func (repository *RunnerRepository) PrepareRunnerCreationResult(ctx context.Cont
 		change.Mutations,
 		keyvalue.Mutation{Type: keyvalue.MutationPut, Key: keys[1], Value: value},
 	)
-	return change, nil
+	return runnerAuthorityChange(change, record.Desired.TenantID)
 }

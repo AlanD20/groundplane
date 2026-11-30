@@ -39,10 +39,33 @@ func (Local) ObservePublicImage(ctx context.Context, plan imagefetch.Plan) (stri
 	return publicImage(ctx, plan, false)
 }
 
-func publicImage(ctx context.Context, plan imagefetch.Plan, fetch bool) (identity string, failure error) {
+func publicImage(ctx context.Context, plan imagefetch.Plan, fetch bool) (string, error) {
 	if err := remotefetch.ValidatePlan(plan); err != nil {
 		return "", err
 	}
+	return remoteImage(ctx, plan, fetch)
+}
+
+// FetchManagedGitImage pulls a sealed Git image through the destination Docker
+// daemon's managed registry connection. No Controller credentials are loaded.
+func (Local) FetchManagedGitImage(ctx context.Context, plan imagefetch.Plan) (string, error) {
+	return managedGitImage(ctx, plan, true)
+}
+
+// ObserveManagedGitImage verifies the exact local image after an uncertain
+// Fetch. It does not contact the registry or modify local image state.
+func (Local) ObserveManagedGitImage(ctx context.Context, plan imagefetch.Plan) (string, error) {
+	return managedGitImage(ctx, plan, false)
+}
+
+func managedGitImage(ctx context.Context, plan imagefetch.Plan, fetch bool) (string, error) {
+	if err := remotefetch.ValidateGitPlan(plan); err != nil {
+		return "", err
+	}
+	return remoteImage(ctx, plan, fetch)
+}
+
+func remoteImage(ctx context.Context, plan imagefetch.Plan, fetch bool) (identity string, failure error) {
 	if plan.Architecture != runtime.GOARCH {
 		return "", errs.New(errs.KindStateConflict, "Remote Fetch captured another Host platform")
 	}
@@ -51,6 +74,10 @@ func publicImage(ctx context.Context, plan imagefetch.Plan, fetch bool) (identit
 		return "", err
 	}
 	defer func() { failure = errors.Join(failure, registry.Close()) }()
+	return registry.executeRemoteImage(ctx, plan, fetch)
+}
+
+func (registry *Client) executeRemoteImage(ctx context.Context, plan imagefetch.Plan, fetch bool) (string, error) {
 	if fetch {
 		if _, err := registry.Fetch(ctx, plan, func(imagefetch.Progress) error { return ctx.Err() }); err != nil {
 			return "", err

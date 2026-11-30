@@ -30,6 +30,7 @@ type DeployServices struct {
 	Source      privateorigin.Source
 	Readiness   releaseoperation.RemoteOriginReadiness
 	MoveIngress *publicingress.Service
+	GitRefresh  releaseoperation.GitRefreshCapture
 	VolumeRoot  string
 }
 
@@ -82,6 +83,11 @@ func NewControllerServices(service *remotehost.Service, store keyvalue.Store, su
 		}
 		if deploy.MoveIngress != nil {
 			if err := deploy.Releases.ConfigureMoveIngress(deploy.MoveIngress); err != nil {
+				return ControllerServices{}, err
+			}
+		}
+		if deploy.GitRefresh != nil {
+			if err := deploy.Releases.ConfigureGitRefresh(deploy.GitRefresh); err != nil {
 				return ControllerServices{}, err
 			}
 		}

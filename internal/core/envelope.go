@@ -190,10 +190,11 @@ type ComponentSpec struct {
 }
 
 type ComponentCapabilitySettings struct {
-	Alias      string   `yaml:"alias,omitempty"`
-	ZoneIDs    []string `yaml:"zone_ids,omitempty"`
-	SecretID   string   `yaml:"secret_id,omitempty"`
-	TokenEntry string   `yaml:"token_entry,omitempty" json:",omitempty"`
+	Alias           string    `yaml:"alias,omitempty"`
+	ZoneIDs         []string  `yaml:"zone_ids,omitempty"`
+	SecretID        string    `yaml:"secret_id,omitempty"`
+	TokenEntry      string    `yaml:"token_entry,omitempty" json:",omitempty"`
+	PublicHostnames *[]string `yaml:"public_hostnames,omitempty" json:"public_hostnames,omitempty"`
 }
 
 type ComponentImplementationConfig struct {

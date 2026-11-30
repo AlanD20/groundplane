@@ -123,6 +123,9 @@ func (owner *ComponentDefinitionWork) Admit(
 	if err != nil {
 		return workdispatch.Decision{}, err
 	}
+	if prepared.RouterGuard.Key != "" {
+		change.Conditions = append(change.Conditions, prepared.RouterGuard)
+	}
 	change.Conditions = append(change.Conditions, keyvalue.Condition{
 		Key: blueprintunits.CapturedGraphKey(
 			graph.Record.EnvironmentID,

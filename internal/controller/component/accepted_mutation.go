@@ -217,6 +217,9 @@ func componentMutationConfigValue(config *api.ComponentConfig) (requestidempoten
 		if config.CloudflareTunnel.TokenEntry != "" {
 			fields = append(fields, field("token_entry", requestidempotency.String(config.CloudflareTunnel.TokenEntry)))
 		}
+		if names := core.CanonicalTunnelPublicHostnames(config.CloudflareTunnel.PublicHostnames); names != nil {
+			fields = append(fields, field("public_hostnames", componentStringList(*names)))
+		}
 		return requestidempotency.Object(fields...), nil
 	default:
 		return requestidempotency.Value{}, errs.New(

@@ -7,7 +7,11 @@ import (
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
-func readHostEffect(value *keyvalue.KeyValue, item workexecution.Item, required bool) (HostEffectSnapshot, error) {
+func readHostEffect(
+	value *keyvalue.KeyValue,
+	item workexecution.Item,
+	required bool,
+) (HostEffectSnapshot, error) {
 	if value == nil {
 		if required {
 			return HostEffectSnapshot{}, errs.New(
@@ -32,6 +36,7 @@ func assignHostEffect(
 	item workexecution.Item,
 	snapshot HostEffectSnapshot,
 	direction workexecution.Direction,
+	retainForward bool,
 ) error {
 	if item.Placement.Executor != workexecution.Agent {
 		if snapshot.Revision != 0 || snapshot.Owner != nil {
@@ -40,14 +45,23 @@ func assignHostEffect(
 		return nil
 	}
 	owner := ClaimOwner{TaskID: item.TaskID, WorkItemID: item.ID}
-	if direction == workexecution.Recovery {
+	if direction == workexecution.Recovery || retainForward {
 		if snapshot.Revision <= 0 || snapshot.Owner == nil || *snapshot.Owner != owner {
-			return errs.New(errs.KindStateConflict, "recovery lost its host-effect protection")
+			return errs.New(errs.KindStateConflict, "continuation lost its host-effect protection")
 		}
 		change.Conditions = append(
 			change.Conditions,
-			keyvalue.Condition{Key: HostEffectKey(item.Placement.HostID, item.ID), ModRevision: snapshot.Revision},
+			keyvalue.Condition{
+				Key:         HostEffectKey(item.Placement.HostID, item.ID),
+				ModRevision: snapshot.Revision,
+			},
 		)
+		if retainForward {
+			change.Conditions = append(
+				change.Conditions,
+				keyvalue.Condition{Key: HostForwardFenceKey(item.Placement.HostID)},
+			)
+		}
 		return nil
 	}
 	if snapshot.Revision != 0 || snapshot.Owner != nil {
@@ -64,12 +78,20 @@ func assignHostEffect(
 	)
 	change.Mutations = append(
 		change.Mutations,
-		keyvalue.Mutation{Type: keyvalue.MutationPut, Key: HostEffectKey(item.Placement.HostID, item.ID), Value: raw},
+		keyvalue.Mutation{
+			Type:  keyvalue.MutationPut,
+			Key:   HostEffectKey(item.Placement.HostID, item.ID),
+			Value: raw,
+		},
 	)
 	return nil
 }
 
-func completeHostEffect(change *Change, item workexecution.Item, snapshot HostEffectSnapshot) error {
+func completeHostEffect(
+	change *Change,
+	item workexecution.Item,
+	snapshot HostEffectSnapshot,
+) error {
 	if item.Placement.Executor != workexecution.Agent {
 		if snapshot.Revision != 0 || snapshot.Owner != nil {
 			return invalid("host-independent completion cannot retire host effects")
@@ -78,12 +100,21 @@ func completeHostEffect(change *Change, item workexecution.Item, snapshot HostEf
 	}
 	if snapshot.Revision <= 0 || snapshot.Owner == nil ||
 		*snapshot.Owner != (ClaimOwner{TaskID: item.TaskID, WorkItemID: item.ID}) {
-		return errs.New(errs.KindStateConflict, "host-effect completion does not own its retained protection")
+		return errs.New(
+			errs.KindStateConflict,
+			"host-effect completion does not own its retained protection",
+		)
 	}
 	key := HostEffectKey(item.Placement.HostID, item.ID)
-	change.Conditions = append(change.Conditions, keyvalue.Condition{Key: key, ModRevision: snapshot.Revision})
+	change.Conditions = append(
+		change.Conditions,
+		keyvalue.Condition{Key: key, ModRevision: snapshot.Revision},
+	)
 	if item.Phase == workexecution.Settled {
-		change.Mutations = append(change.Mutations, keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: key})
+		change.Mutations = append(
+			change.Mutations,
+			keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: key},
+		)
 	}
 	return nil
 }

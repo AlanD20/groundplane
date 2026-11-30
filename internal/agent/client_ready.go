@@ -37,6 +37,7 @@ func (c *Client) sendReady(stream agentStream) error {
 			ArchitectureVariant: variant,
 			PublicIngressReady:  c.publicIngress != nil,
 			RemoteImageReady:    c.remoteImage != nil,
+			RemoteGitImageReady: sessionManagedGitReady(stream),
 			PrivateOriginReady:  origin != nil,
 			PrivateOriginPeer:   origin,
 		},

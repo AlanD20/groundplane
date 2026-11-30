@@ -22,6 +22,7 @@ type RecoveryRecord struct {
 	ForwardAttemptID     string                                      `json:"forward_attempt_id"`
 	SourceResult         workexecution.Input                         `json:"source_result"`
 	Group                *releaseexecution.GroupRestorationAuthority `json:"group,omitempty"`
+	Git                  *releaseexecution.GitRestorationAuthority   `json:"git,omitempty"`
 	Interruption         *releaseexecution.RestorationInterruption   `json:"interruption,omitempty"`
 	Report               releaseexecution.RecoveryReport             `json:"report"`
 	ActiveHookID         string                                      `json:"active_hook_id,omitempty"`
@@ -42,6 +43,7 @@ func (record RecoveryRecord) validate(input releaseexecution.RecoveryInput) erro
 	if input.Validate() != nil || record.ForwardAttemptID != input.Forward.ID ||
 		record.SourceResult != *input.Forward.Result || record.Disposition != input.Disposition ||
 		!releaseexecution.EqualGroupRestoration(record.Group, input.Group) ||
+		!releaseexecution.EqualGitRestoration(record.Git, input.Git) ||
 		!releaseexecution.EqualRestorationInterruption(record.Interruption, input.Interruption) ||
 		record.Report.Ack != nil ||
 		record.Report.Validate(input) != nil {
@@ -138,7 +140,8 @@ func PrepareRecovery(
 ) (workqueue.Change, error) {
 	attempt := input.Input.Attempt
 	if report.Ack != nil || report.Validate(input) != nil || !view.ActiveAttempt || !view.CurrentExecutor ||
-		(input.Group == nil && view.Work.Item.Item.Operation != workexecution.Release || input.Group != nil && view.Work.Item.Item.Operation != workexecution.ReleaseRestoration) ||
+		(!input.SeparateRestoration() && view.Work.Item.Item.Operation != workexecution.Release ||
+			input.SeparateRestoration() && view.Work.Item.Item.Operation != workexecution.ReleaseRestoration) ||
 		!workexecution.SameAssignment(view.Attempt.Attempt, attempt) ||
 		view.Attempt.Attempt.StartedAt == nil || attempt.StartedAt == nil || !view.Attempt.Attempt.StartedAt.Equal(*attempt.StartedAt) ||
 		previous.Revision < 0 || (previous.Record == nil) != (previous.Revision == 0) || (previous.Record == nil) != (view.Checkpoint.Record == nil) {
@@ -151,6 +154,7 @@ func PrepareRecovery(
 		Group: releaseexecution.CloneGroupRestoration(
 			input.Group,
 		),
+		Git:          releaseexecution.CloneGitRestoration(input.Git),
 		Interruption: releaseexecution.CloneRestorationInterruption(input.Interruption),
 		Report:       report,
 	}

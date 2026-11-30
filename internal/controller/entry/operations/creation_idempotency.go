@@ -20,7 +20,7 @@ type entryCreationEvidence struct {
 }
 
 type entryCreationIdempotency interface {
-	Prepare(context.Context, string, core.EnvEntry, []string) (entryCreationEvidence, error)
+	Prepare(context.Context, string, core.EnvEntry, []string, string) (entryCreationEvidence, error)
 	MatchesStaged(context.Context, entryCreationEvidence, idempotencyrecord.ProtectedIntentRecord) (bool, error)
 	ResolveExisting(
 		context.Context,
@@ -60,7 +60,28 @@ func (service *durableEntryCreationIdempotency) Prepare(
 	environmentID string,
 	entry core.EnvEntry,
 	after []string,
+	expectedExposureServiceID string,
 ) (entryCreationEvidence, error) {
+	intent := entryCreationIntent(environmentID, entry, after, expectedExposureServiceID)
+	version, digest, err := requestidempotency.Canonicalize(ctx, intent)
+	if err != nil {
+		return entryCreationEvidence{}, err
+	}
+	defer digest.Destroy()
+	candidate, err := service.coordinator.ProtectIntent(ctx, version, digest)
+	if err != nil {
+		return entryCreationEvidence{}, err
+	}
+	durable, err := candidate.DurableRecord()
+	if err != nil {
+		return entryCreationEvidence{}, err
+	}
+	return entryCreationEvidence{candidate: candidate, durable: durable}, nil
+}
+
+func entryCreationIntent(environmentID string, entry core.EnvEntry, after []string,
+	expectedExposureServiceID string,
+) requestidempotency.CanonicalIntentV1 {
 	fields := []requestidempotency.Field{
 		{Name: "after", Value: acceptedaction.AfterValue(after)},
 		{Name: "environment_id", Value: requestidempotency.String(environmentID)},
@@ -78,26 +99,18 @@ func (service *durableEntryCreationIdempotency) Prepare(
 			Name: "encryption", Value: requestidempotency.String(entry.Encryption),
 		})
 	}
-	version, digest, err := requestidempotency.Canonicalize(ctx, requestidempotency.CanonicalIntentV1{
+	if expectedExposureServiceID != "" {
+		fields = append(fields, requestidempotency.Field{
+			Name: "expected_exposure_service_id", Value: requestidempotency.String(expectedExposureServiceID),
+		})
+	}
+	return requestidempotency.CanonicalIntentV1{
 		Method: http.MethodPost,
 		Route:  entryCreationRoute,
 		Scope:  requestidempotency.Scope{Kind: requestidempotency.ScopeEnvironment, ID: environmentID},
 		Query:  requestidempotency.Object(),
 		Body:   requestidempotency.JSONBody(requestidempotency.Object(fields...)),
-	})
-	if err != nil {
-		return entryCreationEvidence{}, err
 	}
-	defer digest.Destroy()
-	candidate, err := service.coordinator.ProtectIntent(ctx, version, digest)
-	if err != nil {
-		return entryCreationEvidence{}, err
-	}
-	durable, err := candidate.DurableRecord()
-	if err != nil {
-		return entryCreationEvidence{}, err
-	}
-	return entryCreationEvidence{candidate: candidate, durable: durable}, nil
 }
 
 func (service *durableEntryCreationIdempotency) MatchesStaged(

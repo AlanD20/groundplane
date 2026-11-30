@@ -2,6 +2,7 @@ package runners
 
 import (
 	"context"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 
 	deletionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
@@ -40,15 +41,19 @@ func (repository *Repository) RefreshRuntime(
 		return err
 	}
 	defer clear(observationValue)
+	mutations, err := gitgroupauthority.AppendMutations([]etcdstore.Mutation{
+		{Type: etcdstore.MutationPut, Key: RunnerRuntimeOwnershipKey(updated.RunnerID), Value: ownershipValue},
+		{Type: etcdstore.MutationPut, Key: RunnerObservationKey(updated.RunnerID), Value: observationValue},
+	}, gitgroupauthority.Tenant(current.Record.Desired.TenantID))
+	if err != nil {
+		return err
+	}
 	result, err := repository.store.Transact(ctx, []etcdstore.Condition{
 		{Key: RunnerKey(updated.RunnerID), ModRevision: current.Revision},
 		{Key: RunnerLifecycleKey(updated.RunnerID), ModRevision: current.Record.LifecycleRevision},
 		{Key: RunnerRuntimeOwnershipKey(updated.RunnerID), ModRevision: prior.Revision},
 		{Key: deletionrecord.TombstoneKey(string(deletionrecord.DeletionTargetRunner), updated.RunnerID)},
-	}, []etcdstore.Mutation{
-		{Type: etcdstore.MutationPut, Key: RunnerRuntimeOwnershipKey(updated.RunnerID), Value: ownershipValue},
-		{Type: etcdstore.MutationPut, Key: RunnerObservationKey(updated.RunnerID), Value: observationValue},
-	})
+	}, mutations)
 	if err != nil {
 		return err
 	}

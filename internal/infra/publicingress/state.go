@@ -10,6 +10,7 @@ import (
 	"os"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/common/ingressexecution"
 	"github.com/AlanD20/groundplane/internal/common/jcs"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"golang.org/x/sys/unix"
@@ -26,7 +27,8 @@ const (
 
 type recordedConfig struct {
 	Receipt
-	JSON json.RawMessage `json:"config"`
+	JSON     json.RawMessage `json:"config"`
+	Withdraw bool            `json:"withdraw,omitempty"`
 }
 
 type activation struct {
@@ -123,6 +125,14 @@ func (dir *stateDirectory) load() (activation, bool, error) {
 }
 
 func recordedConfigValid(record recordedConfig) bool {
+	if record.Withdraw {
+		if record.Digest != ingressexecution.WithdrawalDigest || !validRuntimeID(record.RuntimeID) ||
+			record.Revision <= 0 {
+			return false
+		}
+		canonical, err := canonicalObject(record.JSON)
+		return err == nil && bytes.Equal(canonical, record.JSON)
+	}
 	captured, err := capture(Configuration{RuntimeID: record.RuntimeID, Revision: record.Revision, JSON: record.JSON})
 	return err == nil && captured.Receipt == record.Receipt && bytes.Equal(captured.JSON, record.JSON)
 }

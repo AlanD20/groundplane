@@ -12,6 +12,8 @@ import (
 	request "github.com/AlanD20/groundplane/internal/controller/idempotency"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	storage "github.com/AlanD20/groundplane/internal/infra/etcd/publicingress"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/api"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -34,6 +36,42 @@ type AcceptedApply struct {
 
 func (operator *Operator) ApplyPublicIngress(
 	ctx context.Context, hostID string, revision int64, body api.PublicIngressApplyRequest, key string,
+) (idempotency.IdempotencyResponse, error) {
+	return operator.applyPublicIngress(ctx, hostID, revision, body, key, GuardedApply{})
+}
+
+// GuardedApply joins Controller-owned effects to native ingress admission.
+// Forward contains the comparisons that must still hold after task acceptance.
+type GuardedApply struct {
+	Admission []keyvalue.Condition
+	Forward   []keyvalue.Condition
+	Publish   func(storage.Publication) (workqueue.Change, error)
+}
+
+func (operator *Operator) ApplyPublicIngressGuarded(
+	ctx context.Context,
+	hostID string,
+	revision int64,
+	body api.PublicIngressApplyRequest,
+	key string,
+	guards GuardedApply,
+) (idempotency.IdempotencyResponse, error) {
+	if len(guards.Forward) == 0 || guards.Publish == nil {
+		return idempotency.IdempotencyResponse{}, errs.New(
+			errs.KindValidationFailed,
+			"guarded ingress requires live ownership and atomic publication evidence",
+		)
+	}
+	return operator.applyPublicIngress(ctx, hostID, revision, body, key, guards)
+}
+
+func (operator *Operator) applyPublicIngress(
+	ctx context.Context,
+	hostID string,
+	revision int64,
+	body api.PublicIngressApplyRequest,
+	key string,
+	guards GuardedApply,
 ) (idempotency.IdempotencyResponse, error) {
 	if ids.Validate(ids.KindHost, hostID) != nil || revision < 0 || len(body.ReviewToken) != 64 {
 		return idempotency.IdempotencyResponse{}, errs.New(
@@ -87,7 +125,15 @@ func (operator *Operator) ApplyPublicIngress(
 		TargetID: hostID, TargetName: "Public ingress", CreatedAt: now, UpdatedAt: now,
 		Deadline: now.Add(acceptedaction.QueueTimeout),
 	}
-	publication, change, err := operator.ingress.PrepareBegin(ctx, hostID, task.ID, revision, body.ReviewToken, desired)
+	publication, change, err := operator.ingress.PrepareBeginGuarded(
+		ctx,
+		hostID,
+		task.ID,
+		revision,
+		body.ReviewToken,
+		desired,
+		guards.Forward,
+	)
 	if err != nil {
 		// Concurrent admission may have published this exact replay and changed
 		// the ingress revision since the first lookup.
@@ -101,13 +147,24 @@ func (operator *Operator) ApplyPublicIngress(
 		return idempotency.IdempotencyResponse{}, err
 	}
 	defer keyvalue.ClearMutationValues(change.Mutations)
+	if guards.Publish != nil {
+		owner, err := guards.Publish(publication)
+		if err != nil {
+			return idempotency.IdempotencyResponse{}, err
+		}
+		defer keyvalue.ClearMutationValues(owner.Mutations)
+		change, err = workqueue.JoinChanges(change, owner)
+		if err != nil {
+			return idempotency.IdempotencyResponse{}, err
+		}
+	}
 	protected, err := evidence.DurableRecord()
 	if err != nil {
 		return idempotency.IdempotencyResponse{}, err
 	}
 	defer clear(protected.Ciphertext)
 	return acceptedaction.Submit(ctx, operator.submitter, acceptedaction.Submission{
-		Task: task, Kind: ApplyKind, Locator: locator, Intent: protected, Evidence: evidence, Publication: change,
+		Task: task, Kind: ApplyKind, Locator: locator, Intent: protected, Evidence: evidence, Publication: change, Guards: guards.Admission,
 	}, AcceptedApply{HostID: hostID, PublicationRevision: publication.Revision, Digest: publication.Digest})
 }
 

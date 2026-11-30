@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/AlanD20/groundplane/internal/controller/blueprintparser"
@@ -20,6 +21,12 @@ func (service *Service) validateServiceSelection(
 	environmentID string,
 	bundle core.BlueprintBundle,
 	parsed blueprintparser.Result,
+) error {
+	return service.validateServiceSelectionAt(ctx, environmentID, bundle, parsed, 0)
+}
+
+func (service *Service) validateServiceSelectionAt(ctx context.Context, environmentID string,
+	bundle core.BlueprintBundle, parsed blueprintparser.Result, expected int64,
 ) error {
 	if bundle.Service == "" {
 		return nil
@@ -48,6 +55,9 @@ func (service *Service) validateServiceSelection(
 			errs.KindStateConflict,
 			"apply the Environment Blueprint before selecting an individual Service",
 		)
+	}
+	if expected != 0 && snapshot.desired.Revision != expected {
+		return errs.New(errs.KindStateConflict, "Environment Blueprint changed during selected-Service preparation")
 	}
 	attaches, _, err := service.listBlueprintAttaches(ctx, environmentID)
 	if err != nil {
@@ -83,6 +93,20 @@ func (service *Service) validateServiceSelection(
 	if err != nil {
 		return err
 	}
+	beforeExtensions := maps.Clone(prior.ServiceExtensions)
+	afterExtensions := maps.Clone(parsed.ServiceExtensions)
+	delete(beforeExtensions, bundle.Service)
+	delete(afterExtensions, bundle.Service)
+	if !maps.EqualFunc(beforeExtensions, afterExtensions, func(left, right core.ServiceExtensionSpec) bool {
+		return equalOptionalBlueprintValue(left.Release, right.Release) &&
+			(left.DependsOn == nil) == (right.DependsOn == nil) &&
+			maps.EqualFunc(left.DependsOn, right.DependsOn, func(left, right core.ServiceDependency) bool {
+				return left.Condition == right.Condition && (left.Phases == nil) == (right.Phases == nil) &&
+					slices.Equal(left.Phases, right.Phases)
+			})
+	}) {
+		return invalidSelectedBlueprintChange()
+	}
 	current.Compose, err = unselectedCompose(prior.Project, bundle.Service)
 	if err != nil {
 		return err
@@ -109,6 +133,14 @@ func (service *Service) validateServiceSelection(
 	}
 	current = selectionAuthoringDocument(prior, current.Compose)
 	candidate := selectionAuthoringDocument(parsed, compose)
+	current.Entries, candidate.Entries, err = preserveUnselectedBlueprintEntries(
+		current.Entries,
+		candidate.Entries,
+		bundle.Service,
+	)
+	if err != nil {
+		return err
+	}
 	before, err := blueprintparser.MarshalAuthoringDocument(current)
 	if err != nil {
 		return err
@@ -118,10 +150,7 @@ func (service *Service) validateServiceSelection(
 		return err
 	}
 	if !bytes.Equal(before, after) {
-		return errs.New(
-			errs.KindValidationFailed,
-			"selected-Service Apply changes other Services or shared resources; use full Blueprint Apply",
-		)
+		return invalidSelectedBlueprintChange()
 	}
 	files, err := blueprintparser.SelectRuntimeFiles(
 		parsed.Project,
@@ -147,6 +176,47 @@ func (service *Service) validateServiceSelection(
 		}
 	}
 	return nil
+}
+
+func invalidSelectedBlueprintChange() error {
+	return errs.New(errs.KindValidationFailed,
+		"selected-Service Apply changes other Services or shared resources; use full Blueprint Apply")
+}
+
+func exclusiveBlueprintEntry(spec core.EntrySpec, service string) bool {
+	return len(spec.Exposure) == 1 && spec.Exposure[0] == service && service != "all" &&
+		service != core.EntryExposureEdgeTunnel && spec.Source.Fact == nil
+}
+
+func preserveUnselectedBlueprintEntries(previous, next map[string]core.EntrySpec, service string) (
+	map[string]core.EntrySpec, map[string]core.EntrySpec, error,
+) {
+	before, after := maps.Clone(previous), maps.Clone(next)
+	for name, spec := range next {
+		prior, exists := previous[name]
+		if exists && equalBlueprintEntry(prior, spec) {
+			continue
+		}
+		if !exclusiveBlueprintEntry(spec, service) || exists && !exclusiveBlueprintEntry(prior, service) {
+			return nil, nil, invalidSelectedBlueprintChange()
+		}
+		delete(before, name)
+		delete(after, name)
+	}
+	return before, after, nil
+}
+
+func equalBlueprintEntry(left, right core.EntrySpec) bool {
+	return left.Kind == right.Kind && left.Path == right.Path &&
+		equalOptionalBlueprintValue(left.UID, right.UID) && equalOptionalBlueprintValue(left.GID, right.GID) &&
+		equalOptionalBlueprintValue(left.Source.Fact, right.Source.Fact) &&
+		left.Source.SecretRef == right.Source.SecretRef && left.Source.Literal == right.Source.Literal &&
+		(left.Exposure == nil) == (right.Exposure == nil) && slices.Equal(left.Exposure, right.Exposure) &&
+		left.Secret == right.Secret && left.Encryption == right.Encryption
+}
+
+func equalOptionalBlueprintValue[T comparable](left, right *T) bool {
+	return left == right || left != nil && right != nil && *left == *right
 }
 
 func selectionAuthoringDocument(parsed blueprintparser.Result, compose []byte) blueprintparser.AuthoringDocument {

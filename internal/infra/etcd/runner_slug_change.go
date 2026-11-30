@@ -2,6 +2,7 @@ package etcd
 
 import (
 	"context"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/runnerchecks"
 	"net/http"
 
@@ -118,6 +119,12 @@ func (repository *RunnerRepository) ReplaceRunnerSettingsIdempotent(
 		)
 	}
 	conditions = append(conditions, etcdstore.Condition{Key: runnerchecks.ActiveKey(runnerID)})
+	mutations, err = gitgroupauthority.AppendMutations(
+		mutations, gitgroupauthority.Tenant(current.Record.Desired.TenantID),
+	)
+	if err != nil {
+		return IdempotencyTransactionResult{}, err
+	}
 	plan, err := NewIdempotencyMutationPlan(conditions, mutations, func(_ int64, values []*etcdstore.KeyValue) error {
 		if len(values) != len(conditions) {
 			return errs.New(errs.KindInternal, "runner slug mutation compare evidence is incomplete")

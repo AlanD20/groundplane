@@ -196,6 +196,7 @@ func (snapshot metadataSnapshot) stage(
 	ctx context.Context,
 	store Store,
 	marker idempotency.IdempotencyMarker,
+	guards ...keyvalue.Condition,
 ) (Publication, error) {
 	digest := snapshot.dependencyDigest
 	if snapshot.projection != nil {
@@ -218,7 +219,7 @@ func (snapshot metadataSnapshot) stage(
 	if err != nil {
 		return Publication{}, err
 	}
-	staged, err := stage(ctx, store, publication)
+	staged, err := stage(ctx, store, publication, guards...)
 	if err != nil {
 		return Publication{}, err
 	}
@@ -308,6 +309,19 @@ func PrepareValues(
 	identity, err := environmentprojection.EncodeEnvironmentOwnedIdentities(owned)
 	if err = add(blueprints.EnvironmentBlueprintOwnedIdentitiesKey(input.EnvironmentID, input.RevisionID), identity, err); err != nil {
 		return Publication{}, err
+	}
+	// A pending authored revision may have no effective projection to
+	// carry Route generations through an unrelated metadata-only change.
+	if projection == nil {
+		guard, write, found, err := blueprints.PrepareRouteGenerations(owned)
+		if err != nil {
+			keyvalue.ClearMutationValues(publication.Mutations)
+			return Publication{}, err
+		}
+		if found {
+			publication.Conditions = append(publication.Conditions, guard)
+			publication.Mutations = append(publication.Mutations, write)
+		}
 	}
 	head, err := idempotency.EncodeTaskReference(input.RevisionID)
 	if err != nil {

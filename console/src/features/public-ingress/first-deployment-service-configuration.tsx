@@ -158,13 +158,18 @@ export function FirstDeploymentServiceConfiguration({
               value={entry.source}
               options={[
                 { value: "literal", label: "Plain variable" },
+                { value: "new_secret", label: "New Environment secret" },
                 {
                   value: "secret_ref",
                   label: "Existing Secret reference",
                 },
               ]}
               onValueChange={(value) => {
-                if (value === "literal" || value === "secret_ref")
+                if (
+                  value === "literal" ||
+                  value === "secret_ref" ||
+                  value === "new_secret"
+                )
                   updateEntry(entry.id, { source: value, value: "" });
               }}
             />
@@ -177,7 +182,15 @@ export function FirstDeploymentServiceConfiguration({
               />
             ) : (
               <Input
-                aria-label="Variable value"
+                aria-label={
+                  entry.source === "new_secret"
+                    ? "Secret value"
+                    : "Variable value"
+                }
+                type={entry.source === "new_secret" ? "password" : "text"}
+                autoComplete={
+                  entry.source === "new_secret" ? "new-password" : undefined
+                }
                 value={entry.value}
                 placeholder="Value"
                 onChange={(event) =>
@@ -201,8 +214,9 @@ export function FirstDeploymentServiceConfiguration({
           </div>
         ))}
         <p className="text-xs text-muted-foreground">
-          Reference an existing Project or Platform Secret to expose it to this
-          Service.
+          New secrets are encrypted in this Environment and available only to
+          this Service. Existing Project or Platform Secrets can also be
+          referenced here.
         </p>
       </div>
     </>

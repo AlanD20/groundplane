@@ -18,7 +18,7 @@ func (repository *Planner) RequireDescendantsAvailable(
 	revision int64,
 	targetKind hierarchydeletion.HierarchyDeletionTargetKind,
 	targetID string,
-) error {
+) ([]string, error) {
 	switch targetKind {
 	case hierarchydeletion.HierarchyDeletionTargetTenant:
 		projects, err := repository.hierarchyDeletionIndexedTargets(
@@ -41,20 +41,26 @@ func (repository *Planner) RequireDescendantsAvailable(
 			targetID,
 		)
 		if err != nil {
-			return err
+			return nil, err
 		}
+		var environments []string
 		for _, project := range projects {
-			if err := repository.requireProjectDeletionDescendantsAvailable(ctx, revision, project.id); err != nil {
-				return err
+			descendants, err := repository.requireProjectDeletionDescendantsAvailable(ctx, revision, project.id)
+			if err != nil {
+				return nil, err
 			}
+			environments = append(environments, descendants...)
 		}
-		return nil
+		return environments, nil
 	case hierarchydeletion.HierarchyDeletionTargetProject, hierarchydeletion.HierarchyDeletionTargetBacking:
 		return repository.requireProjectDeletionDescendantsAvailable(ctx, revision, targetID)
 	case hierarchydeletion.HierarchyDeletionTargetEnvironment:
-		return repository.requireEnvironmentDeletionAvailable(ctx, revision, targetID)
+		if err := repository.requireEnvironmentDeletionAvailable(ctx, revision, targetID); err != nil {
+			return nil, err
+		}
+		return []string{targetID}, nil
 	default:
-		return errs.New(errs.KindValidationFailed, "hierarchy deletion target kind is invalid")
+		return nil, errs.New(errs.KindValidationFailed, "hierarchy deletion target kind is invalid")
 	}
 }
 
@@ -62,7 +68,7 @@ func (repository *Planner) requireProjectDeletionDescendantsAvailable(
 	ctx context.Context,
 	revision int64,
 	projectID string,
-) error {
+) ([]string, error) {
 	environments, err := repository.hierarchyDeletionIndexedTargets(
 		ctx,
 		revision,
@@ -82,14 +88,16 @@ func (repository *Planner) requireProjectDeletionDescendantsAvailable(
 		projectID,
 	)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	environmentIDs := make([]string, 0, len(environments))
 	for _, environment := range environments {
 		if err := repository.requireEnvironmentDeletionAvailable(ctx, revision, environment.id); err != nil {
-			return err
+			return nil, err
 		}
+		environmentIDs = append(environmentIDs, environment.id)
 	}
-	return nil
+	return environmentIDs, nil
 }
 
 func (repository *Planner) requireEnvironmentDeletionAvailable(

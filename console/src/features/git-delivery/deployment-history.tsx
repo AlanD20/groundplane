@@ -1,5 +1,6 @@
 import { ArrowUpRight, GitCommitHorizontal } from "lucide-react";
 import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { CompactReference } from "@/components/common/compact-reference";
 import { Disclosure } from "@/components/common/disclosure";
 import { EmptyState } from "@/components/common/empty-state";
@@ -9,6 +10,7 @@ import { TaskLink } from "@/components/common/task-link";
 import { workspaceSectionClassName } from "@/components/common/workspace-section";
 import { Button } from "@/components/ui/button";
 import { formatTimestamp } from "@/lib/format-timestamp";
+import { useRequiredParams } from "@/lib/router";
 import { gitHubUrl } from "./github-url";
 import type { GitDeployment, GitDeploymentPhase } from "./types";
 
@@ -68,11 +70,13 @@ const phaseDisplay: Record<
 
 function DeploymentRow({
   deployment,
+  releaseHref,
   busy,
   approving,
   onApprove,
 }: {
   deployment: GitDeployment;
+  releaseHref?: string;
   busy: boolean;
   approving: boolean;
   onApprove: () => void;
@@ -127,6 +131,14 @@ function DeploymentRow({
           )}
           {deployment.deployTaskId && (
             <TaskLink taskId={deployment.deployTaskId}>Deploy task</TaskLink>
+          )}
+          {releaseHref && (
+            <Link
+              to={releaseHref}
+              className="text-sm text-primary underline underline-offset-4"
+            >
+              View release
+            </Link>
           )}
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-2">
@@ -191,6 +203,11 @@ export function DeploymentHistory({
   loadingOlder?: boolean;
   onLoadOlder?: () => void;
 }) {
+  const { tenant, project, env } = useRequiredParams("tenant", "project", "env");
+  const [search] = useSearchParams();
+  const service = search.get("service");
+  const releaseBase = `/t/${encodeURIComponent(tenant)}/${encodeURIComponent(project)}/${encodeURIComponent(env)}/releases`;
+  const releaseSearch = service ? `?${new URLSearchParams({ service })}` : "";
   return (
     <ResourcePanel
       title="GitHub deployment history"
@@ -214,6 +231,11 @@ export function DeploymentHistory({
             <li key={deployment.id}>
               <DeploymentRow
                 deployment={deployment}
+                releaseHref={
+                  deployment.releaseId
+                    ? `${releaseBase}/${encodeURIComponent(deployment.releaseId)}${releaseSearch}`
+                    : undefined
+                }
                 busy={busy}
                 approving={deployment.id === approvingId}
                 onApprove={() => onApprove(deployment.id)}

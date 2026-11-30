@@ -8,6 +8,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/attachexecution"
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releases"
@@ -219,9 +220,17 @@ func (repository *InputRepository) prepareConsumerAcknowledgement(ctx context.Co
 		clear(raw)
 		return workqueue.Change{}, err
 	}
+	mutations := []keyvalue.Mutation{
+		{Type: keyvalue.MutationPut, Key: runtimeKey, Value: raw},
+		{Type: keyvalue.MutationPut, Key: key, Value: receipt},
+	}
+	marked, err := gitgroupauthority.AppendMutations(mutations, gitgroupauthority.Environment(next.EnvironmentID))
+	if err != nil {
+		keyvalue.ClearMutationValues(mutations)
+		return workqueue.Change{}, err
+	}
 	return workqueue.Change{
 		Conditions: []keyvalue.Condition{{Key: key}, {Key: runtimeKey, ModRevision: current.ModRevision}},
-		Mutations: []keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: runtimeKey, Value: raw},
-			{Type: keyvalue.MutationPut, Key: key, Value: receipt}},
+		Mutations:  marked,
 	}, nil
 }

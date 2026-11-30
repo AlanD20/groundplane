@@ -10,6 +10,7 @@ import (
 	"time"
 
 	upgrade "github.com/AlanD20/groundplane/internal/common/controllerupgrade"
+	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/taskprogress"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/agentchannel"
@@ -50,6 +51,129 @@ func TestCoordinatorHandsOffThenQualifiesSameTask(t *testing.T) {
 		h.agents.goals[0] != localagent.UpdateFinish ||
 		len(h.agents.preparedGoals) != 1 || h.agents.preparedGoals[0] != localagent.UpdateFinish {
 		t.Fatalf("qualification = %s, %v, journal %s", status.Outcome, err, h.store.current().Phase)
+	}
+}
+
+// UP-08: a Console probe must examine the running trial after Agent recovery,
+// and a failed probe must remain a native rollback, never a healthy commit.
+func TestCoordinatorQualifiesTrialConsoleBeforeHealthy(t *testing.T) {
+	for _, outcome := range []string{"healthy", "rollback"} {
+		t.Run(outcome, func(t *testing.T) {
+			h := newCoordinatorHarness(t)
+			h.store.prepareExpected(h.expected)
+			h.store.startCandidate()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			h.unit.launch = cancel
+			cause := errs.New(errs.KindRequestFailed, "candidate Console assets failed to load")
+			called := 0
+			h.trialConsole = func(probeContext context.Context, journal upgrade.Journal) error {
+				called++
+				if journal.Phase != upgrade.PhaseStarting || journal.TrialBootID == "" ||
+					!journal.SameOperation(h.expected) || h.store.current().Phase != upgrade.PhaseStarting {
+					t.Fatal("Console probe did not receive the exact ongoing trial")
+				}
+				if h.agents.agent.Image != journal.Manifest.AgentImage ||
+					h.agents.agent.Generation != h.input.Agent.Generation+1 ||
+					h.agents.agent.Phase != localagent.PhaseReady {
+					t.Fatal("Console probe ran before the candidate Agent was ready")
+				}
+				if _, bounded := probeContext.Deadline(); !bounded {
+					t.Fatal("Console probe was not bounded by the trial deadline")
+				}
+				if outcome == "rollback" {
+					return cause
+				}
+				return nil
+			}
+			candidate := h.coordinator(t, h.input.Manifest.ControllerSHA256)
+			if err := candidate.Restore(ctx, h.expected); err != nil {
+				t.Fatal(err)
+			}
+			progress := h.progress(ctx)
+			result, err := candidate.Execute(ctx, h.expected, true, progress)
+			if called != 1 {
+				t.Fatalf("Console probe calls = %d, want 1", called)
+			}
+			journal := h.store.current()
+			if outcome == "healthy" {
+				if err != nil || result.Outcome != workexecution.Succeeded || journal.Phase != upgrade.PhaseHealthy ||
+					h.unit.launches != 0 {
+					t.Fatalf("Console trial success = %s, %v, journal %s", result.Outcome, err, journal.Phase)
+				}
+				return
+			}
+			if !errors.Is(err, context.Canceled) || result.Settled || journal.Phase != upgrade.PhaseRollingBack ||
+				journal.Failure == nil || journal.Failure.Summary() != taskprogress.CaptureControllerFailure(cause).Summary() ||
+				h.unit.launches != 1 {
+				t.Fatalf("Console trial failure = %s, %v, journal %s", result.Outcome, err, journal.Phase)
+			}
+		})
+	}
+}
+
+// UP-09: a failed post-commit Console receipt write must preserve the native
+// success and its retry must run after exact Agent readiness on Healthy replay.
+func TestCoordinatorQualifiedConsoleFailurePreservesHealthy(t *testing.T) {
+	for _, path := range []string{"initial", "replay"} {
+		t.Run(path, func(t *testing.T) {
+			h := newCoordinatorHarness(t)
+			h.store.prepareExpected(h.expected)
+			h.store.startCandidate()
+			if path == "replay" {
+				h.store.journal.Phase = upgrade.PhaseHealthy
+			}
+			called := 0
+			h.qualifiedConsole = func(_ context.Context, journal upgrade.Journal) error {
+				called++
+				if journal.Phase != upgrade.PhaseHealthy || !journal.SameOperation(h.expected) ||
+					journal.TrialBootID == "" || h.store.current().Phase != upgrade.PhaseHealthy {
+					t.Fatal("Console publication did not follow the exact Healthy journal")
+				}
+				if h.agents.agent.Image != journal.Manifest.AgentImage ||
+					h.agents.agent.Generation != h.input.Agent.Generation+1 ||
+					h.agents.agent.Phase != localagent.PhaseReady {
+					t.Fatal("Console publication ran before the candidate Agent was ready")
+				}
+				return errors.New("receipt write unavailable")
+			}
+			candidate := h.coordinator(t, h.input.Manifest.ControllerSHA256)
+			if err := candidate.Restore(t.Context(), h.expected); err != nil {
+				t.Fatal(err)
+			}
+			result, err := candidate.Execute(t.Context(), h.expected, true, h.progress(t.Context()))
+			if err != nil || !result.Settled || result.Outcome != workexecution.Succeeded || result.Failure != nil ||
+				called != 1 || h.unit.launches != 0 || h.store.current().Phase != upgrade.PhaseHealthy {
+				t.Fatalf("qualified Console retry = %s, %v, journal %s, callback calls %d", result.Outcome, err,
+					h.store.current().Phase, called)
+			}
+		})
+	}
+}
+
+// The paired parent may still own the previous journal after Healthy. Reject
+// the successor before its native staging or process handoff can replace it.
+func TestCoordinatorPreservesJournalWhilePairedTaskOwnsConsole(t *testing.T) {
+	h := newCoordinatorHarness(t)
+	prior := h.expected
+	prior.TaskID = ids.New(ids.KindTask)
+	prior.Manifest.ControllerSHA256 = h.input.PreviousController
+	h.store.prepareExpected(prior)
+	h.store.startCandidate()
+	h.store.journal.Phase = upgrade.PhaseHealthy
+	previous := h.store.current()
+
+	coordinator := h.coordinator(t, h.input.PreviousController)
+	coordinator.beforeControllerUpdate = func(context.Context) error {
+		return errs.New(errs.KindResourceInUse, "paired activation still owns the Console selection")
+	}
+	if err := coordinator.Restore(t.Context(), h.expected); err != nil {
+		t.Fatal(err)
+	}
+	result, err := coordinator.Execute(t.Context(), h.expected, true, h.progress(t.Context()))
+	if err != nil || !result.Settled || result.Outcome != workexecution.Failed ||
+		h.store.current() != previous || h.unit.launches != 0 {
+		t.Fatalf("successor displaced paired journal: result=%+v err=%v journal=%+v", result, err, h.store.current())
 	}
 }
 
@@ -195,14 +319,16 @@ func TestCoordinatorExpiredRecoveryKeepsUnresolvedClaim(t *testing.T) {
 }
 
 type coordinatorHarness struct {
-	input    upgrade.Input
-	expected upgrade.Journal
-	store    *coordinatorStore
-	unit     *coordinatorUnit
-	agents   *coordinatorAgents
-	work     *coordinatorWork
-	now      time.Time
-	sessions *agentchannel.Registry
+	input            upgrade.Input
+	expected         upgrade.Journal
+	store            *coordinatorStore
+	unit             *coordinatorUnit
+	agents           *coordinatorAgents
+	work             *coordinatorWork
+	now              time.Time
+	sessions         *agentchannel.Registry
+	trialConsole     func(context.Context, upgrade.Journal) error
+	qualifiedConsole func(context.Context, upgrade.Journal) error
 }
 
 func newCoordinatorHarness(t *testing.T) *coordinatorHarness {
@@ -234,6 +360,7 @@ func (h *coordinatorHarness) coordinator(t *testing.T, process upgrade.Digest) *
 	h.sessions = agentchannel.NewRegistry()
 	coordinator, err := NewCoordinator(Dependencies{Journal: h.store, Unit: h.unit, Agents: h.agents,
 		Work: h.work, Sessions: h.sessions, Readiness: ready, ProcessDigest: process,
+		TrialConsole: h.trialConsole, QualifiedConsole: h.qualifiedConsole,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)

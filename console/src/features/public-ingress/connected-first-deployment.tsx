@@ -6,9 +6,49 @@ import { valkeyAuthenticationDetails } from "@/lib/valkey-authentication";
 import type { FirstDeploymentBackingOption } from "./first-deployment-attachment-model";
 import { FirstDeploymentRecoveryReview } from "./first-deployment-recovery-review";
 import { FirstDeploymentWizard } from "./first-deployment-wizard";
+import {
+  listAllEntries,
+  type EntryMutationAccepted,
+} from "@/features/entry/api";
+import type { ZoneCreateResponse } from "@/features/environment/network-api";
+import type {
+  ServiceCreateResponse,
+  ServiceShowResponse,
+} from "@/features/service/api";
+import { requestTask } from "@/features/task/api";
+import type { FirstDeploymentStagingActions } from "./first-deployment-secret-staging";
 
 type ImageFetchAccepted =
   operations["image.fetch"]["responses"][202]["content"]["application/json"];
+
+const stagingActions: FirstDeploymentStagingActions = {
+  createZone: (body, idempotencyKey) =>
+    controllerRequest<ZoneCreateResponse>("/zones", 201, {
+      method: "POST",
+      body,
+      idempotencyKey,
+    }),
+  createService: (body, idempotencyKey) =>
+    controllerRequest<ServiceCreateResponse>("/services", 201, {
+      method: "POST",
+      body,
+      idempotencyKey,
+    }),
+  getService: (id, signal) =>
+    controllerRequest<ServiceShowResponse>(
+      `/services/${encodeURIComponent(id)}`,
+      200,
+      { signal },
+    ),
+  createEntry: (body, idempotencyKey) =>
+    controllerRequest<EntryMutationAccepted>("/entries", 202, {
+      method: "POST",
+      body,
+      idempotencyKey,
+    }),
+  getTask: requestTask,
+  listEntries: listAllEntries,
+};
 
 export function ConnectedFirstDeployment({
   project,
@@ -80,6 +120,7 @@ export function ConnectedFirstDeployment({
       initialEnvironmentId={environment?.id}
       environmentLocked={Boolean(environment)}
       blueprint={store}
+      stagingActions={stagingActions}
       renderRecoveryReview={(environmentId, draft, environmentPath) => (
         <FirstDeploymentRecoveryReview
           environmentId={environmentId}

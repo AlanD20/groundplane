@@ -18,6 +18,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/networkreservations"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
 	testzones "github.com/AlanD20/groundplane/internal/infra/etcd/zones"
+	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/protobuf/proto"
 )
@@ -120,6 +121,34 @@ func testEnvironmentZoneDesiredPublication(t *testing.T, firstZone bool) {
 	if err := validateDirectZoneProjection(current.Record, true, changed); err == nil {
 		t.Fatal("Zone creation accepted an unrelated Service image change")
 	}
+	// Fence the real head, Zone pool and replay publication after its draft was
+	// staged. An authority revoked during staging cannot commit any of them.
+	guardKey := "/v1/git-previews/zone-generation"
+	guard, err := store.Transact(ctx, nil, []testkeyvalue.Mutation{{Type: testkeyvalue.MutationPut,
+		Key: guardKey, Value: []byte("open")}})
+	if err != nil || !guard.Succeeded {
+		t.Fatalf("stage authority = %#v/%v", guard, err)
+	}
+	input.Guards = []testkeyvalue.Condition{{Key: guardKey, ModRevision: guard.Revision},
+		{Key: testblueprints.EnvironmentBlueprintHeadKey(environment.Record.ID), ModRevision: current.Revision}}
+	if revoked, err := store.Transact(ctx, nil, []testkeyvalue.Mutation{{Type: testkeyvalue.MutationDelete, Key: guardKey}}); err != nil ||
+		!revoked.Succeeded {
+		t.Fatalf("revoke authority = %#v/%v", revoked, err)
+	}
+	rejected, err := repository.PublishEnvironmentZoneDesiredRevisionDirect(ctx, input)
+	if err != nil {
+		t.Fatalf("revoked Zone publication = %v", err)
+	}
+	outcome, _, conflict, classifyErr := rejected.Classify()
+	kind, _ := errs.KindOf(conflict)
+	if outcome != IdempotencyKnownConflict || kind != errs.KindStateConflict || classifyErr != nil {
+		t.Fatalf("revoked Zone publication classified as %v/%v/%v", outcome, conflict, classifyErr)
+	}
+	unchanged, found, err := repository.GetEnvironmentComposeProjection(ctx, environment.Record.ID)
+	if err != nil || !found || unchanged.Revision != current.Revision {
+		t.Fatalf("revoked Zone publication changed desired head: %#v/%v/%v", unchanged, found, err)
+	}
+	input.Guards = nil
 	result, err := repository.PublishEnvironmentZoneDesiredRevisionDirect(ctx, input)
 	if err != nil {
 		t.Fatalf("PublishEnvironmentZoneDesiredRevisionDirect() error = %v", err)

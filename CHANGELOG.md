@@ -5,6 +5,29 @@ that every deployment or failure scenario has been qualified.
 
 ## [Unreleased]
 
+## 0.0.2 — pending publication
+
+- Deploy an existing OCI image with the first-deploy wizard. Review the
+  generated Blueprint before applying Service configuration, networking and
+  exposure.
+- Connect a selected GitHub repository and deploy an exact commit through a
+  scoped Runner. Follow the build, image Fetch, Deploy and serving Release
+  from the Service. Manual approval, branch polling and signed push delivery
+  use the same verified path.
+- Add an Agent on another Host using a short-lived registration secret.
+  The installer verifies the Controller's identity, generates the Agent key
+  locally and enrolls the Host over authenticated TLS.
+- Publish selected Routes through opt-in Host public ingress. Preflight reports
+  what the Controller's DNS resolver sees. Check public DNS, HTTP and HTTPS
+  from outside the Host before directing traffic to it.
+- Move an eligible stateless Service to a selected Agent. The edge switches
+  traffic after the destination is ready and drains existing connections before
+  source retirement.
+- Verify the matching Console and Agent during an All software update before
+  committing the Controller handoff. Failed qualification can recover the
+  predecessor while application containers continue serving.
+- Show the installed Console's source commit on Software updates.
+
 - Measure persistent storage for Groundplane's bind-backed Volumes in live
   monitoring and history.
 - Give Host, Tenant and Project their own Monitoring views. Keep chart axes

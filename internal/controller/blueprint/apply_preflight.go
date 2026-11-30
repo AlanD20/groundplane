@@ -68,7 +68,7 @@ func (service *Service) prepareAuthoredApplyPreflight(
 	if err := taskplanning.ValidateBlueprintRouterConfiguration(parsed, service.componentCatalog); err != nil {
 		return applyPreflight{}, err
 	}
-	if err := service.validateServiceSelection(ctx, environmentID, bundle, parsed); err != nil {
+	if err := service.validateServiceSelectionAt(ctx, environmentID, bundle, parsed, baseline.expectedHeadRevision); err != nil {
 		return applyPreflight{}, err
 	}
 	if baseline.hasHead && !preserveRoutes {

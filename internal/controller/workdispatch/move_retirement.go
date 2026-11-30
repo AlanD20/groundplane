@@ -9,7 +9,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 )
 
-func renewMoveWindow(
+func renewCompensationWindow(
 	ctx context.Context,
 	queue *workqueue.Repository,
 	view workqueue.View,
@@ -18,6 +18,12 @@ func renewMoveWindow(
 	prepare := queue.PrepareMoveRetirementWindow
 	if workexecution.IsMoveDiscard(view.Task.Task, view.Item.Item) {
 		prepare = queue.PrepareMoveDiscardWindow
+	}
+	if workexecution.IsGitReleaseRestoration(view.Task.Task, view.Item.Item) {
+		prepare = queue.PrepareGitReleaseRestorationWindow
+	}
+	if workexecution.IsGitRefreshPrune(view.Task.Task, view.Item.Item) {
+		prepare = queue.PrepareGitRefreshPruneWindow
 	}
 	change, err := prepare(ctx, view, at)
 	if err != nil || len(change.Mutations) == 0 {

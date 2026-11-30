@@ -176,7 +176,9 @@ func New(
 		native, err = controllerupgrade.NewCoordinator(controllerupgrade.Dependencies{
 			Journal: releases, Unit: unit, Agents: platform.agents, Work: work,
 			Sessions: dependencies.Channel.Registry, Readiness: platform.Readiness,
-			ProcessDigest: process, Logger: dependencies.Logger,
+			ProcessDigest: process, Logger: dependencies.Logger, TrialConsole: platform.selectTrialConsole,
+			QualifiedConsole:       platform.finalizeTrialConsole,
+			BeforeControllerUpdate: platform.requireIndependentConsoleUpdate,
 		})
 		if err != nil {
 			return nil, err

@@ -125,6 +125,10 @@ func (collector *Collector) Collect(ctx context.Context, taskID string, at time.
 	if err != nil {
 		return false, err
 	}
+	available, err := collector.queue.ReleasePreviewTaskRetention(ctx, task, revision)
+	if err != nil || !available {
+		return false, err
+	}
 	if task.Task.AcceptedIntent != nil && task.Task.Intent == (workexecution.Input{}) && task.Task.ExpectedItems == 0 {
 		if task.Task.CollectionStartedAt == nil {
 			change, err := workqueue.PrepareCollection(task, at)

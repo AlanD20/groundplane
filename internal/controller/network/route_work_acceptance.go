@@ -18,11 +18,12 @@ import (
 )
 
 type acceptedRouteMutation struct {
-	Create  *api.RouteCreate                  `json:"create,omitempty"`
-	Edit    *api.RouteEdit                    `json:"edit,omitempty"`
-	After   []string                          `json:"after,omitempty"`
-	Locator idempotency.IdempotencyLocator    `json:"locator"`
-	Intent  idempotency.ProtectedIntentRecord `json:"intent"`
+	PreviewGuards []keyvalue.Condition              `json:"preview_guards,omitempty"`
+	Create        *api.RouteCreate                  `json:"create,omitempty"`
+	Edit          *api.RouteEdit                    `json:"edit,omitempty"`
+	After         []string                          `json:"after,omitempty"`
+	Locator       idempotency.IdempotencyLocator    `json:"locator"`
+	Intent        idempotency.ProtectedIntentRecord `json:"intent"`
 }
 
 func (service *routeMutationService) AcceptedPreparations() []taskdependencies.Registration {
@@ -56,6 +57,30 @@ func (service *routeMutationService) submitRouteWork(ctx context.Context,
 	routeID, name string, action workexecution.Action, locator idempotency.IdempotencyLocator,
 	evidence routeMutationEvidence, input acceptedRouteMutation,
 ) (idempotency.IdempotencyResponse, error) {
+	return service.submitGuardedRouteWork(
+		ctx,
+		environment,
+		project,
+		routeID,
+		name,
+		action,
+		locator,
+		evidence,
+		input,
+		nil,
+	)
+}
+
+func (service *routeMutationService) submitGuardedRouteWork(ctx context.Context,
+	environment keyvalue.Versioned[hierarchy.EnvironmentRecord], project keyvalue.Versioned[hierarchy.ProjectRecord],
+	routeID, name string, action workexecution.Action, locator idempotency.IdempotencyLocator,
+	evidence routeMutationEvidence, input acceptedRouteMutation, authority *PreviewRouteAuthority,
+) (idempotency.IdempotencyResponse, error) {
+	routerGuard, err := service.publisher.repository.RequireUnpublishedEnvironmentRouter(ctx,
+		environment.Record.ID, environment.ReadRevision)
+	if err != nil {
+		return idempotency.IdempotencyResponse{}, err
+	}
 	at := service.now().UTC()
 	task := workexecution.Task{
 		ID:         ids.New(ids.KindTask),
@@ -82,15 +107,24 @@ func (service *routeMutationService) submitRouteWork(ctx context.Context,
 		kind = "route-remove"
 	}
 	input.Locator, input.Intent = locator, evidence.durable
+	guards := []keyvalue.Condition{routerGuard}
+	var publication func(workexecution.Task) (workqueue.Change, error)
+	if authority != nil {
+		guards = append(guards, authority.Guards...)
+		publication = authority.Publish
+		input.PreviewGuards = authority.Guards
+	}
 	return acceptedaction.Submit(
 		ctx,
 		service.accepted,
 		acceptedaction.Submission{
-			Task:     task,
-			Kind:     kind,
-			Locator:  locator,
-			Intent:   evidence.durable,
-			Evidence: evidence.candidate,
+			Task:               task,
+			Kind:               kind,
+			Locator:            locator,
+			Intent:             evidence.durable,
+			Evidence:           evidence.candidate,
+			Guards:             guards,
+			PublicationForTask: publication,
 			ReplayTarget: &idempotency.IdempotencyReplayTarget{
 				Kind: idempotency.IdempotencyReplayTargetRoute,
 				ID:   routeID,
@@ -176,8 +210,17 @@ func (service *routeMutationService) prepareAcceptedRoute(ctx context.Context, a
 	}
 	staged, err := service.publisher.stage(
 		ctx,
-		routeWorkStageRequest{Current: current, Route: record, Action: task.Action, ReadRevision: current.ReadRevision,
-			Locator: input.Locator, Evidence: routeMutationEvidence{durable: input.Intent}, CreatedAt: task.CreatedAt, TaskID: task.ID, AcceptedTaskRevision: accepted.Revision},
+		routeWorkStageRequest{
+			Current:              current,
+			Route:                record,
+			Action:               task.Action,
+			ReadRevision:         current.ReadRevision,
+			Locator:              input.Locator,
+			Evidence:             routeMutationEvidence{durable: input.Intent},
+			CreatedAt:            task.CreatedAt,
+			TaskID:               task.ID,
+			AcceptedTaskRevision: accepted.Revision,
+		},
 	)
 	if err != nil {
 		return prepared, err
@@ -202,7 +245,13 @@ func (service *routeMutationService) prepareAcceptedRoute(ctx context.Context, a
 			}
 		}
 	}()
-	return service.publisher.prepare(
+	if len(input.PreviewGuards) != 0 && (staged.Provider != nil || task.Action != workexecution.ActionCreate) {
+		return prepared, errs.New(
+			errs.KindStateConflict,
+			"preview Route requires a native definition without a routing provider",
+		)
+	}
+	prepared, failure = service.publisher.prepare(
 		ctx,
 		routeWorkRequest{
 			Project:       project,
@@ -220,4 +269,8 @@ func (service *routeMutationService) prepareAcceptedRoute(ctx context.Context, a
 		},
 		finish,
 	)
+	if failure == nil {
+		prepared.Authority.Conditions = append(prepared.Authority.Conditions, input.PreviewGuards...)
+	}
+	return prepared, failure
 }

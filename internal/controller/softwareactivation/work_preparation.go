@@ -13,6 +13,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	activation "github.com/AlanD20/groundplane/internal/infra/etcd/softwareactivation"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
+	preparation "github.com/AlanD20/groundplane/internal/infra/softwarepreparation"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
@@ -195,7 +196,11 @@ func (service *Service) Prepare(ctx context.Context, taskID, workID string) erro
 				"The running Controller API differs from the prepared Console. Prepare and apply a Console release that matches the running API.",
 			)
 		}
-		if current, found := service.console.Current(); found && current == desired {
+		if record.Record.Input.Preparation.Source.Selection == preparation.SelectionAll {
+			if err := verifyPairedConsole(service.console, record.Record); err != nil {
+				return err
+			}
+		} else if current, found := service.console.Current(); found && current == desired {
 			return service.rejectUnit(ctx, view, record, stageProof,
 				"The Console already serves the selected prepared bundle. Prepare a different Console release.")
 		}

@@ -35,6 +35,8 @@ func (service *serviceMutationService) publishServiceDesiredMutation(
 	status int,
 	locator idempotencyrecord.IdempotencyLocator,
 	evidence serviceMutationEvidence,
+	baselineHead int64,
+	guards []etcdstore.Condition,
 ) (idempotencyrecord.IdempotencyResponse, error) {
 	var tenant etcdstore.Versioned[hierarchyrecord.TenantRecord]
 	var err error
@@ -64,6 +66,20 @@ func (service *serviceMutationService) publishServiceDesiredMutation(
 	if err != nil {
 		return idempotencyrecord.IdempotencyResponse{}, err
 	}
+	if len(guards) > 0 {
+		if expectedHeadRevision != baselineHead || expectedHeadRevision <= 0 {
+			return idempotencyrecord.IdempotencyResponse{}, errs.New(
+				errs.KindStateConflict,
+				"Service creation desired baseline changed",
+			)
+		}
+		guards, err = etcdstore.MergeExactGuards(guards, []etcdstore.Condition{{
+			Key: blueprints.EnvironmentBlueprintHeadKey(environment.Record.ID), ModRevision: baselineHead,
+		}})
+		if err != nil {
+			return idempotencyrecord.IdempotencyResponse{}, err
+		}
+	}
 	candidateRevisionID := ids.New(ids.KindTask)
 	if current == nil {
 		desired := record.Desired
@@ -87,7 +103,7 @@ func (service *serviceMutationService) publishServiceDesiredMutation(
 		return idempotencyrecord.IdempotencyResponse{}, err
 	}
 	claim, err := service.claimServiceDesiredRevision(
-		ctx, candidate, candidateRevisionID, expectedHeadRevision, locator, evidence, service.now().UTC(),
+		ctx, candidate, candidateRevisionID, expectedHeadRevision, locator, evidence, service.now().UTC(), guards,
 	)
 	if err != nil {
 		return idempotencyrecord.IdempotencyResponse{}, err
@@ -132,7 +148,7 @@ func (service *serviceMutationService) publishServiceDesiredMutation(
 		ServiceID: record.Desired.ID, Request: &request,
 	}
 	if _, err := service.repository.StageEnvironmentBlueprintRevision(ctx, blueprints.EnvironmentBlueprintStageRequest{
-		Claim: claim, Mutation: &blueprints.EnvironmentDesiredMutationAudit{Service: audit},
+		Claim: claim, Guards: guards, Mutation: &blueprints.EnvironmentDesiredMutationAudit{Service: audit},
 		DesiredInput: desiredInput, DependencyDigest: projectionEvidence.DependencyDigest,
 	}); err != nil {
 		return idempotencyrecord.IdempotencyResponse{}, err
@@ -157,7 +173,7 @@ func (service *serviceMutationService) publishServiceDesiredMutation(
 			Revision: blueprints.EnvironmentDesiredRevisionIdentity{
 				EnvironmentID: environment.Record.ID, RevisionID: claim.RevisionID,
 			},
-			Projection: candidate, Change: change, References: references, Marker: marker,
+			Projection: candidate, Change: change, References: references, Marker: marker, Guards: guards,
 		},
 	)
 	return service.resolveServiceMutation(ctx, locator, evidence, result, publicationErr, response)
@@ -171,6 +187,7 @@ func (service *serviceMutationService) claimServiceDesiredRevision(
 	locator idempotencyrecord.IdempotencyLocator,
 	evidence serviceMutationEvidence,
 	createdAt time.Time,
+	guards []etcdstore.Condition,
 ) (blueprints.EnvironmentBlueprintStageClaim, error) {
 	if _, err := controllerrevision.PreflightProjection(projection); err != nil {
 		return blueprints.EnvironmentBlueprintStageClaim{}, err
@@ -178,7 +195,7 @@ func (service *serviceMutationService) claimServiceDesiredRevision(
 	claim, err := service.repository.ClaimEnvironmentBlueprintStage(
 		ctx,
 		blueprints.EnvironmentBlueprintStageClaimRequest{
-			EnvironmentID: projection.EnvironmentID, CandidateRevisionID: candidateRevisionID,
+			Guards: guards, EnvironmentID: projection.EnvironmentID, CandidateRevisionID: candidateRevisionID,
 			CandidateTaskID: candidateRevisionID, Locator: locator, Intent: evidence.durable,
 			BaselineHeadRevision: expectedHeadRevision, SourceKind: blueprints.EnvironmentBlueprintSourceMutation,
 			RenderGeneration: projection.RenderGeneration,

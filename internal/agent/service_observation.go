@@ -88,6 +88,10 @@ func (session *observationSession) Close() error {
 
 func unavailableObservation(request *agentpb.ObserveServices) *agentpb.ServiceObservationResult {
 	result := &agentpb.ServiceObservationResult{RequestId: request.RequestId}
+	if request.PublicIngress != nil {
+		result.PublicIngress = &agentpb.PublicIngressObservation{Unavailable: true}
+		return result
+	}
 	for _, target := range request.Targets {
 		result.Observations = append(result.Observations, &agentpb.ServiceObservationRow{
 			ServiceId: target.ServiceId, ReleaseId: target.ReleaseId,

@@ -21,21 +21,34 @@ type Host interface {
 	ObservePublicImage(context.Context, imagefetch.Plan) (string, error)
 }
 
+// ManagedGitHost is available only when the destination Docker engine has its
+// own provisioned managed-registry TLS credentials.
+type ManagedGitHost interface {
+	FetchManagedGitImage(context.Context, imagefetch.Plan) (string, error)
+	ObserveManagedGitImage(context.Context, imagefetch.Plan) (string, error)
+}
+
 type Exchange interface {
 	StartAttempt(context.Context, workexecution.Attempt) (*agentpb.WorkStartAck, error)
 	ReportRemoteImage(context.Context, *agentpb.RemoteImageResultRequest) error
 }
 
 type Executor struct {
-	journal Journal
-	host    Host
+	journal    Journal
+	host       Host
+	managedGit ManagedGitHost
 }
 
-func New(journal Journal, host Host) (*Executor, error) {
+// New leaves managed Git Fetch disabled when managedGit is nil.
+func New(journal Journal, host Host, managedGit ManagedGitHost) (*Executor, error) {
 	if journal == nil || host == nil {
 		return nil, errs.New(errs.KindInternal, "Remote Fetch requires a Host Docker runtime and Agent journal")
 	}
-	return &Executor{journal: journal, host: host}, nil
+	return &Executor{journal: journal, host: host, managedGit: managedGit}, nil
+}
+
+func (executor *Executor) ManagedGitReady() bool {
+	return executor != nil && executor.managedGit != nil
 }
 
 func (executor *Executor) Run(ctx context.Context, attempt workexecution.Attempt,
@@ -46,6 +59,46 @@ func (executor *Executor) Run(ctx context.Context, attempt workexecution.Attempt
 	if _, err := remotefetch.EncodeAssignment(attempt, plan); err != nil {
 		return err
 	}
+	return executor.run(ctx, attempt, plan, exchange, executor.host.FetchPublicImage, executor.host.ObservePublicImage)
+}
+
+// RunManagedGit executes only work admitted by the authenticated managed
+// assignment decoder. It independently checks the immutable input seal before
+// the journal and Docker receive the execution.
+func (executor *Executor) RunManagedGit(ctx context.Context, attempt workexecution.Attempt,
+	plan imagefetch.Plan, exchange Exchange,
+) error {
+	if !executor.ManagedGitReady() || attempt.Direction != workexecution.Forward {
+		return errs.New(errs.KindStateConflict, "managed Git Fetch is not available for this execution")
+	}
+	if err := remotefetch.ValidateGitPlan(plan); err != nil {
+		return err
+	}
+	if _, err := workexecution.EncodeAgentAttempt(attempt); err != nil {
+		return err
+	}
+	_, digest, err := imagefetch.Encode(plan)
+	if err != nil {
+		return err
+	}
+	if attempt.Input.SHA256 != digest {
+		return errs.New(errs.KindValidationFailed, "managed Git Fetch does not match the sealed attempt input")
+	}
+	return executor.run(
+		ctx,
+		attempt,
+		plan,
+		exchange,
+		executor.managedGit.FetchManagedGitImage,
+		executor.managedGit.ObserveManagedGitImage,
+	)
+}
+
+type fetchImage func(context.Context, imagefetch.Plan) (string, error)
+
+func (executor *Executor) run(ctx context.Context, attempt workexecution.Attempt,
+	plan imagefetch.Plan, exchange Exchange, fetch, observe fetchImage,
+) error {
 	start, err := exchange.StartAttempt(ctx, attempt)
 	if err != nil {
 		return err
@@ -64,9 +117,9 @@ func (executor *Executor) Run(ctx context.Context, attempt workexecution.Attempt
 		localID = *saved
 	} else {
 		effect, cancel := context.WithDeadline(ctx, attempt.Deadline)
-		action := executor.host.FetchPublicImage
+		action := fetch
 		if !fresh || reconcile {
-			action = executor.host.ObservePublicImage
+			action = observe
 		}
 		observed, err := action(effect, plan)
 		cancel()

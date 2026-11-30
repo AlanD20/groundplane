@@ -10,6 +10,7 @@ import (
 	blueprints "github.com/AlanD20/groundplane/internal/infra/etcd/blueprints"
 	projectionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 	idempotencyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
+	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -48,6 +49,7 @@ type Repository interface {
 }
 
 type ClaimInput struct {
+	Guards               []etcdstore.Condition
 	AcceptedTaskRevision int64
 	TaskLocator          *idempotencyrecord.IdempotencyLocator
 	EnvironmentID        string
@@ -75,6 +77,7 @@ func Claim(
 	}
 	claim, err := repository.ClaimEnvironmentBlueprintStage(ctx, blueprints.EnvironmentBlueprintStageClaimRequest{
 		AcceptedTaskRevision: input.AcceptedTaskRevision,
+		Guards:               input.Guards,
 		TaskLocator:          input.TaskLocator,
 		EnvironmentID:        input.EnvironmentID,
 		CandidateRevisionID:  input.CandidateTaskID,

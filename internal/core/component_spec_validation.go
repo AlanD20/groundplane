@@ -45,6 +45,9 @@ func (spec ComponentSpec) Validate(capability ComponentCapability) error {
 	}
 	switch capability {
 	case ComponentCapabilityHTTPRouter:
+		if spec.Settings.PublicHostnames != nil {
+			return fmt.Errorf("http-router: public_hostnames is a Tunnel setting")
+		}
 		if spec.Settings.SecretID != "" || spec.Settings.TokenEntry != "" {
 			return fmt.Errorf("http-router: secret_id is not supported")
 		}
@@ -55,6 +58,9 @@ func (spec ComponentSpec) Validate(capability ComponentCapability) error {
 			return fmt.Errorf("envoy: caddyfile_template is not supported")
 		}
 	case ComponentCapabilityEdgeTunnel:
+		if err := validateTunnelPublicHostnames(spec.Settings.PublicHostnames); err != nil {
+			return err
+		}
 		if spec.Settings.Alias != "" || spec.ImplementationConfig.CaddyfileTemplate != "" {
 			return fmt.Errorf("edge-tunnel: alias and caddyfile_template are not supported")
 		}

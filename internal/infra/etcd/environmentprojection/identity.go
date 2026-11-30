@@ -1,6 +1,7 @@
 package environmentprojection
 
 import (
+	"maps"
 	"slices"
 	"sort"
 
@@ -26,19 +27,20 @@ type OwnedIdentity struct {
 }
 
 type EnvironmentOwnedIdentities struct {
-	EnvironmentID    string          `json:"environment_id"`
-	RevisionID       string          `json:"revision_id"`
-	RenderGeneration uint64          `json:"render_generation"`
-	Services         []OwnedIdentity `json:"services,omitempty"`
-	Networks         []OwnedIdentity `json:"networks,omitempty"`
-	Volumes          []OwnedIdentity `json:"volumes,omitempty"`
-	Entries          []OwnedIdentity `json:"entries,omitempty"`
-	Routes           []OwnedIdentity `json:"routes,omitempty"`
-	DNSRecords       []OwnedIdentity `json:"dns_records,omitempty"`
-	Attaches         []OwnedIdentity `json:"attaches,omitempty"`
-	Components       []OwnedIdentity `json:"components,omitempty"`
-	Scripts          []OwnedIdentity `json:"scripts,omitempty"`
-	PendingOmissions []OwnedOmission `json:"pending_omissions,omitempty"`
+	EnvironmentID    string            `json:"environment_id"`
+	RevisionID       string            `json:"revision_id"`
+	RenderGeneration uint64            `json:"render_generation"`
+	Services         []OwnedIdentity   `json:"services,omitempty"`
+	Networks         []OwnedIdentity   `json:"networks,omitempty"`
+	Volumes          []OwnedIdentity   `json:"volumes,omitempty"`
+	Entries          []OwnedIdentity   `json:"entries,omitempty"`
+	Routes           []OwnedIdentity   `json:"routes,omitempty"`
+	DNSRecords       []OwnedIdentity   `json:"dns_records,omitempty"`
+	Attaches         []OwnedIdentity   `json:"attaches,omitempty"`
+	Components       []OwnedIdentity   `json:"components,omitempty"`
+	Scripts          []OwnedIdentity   `json:"scripts,omitempty"`
+	PendingOmissions []OwnedOmission   `json:"pending_omissions,omitempty"`
+	RouteGenerations map[string]uint64 `json:"-"` // Hydrated from exact revision metadata.
 }
 
 // OwnedIdentitiesFromProjection captures the IDs already assigned during
@@ -150,6 +152,7 @@ func CloneEnvironmentOwnedIdentities(source EnvironmentOwnedIdentities) Environm
 	clone.Volumes = append([]OwnedIdentity(nil), source.Volumes...)
 	clone.Entries = append([]OwnedIdentity(nil), source.Entries...)
 	clone.Routes = append([]OwnedIdentity(nil), source.Routes...)
+	clone.RouteGenerations = maps.Clone(source.RouteGenerations)
 	clone.DNSRecords = append([]OwnedIdentity(nil), source.DNSRecords...)
 	clone.Attaches = append([]OwnedIdentity(nil), source.Attaches...)
 	clone.Components = append([]OwnedIdentity(nil), source.Components...)

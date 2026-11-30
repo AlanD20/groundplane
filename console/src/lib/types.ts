@@ -178,7 +178,12 @@ export type CaddyComponent = EnvironmentComponentBase & {
 
 export type CloudflareTunnelComponent = EnvironmentComponentBase & {
   kind: "cloudflare-tunnel";
-  config: { zone_ids: string[]; secret_id?: string; token_entry?: string } | null;
+  config: {
+    zone_ids: string[];
+    secret_id?: string;
+    token_entry?: string;
+    public_hostnames?: string[];
+  } | null;
   state: Record<string, never>;
 };
 

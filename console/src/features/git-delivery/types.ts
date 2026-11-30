@@ -6,7 +6,10 @@ export type GitRunnerChoice = {
 };
 
 export type GitRunnerSelector = GitRunnerChoice & {
-  status: "ready" | "busy" | "offline" | "unavailable" | "ineligible";
+  matching: number;
+  online: number;
+  available: number;
+  status: "ready" | "busy" | "offline" | "ineligible";
   detail?: string;
 };
 
@@ -91,6 +94,7 @@ export type GitDeliveryPanelProps = {
   canDeploy?: boolean;
   effectiveRunner?: GitRunnerChoice;
   deployUnavailableReason?: string;
+  busyRunnerDetail?: string;
   runnerRegistrationHref?: string;
   onLoadRepositories?: (
     connectionId: string,

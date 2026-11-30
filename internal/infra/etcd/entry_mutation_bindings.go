@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/AlanD20/groundplane/internal/core"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprints"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/secrets"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -88,14 +89,28 @@ func (repository *HierarchyRepository) ResolveEntryMutationExposure(ctx context.
 	if !found {
 		return nil, errs.New(errs.KindServiceNotFound, "An accepted Entry exposure Service no longer exists")
 	}
-	byID := make(map[string]string, len(owned.Record.Services))
-	for _, service := range owned.Record.Services {
+	return ResolveEntryMutationExposureFrom(owned.Record, bindings)
+}
+
+// ResolveEntryMutationExposureFrom resolves accepted IDs against the same
+// desired ownership snapshot that will be compared during Entry publication.
+func ResolveEntryMutationExposureFrom(owned environmentprojection.EnvironmentOwnedIdentities,
+	bindings EntryMutationBindings,
+) ([]string, error) {
+	if bindings.AllServices {
+		return []string{"all"}, nil
+	}
+	if len(bindings.ServiceIDs) == 0 && len(bindings.ComponentIDs) == 0 {
+		return nil, nil
+	}
+	byID := make(map[string]string, len(owned.Services))
+	for _, service := range owned.Services {
 		byID[service.ID] = service.Name
 	}
 	result := make([]string, 0, len(bindings.ServiceIDs))
 	for _, id := range bindings.ComponentIDs {
 		found := false
-		for _, component := range owned.Record.Components {
+		for _, component := range owned.Components {
 			if component.ID == id && component.Name == string(core.ComponentCapabilityEdgeTunnel) {
 				result = append(result, core.EntryExposureEdgeTunnel)
 				found = true

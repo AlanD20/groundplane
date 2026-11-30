@@ -2,6 +2,7 @@ package hierarchydeletionfinalization
 
 import (
 	"context"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	hierarchyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	hierarchydeletion "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchydeletion"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
@@ -179,6 +180,12 @@ func (repository *Preparer) prepareHierarchyDeletionRunnerFinalizer(
 		{Type: etcdstore.MutationDelete, Key: runnerrecord.RunnerObservationKey(action.TargetID)},
 		{Type: etcdstore.MutationDelete, Key: runnerrecord.RunnerLifecycleKey(action.TargetID)},
 		{Type: etcdstore.MutationDelete, Key: runnerrecord.RunnerKey(action.TargetID)},
+	}
+	mutations, err = gitgroupauthority.AppendMutations(mutations, gitgroupauthority.Tenant(record.Desired.TenantID))
+	if err != nil {
+		clear(quotaValue)
+		clear(systemValue)
+		return Effects{}, err
 	}
 	return Effects{
 		fixedInputDigest: hierarchydeletion.HierarchyDeletionBytesDigest(base.Values[0].Value), conditions: conditions,

@@ -82,5 +82,8 @@ func (repository *RunnerRepository) PrepareRunnerSoftwareUpdate(
 		return workqueue.Change{}, err
 	}
 	conditions = append(conditions, initiation.fences...)
-	return ownedRunnerCapture(workqueue.Change{Conditions: conditions, Mutations: mutations}), nil
+	return ownedRunnerCapture(
+		workqueue.Change{Conditions: conditions, Mutations: mutations},
+		source.runner.Desired.TenantID,
+	)
 }

@@ -12,10 +12,11 @@ import (
 )
 
 type AgentReadiness struct {
-	Staging       bool
-	PublicIngress bool
-	RemoteImage   bool
-	PrivateOrigin bool
+	Staging        bool
+	PublicIngress  bool
+	RemoteImage    bool
+	RemoteGitImage bool
+	PrivateOrigin  bool
 }
 
 // Ready enables only the current authenticated process. It inventories durable

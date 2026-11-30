@@ -60,6 +60,7 @@ type DirectReleasePreparation struct {
 	RemoteDirectory       *environmentprovision.RemoteInput `json:"remote_directory,omitempty"`
 	PrivateOriginRouteIDs []string                          `json:"private_origin_route_ids,omitempty"`
 	Move                  *DirectReleaseMoveSource          `json:"move,omitempty"`
+	GitRefresh            *DirectReleaseGitRefresh          `json:"git_refresh,omitempty"`
 }
 
 func (request DirectReleasePreparation) validate() error {
@@ -114,6 +115,9 @@ func (request DirectReleasePreparation) validate() error {
 		return err
 	}
 	if err := request.validateMoveSource(); err != nil {
+		return err
+	}
+	if err := request.validateGitRefresh(); err != nil {
 		return err
 	}
 	member := request.Manifest.Record.Members[0]
@@ -240,6 +244,13 @@ func (request DirectReleasePreparation) Matches(
 	}
 	if !request.matchesMoveTask(task) {
 		return invalidDirectReleaseMove()
+	}
+	if !request.matchesGitRefreshTask(task) {
+		return invalidDirectReleaseGitRefresh()
+	}
+	if request.Remote != nil && request.Remote.GitFetchTaskID != "" &&
+		(len(task.After) != 1 || task.After[0] != request.Remote.GitFetchTaskID) {
+		return invalidRemoteReleaseSource()
 	}
 	if err := capture.MatchesWork(task, item); err != nil {
 		return err

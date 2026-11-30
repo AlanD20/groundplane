@@ -172,6 +172,13 @@ a qualified data-preserving migration. Keep the existing installation and its
 Work history intact during recovery. Apply the same predecessor-readability
 check before enabling scoped Runner state.
 
+For [pull request previews](pr-previews.md), run the installed predecessor trial
+with preview policies disabled. Confirm storage schema 1, predecessor recovery
+and application continuity before enabling preview policy separately. Recheck
+predecessor readability after the policy's first preview writes before relying
+on binary rollback. Use a build that understands the recorded state for recovery
+when predecessor readability is unproved.
+
 ## Failure and interruption
 
 The durable Task and private update journal retain the operation across Controller

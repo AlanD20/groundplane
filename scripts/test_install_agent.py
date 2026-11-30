@@ -16,6 +16,113 @@ IMAGE_ID = "sha256:" + "c" * 64
 AGENT = "agt_01ARZ3NDEKTSV4RRFFQ69G5FAV"
 INVENTORY = (200, {"items": [{"id": AGENT, "status": "healthy"}]})
 
+TEST_CA = b"""-----BEGIN CERTIFICATE-----
+MIIBPzCB8qADAgECAhR6UBwZuPSqWbUe593MbtcqHfu4ejAFBgMrZXAwHjEcMBoG
+A1UEAwwTR3JvdW5kcGxhbmUtdGVzdC1DQTAeFw0yNjExMjkyMTA4NTdaFw0zNjEx
+MjYyMTA4NTdaMB4xHDAaBgNVBAMME0dyb3VuZHBsYW5lLXRlc3QtQ0EwKjAFBgMr
+ZXADIQBVb1+P9ik6RoLkxAHdcGUUC9R3rdwev/WRdqPFORUw3KNCMEAwHQYDVR0O
+BBYEFMm77PClztT+l2w4yplhFINyq6AtMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0P
+AQH/BAQDAgIEMAUGAytlcANBACZUmR0/78nQnmuB1NN6Ae8IMOblYXY24xD0fXi6
+aoiTutJEKarKt2jyzc72/hLXLsZX5SWoZszPEIWKlyQb/wQ=
+-----END CERTIFICATE-----
+"""
+TEST_LEAF = b"""-----BEGIN CERTIFICATE-----
+MIIBMDCB46ADAgECAhQwaQsZuL4vRd39N6qXIEK5tIPHmzAFBgMrZXAwIDEeMBwG
+A1UEAwwVR3JvdW5kcGxhbmUtdGVzdC1sZWFmMB4XDTI2MTEyOTIxMDg1N1oXDTM2
+MTEyNjIxMDg1N1owIDEeMBwGA1UEAwwVR3JvdW5kcGxhbmUtdGVzdC1sZWFmMCow
+BQYDK2VwAyEA0xzJwdhqHBaYXN/SZHa3spgTQAdbCb3ilb4I8N1L2/qjLzAtMB0G
+A1UdDgQWBBSD0P/Y0guXVS2kXF7fjsNdSd2xUTAMBgNVHRMBAf8EAjAAMAUGAytl
+cANBAK/YChs4So2z1pBuFvN9gQgQ81JNX3pcOfKQYGB5RqxFok1XOToc86DTTX6p
+U9acaknPcvtYPMurUHCQvlmiTgU=
+-----END CERTIFICATE-----
+"""
+
+
+class RemoteGitRegistrySetupTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.config, self.state, self.certs = root / "config", root / "state", root / "docker" / "certs.d"
+        self.owned = self.state / "remote-git-registry"
+        self.authority = self.certs / install_agent.REMOTE_GIT_AUTHORITY
+        self.ca = root / "input.pem"
+        self.ca.write_bytes(TEST_CA)
+        self.config.mkdir(mode=0o700)
+        self.state.mkdir(mode=0o700)
+        (self.config / "agent.yaml").write_text("agent_id: " + AGENT)
+        (self.config / "agent.yaml.remote-agent.yaml").write_text("generation: 1")
+        self.enterContext(patch.multiple(install_agent, REMOTE_STATE=self.state,
+                                         REMOTE_GIT_STATE=self.owned, DOCKER_CERTS_DIR=self.certs))
+        self.docker = self.enterContext(patch.object(install_agent, "remote_docker"))
+
+    def provision(self):
+        install_agent.install_remote_git_registry(self.config, "10.90.0.8", self.ca)
+        self.docker.assert_not_called()
+
+    def test_gateway_matches_the_controller_private_ipv4_boundary(self):
+        for gateway in ("10.90.0.8", "172.16.0.2", "192.168.0.2", "100.70.0.1"):
+            with self.subTest(gateway=gateway):
+                self.assertEqual(install_agent.remote_registry_gateway(gateway), gateway)
+        for gateway in ("100.128.0.1", "127.0.0.1", "169.254.1.1", "0.0.0.0", "fd00::8", "10.90.0.08"):
+            with self.subTest(gateway=gateway):
+                with self.assertRaisesRegex(ValueError, "RFC1918 or Tailscale IPv4"):
+                    install_agent.remote_registry_gateway(gateway)
+
+    def test_provision_is_repeatable_without_changing_agent_selection(self):
+        self.provision()
+        self.assertEqual(self.authority.readlink(), self.owned / "current")
+        self.assertFalse(self.authority.exists())
+        companion = self.config / install_agent.REMOTE_GIT_COMPANION
+        self.assertEqual(companion.read_text(), 'gateway_address: "10.90.0.8"\n'
+                         'ca_certificate: "/run/groundplane/remote-agent/remote-git-registry-ca.pem"\n')
+        inode = companion.stat().st_ino
+        interrupted = self.config / f".{companion.name}.next"
+        os.link(companion, interrupted)  # Simulate interruption after publication.
+        selected = self.owned / ("credentials-" + "a" * 64)
+        selected.mkdir(mode=0o700)
+        for name in ("client.cert", "client.key", "ca.crt"):
+            path = selected / name
+            path.write_bytes(b"owned")
+            path.chmod(0o600)
+        (self.owned / "current").symlink_to(selected.name)
+        self.provision()
+        self.assertEqual(companion.stat().st_ino, inode)
+        self.assertFalse(interrupted.exists())
+        self.assertEqual((self.owned / "current").readlink(), Path(selected.name))
+
+    def test_foreign_authority_or_selection_is_preserved(self):
+        self.certs.mkdir(parents=True)
+        self.authority.symlink_to("/elsewhere")
+        with self.assertRaisesRegex(ValueError, "different owner or trust path"):
+            self.provision()
+        self.assertEqual(self.authority.readlink(), Path("/elsewhere"))
+        self.authority.unlink()
+        self.provision()
+        (self.owned / "current").symlink_to("/elsewhere")
+        with self.assertRaisesRegex(ValueError, "does not target an owned credential directory"):
+            self.provision()
+        self.assertEqual((self.owned / "current").readlink(), Path("/elsewhere"))
+
+    def test_invalid_ca_and_failed_publication_leave_opt_in_disabled(self):
+        self.ca.write_bytes(TEST_LEAF)
+        with self.assertRaisesRegex(ValueError, "requires distinct CA certificates"):
+            self.provision()
+        self.assertFalse(self.certs.exists())
+        self.ca.write_bytes(TEST_CA)
+        write = install_agent.remote_registry_write
+
+        def fail_companion(config, name, data):
+            if name == install_agent.REMOTE_GIT_COMPANION:
+                raise OSError("policy publication failed")
+            write(config, name, data)
+
+        with patch.object(install_agent, "remote_registry_write", side_effect=fail_companion):
+            with self.assertRaisesRegex(OSError, "policy publication failed"):
+                self.provision()
+        self.assertFalse(self.authority.is_symlink())
+        self.assertFalse((self.config / install_agent.REMOTE_GIT_CA).exists())
+        self.assertFalse((self.config / install_agent.REMOTE_GIT_COMPANION).exists())
+        self.provision()
+
 
 class AgentInstallationTests(unittest.TestCase):
     def test_remote_validation_requires_exact_signed_enrollment_evidence(self):

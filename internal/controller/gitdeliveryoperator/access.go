@@ -249,6 +249,10 @@ func (operator *Operator) ListGitRunnerSelectors(
 	if err != nil {
 		return api.Page[api.GitRunnerSelector]{}, err
 	}
+	return api.Page[api.GitRunnerSelector]{Items: gitRunnerSelectors(runners)}, nil
+}
+
+func gitRunnerSelectors(runners []registeredRunner) []api.GitRunnerSelector {
 	type selectorKey struct {
 		label   string
 		groupID int64
@@ -264,8 +268,11 @@ func (operator *Operator) ListGitRunnerSelectors(
 				entry := selectors[key]
 				entry.Label, entry.Group, entry.GroupID = label, group, groupID
 				entry.Matching++
-				if runner.provider.Status == "online" && !runner.provider.Busy {
-					entry.Available++
+				if runner.provider.Status == "online" {
+					entry.Online++
+					if !runner.provider.Busy {
+						entry.Available++
+					}
 				}
 				selectors[key] = entry
 			}
@@ -286,5 +293,5 @@ func (operator *Operator) ListGitRunnerSelectors(
 		}
 		return items[i].GroupID < items[j].GroupID
 	})
-	return api.Page[api.GitRunnerSelector]{Items: items}, nil
+	return items
 }

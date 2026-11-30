@@ -58,7 +58,7 @@ func (repository *RunnerRepository) PrepareRunnerRetry(ctx context.Context,
 		{Key: runners.SystemPoolRegistryKey, ModRevision: allocation.System.ModRevision},
 	}
 	conditions = append(conditions, parents.AdmissionConditions()...)
-	return workqueue.Change{Conditions: conditions, Mutations: []keyvalue.Mutation{
+	return runnerAuthorityChange(workqueue.Change{Conditions: conditions, Mutations: []keyvalue.Mutation{
 		{Type: keyvalue.MutationPut, Key: runners.RunnerLifecycleKey(record.Desired.ID), Value: value},
-	}}, nil
+	}}, record.Desired.TenantID)
 }

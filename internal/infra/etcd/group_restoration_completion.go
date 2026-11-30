@@ -7,6 +7,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/releaseexecution"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releases"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releasework"
@@ -189,6 +190,14 @@ func prepareGroupRestoredResources(view workqueue.ResumeView, input releaseexecu
 		}
 		change.Mutations = append(change.Mutations, keyvalue.Mutation{Type: keyvalue.MutationPut, Key: runtimeconfiguration.HeadKey(projection.EnvironmentID), Value: value})
 	}
+	mutations, err := gitgroupauthority.AppendMutations(
+		change.Mutations,
+		gitgroupauthority.Environment(projection.EnvironmentID),
+	)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	change.Mutations = mutations
 	keep = true
 	return change, nil
 }

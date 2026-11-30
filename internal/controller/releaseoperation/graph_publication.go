@@ -23,6 +23,15 @@ type GraphPublication struct {
 	networks    *networkwork.InputRepository
 	directories *environmentprovision.Repository
 	groups      *releasegroups.ExecutionRepository
+	gitFinish   GitRefreshFinish
+}
+
+type GitRefreshFinish func(context.Context, workqueue.FinishedWork, etcd.DirectReleasePreparation,
+	keyvalue.Condition,
+) (workqueue.Change, error)
+
+func (owner *GraphPublication) ConfigureGitRefreshFinish(finish GitRefreshFinish) {
+	owner.gitFinish = finish
 }
 
 func NewGraphPublication(
@@ -113,7 +122,7 @@ func (owner *GraphPublication) PreparePublication(ctx context.Context, task work
 	}
 	if request.Remote != nil && task.Task.Stop == nil {
 		if !at.Before(task.Task.Deadline) {
-			return stopRemotePublication(task, guards, at)
+			return stopReleasePublication(task, guards, at)
 		}
 		current, source, err := owner.ledger.MatchDirectReleaseSource(ctx, work, request)
 		if err != nil {
@@ -121,7 +130,7 @@ func (owner *GraphPublication) PreparePublication(ctx context.Context, task work
 		}
 		guards = append(guards, source...)
 		if !current {
-			return stopRemotePublication(task, guards, at)
+			return stopReleasePublication(task, guards, at)
 		}
 		if request.Move != nil {
 			moveGuards, err := owner.ledger.MoveSourceConditions(ctx, task.Task, request, revision)
@@ -213,7 +222,7 @@ func (owner *GraphPublication) PreparePublication(ctx context.Context, task work
 	}, nil
 }
 
-func stopRemotePublication(task workqueue.TaskSnapshot, guards []keyvalue.Condition,
+func stopReleasePublication(task workqueue.TaskSnapshot, guards []keyvalue.Condition,
 	at time.Time,
 ) (workdispatch.PublicationBatch, error) {
 	change, err := workqueue.PrepareStop(task, workexecution.Superseded, at)

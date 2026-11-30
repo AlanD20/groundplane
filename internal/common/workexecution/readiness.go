@@ -66,6 +66,16 @@ func ContinueMoveCleanup(
 }
 
 func Retry(item Item, previous Attempt, decision RetryDecision, at time.Time) (Item, error) {
+	return retry(item, previous, decision, at, false)
+}
+
+func retry(
+	item Item,
+	previous Attempt,
+	decision RetryDecision,
+	at time.Time,
+	unstartedPrune bool,
+) (Item, error) {
 	if err := item.Validate(); err != nil {
 		return Item{}, err
 	}
@@ -77,8 +87,10 @@ func Retry(item Item, previous Attempt, decision RetryDecision, at time.Time) (I
 	}
 	if previous.WorkItemID != item.ID || previous.TaskID != item.TaskID || previous.Number != item.AttemptNumber ||
 		previous.FinishedAt == nil || previous.Result == nil || *previous.Result != decision.Result ||
-		item.ActiveAttemptID != "" || item.Input == nil || *item.Input != previous.Input ||
-		at.Before(item.UpdatedAt) || !validTime(at) ||
+		item.ActiveAttemptID != "" || item.Input == nil ||
+		*item.Input != previous.Input ||
+		at.Before(item.UpdatedAt) ||
+		!validTime(at) ||
 		!validTime(decision.NotBefore) ||
 		!validTime(decision.Deadline) ||
 		decision.NotBefore.Before(at) ||
@@ -88,8 +100,9 @@ func Retry(item Item, previous Attempt, decision RetryDecision, at time.Time) (I
 	next := Clone(item)
 	switch decision.Direction {
 	case Forward:
-		if item.Phase != Settled || item.Outcome != Failed || item.ForwardRevoked ||
-			item.Cleanup != CleanupNone && item.Cleanup != CleanupComplete {
+		settled := item.Phase == Settled &&
+			(item.Cleanup == CleanupNone || item.Cleanup == CleanupComplete)
+		if item.Outcome != Failed || item.ForwardRevoked || !settled && !unstartedPrune {
 			return Item{}, conflict("forward retry requires failed work with settled effects")
 		}
 		next.Cleanup, next.Outcome = CleanupNone, ""

@@ -282,6 +282,8 @@ func (platform *Platform) newWorkOwners(
 		dependencies.Releases,
 		scriptRecords,
 		dependencies.ScriptArtifacts,
+		dependencies.Extensions.gitFinish,
+		dependencies.Extensions.gitRestore,
 	)
 	if err != nil {
 		return nil, err

@@ -2,6 +2,7 @@ package gitdelivery
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -161,15 +162,29 @@ type testReleases struct {
 	input             DeployInput
 	fetchID, deployID string
 	fetches, deploys  int
+	placement         Placement
+	fetchReceiptID    string
 }
 
-func (*testReleases) Policy(context.Context, Target) (RolloutPolicy, []keyvalue.Condition, error) {
-	return RolloutPolicy{Strategy: release.StrategyBlueGreen, OnFailure: release.OnFailureLeaveActive}, nil, nil
+func (native *testReleases) Policy(context.Context, Target) (RolloutPolicy, Placement, []keyvalue.Condition, error) {
+	selected := native.placement
+	if selected == (Placement{}) {
+		selected = Placement{HostID: "host_01ARZ3NDEKTSV4RRFFQ69G5FAV"}
+	}
+	return RolloutPolicy{Strategy: release.StrategyBlueGreen, OnFailure: release.OnFailureLeaveActive}, selected,
+		[]keyvalue.Condition{{Key: "/native-placement"}}, nil
 }
 
 func (native *testReleases) Fetch(context.Context, FetchInput) (string, error) {
 	native.fetches++
 	return native.fetchID, nil
+}
+
+func (native *testReleases) FetchReceipt(context.Context, FetchInput) (string, keyvalue.Condition, error) {
+	if native.fetchReceiptID != "" {
+		return native.fetchReceiptID, keyvalue.Condition{}, nil
+	}
+	return "", keyvalue.Condition{Key: "/native-fetch-receipt"}, nil
 }
 
 func (native *testReleases) Deploy(_ context.Context, input DeployInput) (string, error) {
@@ -179,7 +194,10 @@ func (native *testReleases) Deploy(_ context.Context, input DeployInput) (string
 }
 
 func (native *testReleases) DeployReceipt(context.Context, DeployInput) (string, keyvalue.Condition, error) {
-	return native.deployID, keyvalue.Condition{}, nil
+	if native.deployID != "" {
+		return native.deployID, keyvalue.Condition{}, nil
+	}
+	return "", keyvalue.Condition{Key: "/native-deploy-receipt"}, nil
 }
 
 func (*testReleases) Task(_ context.Context, input TaskInput) (TaskResult, error) {
@@ -201,6 +219,7 @@ func (store *testStore) lookup(key string) *keyvalue.KeyValue {
 	if !exists {
 		return nil
 	}
+	value.Value = slices.Clone(value.Value)
 	return &value
 }
 
@@ -239,7 +258,9 @@ func (store *testStore) Transact(
 		if mutation.Type == keyvalue.MutationDelete {
 			delete(store.entries, mutation.Key)
 		} else {
-			store.entries[mutation.Key] = keyvalue.KeyValue{Key: mutation.Key, Value: mutation.Value, ModRevision: store.revision}
+			store.entries[mutation.Key] = keyvalue.KeyValue{
+				Key: mutation.Key, Value: slices.Clone(mutation.Value), ModRevision: store.revision,
+			}
 		}
 	}
 	return keyvalue.TransactionResult{Revision: store.revision, Succeeded: true}, nil

@@ -104,6 +104,7 @@ func CloneBlueprintDesiredInput(source BlueprintDesiredInput) BlueprintDesiredIn
 		clone.Components = make(map[string]ComponentSpec, len(source.Components))
 		for capability, component := range source.Components {
 			component.Settings.ZoneIDs = append([]string(nil), component.Settings.ZoneIDs...)
+			component.Settings.PublicHostnames = CanonicalTunnelPublicHostnames(component.Settings.PublicHostnames)
 			clone.Components[capability] = component
 		}
 	}

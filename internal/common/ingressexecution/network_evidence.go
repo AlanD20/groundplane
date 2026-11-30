@@ -12,6 +12,9 @@ type NetworkRequest struct {
 	HostID, AgentID string
 	Addresses       []netip.Addr
 	Routes          []NetworkRoute
+	// Routers binds Route IDs to independently captured managed
+	// router runtime. The corresponding Routes still prove each backend.
+	Routers map[string]EnvironmentRouterRuntime
 }
 
 const RelayPort = 29080

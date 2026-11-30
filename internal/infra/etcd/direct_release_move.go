@@ -127,14 +127,17 @@ func (request DirectReleasePreparation) MatchMoveDiscardWork(task workexecution.
 }
 
 func matchMoveMember(item, expected workexecution.Item) error {
-	if item.ID != expected.ID || item.TaskID != expected.TaskID || item.Operation != expected.Operation ||
-		item.TargetID != expected.TargetID || item.TargetName != expected.TargetName || item.Placement != expected.Placement ||
-		!item.CreatedAt.Equal(expected.CreatedAt) ||
-		!slices.Equal(item.Claims, expected.Claims) ||
-		!slices.Equal(item.Dependencies, expected.Dependencies) {
+	if !matchesDirectReleaseMember(item, expected) {
 		return invalidDirectReleaseMove()
 	}
 	return nil
+}
+
+func matchesDirectReleaseMember(item, expected workexecution.Item) bool {
+	return item.ID == expected.ID && item.TaskID == expected.TaskID && item.Operation == expected.Operation &&
+		item.TargetID == expected.TargetID && item.TargetName == expected.TargetName && item.Placement == expected.Placement &&
+		item.CreatedAt.Equal(expected.CreatedAt) && slices.Equal(item.Claims, expected.Claims) &&
+		slices.Equal(item.Dependencies, expected.Dependencies)
 }
 
 func invalidDirectReleaseMove() error {

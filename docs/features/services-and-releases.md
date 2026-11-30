@@ -261,6 +261,25 @@ the exact captured predecessor; already-switched group members are restored in
 reverse order. `leave_active` leaves completed switches for an explicit operator
 decision. Neither policy undoes a migration or other Script side effect.
 
+### Deploy a Release Group from Git
+
+Each Service needs a configured GitHub deployment binding and an eligible
+scoped Runner. Open the Release Group and choose **Deploy from Git**. Select
+**Review commits** to resolve each Service's source in release order. Check the
+commits before starting the run. Groundplane rejects a stale review if the
+group, desired configuration, source binding or selected branch has changed.
+
+The run shows each build and image Fetch. Groundplane submits the native Group
+Task once every reviewed image is ready. The Task uses the Group's existing
+hook sequence and failure policy. Stop preparation from the Git run before
+native Task acceptance. After acceptance, use the linked Task's Abort or Retry
+when that action is available.
+
+The CLI exposes the same actions under `gp release-group git-run`. `review`
+accepts ordered `--source` choices and can write a JSON review with `-o json`.
+Pass that review to `start --review`, then use the returned run ID with `show`
+or `stop`. Follow [Runner setup](runners.md) to configure repository access.
+
 ## Failure and recovery
 
 Recovery belongs to the original Task and preserves its primary failure. Its

@@ -55,7 +55,7 @@ func decodeEntryCreate(body []byte) (apiTypes.EntryCreateRequest, error) {
 	defer clearEntryJSONMembers(members)
 	allowed := map[string]struct{}{
 		"environment_id": {}, "type": {}, "key": {}, "path": {}, "uid": {}, "gid": {},
-		"source": {}, "exposure": {}, "secret": {}, "encryption": {}, "after": {},
+		"source": {}, "exposure": {}, "expected_exposure_service_id": {}, "secret": {}, "encryption": {}, "after": {},
 	}
 	for name := range members {
 		if _, ok := allowed[name]; !ok {
@@ -82,7 +82,7 @@ func decodeEntryCreate(body []byte) (apiTypes.EntryCreateRequest, error) {
 	}
 	for name, target := range map[string]*string{
 		"environment_id": &input.EnvironmentID, "type": &input.Type, "key": &input.Key, "path": &input.Path,
-		"encryption": &input.Encryption,
+		"encryption": &input.Encryption, "expected_exposure_service_id": &input.ExpectedExposureServiceID,
 	} {
 		if value, present := members[name]; present {
 			if err := decodeEntryJSONMember(value, target); err != nil {

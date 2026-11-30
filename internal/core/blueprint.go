@@ -483,13 +483,8 @@ func (c Component) Validate() error {
 			return err
 		}
 	case ComponentKindEdgeCloudflare:
-		if c.Owner != ComponentOwnerEnvironment || c.Config.Caddy != nil || c.Config.Envoy != nil ||
-			c.Config.CoreDNS != nil ||
-			(c.Enabled && (c.Config.CloudflareTunnel == nil || (c.Config.CloudflareTunnel.SecretID == "" && c.Config.CloudflareTunnel.TokenEntry == "") ||
-				len(c.Config.CloudflareTunnel.ZoneIDs) == 0)) ||
-			(c.Config.CloudflareTunnel != nil && (validateComponentZoneIDs(c.Config.CloudflareTunnel.ZoneIDs) != nil ||
-				c.Config.CloudflareTunnel.TokenEntry != "" && (c.Config.CloudflareTunnel.SecretID != "" || !validTunnelTokenKey(c.Config.CloudflareTunnel.TokenEntry)))) {
-			return fmt.Errorf("component %s: Cloudflare Tunnel ownership or config is invalid", c.ID)
+		if err := c.validateTunnelConfig(); err != nil {
+			return err
 		}
 	case ComponentKindCoreDNS:
 		if c.Owner != ComponentOwnerPlatform || c.Config.Caddy != nil || c.Config.Envoy != nil ||

@@ -23,6 +23,7 @@ func (ledger *ReleaseLedger) PrepareGroupReleaseCapture(
 	accepted workqueue.TaskSnapshot,
 	capture GroupReleaseCapture,
 	addresses networkreservations.ProxyAddresses,
+	stageMemberSourceChecks bool,
 ) (workqueue.Change, error) {
 	if err := keyvalue.ValidateContext(ctx); err != nil {
 		return workqueue.Change{}, err
@@ -92,12 +93,21 @@ func (ledger *ReleaseLedger) PrepareGroupReleaseCapture(
 	}
 	var sources []keyvalue.Condition
 	for _, member := range capture.Members {
+		serviceID := member.Preparation.Intent.ServiceID
+		if stageMemberSourceChecks {
+			// The reservation will exclude effects through graph publication. Each
+			// staged member still compares its exact predecessor before dispatch.
+			serviceID = ""
+		}
 		guards, err := ledger.directReleaseSourceConditions(ctx, task.Scope, member.Preparation.Source,
-			member.Preparation.Intent.ServiceID, read.ReadRevision)
+			serviceID, read.ReadRevision)
 		if err != nil {
 			return workqueue.Change{}, err
 		}
 		sources = append(sources, guards...)
+		if stageMemberSourceChecks {
+			break
+		}
 	}
 	conditions, err := resourcePublicationConditions(change.Conditions, root.Conditions, sources, host.Conditions,
 		addresses.Conditions(), []keyvalue.Condition{seal, {Key: headerKey, ModRevision: read.Values[0].ModRevision}})

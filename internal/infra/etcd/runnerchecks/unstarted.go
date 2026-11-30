@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
@@ -85,6 +86,12 @@ func (repository *Repository) PrepareUnstarted(ctx context.Context, task workque
 		change.Mutations,
 		keyvalue.Mutation{Type: keyvalue.MutationPut, Key: RecordKey(task.Task.ID), Value: value},
 	)
+	change.Mutations, err = gitgroupauthority.AppendMutations(
+		change.Mutations, gitgroupauthority.Tenant(record.Source.Desired.TenantID),
+	)
+	if err != nil {
+		return workqueue.Change{}, workexecution.Completion{}, err
+	}
 	hash := sha256.Sum256(value)
 	return change, workexecution.Completion{Outcome: outcome, EffectsSettled: true,
 		Evidence: workexecution.Input{

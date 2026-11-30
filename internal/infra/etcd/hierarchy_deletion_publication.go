@@ -9,10 +9,12 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/dnsrecords"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	hierarchyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	hierarchydeletion "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchydeletion"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/hierarchydeletionplanning"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/publicingress"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -127,12 +129,13 @@ func (repository *HierarchyDeletionRepository) readDeletionRoot(
 			Record: record, Revision: value.ModRevision, ReadRevision: result.ReadRevision,
 		}
 	}
-	if err := hierarchydeletionplanning.NewPlanner(repository.store).RequireDescendantsAvailable(
+	environments, err := hierarchydeletionplanning.NewPlanner(repository.store).RequireDescendantsAvailable(
 		ctx,
 		result.ReadRevision,
 		targetKind,
 		targetID,
-	); err != nil {
+	)
+	if err != nil {
 		clear(root.targetValue)
 		return hierarchyDeletionRoot{}, 0, err
 	}
@@ -158,6 +161,13 @@ func (repository *HierarchyDeletionRepository) readDeletionRoot(
 		return hierarchyDeletionRoot{}, 0, err
 	}
 	root.referenceFences = append(root.referenceFences, hookFences...)
+	root.publicIngress, err = publicingress.PrepareHierarchyDeletionFence(
+		ctx, repository.store, environments, result.ReadRevision,
+	)
+	if err != nil {
+		clear(root.targetValue)
+		return hierarchyDeletionRoot{}, 0, err
+	}
 	return root, result.ReadRevision, nil
 }
 
@@ -368,7 +378,7 @@ func prepareHierarchyDeletionPublication(
 		clear(fenceValue)
 		return hierarchydeletion.HierarchyDeletionOperation{}, nil, nil, err
 	}
-	conditions := slices.Concat(root.primaryFences, root.referenceFences)
+	conditions := slices.Concat(root.primaryFences, root.referenceFences, root.publicIngress.Conditions)
 	if begin.TargetKind == hierarchydeletion.HierarchyDeletionTargetEnvironment {
 		conditions = append(conditions, etcdstore.Condition{
 			Key: workqueue.TaskReservationKey(workexecution.Claim{ScopeID: begin.TargetID}),
@@ -390,6 +400,7 @@ func prepareHierarchyDeletionPublication(
 		{Type: etcdstore.MutationPut, Key: fenceKey, Value: fenceValue},
 		{Type: etcdstore.MutationPut, Key: intentKey, Value: intentValue},
 	}
+	mutations = append(mutations, root.publicIngress.Mutations...)
 	for index, current := range root.coordination {
 		next := current.Record
 		next.MutationEpoch++
@@ -401,6 +412,14 @@ func prepareHierarchyDeletionPublication(
 		key := root.coordinationKeys[index]
 		conditions = append(conditions, etcdstore.Condition{Key: key, ModRevision: current.Revision})
 		mutations = append(mutations, etcdstore.Mutation{Type: etcdstore.MutationPut, Key: key, Value: encoded})
+	}
+	if root.scope.TenantID != "" {
+		joined, err := gitgroupauthority.AppendMutations(mutations, gitgroupauthority.Tenant(root.scope.TenantID))
+		if err != nil {
+			etcdstore.ClearMutationValues(mutations)
+			return hierarchydeletion.HierarchyDeletionOperation{}, nil, nil, err
+		}
+		mutations = joined
 	}
 	return hierarchydeletion.HierarchyDeletionOperation{
 		Tombstone: tombstone, Fence: fence, Intent: intent, Scope: root.scope, UpdatedAt: begin.CreatedAt,

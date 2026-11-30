@@ -12,6 +12,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/entry"
 	"github.com/AlanD20/groundplane/internal/controller/taskdependencies"
 	"github.com/AlanD20/groundplane/internal/controller/taskplanning"
+	"github.com/AlanD20/groundplane/internal/infra/etcd"
 	attachinputs "github.com/AlanD20/groundplane/internal/infra/etcd/blueprintattachinputs"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprints"
 	projectionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
@@ -148,7 +149,7 @@ func (service *Service) prepareAuthoredOnce(
 	// reusing the preceding generation would bind the new receipt to old facts.
 	for index := range entries.Current {
 		key := entries.Current[index].BlueprintKey
-		if parsed.Extensions.Entries[key].Source.Fact != nil {
+		if bundle.Service == "" && parsed.Extensions.Entries[key].Source.Fact != nil {
 			entries.Current[index].CurrentValueGenerationID = allocator.Named(ids.KindConfig, "entry-generation/"+key)
 		}
 	}
@@ -225,19 +226,31 @@ func (service *Service) prepareAuthoredOnce(
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
-	attachInputGenerations, err := service.prepareAuthoredAttachInputGenerations(
-		ctx, environmentID, claim.RevisionID, parsed.Extensions.Attachments,
-		desiredServices, preflight.currentAttaches, owned, allocator,
-	)
-	if err != nil {
-		return taskdependencies.Prepared{}, err
+	var attachInputGenerations []etcd.BlueprintAttachInputGenerationPublication
+	if bundle.Service == "" {
+		attachInputGenerations, err = service.prepareAuthoredAttachInputGenerations(
+			ctx, environmentID, claim.RevisionID, parsed.Extensions.Attachments,
+			desiredServices, preflight.currentAttaches, owned, allocator,
+		)
+		if err != nil {
+			return taskdependencies.Prepared{}, err
+		}
 	}
 	defer clearAuthoredAttachInputGenerations(attachInputGenerations)
 	admission, err := service.planAuthoredAdmission(ctx, baseline, desired, owned, attachInputGenerations)
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
-	plan := admission.Plan
+	fullPlan, plan, scopedService, err := scopeAuthoredPlan(
+		admission.Plan,
+		baseline.ledger,
+		desired,
+		owned,
+		bundle.Service,
+	)
+	if err != nil {
+		return taskdependencies.Prepared{}, err
+	}
 	parent, err := authoredApplyParent(
 		claim,
 		baseline.scope,
@@ -293,6 +306,9 @@ func (service *Service) prepareAuthoredOnce(
 			ExpectedHeadRevision: baseline.expectedHeadRevision,
 			Baseline:             baseline.ledger,
 			Graph:                graph,
+			DesiredPlan:          fullPlan,
+			SelectedServiceID:    scopedService,
+			RouterDrift:          authoredRouterDrift(baseline, desired.Input, owned, plan.Units),
 			Staged:               staged, OwnedIdentities: owned,
 			ZoneReservations:         zoneReservations,
 			PrerequisiteAuthority:    prerequisiteAuthority,

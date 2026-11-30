@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/recordquery"
@@ -69,11 +70,11 @@ func (repository *Repository) Create(
 	metadataKey, privateKey := connectionKey(input.Scope, record.ID), credentialKey(record.ID)
 	conditions = append(append([]keyvalue.Condition(nil), conditions...),
 		keyvalue.Condition{Key: metadataKey}, keyvalue.Condition{Key: privateKey})
-	owner, err := repository.ownerGuard(ctx, input.Scope, 0)
+	tenantID, owner, err := repository.ownerTenantGuard(ctx, input.Scope, 0, false)
 	if err != nil {
 		return keyvalue.Versioned[Connection]{}, err
 	}
-	return repository.write(ctx, record, append(conditions, owner...), Credentials{
+	return repository.write(ctx, record, tenantID, append(conditions, owner...), Credentials{
 		PrivateKeyPEM: input.PrivateKeyPEM, WebhookSecret: input.WebhookSecret,
 	}, publications)
 }
@@ -189,24 +190,29 @@ func (repository *Repository) replace(
 			"GitHub connection update timestamp is invalid",
 		)
 	}
-	conditions := comparison(current, sealed)
+	tenantID, owner, err := repository.ownerTenantGuard(ctx, record.Scope, current.ReadRevision, revoke)
+	if err != nil {
+		return keyvalue.Versioned[Connection]{}, err
+	}
 	if revoke {
 		record.RevokedAt = &at
-	} else {
-		owner, err := repository.ownerGuard(ctx, scope, current.ReadRevision)
-		if err != nil {
-			return keyvalue.Versioned[Connection]{}, err
-		}
-		conditions = append(conditions, owner...)
 	}
 	record.Generation++
 	record.UpdatedAt = at
-	return repository.write(ctx, record, conditions, replacement, publications)
+	return repository.write(
+		ctx,
+		record,
+		tenantID,
+		append(comparison(current, sealed), owner...),
+		replacement,
+		publications,
+	)
 }
 
 func (repository *Repository) write(
 	ctx context.Context,
 	record Connection,
+	tenantID string,
 	conditions []keyvalue.Condition,
 	credentials Credentials,
 	publications []Publication,
@@ -247,6 +253,12 @@ func (repository *Repository) write(
 		}
 		conditions = append(conditions, compare...)
 		mutations = append(mutations, writes...)
+	}
+	if tenantID != "" {
+		mutations, err = gitgroupauthority.AppendMutations(mutations, gitgroupauthority.Tenant(tenantID))
+		if err != nil {
+			return keyvalue.Versioned[Connection]{}, err
+		}
 	}
 	result, err := repository.store.Transact(ctx, conditions, mutations)
 	defer keyvalue.ClearValues(result.FailureReads)

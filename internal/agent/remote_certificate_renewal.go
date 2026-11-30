@@ -5,10 +5,12 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"io"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/remotehost"
@@ -68,7 +70,9 @@ type remoteCertificateRenewal struct {
 
 type remoteAgentConnection struct {
 	*grpc.ClientConn
-	renewal *remoteCertificateRenewal
+	credentialMu sync.Mutex
+	renewal      *remoteCertificateRenewal
+	certificate  [sha256.Size]byte
 }
 
 type sessionCertificateRenewal interface {
@@ -118,6 +122,8 @@ func (connection *remoteAgentConnection) rotate(
 	current *x509.Certificate,
 	logger *slog.Logger,
 ) bool {
+	connection.credentialMu.Lock()
+	defer connection.credentialMu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, remoteRenewalTimeout)
 	defer cancel()
 	err := connection.renewal.renew(ctx, current.NotAfter, func(ctx context.Context, csr []byte) ([]byte, error) {

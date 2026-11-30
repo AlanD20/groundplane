@@ -148,6 +148,12 @@ func (repository *HierarchyRepository) ReplaceEnvironmentPoolIdempotent(
 			"environment network_pool must be a canonical IPv4 CIDR",
 		)
 	}
+	previewGuard, err := networkreservations.NewPlanner(repository.store).GuardOrdinaryEnvironmentPool(
+		ctx, current.Record.ID, replacement.NetworkPool, current.ReadRevision,
+	)
+	if err != nil {
+		return IdempotencyTransactionResult{}, err
+	}
 
 	zones := networkreservations.ZonePoolRegistry{Reservations: map[string]string{}}
 	zoneRevision := int64(0)
@@ -205,6 +211,7 @@ func (repository *HierarchyRepository) ReplaceEnvironmentPoolIdempotent(
 			ModRevision: registries.Values[0].ModRevision,
 		},
 		etcdstore.Condition{Key: networkreservations.ZonePoolRegistryKey(current.Record.ID), ModRevision: zoneRevision},
+		previewGuard,
 	)
 	mutations := []etcdstore.Mutation{
 		{Type: etcdstore.MutationPut, Key: hierarchyrecord.EnvironmentKey(current.Record.ID), Value: environmentValue},
@@ -213,7 +220,7 @@ func (repository *HierarchyRepository) ReplaceEnvironmentPoolIdempotent(
 	}
 	fenceCount := len(fenceConditions)
 	classify := func(_ int64, values []*etcdstore.KeyValue) error {
-		if len(values) != fenceCount+2 {
+		if len(values) != fenceCount+3 {
 			return errs.New(
 				errs.KindInternal,
 				"Environment pool compare evidence is incomplete",
@@ -232,6 +239,9 @@ func (repository *HierarchyRepository) ReplaceEnvironmentPoolIdempotent(
 			}
 		} else if values[fenceCount+1].ModRevision != zoneRevision {
 			return recordcodec.StateConflict("Zone pool registry", current.Record.ID)
+		}
+		if etcdstore.RevisionOf(values[fenceCount+2]) != previewGuard.ModRevision {
+			return recordcodec.StateConflict("preview pool registry", current.Record.ID)
 		}
 		return recordcodec.StateConflict("environment", current.Record.ID)
 	}

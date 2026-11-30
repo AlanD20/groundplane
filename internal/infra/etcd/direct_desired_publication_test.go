@@ -13,7 +13,89 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/desiredauthoring"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	"github.com/AlanD20/groundplane/pkg/errs"
 )
+
+func TestGuardedInitialDesiredHeadCannotPublishAfterRetirement(t *testing.T) {
+	ctx := t.Context()
+	_, memory, environment, _ := componentRepositoryTestHierarchy(t)
+	store := &retiringInitializationStore{
+		memoryHierarchyStore: memory,
+		headKey:              blueprints.EnvironmentBlueprintHeadKey(environment.Record.ID),
+		guardKey:             "/v1/git-previews/initial-generation",
+	}
+	hierarchy, err := newHierarchyRepository(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := []keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: store.guardKey, Value: []byte("open")}}
+	created, err := memory.Transact(ctx, nil, open)
+	if err != nil || !created.Succeeded {
+		t.Fatalf("open generation = %#v/%v", created, err)
+	}
+	marker := backupPolicyReplacementMarker(environment.Record.ID, "preview-baseline-0001")
+	guards := []keyvalue.Condition{{Key: store.guardKey, ModRevision: created.Revision}}
+	store.retire = true
+	_, err = hierarchy.InitializeEnvironmentDesiredStateGuarded(
+		ctx,
+		environment.Record.ID,
+		marker.Locator,
+		marker.Intent,
+		marker.CreatedAt,
+		guards,
+	)
+	if kind, _ := errs.KindOf(err); kind != errs.KindStateConflict {
+		t.Fatalf("revoked baseline initialization = %v", err)
+	}
+	if _, found, err := blueprints.ReadCurrentDesiredInput(ctx, memory, environment.Record.ID, 0); err != nil || found {
+		t.Fatalf("revoked initialization published a desired head: %v/%v", found, err)
+	}
+	store.retire = false
+	created, err = memory.Transact(ctx, nil, open)
+	if err != nil || !created.Succeeded {
+		t.Fatalf("open second generation = %#v/%v", created, err)
+	}
+	guards[0].ModRevision = created.Revision
+	selected, err := hierarchy.InitializeEnvironmentDesiredStateGuarded(
+		ctx,
+		environment.Record.ID,
+		marker.Locator,
+		marker.Intent,
+		marker.CreatedAt,
+		guards,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, found, err := blueprints.ReadCurrentDesiredInput(ctx, memory, environment.Record.ID, 0)
+	if err != nil || !found || head.Revision != selected {
+		t.Fatalf("initialization selected %d, stored %d, found %t: %v", selected, head.Revision, found, err)
+	}
+}
+
+type retiringInitializationStore struct {
+	*memoryHierarchyStore
+	headKey  string
+	guardKey string
+	retire   bool
+}
+
+func (store *retiringInitializationStore) Transact(ctx context.Context, conditions []keyvalue.Condition,
+	mutations []keyvalue.Mutation,
+) (keyvalue.TransactionResult, error) {
+	if store.retire {
+		for _, mutation := range mutations {
+			if mutation.Key == store.headKey {
+				if _, err := store.memoryHierarchyStore.Transact(ctx, nil,
+					[]keyvalue.Mutation{{Type: keyvalue.MutationDelete, Key: store.guardKey}}); err != nil {
+					return keyvalue.TransactionResult{}, err
+				}
+				break
+			}
+		}
+	}
+	return store.memoryHierarchyStore.Transact(ctx, conditions, mutations)
+}
 
 // Rationale: first Entry/Zone authoring needs a durable predecessor, and direct
 // metadata changes must survive export without retargeting an existing runtime.

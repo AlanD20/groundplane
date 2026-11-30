@@ -4,9 +4,11 @@ package publicingressoperator
 
 import (
 	"context"
+	"net"
 	"net/netip"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
@@ -91,6 +93,19 @@ func (operator *Operator) PreflightPublicIngress(
 		}}
 		return result, nil
 	}
+	if !review.Desired.Enabled {
+		result.Checks = []api.PublicIngressCheck{
+			{
+				Scope: "Routes", Status: "passed",
+				Message: "The active publication has no public Routes or hostname claims.",
+			},
+			{
+				Scope: "Public listener", Status: "not_checked",
+				Message: "Apply stops the exact owned listener and retains its certificate state for later reuse.",
+			},
+		}
+		return result, nil
+	}
 	result.Checks = []api.PublicIngressCheck{
 		{
 			Scope:   "Routes and listeners",
@@ -98,11 +113,20 @@ func (operator *Operator) PreflightPublicIngress(
 			Message: "The selected Routes and listener addresses passed authority checks.",
 		},
 		{
-			Scope:   "DNS and HTTPS",
+			Scope:   "Listener, TLS and origin",
 			Status:  "not_checked",
-			Message: "Activation verifies trusted TLS for each hostname. Public DNS and firewall rules are managed separately.",
+			Message: "Apply checks Host-local listeners, trusted TLS and origin transport. Verify public reachability from outside this Host.",
 		},
 	}
+	var ports []api.PublicIngressCheck
+	var reachability sync.WaitGroup
+	reachability.Go(func() {
+		ports = controllerPortChecks(ctx, review, (&net.Dialer{}).DialContext)
+	})
+	resolver := &net.Resolver{PreferGo: true}
+	result.Checks = append(result.Checks, controllerDNSChecks(ctx, review, resolver.LookupNetIP)...)
+	reachability.Wait()
+	result.Checks = append(result.Checks, ports...)
 	return result, nil
 }
 
@@ -147,6 +171,9 @@ func configuration(state storage.State) api.PublicIngressConfiguration {
 	selected := state.Applied
 	if selected != nil {
 		config.State, config.TaskID = "serving", selected.TaskID
+		if !selected.Desired.Enabled {
+			config.State = "disabled"
+		}
 	}
 	if state.LastFailedTaskID != "" && !followsFailure(state) {
 		config.State, config.TaskID = "failed", state.LastFailedTaskID

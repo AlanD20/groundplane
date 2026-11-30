@@ -24,15 +24,33 @@ import (
 )
 
 func TestRepositoryClaimsWinnerAndSealsTypedMutationRevision(t *testing.T) {
+	t.Run("ordinary desired mutation", func(t *testing.T) { stageMutationRevision(t, false) })
+	t.Run("preview generation closes before seal", func(t *testing.T) { stageMutationRevision(t, true) })
+}
+
+func stageMutationRevision(t *testing.T, revokeBeforeSeal bool) {
+	t.Helper()
 	ctx := context.Background()
-	store := newMemoryStore()
-	repository, err := newRepository(store)
-	if err != nil {
-		t.Fatal(err)
-	}
+	memory := newMemoryStore()
 	now := time.Date(2026, 8, 26, 21, 0, 0, 0, time.UTC)
 	environmentID := ids.NewAt(ids.KindEnvironment, now, 1)
 	taskID := ids.NewAt(ids.KindTask, now, 2)
+	rootKey := testblueprints.EnvironmentBlueprintRootKey(environmentID, taskID)
+	var backend store = memory
+	var guards []testkeyvalue.Condition
+	if revokeBeforeSeal {
+		guardKey := "/v1/git-previews/open-generation"
+		revision, err := memory.Put(ctx, guardKey, []byte("open"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		guards = []testkeyvalue.Condition{{Key: guardKey, ModRevision: revision}}
+		backend = &revokingSealStore{memoryStore: memory, rootKey: rootKey, guardKey: guardKey}
+	}
+	repository, err := newRepository(backend)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ciphertext := []byte("protected-volume-add")
 	intentDigest := sha256.Sum256(ciphertext)
 	request := testblueprints.EnvironmentBlueprintStageClaimRequest{
@@ -46,7 +64,7 @@ func TestRepositoryClaimsWinnerAndSealsTypedMutationRevision(t *testing.T) {
 			CiphertextDigest: hex.EncodeToString(intentDigest[:]), Ciphertext: ciphertext,
 		},
 		SourceKind: testblueprints.EnvironmentBlueprintSourceMutation, RenderGeneration: 1,
-		ProjectionSchema: testblueprints.EnvironmentDesiredInputSchema, CreatedAt: now,
+		ProjectionSchema: testblueprints.EnvironmentDesiredInputSchema, CreatedAt: now, Guards: guards,
 	}
 	claim, err := repository.ClaimEnvironmentBlueprintStage(ctx, request)
 	if err != nil || claim.Existing {
@@ -67,7 +85,7 @@ func TestRepositoryClaimsWinnerAndSealsTypedMutationRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	seal, err := repository.StageEnvironmentBlueprintRevision(ctx, testblueprints.EnvironmentBlueprintStageRequest{
-		Claim: claim,
+		Claim: claim, Guards: guards,
 		Mutation: &testblueprints.EnvironmentDesiredMutationAudit{
 			Volume: &testblueprints.EnvironmentVolumeMutationAudit{
 				Action: testblueprints.EnvironmentVolumeMutationAdd, VolumeID: volumeID,
@@ -82,11 +100,18 @@ func TestRepositoryClaimsWinnerAndSealsTypedMutationRevision(t *testing.T) {
 		},
 		DependencyDigest: dependencyDigest,
 	})
+	if revokeBeforeSeal {
+		root, readErr := memory.Get(ctx, rootKey)
+		if !isClaimConflict(err) || readErr != nil || root.Entry != nil {
+			t.Fatalf("revoked stage published a root: %v, %v, %#v", err, readErr, root)
+		}
+		return
+	}
 	if err != nil || seal.EnvironmentID != environmentID || seal.RevisionID != taskID ||
 		seal.SourceKind != testblueprints.EnvironmentBlueprintSourceMutation || seal.ProjectionBytes == 0 {
 		t.Fatalf("Stage() = %#v, %v", seal, err)
 	}
-	root, err := store.Get(ctx, testblueprints.EnvironmentBlueprintRootKey(environmentID, taskID))
+	root, err := memory.Get(ctx, rootKey)
 	if err != nil || root.Entry == nil {
 		t.Fatalf("sealed root = %#v, %v", root, err)
 	}
@@ -94,6 +119,26 @@ func TestRepositoryClaimsWinnerAndSealsTypedMutationRevision(t *testing.T) {
 	if err != nil || stored != seal {
 		t.Fatalf("sealed root decode = %#v, %v", stored, err)
 	}
+}
+
+type revokingSealStore struct {
+	*memoryStore
+	rootKey  string
+	guardKey string
+}
+
+func (store *revokingSealStore) Transact(ctx context.Context, conditions []testkeyvalue.Condition,
+	mutations []testkeyvalue.Mutation,
+) (testkeyvalue.TransactionResult, error) {
+	for _, mutation := range mutations {
+		if mutation.Key == store.rootKey {
+			if _, err := store.memoryStore.Delete(ctx, store.guardKey); err != nil {
+				return testkeyvalue.TransactionResult{}, err
+			}
+			break
+		}
+	}
+	return store.memoryStore.Transact(ctx, conditions, mutations)
 }
 
 func mutationProjection(

@@ -15,16 +15,25 @@ type Host interface {
 	Apply(context.Context, ingressexecution.Plan) (ingressexecution.Report, error)
 	Observe(context.Context, ingressexecution.Plan) (ingressexecution.Report, error)
 	Recover(context.Context, ingressexecution.Plan) (ingressexecution.Report, error)
+	PruneRestoredPrivateEdge(
+		context.Context,
+		ingressexecution.RestoredPrivateEdgePrune,
+	) (ingressexecution.PrivateEdgeObservation, error)
+	InspectRestoredPrivateEdgePrune(
+		context.Context,
+		ingressexecution.RestoredPrivateEdgePrune,
+	) (ingressexecution.PrivateEdgeObservation, error)
 }
 
 type Exchange interface {
 	StartAttempt(context.Context, workexecution.Attempt) (*agentpb.WorkStartAck, error)
-	ReportPublicIngress(context.Context, *agentpb.PublicIngressResultRequest) error
+	ReportPublicIngress(context.Context, *agentpb.PublicIngressResultRequest, ingressexecution.FailureStage) error
 }
 
 type Executor struct {
 	journal *agentworkjournal.Journal
 	host    Host
+	remote  *remoteExecution
 }
 
 func NewExecutor(journal *agentworkjournal.Journal, host Host) (*Executor, error) {
@@ -43,14 +52,43 @@ func (executor *Executor) Run(
 	plan ingressexecution.Plan,
 	exchange Exchange,
 ) error {
+	if err := ingressexecution.ValidateAssignment(attempt, plan); err != nil {
+		return err
+	}
+	if (plan.Remote != nil) != (executor.remote != nil) {
+		return errs.New(errs.KindStateConflict, "public ingress assignment does not match this Agent's runtime mode")
+	}
+	effect := ingressEffect{
+		apply:    func(ctx context.Context) (ingressexecution.Report, error) { return executor.host.Apply(ctx, plan) },
+		observe:  func(ctx context.Context) (ingressexecution.Report, error) { return executor.host.Observe(ctx, plan) },
+		recover:  func(ctx context.Context) (ingressexecution.Report, error) { return executor.host.Recover(ctx, plan) },
+		validate: func(report ingressexecution.Report) error { return report.ValidateFor(plan) },
+	}
+	if executor.remote != nil {
+		effect = executor.remote.guard(attempt, plan, effect)
+	}
+	return executor.run(ctx, attempt, exchange, effect)
+}
+
+type ingressAction func(context.Context) (ingressexecution.Report, error)
+
+type ingressEffect struct {
+	apply, observe, recover ingressAction
+	validate                func(ingressexecution.Report) error
+	validateCompletion      func(*agentpb.RestoredPrivateEdgePruneCompletionGrant, workexecution.Attempt) error
+}
+
+func (executor *Executor) run(
+	ctx context.Context,
+	attempt workexecution.Attempt,
+	exchange Exchange,
+	effect ingressEffect,
+) error {
 	if ctx == nil || exchange == nil {
 		return errs.New(
 			errs.KindInternal,
 			"public ingress requires an authenticated Agent exchange",
 		)
-	}
-	if err := ingressexecution.ValidateAssignment(attempt, plan); err != nil {
-		return err
 	}
 	start, err := exchange.StartAttempt(ctx, attempt)
 	if err != nil {
@@ -61,6 +99,15 @@ func (executor *Executor) Run(
 		return err
 	}
 	attempt.StartedAt = &started
+	grant := start.GetRestoredPrivateEdgePruneCompletion()
+	if grant != nil {
+		if reconciled || effect.validateCompletion == nil {
+			return errs.New(errs.KindStateConflict, "prune completion grant requires a fresh typed Recovery Start")
+		}
+		if err := effect.validateCompletion(grant, attempt); err != nil {
+			return err
+		}
+	}
 	fresh, saved, err := executor.journal.BeginPublicIngress(ctx, attempt)
 	if err != nil {
 		return err
@@ -68,18 +115,24 @@ func (executor *Executor) Run(
 	var report ingressexecution.Report
 	if saved != nil {
 		report = *saved
+		if err := effect.validate(report); err != nil {
+			return err
+		}
 	} else {
-		effect, cancel := context.WithDeadline(ctx, attempt.Deadline)
-		action := executor.host.Apply
+		bounded, cancel := context.WithDeadline(ctx, attempt.Deadline)
+		action := effect.apply
 		switch {
 		case reconciled || !fresh:
-			action = executor.host.Observe
-		case attempt.Direction == workexecution.Recovery:
-			action = executor.host.Recover
+			action = effect.observe
+		case attempt.Direction == workexecution.Recovery && grant == nil:
+			action = effect.recover
 		}
-		report, err = action(effect, plan)
+		err = bounded.Err()
+		if err == nil {
+			report, err = action(bounded)
+		}
 		cancel()
-		if err != nil || report.ValidateFor(plan) != nil {
+		if (err != nil && report.Result != ingressexecution.Uncertain) || effect.validate(report) != nil {
 			report = ingressexecution.Report{Result: ingressexecution.Uncertain}
 		}
 	}
@@ -87,7 +140,7 @@ func (executor *Executor) Run(
 	if err != nil {
 		return err
 	}
-	if err := exchange.ReportPublicIngress(ctx, request); err != nil {
+	if err := exchange.ReportPublicIngress(ctx, request, report.FailureStage); err != nil {
 		return err
 	}
 	return executor.journal.SettleTerminalDelivery(ctx, attempt.ID)

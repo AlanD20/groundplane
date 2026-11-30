@@ -100,6 +100,10 @@ func (source *OriginAuthority) CaptureMoveEdge(
 func buildMoveEdge(state storage.State, candidate ingressexecution.Receipt, destination privateorigin.Publication,
 	releaseID, digest string,
 ) (*ingressexecution.PrivateEdgeUpdate, error) {
+	serving := state.ServingPrivateEdge()
+	if serving == nil {
+		return nil, conflict("Move requires the current private-edge manifest")
+	}
 	move := *state.Move
 	update := &ingressexecution.PrivateEdgeUpdate{
 		PreviousGeneration: move.Manifest.Generation,
@@ -107,7 +111,7 @@ func buildMoveEdge(state storage.State, candidate ingressexecution.Receipt, dest
 		Manifest:           ingressexecution.PrivateEdgeManifest{Generation: move.Manifest.Generation + 1},
 	}
 	moved := false
-	for _, binding := range state.Applied.PrivateEdge.Manifest.Publications {
+	for _, binding := range serving.Manifest.Publications {
 		if binding.Capture != move.Source {
 			continue
 		}

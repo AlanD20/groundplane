@@ -45,6 +45,14 @@ type environmentCreationRepository interface {
 		[]componentrecord.Record,
 		environmentprovision.Input,
 	) (workqueue.Change, error)
+	PreparePreviewEnvironmentAllocation(
+		context.Context, netip.Prefix, networkreservations.PreviewLeaseIdentity, string, int64,
+	) (networkreservations.PreviewEnvironmentAllocation, error)
+	PreparePreviewEnvironmentCreation(
+		context.Context, string, etcdstore.Versioned[hierarchyrecord.ProjectRecord],
+		networkreservations.PreviewEnvironmentAllocation, hierarchyrecord.EnvironmentRecord, []componentrecord.Record,
+		environmentprovision.Input, []etcdstore.Condition,
+	) (workqueue.Change, error)
 }
 
 type environmentCreationEvidence struct {
@@ -91,16 +99,27 @@ func (service *durableEnvironmentCreationIdempotency) Prepare(
 	ctx context.Context,
 	input CreateEnvironmentInput,
 ) (environmentCreationEvidence, error) {
+	fields := []requestidempotency.Field{
+		{Name: "after", Value: acceptedaction.AfterValue(input.After)},
+		{Name: "name", Value: requestidempotency.String(input.Name)},
+		{Name: "network_pool", Value: requestidempotency.String(input.NetworkPool)},
+		{Name: "project_id", Value: requestidempotency.String(input.ProjectID)},
+	}
+	if input.preview != nil {
+		fields = append(
+			fields,
+			requestidempotency.Field{Name: "preview_id", Value: requestidempotency.String(input.preview.ID)},
+			requestidempotency.Field{
+				Name:  "preview_generation",
+				Value: requestidempotency.UnsignedInteger(input.preview.Generation),
+			},
+		)
+	}
 	version, digest, err := requestidempotency.Canonicalize(ctx, requestidempotency.CanonicalIntentV1{
 		Method: http.MethodPost, Route: environmentCreationRoute,
 		Scope: requestidempotency.Scope{Kind: requestidempotency.ScopeProject, ID: input.ProjectID},
 		Query: requestidempotency.Object(),
-		Body: requestidempotency.JSONBody(requestidempotency.Object(
-			requestidempotency.Field{Name: "after", Value: acceptedaction.AfterValue(input.After)},
-			requestidempotency.Field{Name: "name", Value: requestidempotency.String(input.Name)},
-			requestidempotency.Field{Name: "network_pool", Value: requestidempotency.String(input.NetworkPool)},
-			requestidempotency.Field{Name: "project_id", Value: requestidempotency.String(input.ProjectID)},
-		)),
+		Body:  requestidempotency.JSONBody(requestidempotency.Object(fields...)),
 	})
 	if err != nil {
 		return environmentCreationEvidence{}, err
@@ -178,6 +197,12 @@ func (service *environmentCreationService) CreateEnvironment(
 	ctx context.Context,
 	input CreateEnvironmentInput,
 	idempotencyKey string,
+) (idempotencyrecord.IdempotencyResponse, error) {
+	return service.createEnvironment(ctx, input, idempotencyKey)
+}
+
+func (service *environmentCreationService) createEnvironment(
+	ctx context.Context, input CreateEnvironmentInput, idempotencyKey string,
 ) (idempotencyrecord.IdempotencyResponse, error) {
 	if ctx == nil {
 		return idempotencyrecord.IdempotencyResponse{}, errs.New(
@@ -258,18 +283,29 @@ func (service *environmentCreationService) createEnvironmentOnce(
 		UpdatedAt: at,
 		Deadline:  at.Add(acceptedaction.QueueTimeout),
 	}
-	return acceptedaction.Submit(
-		ctx,
-		service.accepted,
-		acceptedaction.Submission{Task: task, Kind: "environment-create",
-			Locator: locator, Intent: evidence.durable, Evidence: evidence.candidate},
-		input,
-	)
+	submission := acceptedaction.Submission{Task: task, Kind: "environment-create",
+		Locator: locator, Intent: evidence.durable, Evidence: evidence.candidate}
+	if input.preview != nil {
+		submission.Kind, submission.Guards = previewCreationKind, input.preview.Guards
+		owner, err := preparePreviewEnvironmentOwner(task, input, idempotencyKey)
+		if err != nil {
+			return idempotencyrecord.IdempotencyResponse{}, err
+		}
+		defer etcdstore.ClearMutationValues(owner.Mutations)
+		submission.Publication = owner
+		return acceptedaction.Submit(ctx, service.accepted, submission,
+			acceptedPreviewCreation{Input: input, Authority: *input.preview})
+	}
+	return acceptedaction.Submit(ctx, service.accepted, submission, input)
 }
 
 func (service *environmentCreationService) AcceptedPreparations() []taskdependencies.Registration {
-	return []taskdependencies.Registration{acceptedaction.Registration(service.accepted, "environment-create",
-		workexecution.ActionCreate, ids.KindEnvironment, service.prepareAcceptedCreation)}
+	return []taskdependencies.Registration{
+		acceptedaction.Registration(service.accepted, "environment-create",
+			workexecution.ActionCreate, ids.KindEnvironment, service.prepareAcceptedCreation),
+		acceptedaction.Registration(service.accepted, previewCreationKind,
+			workexecution.ActionCreate, ids.KindEnvironment, service.prepareAcceptedPreviewCreation),
+	}
 }
 
 func (service *environmentCreationService) prepareAcceptedCreation(ctx context.Context, snapshot workqueue.TaskSnapshot,
@@ -287,19 +323,13 @@ func (service *environmentCreationService) prepareAcceptedCreation(ctx context.C
 			"Environment parent changed after creation was accepted",
 		)
 	}
-	poolRegistry, err := service.repository.GetEnvironmentPoolRegistry(ctx)
+	poolRegistry, allocation, networkPool, err := service.prepareEnvironmentCIDR(ctx, task, input)
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
-	nextRegistry, networkPool, err := poolRegistry.Record.Reserve(
-		service.environmentPool,
-		task.TargetID,
-		input.NetworkPool,
-	)
-	if err != nil {
-		return taskdependencies.Prepared{}, err
+	if input.preview != nil {
+		defer etcdstore.ClearMutationValues(allocation.Authority.Mutations)
 	}
-	poolRegistry.Record = nextRegistry
 	environment, err := hierarchyrecord.NewProvisioningEnvironment(
 		service.volumeRoot,
 		project.Record,
@@ -339,15 +369,16 @@ func (service *environmentCreationService) prepareAcceptedCreation(ctx context.C
 	task.Intent = *item.Input
 	task.ExpectedItems = 1
 	task.UpdatedAt = at
-	authority, err := service.repository.PrepareEnvironmentCreation(
-		ctx,
-		service.volumeRoot,
-		project,
-		poolRegistry,
-		environment,
-		components,
-		capture,
-	)
+	var authority workqueue.Change
+	if input.preview != nil {
+		authority, err = service.repository.PreparePreviewEnvironmentCreation(
+			ctx, service.volumeRoot, project, allocation, environment, components, capture, input.preview.Guards,
+		)
+	} else {
+		authority, err = service.repository.PrepareEnvironmentCreation(
+			ctx, service.volumeRoot, project, poolRegistry, environment, components, capture,
+		)
+	}
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}

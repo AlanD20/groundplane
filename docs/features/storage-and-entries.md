@@ -122,6 +122,13 @@ operators enter initial secrets before a first deployment or repair values after
 a failed setup hook. Existing runtime files retain their exact source generations
 until an explicit deployment activates the replacement.
 
+When saving a value for one specific Service, `groundplane entry add --service`
+accepts `--expected-exposure-service-id` to assert its stable identity. The API
+equivalent is `expected_exposure_service_id` on `POST /entries`. Groundplane
+rejects the request if that name now identifies another Service. Use
+`--secret --encryption age --value-file -` to read an encrypted secret from
+standard input.
+
 Deploy and Blueprint Apply capture the saved configuration and use each affected
 Service's declared release strategy. Saving values is non-disruptive; activating
 them can interrupt a Service that uses recreate. Stopped Services remain stopped

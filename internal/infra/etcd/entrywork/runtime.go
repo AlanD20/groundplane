@@ -7,6 +7,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprintunits"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releases"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/runtimeconfiguration"
@@ -144,6 +145,16 @@ func (repository *InputRepository) PrepareAppliedState(ctx context.Context, view
 		}
 		proof.Mutations = append(proof.Mutations, keyvalue.Mutation{Type: keyvalue.MutationPut,
 			Key: serviceruntimerecord.Key(runtime.ServiceID), Value: value})
+	}
+	if len(capture.Consumers) != 0 {
+		mutations, err := gitgroupauthority.AppendMutations(
+			proof.Mutations,
+			gitgroupauthority.Environment(input.EnvironmentId),
+		)
+		if err != nil {
+			return workqueue.Change{}, err
+		}
+		proof.Mutations = mutations
 	}
 	keep = true
 	return proof, nil

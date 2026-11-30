@@ -41,7 +41,9 @@ func (registryClient *Client) Fetch(
 		return "", errs.Wrap(errs.KindInternal, err)
 	}
 	authentication := ""
-	if strings.HasPrefix(plan.Repository, imagefetch.RegistryAuthority+"/") {
+	// Controller-local managed pulls set Basic credentials. Remote Git pulls
+	// leave authentication to the Docker daemon's registry TLS connection.
+	if registryClient.username != "" && strings.HasPrefix(plan.Repository, imagefetch.RegistryAuthority+"/") {
 		authentication, err = registryClient.dockerAuthentication()
 		if err != nil {
 			return "", errs.Wrap(errs.KindInternal, err)

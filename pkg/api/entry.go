@@ -29,17 +29,18 @@ type Entry struct {
 const MaximumEntryValueBytes = 256 << 10
 
 type EntryCreateRequest struct {
-	EnvironmentID string      `json:"environment_id"`
-	Type          string      `json:"type"`
-	Key           string      `json:"key,omitempty"`
-	Path          string      `json:"path,omitempty"`
-	UID           *int64      `json:"uid,omitempty"`
-	GID           *int64      `json:"gid,omitempty"`
-	Source        EntrySource `json:"source"`
-	Exposure      []string    `json:"exposure"`
-	Secret        bool        `json:"secret"`
-	Encryption    string      `json:"encryption,omitempty" enum:"age,none"`
-	After         []string    `json:"after,omitempty" maxItems:"16" uniqueItems:"true"`
+	EnvironmentID             string      `json:"environment_id"`
+	Type                      string      `json:"type"`
+	Key                       string      `json:"key,omitempty"`
+	Path                      string      `json:"path,omitempty"`
+	UID                       *int64      `json:"uid,omitempty"`
+	GID                       *int64      `json:"gid,omitempty"`
+	Source                    EntrySource `json:"source"`
+	Exposure                  []string    `json:"exposure"`
+	ExpectedExposureServiceID string      `json:"expected_exposure_service_id,omitempty" pattern:"^svc_[0-9A-HJKMNP-TV-Z]{26}$" doc:"Require the sole explicit Service exposure to resolve to this stable Service ID."`
+	Secret                    bool        `json:"secret"`
+	Encryption                string      `json:"encryption,omitempty" enum:"age,none"`
+	After                     []string    `json:"after,omitempty" maxItems:"16" uniqueItems:"true"`
 }
 
 type EntryValue struct {

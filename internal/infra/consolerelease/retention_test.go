@@ -1,6 +1,7 @@
 package consolerelease
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -39,7 +40,7 @@ func TestConsoleArchiveCapacityReclaimsOnlyExpiredRetiredBundles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := store.Activate(bundle); err != nil {
+		if err := store.Activate(context.Background(), bundle); err != nil {
 			t.Fatal(err)
 		}
 		return bundle

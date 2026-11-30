@@ -38,7 +38,7 @@ func (service *entryDesiredMutationService) prepareAcceptedEntry(ctx context.Con
 		return taskdependencies.Prepared{}, errs.New(errs.KindStateConflict, "Entry ownership changed after acceptance")
 	}
 	request := entryDesiredMutationRequest{accepted: accepted, at: at, action: input.Action,
-		environmentID: input.EnvironmentID, entryID: input.EntryID, locator: input.Locator,
+		environmentID: input.EnvironmentID, entryID: input.EntryID, locator: input.Locator, bindings: input.Bindings,
 		evidence: entryDesiredEvidence{
 			durable: input.Intent,
 			matchesStaged: func(_ context.Context, existing idempotency.ProtectedIntentRecord) (bool, error) {
@@ -85,15 +85,8 @@ func (service *entryDesiredMutationService) prepareAcceptedEntry(ctx context.Con
 	default:
 		return taskdependencies.Prepared{}, errs.New(errs.KindInternal, "Accepted Entry action is unsupported")
 	}
-	if input.Action != entryDesiredMutationRemove {
-		exposure, err := service.work.ResolveEntryMutationExposure(ctx, input.EnvironmentID, input.Bindings)
-		if err != nil {
-			return taskdependencies.Prepared{}, err
-		}
-		request.desired.Exposure = exposure
-		if input.Bindings.SecretID != "" {
-			request.desired.Source.SecretRef = input.Bindings.SecretID
-		}
+	if input.Action != entryDesiredMutationRemove && input.Bindings.SecretID != "" {
+		request.desired.Source.SecretRef = input.Bindings.SecretID
 	}
 	return service.prepareEntryMutation(ctx, request)
 }

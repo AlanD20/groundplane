@@ -16,6 +16,20 @@ func PrepareUnstartedSettlement(
 	result workexecution.Completion,
 	at time.Time,
 ) (Change, error) {
+	if workexecution.IsGitCompensation(task.Task, item.Item) {
+		return Change{}, invalid(
+			"Git compensation may settle unstarted only through its captured waiver",
+		)
+	}
+	return prepareUnstartedSettlement(task, item, result, at)
+}
+
+func prepareUnstartedSettlement(
+	task TaskSnapshot,
+	item ItemSnapshot,
+	result workexecution.Completion,
+	at time.Time,
+) (Change, error) {
 	if item.Revision <= 0 {
 		return Change{}, invalid("unstarted settlement requires current work")
 	}
@@ -32,6 +46,9 @@ func PrepareQueuedRetrySettlement(
 	result workexecution.Completion,
 	at time.Time,
 ) (Change, error) {
+	if workexecution.IsGitCompensation(task.Task, item.Item) {
+		return Change{}, invalid("Git compensation Retry must retain the captured cleanup")
+	}
 	if item.Revision <= 0 {
 		return Change{}, invalid("retry settlement requires current work")
 	}
@@ -54,7 +71,9 @@ func prepareQueuedSettlement(
 	}
 	change := Change{
 		Conditions: []keyvalue.Condition{{Key: ItemKey(next.ID), ModRevision: item.Revision}},
-		Mutations:  []keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: ItemKey(next.ID), Value: value}},
+		Mutations: []keyvalue.Mutation{
+			{Type: keyvalue.MutationPut, Key: ItemKey(next.ID), Value: value},
+		},
 	}
 	if item.Item.Phase == workexecution.Ready || retryWaiting(item.Item) {
 		change.Mutations = append(

@@ -4,10 +4,12 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/gitselector"
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -90,14 +92,17 @@ type BuildEvidence struct {
 
 type FetchInput struct {
 	Target          Target
+	Placement       Placement
 	ImageRepository string
 	Digest          string
 	RequestID       string
 	Authority       []keyvalue.Condition
+	PreviewForward  []keyvalue.Condition
 }
 
 type DeployInput struct {
 	Target          Target
+	Placement       Placement
 	ImageRepository string
 	Digest          string
 	FetchTaskID     string
@@ -105,6 +110,7 @@ type DeployInput struct {
 	Fence           keyvalue.Condition
 	Authority       []keyvalue.Condition
 	Policy          RolloutPolicy
+	PreviewForward  []keyvalue.Condition
 }
 
 type TaskKind string
@@ -126,16 +132,21 @@ const (
 type TaskInput struct {
 	Kind            TaskKind
 	Target          Target
+	Placement       Placement
 	TaskID          string
 	RequestID       string
 	ImageRepository string
 	Digest          string
 	FetchTaskID     string
+	Policy          RolloutPolicy
 }
 
 type TaskResult struct {
-	State     TaskState
-	ReleaseID string
+	State             TaskState
+	ReleaseID         string
+	SuccessRevision   int64
+	SuccessConditions []keyvalue.Condition
+	SuccessMutations  []keyvalue.Mutation
 }
 
 // Releases publishes ordinary native Tasks. Implementations must protect
@@ -143,8 +154,9 @@ type TaskResult struct {
 // TaskSucceeded and TaskFailed mean a fully settled Task. Pending recovery
 // retains the deployment hold until the original Task settles.
 type Releases interface {
-	Policy(context.Context, Target) (RolloutPolicy, []keyvalue.Condition, error)
+	Policy(context.Context, Target) (RolloutPolicy, Placement, []keyvalue.Condition, error)
 	Fetch(context.Context, FetchInput) (string, error)
+	FetchReceipt(context.Context, FetchInput) (string, keyvalue.Condition, error)
 	Deploy(context.Context, DeployInput) (string, error)
 	// DeployReceipt gets an accepted Task via exact native replay. A missing
 	// receipt returns an exact absence condition for safely retiring the claim.
@@ -153,11 +165,13 @@ type Releases interface {
 }
 
 type Service struct {
-	repository *Repository
-	github     GitHub
-	access     Access
-	releases   Releases
-	now        func() time.Time
+	repository             *Repository
+	github                 GitHub
+	access                 Access
+	releases               Releases
+	now                    func() time.Time
+	groupWriter            atomic.Pointer[workexecution.Identity]
+	groupMutationAdmission GroupMutationAdmission
 }
 
 type BindingEffects = func(Binding) ([]keyvalue.Condition, []keyvalue.Mutation, error)
@@ -211,6 +225,7 @@ func (service *Service) Bind(
 	if err != nil {
 		return BindingSnapshot{}, err
 	}
+	guards = append(guards, condition(previewOwnerKey(binding.ServiceID), 0))
 	return service.repository.bind(ctx, binding, expectedRevision, append(guards, defaultGuards...), effects)
 }
 
@@ -284,6 +299,22 @@ func (service *Service) begin(
 	input StartInput,
 	effects []RunEffects,
 ) (Run, error) {
+	return service.beginWithID(ctx, captured, input, ids.New(ids.KindOperation), effects)
+}
+
+func (service *Service) beginWithID(
+	ctx context.Context,
+	captured admission,
+	input StartInput,
+	runID string,
+	effects []RunEffects,
+) (Run, error) {
+	return service.beginWithSource(ctx, captured, input, runID, "", effects)
+}
+
+func (service *Service) beginWithSource(
+	ctx context.Context, captured admission, input StartInput, runID, verifiedSource string, effects []RunEffects,
+) (Run, error) {
 	binding := captured.binding.Binding
 	binding, defaultGuards, err := service.resolveRunnerSelector(ctx, binding)
 	if err != nil {
@@ -299,7 +330,9 @@ func (service *Service) begin(
 		return Run{}, errs.New(errs.KindStateConflict, "no compatible registered Runner matches the GitHub deployment")
 	}
 	commit := input.ExpectedCommit
-	if !input.Automatic {
+	if verifiedSource != "" {
+		commit = verifiedSource
+	} else if !input.Automatic {
 		commit, err = service.resolveObservedSource(ctx, binding, input.ExpectedCommit)
 		if err != nil {
 			return Run{}, err
@@ -309,19 +342,29 @@ func (service *Service) begin(
 	if err != nil {
 		return Run{}, err
 	}
-	policy, policyGuards, err := service.releases.Policy(ctx, binding.Target)
+	policy, placement, policyGuards, err := service.releases.Policy(ctx, binding.Target)
 	if err != nil {
 		return Run{}, err
 	}
 	if err := policy.validate(); err != nil {
 		return Run{}, err
 	}
+	if err := service.validatePlacementCapture(policy, placement, policyGuards); err != nil {
+		return Run{}, err
+	}
+	if verifiedSource != "" && placement.Remote {
+		return Run{}, errs.New(errs.KindRequestForbidden, "PR previews require compatible local native placement")
+	}
 	guards = append(guards, policyGuards...)
 	guards = append(guards, defaultGuards...)
+	if verifiedSource == "" {
+		guards = append(guards, condition(previewOwnerKey(binding.ServiceID), 0))
+	}
 	at := service.now().UTC()
 	run := Run{
-		ID: ids.New(ids.KindOperation), Binding: binding, BindingRevision: captured.binding.Revision,
-		Commit: commit, EligibleRunners: authorized, Policy: policy, Phase: Queued, CreatedAt: at, UpdatedAt: at,
+		ID: runID, Binding: binding, BindingRevision: captured.binding.Revision,
+		Commit: commit, EligibleRunners: authorized, Policy: policy, Placement: placement,
+		Phase: Queued, CreatedAt: at, UpdatedAt: at,
 	}
 	if err := service.repository.createRun(ctx, captured, run, input, guards, effects); err != nil {
 		return Run{}, err
@@ -382,11 +425,15 @@ func (service *Service) Approve(ctx context.Context, serviceID, id string, effec
 	if err != nil {
 		return Run{}, err
 	}
+	placement, err := service.placementAuthority(ctx, view.run)
+	if err != nil {
+		return Run{}, err
+	}
 	run := view.run
 	run.Phase = FetchPending
 	run.ErrorCode = ""
 	run.UpdatedAt = maxTime(run.UpdatedAt, service.now().UTC())
-	return service.repository.updateRun(ctx, view, run, guards, effects...)
+	return service.repository.updateRun(ctx, view, run, append(guards, placement...), effects...)
 }
 
 // RunAll advances a bounded page before polling again. It carries no run
@@ -401,6 +448,7 @@ func (service *Service) RunAll(ctx context.Context, interval time.Duration, logg
 	automaticContext, stopAutomatic := context.WithCancel(ctx)
 	automaticDone := make(chan struct{})
 	webhookDone := make(chan struct{})
+	groupDone := make(chan struct{})
 	go func() {
 		defer close(automaticDone)
 		service.pollAutomatic(automaticContext, max(interval, minimumAutomaticInterval), logger)
@@ -409,10 +457,17 @@ func (service *Service) RunAll(ctx context.Context, interval time.Duration, logg
 		defer close(webhookDone)
 		service.pollPushes(automaticContext, logger)
 	}()
+	go func() {
+		defer close(groupDone)
+		if service.groupMutationAdmission != nil {
+			service.pollGroups(automaticContext, interval, logger)
+		}
+	}()
 	defer func() {
 		stopAutomatic()
 		<-automaticDone
 		<-webhookDone
+		<-groupDone
 	}()
 	var after string
 	for {

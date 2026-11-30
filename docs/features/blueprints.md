@@ -113,8 +113,9 @@ before host mutation rather than silently falling back to recreate. See the
 Choose a Service in the Console's **Apply scope**, or add `--service api` to
 Validate and Apply. The API uses the optional manifest `service` field.
 Use an exported Blueprint for an already-authored Environment and change only
-the selected Service. The complete bundle is still validated, but GP does not
-deploy dependencies, other Services or generated Components.
+the selected Service and Entries exposed exclusively to it. GP validates the
+complete bundle and schedules work for that Service and its changed Entries.
+Dependencies and other resources must already have matching applied receipts.
 
 Changes to shared resources, other Services or companion file bytes are rejected
 with a full-Apply instruction. Release Group members use group Deploy instead.

@@ -57,32 +57,38 @@ type Admission interface {
 }
 
 type Dependencies struct {
-	Journal       JournalStore
-	Unit          ActivationUnit
-	Agents        ManagedAgent
-	Work          ActiveAgentWork
-	Sessions      Admission
-	Readiness     *Readiness
-	ProcessDigest upgrade.Digest
-	Logger        *slog.Logger
+	Journal                JournalStore
+	Unit                   ActivationUnit
+	Agents                 ManagedAgent
+	Work                   ActiveAgentWork
+	Sessions               Admission
+	Readiness              *Readiness
+	TrialConsole           func(context.Context, upgrade.Journal) error
+	QualifiedConsole       func(context.Context, upgrade.Journal) error
+	BeforeControllerUpdate func(context.Context) error
+	ProcessDigest          upgrade.Digest
+	Logger                 *slog.Logger
 }
 
 // Coordinator owns the native Task across process generations. The journal is
 // the handoff/qualification authority; only the predecessor watchdog touches
 // the installed executable or stops/starts the Controller service.
 type Coordinator struct {
-	journal       JournalStore
-	unit          ActivationUnit
-	agents        ManagedAgent
-	work          ActiveAgentWork
-	sessions      Admission
-	readiness     *Readiness
-	process       upgrade.Digest
-	channelSchema int
-	logger        *slog.Logger
-	now           func() time.Time
-	mu            sync.Mutex
-	active        *nativeOperation
+	journal                JournalStore
+	unit                   ActivationUnit
+	agents                 ManagedAgent
+	work                   ActiveAgentWork
+	sessions               Admission
+	readiness              *Readiness
+	trialConsole           func(context.Context, upgrade.Journal) error
+	qualifiedConsole       func(context.Context, upgrade.Journal) error
+	beforeControllerUpdate func(context.Context) error
+	process                upgrade.Digest
+	channelSchema          int
+	logger                 *slog.Logger
+	now                    func() time.Time
+	mu                     sync.Mutex
+	active                 *nativeOperation
 }
 
 type nativeOperation struct {
@@ -103,7 +109,9 @@ func NewCoordinator(dependencies Dependencies) (*Coordinator, error) {
 	return &Coordinator{
 		journal: dependencies.Journal, unit: dependencies.Unit, agents: dependencies.Agents,
 		work: dependencies.Work, sessions: dependencies.Sessions, readiness: dependencies.Readiness,
-		process: dependencies.ProcessDigest, logger: dependencies.Logger, now: time.Now,
+		trialConsole: dependencies.TrialConsole, qualifiedConsole: dependencies.QualifiedConsole,
+		beforeControllerUpdate: dependencies.BeforeControllerUpdate,
+		process:                dependencies.ProcessDigest, logger: dependencies.Logger, now: time.Now,
 		channelSchema: agentprotocol.SchemaVersion,
 	}, nil
 }
@@ -191,7 +199,7 @@ func (coordinator *Coordinator) execute(
 	case upgrade.PhaseStarting:
 		return coordinator.qualify(ctx, operation, progress)
 	case upgrade.PhaseHealthy:
-		return coordinator.confirmHealthy(ctx, operation, progress)
+		return coordinator.confirmHealthy(ctx, operation, journal, progress)
 	case upgrade.PhaseRolledBack, upgrade.PhaseRecovered:
 		return coordinator.recoverPredecessor(ctx, operation, journal.Phase, progress)
 	case upgrade.PhaseCancelled:

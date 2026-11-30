@@ -57,15 +57,25 @@ func (report RecoveryReport) Checkpoint(input RecoveryInput) (workexecution.Chec
 	if err := report.ValidateEnvelope(input); err != nil {
 		return workexecution.Checkpoint{}, err
 	}
+	var gitSource *workexecution.Attempt
+	if input.Git != nil {
+		gitSource = &input.Forward
+	}
 	raw, err := json.Marshal(struct {
 		Attempt          workexecution.Attempt                  `json:"attempt"`
 		ForwardAttemptID string                                 `json:"forward_attempt_id"`
 		SourceResult     workexecution.Input                    `json:"source_result"`
 		Group            *GroupRestorationAuthority             `json:"group,omitempty"`
+		Git              *GitRestorationAuthority               `json:"git,omitempty"`
+		GitSource        *workexecution.Attempt                 `json:"git_source,omitempty"`
 		Interruption     *RestorationInterruption               `json:"interruption,omitempty"`
 		Report           RecoveryReport                         `json:"report"`
 		Disposition      agentpb.WorkReleaseRecoveryDisposition `json:"disposition"`
-	}{input.Input.Attempt, input.Forward.ID, *input.Forward.Result, input.Group, input.Interruption, report, input.Disposition})
+	}{
+		Attempt: input.Input.Attempt, ForwardAttemptID: input.Forward.ID, SourceResult: *input.Forward.Result,
+		Group: input.Group, Git: input.Git, GitSource: gitSource, Interruption: input.Interruption,
+		Report: report, Disposition: input.Disposition,
+	})
 	if err != nil {
 		return workexecution.Checkpoint{}, invalidProgress()
 	}

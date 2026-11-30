@@ -12,7 +12,12 @@ import (
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
-const MaximumConfigurationBytes = 256 << 10
+const (
+	MaximumConfigurationBytes = 256 << 10
+	// WithdrawalDigest identifies the closed listener-stop operation. It is not
+	// a Caddy document and can never be passed to the runtime configuration API.
+	WithdrawalDigest = "sha256:abdd53d869a9ee5e04068cd3b75d5246708a1f0f21a0268c62c2c4652fe49f0c"
+)
 
 type Receipt struct {
 	RuntimeID string `json:"runtime_id"`
@@ -29,21 +34,39 @@ type Plan struct {
 	Configuration []byte             `json:"configuration"`
 	Predecessor   *Receipt           `json:"predecessor,omitempty"`
 	PrivateEdge   *PrivateEdgeUpdate `json:"private_edge,omitempty"`
+	Remote        *RemoteAuthority   `json:"remote,omitempty"`
+	Withdraw      bool               `json:"withdraw,omitempty"`
 }
 
 func (plan Plan) Validate() error {
 	if ids.Validate(ids.KindHost, plan.HostID) != nil || ids.Validate(ids.KindTask, plan.TaskID) != nil ||
-		plan.Revision <= 0 || len(plan.Configuration) == 0 || len(plan.Configuration) > MaximumConfigurationBytes ||
+		plan.Revision <= 0 || len(plan.Configuration) > MaximumConfigurationBytes ||
 		len(plan.Addresses) == 0 ||
 		len(plan.Addresses) > 16 ||
 		plan.Predecessor != nil && (!plan.Predecessor.Valid() || plan.Predecessor.Revision >= plan.Revision) {
 		return errs.New(errs.KindValidationFailed, "public ingress assignment is invalid")
 	}
-	sum := sha256.Sum256(plan.Configuration)
-	if plan.Digest != "sha256:"+hex.EncodeToString(sum[:]) {
+	if plan.Withdraw {
+		if len(plan.Configuration) != 0 || plan.Predecessor == nil || plan.PrivateEdge != nil ||
+			plan.Digest != WithdrawalDigest {
+			return errs.New(errs.KindValidationFailed, "public ingress withdrawal assignment is invalid")
+		}
+	} else {
+		if len(plan.Configuration) == 0 {
+			return errs.New(errs.KindValidationFailed, "public ingress assignment is invalid")
+		}
+		sum := sha256.Sum256(plan.Configuration)
+		if plan.Digest != "sha256:"+hex.EncodeToString(sum[:]) {
+			return errs.New(
+				errs.KindStateConflict,
+				"public ingress configuration differs from its captured digest",
+			)
+		}
+	}
+	if !plan.Withdraw && plan.Digest == WithdrawalDigest {
 		return errs.New(
 			errs.KindStateConflict,
-			"public ingress configuration differs from its captured digest",
+			"public ingress configuration uses the reserved withdrawal digest",
 		)
 	}
 	if plan.PrivateEdge != nil {
@@ -56,6 +79,11 @@ func (plan Plan) Validate() error {
 			Digest:    plan.Digest,
 		}
 		if err := plan.PrivateEdge.ValidateFor(candidate, *plan.Predecessor); err != nil {
+			return err
+		}
+	}
+	if plan.Remote != nil {
+		if err := plan.Remote.ValidateFor(plan); err != nil {
 			return err
 		}
 	}
@@ -89,24 +117,43 @@ func (plan Plan) SHA256() (string, error) {
 type Result string
 
 const (
-	Applied   Result = "applied"
-	Restored  Result = "restored"
-	Uncertain Result = "uncertain"
+	Applied                   Result = "applied"
+	Restored                  Result = "restored"
+	Uncertain                 Result = "uncertain"
+	RestoredPrivateEdgePruned Result = "restored_private_edge_pruned"
+	RestoredPrivateEdgeStaged Result = "restored_private_edge_staged"
+)
+
+type FailureStage string
+
+const (
+	FailureListener FailureStage = "listener"
+	FailureTLS      FailureStage = "tls"
+	FailureOrigin   FailureStage = "origin"
 )
 
 // Report carries runtime evidence or records uncertainty. Only independent
 // observation of a known runtime is sufficient to settle ownership.
 type Report struct {
-	Result      Result                  `json:"result"`
-	Receipt     *Receipt                `json:"receipt,omitempty"`
-	PrivateEdge *PrivateEdgeObservation `json:"private_edge,omitempty"`
+	Result       Result                  `json:"result"`
+	Receipt      *Receipt                `json:"receipt,omitempty"`
+	PrivateEdge  *PrivateEdgeObservation `json:"private_edge,omitempty"`
+	FailureStage FailureStage            `json:"-"` // Disposable local observation, sent only after result acknowledgement.
 }
 
 func (report Report) Validate() error {
+	if !report.validFailureStage() {
+		return errs.New(errs.KindValidationFailed, "public ingress failure stage is invalid")
+	}
 	switch report.Result {
 	case Applied, Restored:
 		if report.Receipt != nil && report.Receipt.Valid() &&
 			(report.PrivateEdge == nil || report.PrivateEdge.Valid()) {
+			return nil
+		}
+	case RestoredPrivateEdgePruned, RestoredPrivateEdgeStaged:
+		if report.Receipt != nil && report.Receipt.Valid() && report.PrivateEdge != nil &&
+			report.PrivateEdge.Generation != 0 && report.PrivateEdge.Valid() {
 			return nil
 		}
 	case Uncertain:
@@ -117,12 +164,26 @@ func (report Report) Validate() error {
 	return errs.New(errs.KindValidationFailed, "public ingress work report is invalid")
 }
 
+func (report Report) validFailureStage() bool {
+	switch report.FailureStage {
+	case "":
+		return true
+	case FailureListener, FailureTLS, FailureOrigin:
+		return report.Result == Uncertain || report.Result == Restored
+	default:
+		return false
+	}
+}
+
 func (report Report) ValidateFor(plan Plan) error {
 	if err := report.Validate(); err != nil {
 		return err
 	}
 	if report.Result == Uncertain {
 		return nil
+	}
+	if report.Result != Applied && report.Result != Restored {
+		return invalidTransport()
 	}
 	if report.Result == Applied &&
 		(report.Receipt.Revision != plan.Revision || report.Receipt.Digest != plan.Digest ||

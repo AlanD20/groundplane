@@ -37,14 +37,16 @@ type privateEdgeProbeRequest struct {
 	Prepared     bool                                     `json:"prepared,omitempty"`
 	Drain        *privateEdgeDrainProbe                   `json:"drain,omitempty"`
 	RestoreDrain *ingressexecution.RestoredCandidateDrain `json:"restore_drain,omitempty"`
+	Manifest     *ingressexecution.PrivateEdgeObservation `json:"manifest,omitempty"`
 }
 
 type privateEdgeProbeResult struct {
-	Capture      Receipt                        `json:"capture"`
-	Nonce        [32]byte                       `json:"nonce"`
-	Process      [16]byte                       `json:"process"`
-	Drain        *privateEdgeDrainResult        `json:"drain,omitempty"`
-	RestoreDrain *privateEdgeRestoreDrainResult `json:"restore_drain,omitempty"`
+	Capture      Receipt                                  `json:"capture"`
+	Nonce        [32]byte                                 `json:"nonce"`
+	Process      [16]byte                                 `json:"process"`
+	Drain        *privateEdgeDrainResult                  `json:"drain,omitempty"`
+	RestoreDrain *privateEdgeRestoreDrainResult           `json:"restore_drain,omitempty"`
+	Manifest     *ingressexecution.PrivateEdgeObservation `json:"manifest,omitempty"`
 }
 
 func (request privateEdgeProbeRequest) validate() error {
@@ -58,6 +60,10 @@ func (request privateEdgeProbeRequest) validate() error {
 			return conflict("private edge observation targets are invalid")
 		}
 		seen[target] = true
+	}
+	if request.Manifest != nil && (request.Prepared || request.Drain != nil || request.RestoreDrain != nil ||
+		len(request.Targets) != 1 || request.Manifest.Generation == 0 || !request.Manifest.Valid()) {
+		return conflict("private edge manifest observation requires one exact live Route")
 	}
 	if request.RestoreDrain != nil && !validRestoreDrain(request, *request.RestoreDrain) {
 		return conflict(
@@ -109,10 +115,18 @@ func privateEdgeObservation(source *relaySource, origins func() *EdgeOriginBindi
 		ctx, cancel := context.WithTimeout(request.Context(), privateEdgeProbeTimeout)
 		defer cancel()
 		read := origins
+		expectedManifest := probe.Manifest
 		if probe.Drain != nil {
-			read = func() *EdgeOriginBindings { return snapshotAt(probe.Drain.Manifest) }
+			expectedManifest = &probe.Drain.Manifest
 		} else if probe.RestoreDrain != nil {
-			read = func() *EdgeOriginBindings { return snapshotAt(probe.RestoreDrain.Manifest) }
+			expectedManifest = &probe.RestoreDrain.Manifest
+		}
+		if expectedManifest != nil {
+			if snapshotAt == nil {
+				http.Error(response, "Private publication unavailable", http.StatusConflict)
+				return
+			}
+			read = func() *EdgeOriginBindings { return snapshotAt(*expectedManifest) }
 		}
 		bindings := read()
 		if err := runPrivateEdgeObservation(ctx, source, read, bindings, probe); err != nil {
@@ -144,6 +158,12 @@ func privateEdgeObservation(source *relaySource, origins func() *EdgeOriginBindi
 				return
 			}
 			observation.RestoreDrain = &drain
+		} else if probe.Manifest != nil {
+			if err := source.verifyHeldPrivateEdgeManifest(probe.Capture, probe.Targets[0], exactSnapshot); err != nil {
+				http.Error(response, "Private manifest unavailable", http.StatusConflict)
+				return
+			}
+			observation.Manifest = probe.Manifest
 		}
 		result, err := encodePrivateEdgeProbe(observation)
 		if err != nil {
@@ -373,6 +393,10 @@ func matchesPrivateEdgeProbeResult(
 	if result.Capture != probe.Capture || result.Nonce != probe.Nonce ||
 		result.Process == [16]byte{} {
 		return false
+	}
+	if probe.Manifest != nil || result.Manifest != nil {
+		return probe.Manifest != nil && result.Manifest != nil && *probe.Manifest == *result.Manifest &&
+			result.Drain == nil && result.RestoreDrain == nil
 	}
 	if probe.RestoreDrain != nil {
 		return result.Drain == nil && result.RestoreDrain != nil &&

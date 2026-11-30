@@ -540,5 +540,6 @@ func (platform *Platform) NewWorkExecution(dependencies ExecutionDependencies) (
 			HistoryRetention:    workexecution.TaskHistoryRetention,
 			DiagnosticRetention: maintenance.DiagnosticRetention,
 			CollectionBudget:    maintenance.CleanupTimeBudget,
+			ControllerReady:     dependencies.Extensions.ControllerReady,
 		}}, nil
 }

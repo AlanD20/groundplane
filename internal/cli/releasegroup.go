@@ -14,6 +14,7 @@ import (
 // shared image or service names. See blueprint.md, "x-gp-release-groups".
 func newReleaseGroupCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "release-group", Short: "Release groups — explicit multi-service deploy coordination"}
+	cmd.AddCommand(newGitGroupRunCmd())
 
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
@@ -272,6 +273,14 @@ func resolveReleaseGroupTarget(cmd *cobra.Command, value string) (string, error)
 	environmentID, err := resolveEnvironmentTarget(cmd, app.Scope.Environment)
 	if err != nil {
 		return "", err
+	}
+	return resolveReleaseGroupInEnvironment(cmd, environmentID, value)
+}
+
+func resolveReleaseGroupInEnvironment(cmd *cobra.Command, environmentID, value string) (string, error) {
+	app := fromContext(cmd)
+	if app.Scope.AsID {
+		return target(app, value), nil
 	}
 	for cursor := ""; ; {
 		page, err := app.Client.ListReleaseGroups(cmd.Context(), environmentID, 200, cursor)

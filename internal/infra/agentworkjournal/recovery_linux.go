@@ -12,6 +12,7 @@ type RecoveryRecord struct {
 	Forward      workexecution.Attempt                       `json:"forward"`
 	Failure      releaseexecution.Failure                    `json:"failure"`
 	Group        *releaseexecution.GroupRestorationAuthority `json:"group,omitempty"`
+	Git          *releaseexecution.GitRestorationAuthority   `json:"git,omitempty"`
 	Interruption *releaseexecution.RestorationInterruption   `json:"interruption,omitempty"`
 	Report       releaseexecution.RecoveryReport             `json:"report"`
 	Effect       *RecoveryEffectRecord                       `json:"effect,omitempty"`
@@ -27,9 +28,28 @@ func (record RecoveryRecord) input(attempt workexecution.Attempt) releaseexecuti
 		Group: releaseexecution.CloneGroupRestoration(
 			record.Group,
 		),
+		Git:          releaseexecution.CloneGitRestoration(record.Git),
 		Interruption: releaseexecution.CloneRestorationInterruption(record.Interruption),
 		Disposition:  record.Disposition,
 	}
+}
+
+func (record RecoveryRecord) matchesCause(input releaseexecution.RecoveryInput) bool {
+	if record.Git != nil && (record.Forward.StartedAt == nil || input.Forward.StartedAt == nil ||
+		record.Forward.FinishedAt == nil || input.Forward.FinishedAt == nil ||
+		!record.Forward.StartedAt.Equal(*input.Forward.StartedAt) ||
+		!record.Forward.FinishedAt.Equal(*input.Forward.FinishedAt)) {
+		return false
+	}
+	return workexecution.SameAssignment(record.Forward, input.Forward) &&
+		record.Forward.Outcome == input.Forward.Outcome &&
+		record.Forward.Result != nil &&
+		input.Forward.Result != nil &&
+		*record.Forward.Result == *input.Forward.Result &&
+		record.Disposition == input.Disposition &&
+		releaseexecution.EqualGroupRestoration(record.Group, input.Group) &&
+		releaseexecution.EqualGitRestoration(record.Git, input.Git) &&
+		releaseexecution.EqualRestorationInterruption(record.Interruption, input.Interruption)
 }
 
 func (journal *Journal) PrepareRecovery(
@@ -65,10 +85,7 @@ func (journal *Journal) PrepareRecovery(
 	}
 	var prior *releaseexecution.RecoveryProgress
 	if state.Recovery != nil {
-		if state.Recovery.Forward.ID != input.Forward.ID || *state.Recovery.Forward.Result != *input.Forward.Result ||
-			state.Recovery.Disposition != input.Disposition ||
-			!releaseexecution.EqualGroupRestoration(state.Recovery.Group, input.Group) ||
-			!releaseexecution.EqualRestorationInterruption(state.Recovery.Interruption, input.Interruption) {
+		if !state.Recovery.matchesCause(input) {
 			return nil, conflict()
 		}
 		prior = &state.Recovery.Report.Progress
@@ -112,6 +129,7 @@ func (journal *Journal) PrepareRecovery(
 		Forward: input.Forward,
 		Failure: input.Failure,
 		Group:   releaseexecution.CloneGroupRestoration(input.Group),
+		Git:     releaseexecution.CloneGitRestoration(input.Git),
 		Interruption: releaseexecution.CloneRestorationInterruption(
 			input.Interruption,
 		),
@@ -173,10 +191,7 @@ func (journal *Journal) LoadRecovery(
 		return input, nil, err
 	}
 	if !workexecution.SameAssignment(state.Attempt, input.Input.Attempt) || state.Recovery == nil ||
-		state.Recovery.Forward.ID != input.Forward.ID || *state.Recovery.Forward.Result != *input.Forward.Result ||
-		state.Recovery.Disposition != input.Disposition ||
-		!releaseexecution.EqualGroupRestoration(state.Recovery.Group, input.Group) ||
-		!releaseexecution.EqualRestorationInterruption(state.Recovery.Interruption, input.Interruption) {
+		!state.Recovery.matchesCause(input) {
 		return input, nil, conflict()
 	}
 	input.Input.Attempt = state.Attempt

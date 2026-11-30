@@ -33,7 +33,13 @@ func (service *entryDesiredMutationService) CreateEntry(ctx context.Context, inp
 	if err != nil {
 		return idempotency.IdempotencyResponse{}, err
 	}
-	evidence, err := service.creation.Prepare(ctx, input.EnvironmentID, desired, input.After)
+	evidence, err := service.creation.Prepare(
+		ctx,
+		input.EnvironmentID,
+		desired,
+		input.After,
+		input.ExpectedExposureServiceID,
+	)
 	if err != nil {
 		return idempotency.IdempotencyResponse{}, err
 	}
@@ -189,6 +195,14 @@ func (service *entryDesiredMutationService) acceptEntryMutation(ctx context.Cont
 		if err != nil {
 			return idempotency.IdempotencyResponse{}, err
 		}
+		if input.Create != nil {
+			if err := requireExpectedServiceExposure(input.Create.ExpectedExposureServiceID, bindings); err != nil {
+				return idempotency.IdempotencyResponse{}, err
+			}
+			// Bindings already retain the verified stable ID in the durable task
+			// format. Keep the assertion itself in protected request identity only.
+			input.Create.ExpectedExposureServiceID = ""
+		}
 		input.Bindings = bindings
 	}
 	at := service.now().UTC()
@@ -211,4 +225,12 @@ func (service *entryDesiredMutationService) acceptEntryMutation(ctx context.Cont
 	}
 	return acceptedaction.Submit(ctx, service.accepted, acceptedaction.Submission{Task: task, Kind: "entry-mutation",
 		Locator: input.Locator, Intent: input.Intent, Evidence: evidence, ReplayTarget: &target, SecretIDs: secrets}, input)
+}
+
+func requireExpectedServiceExposure(expected string, bindings etcd.EntryMutationBindings) error {
+	if expected != "" && (len(bindings.ServiceIDs) != 1 || bindings.ServiceIDs[0] != expected ||
+		bindings.AllServices || len(bindings.ComponentIDs) != 0) {
+		return errs.New(errs.KindStateConflict, "Entry exposure no longer identifies the expected Service")
+	}
+	return nil
 }

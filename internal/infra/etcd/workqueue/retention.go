@@ -3,7 +3,10 @@ package workqueue
 import (
 	"time"
 
+	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/common/remotefetch"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 )
 
@@ -14,7 +17,36 @@ func PrepareCollection(task TaskSnapshot, at time.Time) (Change, error) {
 	if err != nil {
 		return Change{}, err
 	}
-	return taskChange(task, next)
+	change, err := taskChange(task, next)
+	if err != nil {
+		return Change{}, err
+	}
+	// Only the retention owner can remove a released Preview hold. Collection
+	// cannot race directly past the pin even if called outside its normal loop.
+	change.Conditions = append(change.Conditions, keyvalue.Condition{Key: previewRetentionKey(task.Task.ID)})
+	if task.Task.Action == workexecution.ActionDeploy && ids.Validate(ids.KindReleaseGroup, task.Task.TargetID) == nil {
+		change.Conditions = append(change.Conditions, keyvalue.Condition{Key: gitGroupTaskRetentionKey(task.Task.ID)})
+	}
+	// Collection makes a captured Fetch unusable before any input or receipt
+	// deletion. Repeated collection of the same Task must not advance the epoch.
+	if _, eligible := groupFetchRun(task.Task); eligible && task.Task.CollectionStartedAt == nil {
+		change.Mutations, err = gitgroupauthority.AppendMutations(change.Mutations,
+			gitgroupauthority.Environment(task.Task.Scope.EnvironmentID))
+		if err != nil {
+			return Change{}, err
+		}
+	}
+	return change, nil
+}
+
+func groupFetchRun(task workexecution.Task) (string, bool) {
+	if task.Action != workexecution.ActionFetch || task.Actor != workexecution.OperatorActor ||
+		task.Scope.EnvironmentID == "" || task.AcceptedIntent == nil || len(task.After) != 0 ||
+		task.FinishedAt == nil || task.Outcome != workexecution.Succeeded || !task.PublicationComplete {
+		return "", false
+	}
+	_, requestID, err := remotefetch.ParseGitReference(task.TargetName)
+	return requestID, err == nil
 }
 
 const retentionPrefix = root + "retention/"

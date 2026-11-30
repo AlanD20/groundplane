@@ -1081,6 +1081,36 @@ func (e GitDeploymentPhase) Valid() bool {
 	}
 }
 
+// Defines values for GitGroupRunStatusPhase.
+const (
+	GitGroupRunStatusPhaseBuilding  GitGroupRunStatusPhase = "building"
+	GitGroupRunStatusPhaseDeploying GitGroupRunStatusPhase = "deploying"
+	GitGroupRunStatusPhaseDraining  GitGroupRunStatusPhase = "draining"
+	GitGroupRunStatusPhaseEnrolling GitGroupRunStatusPhase = "enrolling"
+	GitGroupRunStatusPhaseFailed    GitGroupRunStatusPhase = "failed"
+	GitGroupRunStatusPhaseSucceeded GitGroupRunStatusPhase = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the GitGroupRunStatusPhase enum.
+func (e GitGroupRunStatusPhase) Valid() bool {
+	switch e {
+	case GitGroupRunStatusPhaseBuilding:
+		return true
+	case GitGroupRunStatusPhaseDeploying:
+		return true
+	case GitGroupRunStatusPhaseDraining:
+		return true
+	case GitGroupRunStatusPhaseEnrolling:
+		return true
+	case GitGroupRunStatusPhaseFailed:
+		return true
+	case GitGroupRunStatusPhaseSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GitHubConnectionScopeKind.
 const (
 	GitHubConnectionScopeKindEnvironment GitHubConnectionScopeKind = "environment"
@@ -1342,6 +1372,123 @@ func (e PreparedSoftwareArtifactComponent) Valid() bool {
 	}
 }
 
+// Defines values for ProjectPreviewCleanupAvailabilityStage.
+const (
+	ProjectPreviewCleanupAvailabilityStageDeleteEnvironment ProjectPreviewCleanupAvailabilityStage = "delete-environment"
+	ProjectPreviewCleanupAvailabilityStageWithdrawHostname  ProjectPreviewCleanupAvailabilityStage = "withdraw-hostname"
+)
+
+// Valid indicates whether the value is a known member of the ProjectPreviewCleanupAvailabilityStage enum.
+func (e ProjectPreviewCleanupAvailabilityStage) Valid() bool {
+	switch e {
+	case ProjectPreviewCleanupAvailabilityStageDeleteEnvironment:
+		return true
+	case ProjectPreviewCleanupAvailabilityStageWithdrawHostname:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectPreviewCleanupReviewStage.
+const (
+	ProjectPreviewCleanupReviewStageDeleteEnvironment ProjectPreviewCleanupReviewStage = "delete-environment"
+	ProjectPreviewCleanupReviewStageWithdrawHostname  ProjectPreviewCleanupReviewStage = "withdraw-hostname"
+)
+
+// Valid indicates whether the value is a known member of the ProjectPreviewCleanupReviewStage enum.
+func (e ProjectPreviewCleanupReviewStage) Valid() bool {
+	switch e {
+	case ProjectPreviewCleanupReviewStageDeleteEnvironment:
+		return true
+	case ProjectPreviewCleanupReviewStageWithdrawHostname:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectPreviewPolicyConnectionScopeKind.
+const (
+	ProjectPreviewPolicyConnectionScopeKindProject ProjectPreviewPolicyConnectionScopeKind = "project"
+	ProjectPreviewPolicyConnectionScopeKindTenant  ProjectPreviewPolicyConnectionScopeKind = "tenant"
+)
+
+// Valid indicates whether the value is a known member of the ProjectPreviewPolicyConnectionScopeKind enum.
+func (e ProjectPreviewPolicyConnectionScopeKind) Valid() bool {
+	switch e {
+	case ProjectPreviewPolicyConnectionScopeKindProject:
+		return true
+	case ProjectPreviewPolicyConnectionScopeKindTenant:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectPreviewPolicyDraftConnectionScopeKind.
+const (
+	ProjectPreviewPolicyDraftConnectionScopeKindProject ProjectPreviewPolicyDraftConnectionScopeKind = "project"
+	ProjectPreviewPolicyDraftConnectionScopeKindTenant  ProjectPreviewPolicyDraftConnectionScopeKind = "tenant"
+)
+
+// Valid indicates whether the value is a known member of the ProjectPreviewPolicyDraftConnectionScopeKind enum.
+func (e ProjectPreviewPolicyDraftConnectionScopeKind) Valid() bool {
+	switch e {
+	case ProjectPreviewPolicyDraftConnectionScopeKindProject:
+		return true
+	case ProjectPreviewPolicyDraftConnectionScopeKindTenant:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectPreviewStatusPhase.
+const (
+	CleanupFailed ProjectPreviewStatusPhase = "cleanup_failed"
+	Closing       ProjectPreviewStatusPhase = "closing"
+	Open          ProjectPreviewStatusPhase = "open"
+	Retired       ProjectPreviewStatusPhase = "retired"
+)
+
+// Valid indicates whether the value is a known member of the ProjectPreviewStatusPhase enum.
+func (e ProjectPreviewStatusPhase) Valid() bool {
+	switch e {
+	case CleanupFailed:
+		return true
+	case Closing:
+		return true
+	case Open:
+		return true
+	case Retired:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectPreviewStatusStageStatus.
+const (
+	ProjectPreviewStatusStageStatusCompleted ProjectPreviewStatusStageStatus = "completed"
+	ProjectPreviewStatusStageStatusFailed    ProjectPreviewStatusStageStatus = "failed"
+	ProjectPreviewStatusStageStatusPending   ProjectPreviewStatusStageStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the ProjectPreviewStatusStageStatus enum.
+func (e ProjectPreviewStatusStageStatus) Valid() bool {
+	switch e {
+	case ProjectPreviewStatusStageStatusCompleted:
+		return true
+	case ProjectPreviewStatusStageStatusFailed:
+		return true
+	case ProjectPreviewStatusStageStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PublicIngressCheckStatus.
 const (
 	PublicIngressCheckStatusBlocked    PublicIngressCheckStatus = "blocked"
@@ -1446,19 +1593,19 @@ func (e RecoveryPointDatabaseFamily) Valid() bool {
 
 // Defines values for RemoteHostState.
 const (
-	Enrolled   RemoteHostState = "enrolled"
-	Enrolling  RemoteHostState = "enrolling"
-	Unenrolled RemoteHostState = "unenrolled"
+	RemoteHostStateEnrolled   RemoteHostState = "enrolled"
+	RemoteHostStateEnrolling  RemoteHostState = "enrolling"
+	RemoteHostStateUnenrolled RemoteHostState = "unenrolled"
 )
 
 // Valid indicates whether the value is a known member of the RemoteHostState enum.
 func (e RemoteHostState) Valid() bool {
 	switch e {
-	case Enrolled:
+	case RemoteHostStateEnrolled:
 		return true
-	case Enrolling:
+	case RemoteHostStateEnrolling:
 		return true
-	case Unenrolled:
+	case RemoteHostStateUnenrolled:
 		return true
 	default:
 		return false
@@ -2773,6 +2920,60 @@ func (e MonitoringShowParamsScope) Valid() bool {
 	}
 }
 
+// Defines values for ProjectPreviewStatusParamsConnectionScopeKind.
+const (
+	ProjectPreviewStatusParamsConnectionScopeKindProject ProjectPreviewStatusParamsConnectionScopeKind = "project"
+	ProjectPreviewStatusParamsConnectionScopeKindTenant  ProjectPreviewStatusParamsConnectionScopeKind = "tenant"
+)
+
+// Valid indicates whether the value is a known member of the ProjectPreviewStatusParamsConnectionScopeKind enum.
+func (e ProjectPreviewStatusParamsConnectionScopeKind) Valid() bool {
+	switch e {
+	case ProjectPreviewStatusParamsConnectionScopeKindProject:
+		return true
+	case ProjectPreviewStatusParamsConnectionScopeKindTenant:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectPreviewReviewCleanupRetryParamsConnectionScopeKind.
+const (
+	ProjectPreviewReviewCleanupRetryParamsConnectionScopeKindProject ProjectPreviewReviewCleanupRetryParamsConnectionScopeKind = "project"
+	ProjectPreviewReviewCleanupRetryParamsConnectionScopeKindTenant  ProjectPreviewReviewCleanupRetryParamsConnectionScopeKind = "tenant"
+)
+
+// Valid indicates whether the value is a known member of the ProjectPreviewReviewCleanupRetryParamsConnectionScopeKind enum.
+func (e ProjectPreviewReviewCleanupRetryParamsConnectionScopeKind) Valid() bool {
+	switch e {
+	case ProjectPreviewReviewCleanupRetryParamsConnectionScopeKindProject:
+		return true
+	case ProjectPreviewReviewCleanupRetryParamsConnectionScopeKindTenant:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectPreviewRetryCleanupParamsConnectionScopeKind.
+const (
+	ProjectPreviewRetryCleanupParamsConnectionScopeKindProject ProjectPreviewRetryCleanupParamsConnectionScopeKind = "project"
+	ProjectPreviewRetryCleanupParamsConnectionScopeKindTenant  ProjectPreviewRetryCleanupParamsConnectionScopeKind = "tenant"
+)
+
+// Valid indicates whether the value is a known member of the ProjectPreviewRetryCleanupParamsConnectionScopeKind enum.
+func (e ProjectPreviewRetryCleanupParamsConnectionScopeKind) Valid() bool {
+	switch e {
+	case ProjectPreviewRetryCleanupParamsConnectionScopeKindProject:
+		return true
+	case ProjectPreviewRetryCleanupParamsConnectionScopeKindTenant:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SoftwareReleasesParamsSelection.
 const (
 	SoftwareReleasesParamsSelectionAgent      SoftwareReleasesParamsSelection = "agent"
@@ -3313,8 +3514,11 @@ type ComponentConfig1Implementation string
 // ComponentConfig2 defines model for ComponentConfig.2.
 type ComponentConfig2 struct {
 	Implementation ComponentConfig2Implementation `json:"implementation"`
-	SecretId       *string                        `json:"secret_id,omitempty"`
-	TokenEntry     *string                        `json:"token_entry,omitempty"`
+
+	// PublicHostnames Exact public DNS hostnames configured in Cloudflare. An empty array declares none.
+	PublicHostnames *[]string `json:"public_hostnames,omitempty"`
+	SecretId        *string   `json:"secret_id,omitempty"`
+	TokenEntry      *string   `json:"token_entry,omitempty"`
 
 	// ZoneIds Ordered selected Environment Zone IDs; the first router Zone is primary.
 	ZoneIds []string `json:"zone_ids"`
@@ -3404,6 +3608,9 @@ type ComponentConfigMutationRequestConfig1Implementation string
 type ComponentConfigMutationRequestConfig2 struct {
 	Credential     ComponentConfigMutationRequest_Config_2_Credential  `json:"credential"`
 	Implementation ComponentConfigMutationRequestConfig2Implementation `json:"implementation"`
+
+	// PublicHostnames Exact public DNS hostnames configured in Cloudflare. An empty array declares none.
+	PublicHostnames *[]string `json:"public_hostnames,omitempty"`
 
 	// ZoneIds Ordered selected Environment Zone IDs; the first router Zone is primary.
 	ZoneIds []string `json:"zone_ids"`
@@ -3545,6 +3752,9 @@ type ComponentEnableRequestConfig1Implementation string
 type ComponentEnableRequestConfig2 struct {
 	Credential     ComponentEnableRequest_Config_2_Credential  `json:"credential"`
 	Implementation ComponentEnableRequestConfig2Implementation `json:"implementation"`
+
+	// PublicHostnames Exact public DNS hostnames configured in Cloudflare. An empty array declares none.
+	PublicHostnames *[]string `json:"public_hostnames,omitempty"`
 
 	// ZoneIds Ordered selected Environment Zone IDs; the first router Zone is primary.
 	ZoneIds []string `json:"zone_ids"`
@@ -4081,14 +4291,17 @@ type EntryCreateRequest struct {
 	After         *[]string                     `json:"after,omitempty"`
 	Encryption    *EntryCreateRequestEncryption `json:"encryption,omitempty"`
 	EnvironmentId string                        `json:"environment_id"`
-	Exposure      *[]string                     `json:"exposure"`
-	Gid           *int64                        `json:"gid,omitempty"`
-	Key           *string                       `json:"key,omitempty"`
-	Path          *string                       `json:"path,omitempty"`
-	Secret        bool                          `json:"secret"`
-	Source        EntrySource                   `json:"source"`
-	Type          string                        `json:"type"`
-	Uid           *int64                        `json:"uid,omitempty"`
+
+	// ExpectedExposureServiceId Require the sole explicit Service exposure to resolve to this stable Service ID.
+	ExpectedExposureServiceId *string     `json:"expected_exposure_service_id,omitempty"`
+	Exposure                  *[]string   `json:"exposure"`
+	Gid                       *int64      `json:"gid,omitempty"`
+	Key                       *string     `json:"key,omitempty"`
+	Path                      *string     `json:"path,omitempty"`
+	Secret                    bool        `json:"secret"`
+	Source                    EntrySource `json:"source"`
+	Type                      string      `json:"type"`
+	Uid                       *int64      `json:"uid,omitempty"`
 }
 
 // EntryCreateRequestEncryption defines model for EntryCreateRequest.Encryption.
@@ -4465,6 +4678,111 @@ type GitDeploymentStartRequest struct {
 	ExpectedCommit *string `json:"expected_commit,omitempty"`
 }
 
+// GitGroupReviewSource defines model for GitGroupReviewSource.
+type GitGroupReviewSource struct {
+	BindingRevision int64  `json:"binding_revision"`
+	Commit          string `json:"commit"`
+	ServiceId       string `json:"service_id"`
+}
+
+// GitGroupReviewedSource defines model for GitGroupReviewedSource.
+type GitGroupReviewedSource struct {
+	Commit    string `json:"commit"`
+	ServiceId string `json:"service_id"`
+}
+
+// GitGroupRunAccepted defines model for GitGroupRunAccepted.
+type GitGroupRunAccepted struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/GitGroupRunAccepted.json
+	Schema        *string `json:"$schema,omitempty"`
+	EnvironmentId string  `json:"environment_id"`
+	GroupId       string  `json:"group_id"`
+	Id            string  `json:"id"`
+}
+
+// GitGroupRunMember defines model for GitGroupRunMember.
+type GitGroupRunMember struct {
+	Commit      *string `json:"commit,omitempty"`
+	FetchTaskId *string `json:"fetch_task_id,omitempty"`
+	GithubUrl   *string `json:"github_url,omitempty"`
+	Phase       *string `json:"phase,omitempty"`
+	RunId       string  `json:"run_id"`
+	ServiceId   string  `json:"service_id"`
+}
+
+// GitGroupRunReview defines model for GitGroupRunReview.
+type GitGroupRunReview struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/GitGroupRunReview.json
+	Schema          *string                 `json:"$schema,omitempty"`
+	DesiredRevision int64                   `json:"desired_revision"`
+	EnvironmentId   string                  `json:"environment_id"`
+	GroupId         string                  `json:"group_id"`
+	GroupRevision   int64                   `json:"group_revision"`
+	ReviewId        string                  `json:"review_id"`
+	Sources         *[]GitGroupReviewSource `json:"sources"`
+}
+
+// GitGroupRunSelection defines model for GitGroupRunSelection.
+type GitGroupRunSelection struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/GitGroupRunSelection.json
+	Schema  *string                    `json:"$schema,omitempty"`
+	Sources *[]GitGroupSourceSelection `json:"sources,omitempty"`
+}
+
+// GitGroupRunStart defines model for GitGroupRunStart.
+type GitGroupRunStart struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/GitGroupRunStart.json
+	Schema   *string                   `json:"$schema,omitempty"`
+	ReviewId string                    `json:"review_id"`
+	Sources  *[]GitGroupReviewedSource `json:"sources"`
+}
+
+// GitGroupRunStatus defines model for GitGroupRunStatus.
+type GitGroupRunStatus struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/GitGroupRunStatus.json
+	Schema        *string                `json:"$schema,omitempty"`
+	CreatedAt     time.Time              `json:"created_at"`
+	Enrolled      int64                  `json:"enrolled"`
+	EnvironmentId string                 `json:"environment_id"`
+	ErrorCode     *string                `json:"error_code,omitempty"`
+	GroupId       string                 `json:"group_id"`
+	Id            string                 `json:"id"`
+	Members       *[]GitGroupRunMember   `json:"members"`
+	NativeTaskId  *string                `json:"native_task_id,omitempty"`
+	Phase         GitGroupRunStatusPhase `json:"phase"`
+	Settled       int64                  `json:"settled"`
+	UpdatedAt     time.Time              `json:"updated_at"`
+}
+
+// GitGroupRunStatusPhase defines model for GitGroupRunStatus.Phase.
+type GitGroupRunStatusPhase string
+
+// GitGroupRunStop defines model for GitGroupRunStop.
+type GitGroupRunStop struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/GitGroupRunStop.json
+	Schema       *string `json:"$schema,omitempty"`
+	Id           string  `json:"id"`
+	NativeTaskId *string `json:"native_task_id,omitempty"`
+}
+
+// GitGroupSourceSelection defines model for GitGroupSourceSelection.
+type GitGroupSourceSelection struct {
+	Commit    *string `json:"commit,omitempty"`
+	ServiceId string  `json:"service_id"`
+}
+
 // GitHubConnection defines model for GitHubConnection.
 type GitHubConnection struct {
 	// Schema A URL to the JSON Schema for this object.
@@ -4569,6 +4887,7 @@ type GitRunnerSelector struct {
 	GroupId   *int64  `json:"group_id,omitempty"`
 	Label     string  `json:"label"`
 	Matching  int64   `json:"matching"`
+	Online    int64   `json:"online"`
 }
 
 // HierarchyDeleteOutputBody defines model for HierarchyDeleteOutputBody.
@@ -5279,6 +5598,181 @@ type ProjectPage struct {
 	NextCursor *string    `json:"next_cursor,omitempty"`
 }
 
+// ProjectPreviewCleanupAvailability defines model for ProjectPreviewCleanupAvailability.
+type ProjectPreviewCleanupAvailability struct {
+	Revision int64                                  `json:"revision"`
+	Stage    ProjectPreviewCleanupAvailabilityStage `json:"stage"`
+}
+
+// ProjectPreviewCleanupAvailabilityStage defines model for ProjectPreviewCleanupAvailability.Stage.
+type ProjectPreviewCleanupAvailabilityStage string
+
+// ProjectPreviewCleanupRetryReceipt defines model for ProjectPreviewCleanupRetryReceipt.
+type ProjectPreviewCleanupRetryReceipt struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/ProjectPreviewCleanupRetryReceipt.json
+	Schema     *string `json:"$schema,omitempty"`
+	Attempt    int64   `json:"attempt"`
+	Generation int64   `json:"generation"`
+}
+
+// ProjectPreviewCleanupRetryRequest defines model for ProjectPreviewCleanupRetryRequest.
+type ProjectPreviewCleanupRetryRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/ProjectPreviewCleanupRetryRequest.json
+	Schema   *string `json:"$schema,omitempty"`
+	ReviewId string  `json:"review_id"`
+}
+
+// ProjectPreviewCleanupReview defines model for ProjectPreviewCleanupReview.
+type ProjectPreviewCleanupReview struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/ProjectPreviewCleanupReview.json
+	Schema       *string                          `json:"$schema,omitempty"`
+	Attempt      int64                            `json:"attempt"`
+	FailedTaskId string                           `json:"failed_task_id"`
+	Generation   int64                            `json:"generation"`
+	ReviewId     string                           `json:"review_id"`
+	Revision     int64                            `json:"revision"`
+	Stage        ProjectPreviewCleanupReviewStage `json:"stage"`
+}
+
+// ProjectPreviewCleanupReviewStage defines model for ProjectPreviewCleanupReview.Stage.
+type ProjectPreviewCleanupReviewStage string
+
+// ProjectPreviewPolicy defines model for ProjectPreviewPolicy.
+type ProjectPreviewPolicy struct {
+	BaseRef              string                                  `json:"base_ref"`
+	BuildContext         string                                  `json:"build_context"`
+	CidrPool             string                                  `json:"cidr_pool"`
+	ConnectionGeneration int64                                   `json:"connection_generation"`
+	ConnectionId         string                                  `json:"connection_id"`
+	ConnectionScopeKind  ProjectPreviewPolicyConnectionScopeKind `json:"connection_scope_kind"`
+	Dockerfile           string                                  `json:"dockerfile"`
+	HostnameSuffix       string                                  `json:"hostname_suffix"`
+	InstallationId       int64                                   `json:"installation_id"`
+	Preset               *ProjectPreviewPreset                   `json:"preset,omitempty"`
+	PresetId             string                                  `json:"preset_id"`
+	Quota                int64                                   `json:"quota"`
+	RepositoryId         int64                                   `json:"repository_id"`
+	RunnerGroup          *string                                 `json:"runner_group,omitempty"`
+	RunnerGroupId        *int64                                  `json:"runner_group_id,omitempty"`
+	RunnerLabel          string                                  `json:"runner_label"`
+	RuntimeSecretNames   *string                                 `json:"runtime_secret_names,omitempty"`
+	WorkflowCommit       string                                  `json:"workflow_commit"`
+	WorkflowId           int64                                   `json:"workflow_id"`
+	WorkflowRef          string                                  `json:"workflow_ref"`
+}
+
+// ProjectPreviewPolicyConnectionScopeKind defines model for ProjectPreviewPolicy.ConnectionScopeKind.
+type ProjectPreviewPolicyConnectionScopeKind string
+
+// ProjectPreviewPolicyApply defines model for ProjectPreviewPolicyApply.
+type ProjectPreviewPolicyApply struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/ProjectPreviewPolicyApply.json
+	Schema   *string                   `json:"$schema,omitempty"`
+	Policy   ProjectPreviewPolicyDraft `json:"policy"`
+	ReviewId string                    `json:"review_id"`
+}
+
+// ProjectPreviewPolicyDraft defines model for ProjectPreviewPolicyDraft.
+type ProjectPreviewPolicyDraft struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/ProjectPreviewPolicyDraft.json
+	Schema              *string                                      `json:"$schema,omitempty"`
+	BaseRef             string                                       `json:"base_ref"`
+	BuildContext        string                                       `json:"build_context"`
+	CidrPool            string                                       `json:"cidr_pool"`
+	ConnectionId        string                                       `json:"connection_id"`
+	ConnectionScopeKind ProjectPreviewPolicyDraftConnectionScopeKind `json:"connection_scope_kind"`
+	Dockerfile          string                                       `json:"dockerfile"`
+	HostnameSuffix      string                                       `json:"hostname_suffix"`
+	Preset              *ProjectPreviewPreset                        `json:"preset,omitempty"`
+	PresetId            *string                                      `json:"preset_id,omitempty"`
+	Quota               int64                                        `json:"quota"`
+	RepositoryId        int64                                        `json:"repository_id"`
+	RunnerGroup         *string                                      `json:"runner_group,omitempty"`
+	RunnerGroupId       *int64                                       `json:"runner_group_id,omitempty"`
+	RunnerLabel         string                                       `json:"runner_label"`
+	RuntimeSecretNames  *string                                      `json:"runtime_secret_names,omitempty"`
+	WorkflowCommit      string                                       `json:"workflow_commit"`
+	WorkflowId          int64                                        `json:"workflow_id"`
+	WorkflowRef         string                                       `json:"workflow_ref"`
+}
+
+// ProjectPreviewPolicyDraftConnectionScopeKind defines model for ProjectPreviewPolicyDraft.ConnectionScopeKind.
+type ProjectPreviewPolicyDraftConnectionScopeKind string
+
+// ProjectPreviewPolicyReview defines model for ProjectPreviewPolicyReview.
+type ProjectPreviewPolicyReview struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/ProjectPreviewPolicyReview.json
+	Schema   *string              `json:"$schema,omitempty"`
+	Policy   ProjectPreviewPolicy `json:"policy"`
+	ReviewId string               `json:"review_id"`
+	Revision int64                `json:"revision"`
+}
+
+// ProjectPreviewPolicyState defines model for ProjectPreviewPolicyState.
+type ProjectPreviewPolicyState struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/ProjectPreviewPolicyState.json
+	Schema   *string               `json:"$schema,omitempty"`
+	Policy   *ProjectPreviewPolicy `json:"policy,omitempty"`
+	Revision int64                 `json:"revision"`
+}
+
+// ProjectPreviewPreset defines model for ProjectPreviewPreset.
+type ProjectPreviewPreset struct {
+	CpuMillicore int64  `json:"cpu_millicore"`
+	HealthPath   string `json:"health_path"`
+	Image        string `json:"image"`
+	MemoryMib    int64  `json:"memory_mib"`
+	Port         int64  `json:"port"`
+}
+
+// ProjectPreviewStatus defines model for ProjectPreviewStatus.
+type ProjectPreviewStatus struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/ProjectPreviewStatus.json
+	Schema            *string                            `json:"$schema,omitempty"`
+	CleanupRetry      *ProjectPreviewCleanupAvailability `json:"cleanup_retry,omitempty"`
+	EnvironmentId     *string                            `json:"environment_id,omitempty"`
+	Generation        int64                              `json:"generation"`
+	HeadSha           string                             `json:"head_sha"`
+	Phase             ProjectPreviewStatusPhase          `json:"phase"`
+	PullRequestNumber int64                              `json:"pull_request_number"`
+	RepositoryId      int64                              `json:"repository_id"`
+	RouteId           *string                            `json:"route_id,omitempty"`
+	ServiceId         *string                            `json:"service_id,omitempty"`
+	Stage             *string                            `json:"stage,omitempty"`
+	StageStatus       *ProjectPreviewStatusStageStatus   `json:"stage_status,omitempty"`
+	Tasks             *[]ProjectPreviewTask              `json:"tasks"`
+	Url               *string                            `json:"url,omitempty"`
+	ZoneId            *string                            `json:"zone_id,omitempty"`
+}
+
+// ProjectPreviewStatusPhase defines model for ProjectPreviewStatus.Phase.
+type ProjectPreviewStatusPhase string
+
+// ProjectPreviewStatusStageStatus defines model for ProjectPreviewStatus.StageStatus.
+type ProjectPreviewStatusStageStatus string
+
+// ProjectPreviewTask defines model for ProjectPreviewTask.
+type ProjectPreviewTask struct {
+	Id    string `json:"id"`
+	Stage string `json:"stage"`
+}
+
 // ProjectRename defines model for ProjectRename.
 type ProjectRename struct {
 	// Schema A URL to the JSON Schema for this object.
@@ -5433,6 +5927,7 @@ type ReleaseDetail struct {
 	CurrentSuccessful        bool                     `json:"current_successful"`
 	Digest                   *string                  `json:"digest,omitempty"`
 	EnvironmentId            string                   `json:"environment_id"`
+	GitProvenance            *ReleaseGitProvenance    `json:"git_provenance,omitempty"`
 	GroupMemberOrdinal       *int32                   `json:"group_member_ordinal,omitempty"`
 	GroupOperationId         *string                  `json:"group_operation_id,omitempty"`
 	Id                       string                   `json:"id"`
@@ -5454,6 +5949,18 @@ type ReleaseDetail struct {
 	State                    string                   `json:"state"`
 	Strategy                 string                   `json:"strategy"`
 	Tag                      string                   `json:"tag"`
+}
+
+// ReleaseGitProvenance defines model for ReleaseGitProvenance.
+type ReleaseGitProvenance struct {
+	Commit       string  `json:"commit"`
+	DeployTaskId string  `json:"deploy_task_id"`
+	FetchTaskId  *string `json:"fetch_task_id,omitempty"`
+	GithubUrl    *string `json:"github_url,omitempty"`
+	GroupId      *string `json:"group_id,omitempty"`
+	GroupRunId   *string `json:"group_run_id,omitempty"`
+	ImageDigest  string  `json:"image_digest"`
+	RunId        string  `json:"run_id"`
 }
 
 // ReleaseGroup defines model for ReleaseGroup.
@@ -7455,6 +7962,16 @@ type EnvironmentCreateParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// GitGroupRunStartParams defines parameters for GitGroupRunStart.
+type GitGroupRunStartParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
+// GitGroupRunStopParams defines parameters for GitGroupRunStop.
+type GitGroupRunStopParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
 // EnvironmentDeleteParams defines parameters for EnvironmentDelete.
 type EnvironmentDeleteParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
@@ -7719,6 +8236,59 @@ type ProjectDeleteParams struct {
 type ProjectEditParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
+
+// ProjectPreviewDisableParams defines parameters for ProjectPreviewDisable.
+type ProjectPreviewDisableParams struct {
+	IfMatch        string `json:"If-Match"`
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
+// ProjectPreviewApplyParams defines parameters for ProjectPreviewApply.
+type ProjectPreviewApplyParams struct {
+	IfMatch        string `json:"If-Match"`
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
+// ProjectPreviewReviewParams defines parameters for ProjectPreviewReview.
+type ProjectPreviewReviewParams struct {
+	IfMatch string `json:"If-Match"`
+}
+
+// ProjectPreviewStatusParams defines parameters for ProjectPreviewStatus.
+type ProjectPreviewStatusParams struct {
+	ConnectionScopeKind ProjectPreviewStatusParamsConnectionScopeKind `form:"connection_scope_kind" json:"connection_scope_kind"`
+	ConnectionId        string                                        `form:"connection_id" json:"connection_id"`
+	InstallationId      int64                                         `form:"installation_id" json:"installation_id"`
+	RepositoryId        int64                                         `form:"repository_id" json:"repository_id"`
+}
+
+// ProjectPreviewStatusParamsConnectionScopeKind defines parameters for ProjectPreviewStatus.
+type ProjectPreviewStatusParamsConnectionScopeKind string
+
+// ProjectPreviewReviewCleanupRetryParams defines parameters for ProjectPreviewReviewCleanupRetry.
+type ProjectPreviewReviewCleanupRetryParams struct {
+	ConnectionScopeKind ProjectPreviewReviewCleanupRetryParamsConnectionScopeKind `form:"connection_scope_kind" json:"connection_scope_kind"`
+	ConnectionId        string                                                    `form:"connection_id" json:"connection_id"`
+	InstallationId      int64                                                     `form:"installation_id" json:"installation_id"`
+	RepositoryId        int64                                                     `form:"repository_id" json:"repository_id"`
+	IfMatch             string                                                    `json:"If-Match"`
+}
+
+// ProjectPreviewReviewCleanupRetryParamsConnectionScopeKind defines parameters for ProjectPreviewReviewCleanupRetry.
+type ProjectPreviewReviewCleanupRetryParamsConnectionScopeKind string
+
+// ProjectPreviewRetryCleanupParams defines parameters for ProjectPreviewRetryCleanup.
+type ProjectPreviewRetryCleanupParams struct {
+	ConnectionScopeKind ProjectPreviewRetryCleanupParamsConnectionScopeKind `form:"connection_scope_kind" json:"connection_scope_kind"`
+	ConnectionId        string                                              `form:"connection_id" json:"connection_id"`
+	InstallationId      int64                                               `form:"installation_id" json:"installation_id"`
+	RepositoryId        int64                                               `form:"repository_id" json:"repository_id"`
+	IfMatch             string                                              `json:"If-Match"`
+	IdempotencyKey      string                                              `json:"Idempotency-Key"`
+}
+
+// ProjectPreviewRetryCleanupParamsConnectionScopeKind defines parameters for ProjectPreviewRetryCleanup.
+type ProjectPreviewRetryCleanupParamsConnectionScopeKind string
 
 // ProjectRenameParams defines parameters for ProjectRename.
 type ProjectRenameParams struct {
@@ -8306,6 +8876,12 @@ type EntryEditJSONRequestBody = EntryEditRequest
 // EnvironmentCreateJSONRequestBody defines body for EnvironmentCreate for application/json ContentType.
 type EnvironmentCreateJSONRequestBody = EnvironmentCreate
 
+// GitGroupRunStartJSONRequestBody defines body for GitGroupRunStart for application/json ContentType.
+type GitGroupRunStartJSONRequestBody = GitGroupRunStart
+
+// GitGroupRunReviewJSONRequestBody defines body for GitGroupRunReview for application/json ContentType.
+type GitGroupRunReviewJSONRequestBody = GitGroupRunSelection
+
 // EnvironmentDeleteJSONRequestBody defines body for EnvironmentDelete for application/json ContentType.
 type EnvironmentDeleteJSONRequestBody = TaskRunAfterRequest
 
@@ -8386,6 +8962,15 @@ type ProjectDeleteJSONRequestBody = TaskRunAfterRequest
 
 // ProjectEditJSONRequestBody defines body for ProjectEdit for application/json ContentType.
 type ProjectEditJSONRequestBody = ProjectEdit
+
+// ProjectPreviewApplyJSONRequestBody defines body for ProjectPreviewApply for application/json ContentType.
+type ProjectPreviewApplyJSONRequestBody = ProjectPreviewPolicyApply
+
+// ProjectPreviewReviewJSONRequestBody defines body for ProjectPreviewReview for application/json ContentType.
+type ProjectPreviewReviewJSONRequestBody = ProjectPreviewPolicyDraft
+
+// ProjectPreviewRetryCleanupJSONRequestBody defines body for ProjectPreviewRetryCleanup for application/json ContentType.
+type ProjectPreviewRetryCleanupJSONRequestBody = ProjectPreviewCleanupRetryRequest
 
 // ProjectRenameJSONRequestBody defines body for ProjectRename for application/json ContentType.
 type ProjectRenameJSONRequestBody = ProjectRename
@@ -9025,6 +9610,13 @@ func (t ComponentConfig2) MarshalJSON() ([]byte, error) {
 		return nil, fmt.Errorf("error marshaling 'implementation': %w", err)
 	}
 
+	if t.PublicHostnames != nil {
+		object["public_hostnames"], err = json.Marshal(t.PublicHostnames)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'public_hostnames': %w", err)
+		}
+	}
+
 	if t.SecretId != nil {
 		object["secret_id"], err = json.Marshal(t.SecretId)
 		if err != nil {
@@ -9064,6 +9656,13 @@ func (t *ComponentConfig2) UnmarshalJSON(b []byte) error {
 		err = json.Unmarshal(raw, &t.Implementation)
 		if err != nil {
 			return fmt.Errorf("error reading 'implementation': %w", err)
+		}
+	}
+
+	if raw, found := object["public_hostnames"]; found {
+		err = json.Unmarshal(raw, &t.PublicHostnames)
+		if err != nil {
+			return fmt.Errorf("error reading 'public_hostnames': %w", err)
 		}
 	}
 
@@ -10462,6 +11061,44 @@ type ClientInterface interface {
 	// Corresponds with POST /environments (the `EnvironmentCreate` operationId).
 	EnvironmentCreate(ctx context.Context, params *EnvironmentCreateParams, body EnvironmentCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GitGroupRunStartWithBody Start a reviewed Git run for a Release Group
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs (the `GitGroupRunStart` operationId).
+	GitGroupRunStartWithBody(ctx context.Context, environmentId string, id string, params *GitGroupRunStartParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GitGroupRunStart Start a reviewed Git run for a Release Group
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs (the `GitGroupRunStart` operationId).
+	GitGroupRunStart(ctx context.Context, environmentId string, id string, params *GitGroupRunStartParams, body GitGroupRunStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GitGroupRunReviewWithBody Review ordered Git sources for a Release Group
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs/review (the `GitGroupRunReview` operationId).
+	GitGroupRunReviewWithBody(ctx context.Context, environmentId string, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GitGroupRunReview Review ordered Git sources for a Release Group
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs/review (the `GitGroupRunReview` operationId).
+	GitGroupRunReview(ctx context.Context, environmentId string, id string, body GitGroupRunReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GitGroupRunShow Show a Release Group Git run and its native Task
+	//
+	// Corresponds with GET /environments/{environment_id}/release-groups/{id}/git-runs/{run} (the `GitGroupRunShow` operationId).
+	GitGroupRunShow(ctx context.Context, environmentId string, id string, run string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GitGroupRunStop Stop Git preparation or identify the accepted native Release Group Task
+	//
+	// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs/{run}/stop (the `GitGroupRunStop` operationId).
+	GitGroupRunStop(ctx context.Context, environmentId string, id string, run string, params *GitGroupRunStopParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// EnvironmentDeleteWithBody Delete a Environment
 	//
 	// Takes any type of body and a specified content type.
@@ -10940,6 +11577,68 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /projects/{id} (the `ProjectEdit` operationId).
 	ProjectEdit(ctx context.Context, id string, params *ProjectEditParams, body ProjectEditJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProjectPreviewDisable Disable new pull-request preview effects
+	//
+	// Corresponds with DELETE /projects/{id}/preview/policy (the `ProjectPreviewDisable` operationId).
+	ProjectPreviewDisable(ctx context.Context, id string, params *ProjectPreviewDisableParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProjectPreviewPolicy Show the Project's pull-request preview policy
+	//
+	// Corresponds with GET /projects/{id}/preview/policy (the `ProjectPreviewPolicy` operationId).
+	ProjectPreviewPolicy(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProjectPreviewApplyWithBody Apply the exact reviewed preview policy
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /projects/{id}/preview/policy (the `ProjectPreviewApply` operationId).
+	ProjectPreviewApplyWithBody(ctx context.Context, id string, params *ProjectPreviewApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProjectPreviewApply Apply the exact reviewed preview policy
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /projects/{id}/preview/policy (the `ProjectPreviewApply` operationId).
+	ProjectPreviewApply(ctx context.Context, id string, params *ProjectPreviewApplyParams, body ProjectPreviewApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProjectPreviewReviewWithBody Review a proposed preview policy without saving it
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /projects/{id}/preview/policy/review (the `ProjectPreviewReview` operationId).
+	ProjectPreviewReviewWithBody(ctx context.Context, id string, params *ProjectPreviewReviewParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProjectPreviewReview Review a proposed preview policy without saving it
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /projects/{id}/preview/policy/review (the `ProjectPreviewReview` operationId).
+	ProjectPreviewReview(ctx context.Context, id string, params *ProjectPreviewReviewParams, body ProjectPreviewReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProjectPreviewStatus Show status for a scoped pull-request preview
+	//
+	// Corresponds with GET /projects/{id}/preview/pull-requests/{number} (the `ProjectPreviewStatus` operationId).
+	ProjectPreviewStatus(ctx context.Context, id string, number int64, params *ProjectPreviewStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProjectPreviewReviewCleanupRetry Review replacement of a settled preview cleanup
+	//
+	// Corresponds with GET /projects/{id}/preview/pull-requests/{number}/cleanup-retry (the `ProjectPreviewReviewCleanupRetry` operationId).
+	ProjectPreviewReviewCleanupRetry(ctx context.Context, id string, number int64, params *ProjectPreviewReviewCleanupRetryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProjectPreviewRetryCleanupWithBody Retry the exact reviewed preview cleanup
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /projects/{id}/preview/pull-requests/{number}/cleanup-retry (the `ProjectPreviewRetryCleanup` operationId).
+	ProjectPreviewRetryCleanupWithBody(ctx context.Context, id string, number int64, params *ProjectPreviewRetryCleanupParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProjectPreviewRetryCleanup Retry the exact reviewed preview cleanup
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /projects/{id}/preview/pull-requests/{number}/cleanup-retry (the `ProjectPreviewRetryCleanup` operationId).
+	ProjectPreviewRetryCleanup(ctx context.Context, id string, number int64, params *ProjectPreviewRetryCleanupParams, body ProjectPreviewRetryCleanupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ProjectRenameWithBody Rename a project slug
 	//
@@ -13321,6 +14020,104 @@ func (c *Client) EnvironmentCreate(ctx context.Context, params *EnvironmentCreat
 	return c.Client.Do(req)
 }
 
+// GitGroupRunStartWithBody Start a reviewed Git run for a Release Group
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs (the `GitGroupRunStart` operationId).
+func (c *Client) GitGroupRunStartWithBody(ctx context.Context, environmentId string, id string, params *GitGroupRunStartParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGitGroupRunStartRequestWithBody(c.Server, environmentId, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GitGroupRunStart Start a reviewed Git run for a Release Group
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs (the `GitGroupRunStart` operationId).
+func (c *Client) GitGroupRunStart(ctx context.Context, environmentId string, id string, params *GitGroupRunStartParams, body GitGroupRunStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGitGroupRunStartRequest(c.Server, environmentId, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GitGroupRunReviewWithBody Review ordered Git sources for a Release Group
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs/review (the `GitGroupRunReview` operationId).
+func (c *Client) GitGroupRunReviewWithBody(ctx context.Context, environmentId string, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGitGroupRunReviewRequestWithBody(c.Server, environmentId, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GitGroupRunReview Review ordered Git sources for a Release Group
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs/review (the `GitGroupRunReview` operationId).
+func (c *Client) GitGroupRunReview(ctx context.Context, environmentId string, id string, body GitGroupRunReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGitGroupRunReviewRequest(c.Server, environmentId, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GitGroupRunShow Show a Release Group Git run and its native Task
+//
+// Corresponds with GET /environments/{environment_id}/release-groups/{id}/git-runs/{run} (the `GitGroupRunShow` operationId).
+func (c *Client) GitGroupRunShow(ctx context.Context, environmentId string, id string, run string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGitGroupRunShowRequest(c.Server, environmentId, id, run)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GitGroupRunStop Stop Git preparation or identify the accepted native Release Group Task
+//
+// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs/{run}/stop (the `GitGroupRunStop` operationId).
+func (c *Client) GitGroupRunStop(ctx context.Context, environmentId string, id string, run string, params *GitGroupRunStopParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGitGroupRunStopRequest(c.Server, environmentId, id, run, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // EnvironmentDeleteWithBody Delete a Environment
 //
 // Takes any type of body and a specified content type.
@@ -14540,6 +15337,168 @@ func (c *Client) ProjectEditWithBody(ctx context.Context, id string, params *Pro
 // Corresponds with PATCH /projects/{id} (the `ProjectEdit` operationId).
 func (c *Client) ProjectEdit(ctx context.Context, id string, params *ProjectEditParams, body ProjectEditJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewProjectEditRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ProjectPreviewDisable Disable new pull-request preview effects
+//
+// Corresponds with DELETE /projects/{id}/preview/policy (the `ProjectPreviewDisable` operationId).
+func (c *Client) ProjectPreviewDisable(ctx context.Context, id string, params *ProjectPreviewDisableParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProjectPreviewDisableRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ProjectPreviewPolicy Show the Project's pull-request preview policy
+//
+// Corresponds with GET /projects/{id}/preview/policy (the `ProjectPreviewPolicy` operationId).
+func (c *Client) ProjectPreviewPolicy(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProjectPreviewPolicyRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ProjectPreviewApplyWithBody Apply the exact reviewed preview policy
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /projects/{id}/preview/policy (the `ProjectPreviewApply` operationId).
+func (c *Client) ProjectPreviewApplyWithBody(ctx context.Context, id string, params *ProjectPreviewApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProjectPreviewApplyRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ProjectPreviewApply Apply the exact reviewed preview policy
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /projects/{id}/preview/policy (the `ProjectPreviewApply` operationId).
+func (c *Client) ProjectPreviewApply(ctx context.Context, id string, params *ProjectPreviewApplyParams, body ProjectPreviewApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProjectPreviewApplyRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ProjectPreviewReviewWithBody Review a proposed preview policy without saving it
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /projects/{id}/preview/policy/review (the `ProjectPreviewReview` operationId).
+func (c *Client) ProjectPreviewReviewWithBody(ctx context.Context, id string, params *ProjectPreviewReviewParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProjectPreviewReviewRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ProjectPreviewReview Review a proposed preview policy without saving it
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /projects/{id}/preview/policy/review (the `ProjectPreviewReview` operationId).
+func (c *Client) ProjectPreviewReview(ctx context.Context, id string, params *ProjectPreviewReviewParams, body ProjectPreviewReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProjectPreviewReviewRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ProjectPreviewStatus Show status for a scoped pull-request preview
+//
+// Corresponds with GET /projects/{id}/preview/pull-requests/{number} (the `ProjectPreviewStatus` operationId).
+func (c *Client) ProjectPreviewStatus(ctx context.Context, id string, number int64, params *ProjectPreviewStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProjectPreviewStatusRequest(c.Server, id, number, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ProjectPreviewReviewCleanupRetry Review replacement of a settled preview cleanup
+//
+// Corresponds with GET /projects/{id}/preview/pull-requests/{number}/cleanup-retry (the `ProjectPreviewReviewCleanupRetry` operationId).
+func (c *Client) ProjectPreviewReviewCleanupRetry(ctx context.Context, id string, number int64, params *ProjectPreviewReviewCleanupRetryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProjectPreviewReviewCleanupRetryRequest(c.Server, id, number, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ProjectPreviewRetryCleanupWithBody Retry the exact reviewed preview cleanup
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /projects/{id}/preview/pull-requests/{number}/cleanup-retry (the `ProjectPreviewRetryCleanup` operationId).
+func (c *Client) ProjectPreviewRetryCleanupWithBody(ctx context.Context, id string, number int64, params *ProjectPreviewRetryCleanupParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProjectPreviewRetryCleanupRequestWithBody(c.Server, id, number, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ProjectPreviewRetryCleanup Retry the exact reviewed preview cleanup
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /projects/{id}/preview/pull-requests/{number}/cleanup-retry (the `ProjectPreviewRetryCleanup` operationId).
+func (c *Client) ProjectPreviewRetryCleanup(ctx context.Context, id string, number int64, params *ProjectPreviewRetryCleanupParams, body ProjectPreviewRetryCleanupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProjectPreviewRetryCleanupRequest(c.Server, id, number, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -20328,6 +21287,236 @@ func NewEnvironmentCreateRequestWithBody(server string, params *EnvironmentCreat
 	return req, nil
 }
 
+// NewGitGroupRunStartRequest calls the generic GitGroupRunStart builder with application/json body
+func NewGitGroupRunStartRequest(server string, environmentId string, id string, params *GitGroupRunStartParams, body GitGroupRunStartJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewGitGroupRunStartRequestWithBody(server, environmentId, id, params, "application/json", bodyReader)
+}
+
+// NewGitGroupRunStartRequestWithBody constructs an http.Request for the GitGroupRunStart method, with any body, and a specified content type
+func NewGitGroupRunStartRequestWithBody(server string, environmentId string, id string, params *GitGroupRunStartParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "environment_id", environmentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/environments/%s/release-groups/%s/git-runs", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGitGroupRunReviewRequest calls the generic GitGroupRunReview builder with application/json body
+func NewGitGroupRunReviewRequest(server string, environmentId string, id string, body GitGroupRunReviewJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewGitGroupRunReviewRequestWithBody(server, environmentId, id, "application/json", bodyReader)
+}
+
+// NewGitGroupRunReviewRequestWithBody constructs an http.Request for the GitGroupRunReview method, with any body, and a specified content type
+func NewGitGroupRunReviewRequestWithBody(server string, environmentId string, id string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "environment_id", environmentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/environments/%s/release-groups/%s/git-runs/review", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGitGroupRunShowRequest constructs an http.Request for the GitGroupRunShow method
+func NewGitGroupRunShowRequest(server string, environmentId string, id string, run string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "environment_id", environmentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "run", run, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/environments/%s/release-groups/%s/git-runs/%s", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGitGroupRunStopRequest constructs an http.Request for the GitGroupRunStop method
+func NewGitGroupRunStopRequest(server string, environmentId string, id string, run string, params *GitGroupRunStopParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "environment_id", environmentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "run", run, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/environments/%s/release-groups/%s/git-runs/%s/stop", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
 // NewEnvironmentDeleteRequest calls the generic EnvironmentDelete builder with application/json body
 func NewEnvironmentDeleteRequest(server string, id string, params *EnvironmentDeleteParams, body EnvironmentDeleteJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -23343,6 +24532,537 @@ func NewProjectEditRequestWithBody(server string, id string, params *ProjectEdit
 		}
 
 		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewProjectPreviewDisableRequest constructs an http.Request for the ProjectPreviewDisable method
+func NewProjectPreviewDisableRequest(server string, id string, params *ProjectPreviewDisableParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/projects/%s/preview/policy", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam1)
+
+	}
+
+	return req, nil
+}
+
+// NewProjectPreviewPolicyRequest constructs an http.Request for the ProjectPreviewPolicy method
+func NewProjectPreviewPolicyRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/projects/%s/preview/policy", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewProjectPreviewApplyRequest calls the generic ProjectPreviewApply builder with application/json body
+func NewProjectPreviewApplyRequest(server string, id string, params *ProjectPreviewApplyParams, body ProjectPreviewApplyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewProjectPreviewApplyRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewProjectPreviewApplyRequestWithBody constructs an http.Request for the ProjectPreviewApply method, with any body, and a specified content type
+func NewProjectPreviewApplyRequestWithBody(server string, id string, params *ProjectPreviewApplyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/projects/%s/preview/policy", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam1)
+
+	}
+
+	return req, nil
+}
+
+// NewProjectPreviewReviewRequest calls the generic ProjectPreviewReview builder with application/json body
+func NewProjectPreviewReviewRequest(server string, id string, params *ProjectPreviewReviewParams, body ProjectPreviewReviewJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewProjectPreviewReviewRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewProjectPreviewReviewRequestWithBody constructs an http.Request for the ProjectPreviewReview method, with any body, and a specified content type
+func NewProjectPreviewReviewRequestWithBody(server string, id string, params *ProjectPreviewReviewParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/projects/%s/preview/policy/review", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewProjectPreviewStatusRequest constructs an http.Request for the ProjectPreviewStatus method
+func NewProjectPreviewStatusRequest(server string, id string, number int64, params *ProjectPreviewStatusParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/projects/%s/preview/pull-requests/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "connection_scope_kind", params.ConnectionScopeKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "connection_id", params.ConnectionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "installation_id", params.InstallationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "repository_id", params.RepositoryId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewProjectPreviewReviewCleanupRetryRequest constructs an http.Request for the ProjectPreviewReviewCleanupRetry method
+func NewProjectPreviewReviewCleanupRetryRequest(server string, id string, number int64, params *ProjectPreviewReviewCleanupRetryParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/projects/%s/preview/pull-requests/%s/cleanup-retry", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "connection_scope_kind", params.ConnectionScopeKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "connection_id", params.ConnectionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "installation_id", params.InstallationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "repository_id", params.RepositoryId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewProjectPreviewRetryCleanupRequest calls the generic ProjectPreviewRetryCleanup builder with application/json body
+func NewProjectPreviewRetryCleanupRequest(server string, id string, number int64, params *ProjectPreviewRetryCleanupParams, body ProjectPreviewRetryCleanupJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewProjectPreviewRetryCleanupRequestWithBody(server, id, number, params, "application/json", bodyReader)
+}
+
+// NewProjectPreviewRetryCleanupRequestWithBody constructs an http.Request for the ProjectPreviewRetryCleanup method, with any body, and a specified content type
+func NewProjectPreviewRetryCleanupRequestWithBody(server string, id string, number int64, params *ProjectPreviewRetryCleanupParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/projects/%s/preview/pull-requests/%s/cleanup-retry", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "connection_scope_kind", params.ConnectionScopeKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "connection_id", params.ConnectionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "installation_id", params.InstallationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "repository_id", params.RepositoryId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam1)
 
 	}
 
@@ -30385,6 +32105,48 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /environments (the `EnvironmentCreate` operationId).
 	EnvironmentCreateWithResponse(ctx context.Context, params *EnvironmentCreateParams, body EnvironmentCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*EnvironmentCreateResponse, error)
 
+	// GitGroupRunStartWithBodyWithResponse Start a reviewed Git run for a Release Group
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs (the `GitGroupRunStart` operationId).
+	GitGroupRunStartWithBodyWithResponse(ctx context.Context, environmentId string, id string, params *GitGroupRunStartParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GitGroupRunStartResponse, error)
+
+	// GitGroupRunStartWithResponse Start a reviewed Git run for a Release Group
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs (the `GitGroupRunStart` operationId).
+	GitGroupRunStartWithResponse(ctx context.Context, environmentId string, id string, params *GitGroupRunStartParams, body GitGroupRunStartJSONRequestBody, reqEditors ...RequestEditorFn) (*GitGroupRunStartResponse, error)
+
+	// GitGroupRunReviewWithBodyWithResponse Review ordered Git sources for a Release Group
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs/review (the `GitGroupRunReview` operationId).
+	GitGroupRunReviewWithBodyWithResponse(ctx context.Context, environmentId string, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GitGroupRunReviewResponse, error)
+
+	// GitGroupRunReviewWithResponse Review ordered Git sources for a Release Group
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs/review (the `GitGroupRunReview` operationId).
+	GitGroupRunReviewWithResponse(ctx context.Context, environmentId string, id string, body GitGroupRunReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*GitGroupRunReviewResponse, error)
+
+	// GitGroupRunShowWithResponse Show a Release Group Git run and its native Task
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /environments/{environment_id}/release-groups/{id}/git-runs/{run} (the `GitGroupRunShow` operationId).
+	GitGroupRunShowWithResponse(ctx context.Context, environmentId string, id string, run string, reqEditors ...RequestEditorFn) (*GitGroupRunShowResponse, error)
+
+	// GitGroupRunStopWithResponse Stop Git preparation or identify the accepted native Release Group Task
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs/{run}/stop (the `GitGroupRunStop` operationId).
+	GitGroupRunStopWithResponse(ctx context.Context, environmentId string, id string, run string, params *GitGroupRunStopParams, reqEditors ...RequestEditorFn) (*GitGroupRunStopResponse, error)
+
 	// EnvironmentDeleteWithBodyWithResponse Delete a Environment
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -30909,6 +32671,76 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /projects/{id} (the `ProjectEdit` operationId).
 	ProjectEditWithResponse(ctx context.Context, id string, params *ProjectEditParams, body ProjectEditJSONRequestBody, reqEditors ...RequestEditorFn) (*ProjectEditResponse, error)
+
+	// ProjectPreviewDisableWithResponse Disable new pull-request preview effects
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /projects/{id}/preview/policy (the `ProjectPreviewDisable` operationId).
+	ProjectPreviewDisableWithResponse(ctx context.Context, id string, params *ProjectPreviewDisableParams, reqEditors ...RequestEditorFn) (*ProjectPreviewDisableResponse, error)
+
+	// ProjectPreviewPolicyWithResponse Show the Project's pull-request preview policy
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /projects/{id}/preview/policy (the `ProjectPreviewPolicy` operationId).
+	ProjectPreviewPolicyWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*ProjectPreviewPolicyResponse, error)
+
+	// ProjectPreviewApplyWithBodyWithResponse Apply the exact reviewed preview policy
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /projects/{id}/preview/policy (the `ProjectPreviewApply` operationId).
+	ProjectPreviewApplyWithBodyWithResponse(ctx context.Context, id string, params *ProjectPreviewApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ProjectPreviewApplyResponse, error)
+
+	// ProjectPreviewApplyWithResponse Apply the exact reviewed preview policy
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /projects/{id}/preview/policy (the `ProjectPreviewApply` operationId).
+	ProjectPreviewApplyWithResponse(ctx context.Context, id string, params *ProjectPreviewApplyParams, body ProjectPreviewApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*ProjectPreviewApplyResponse, error)
+
+	// ProjectPreviewReviewWithBodyWithResponse Review a proposed preview policy without saving it
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{id}/preview/policy/review (the `ProjectPreviewReview` operationId).
+	ProjectPreviewReviewWithBodyWithResponse(ctx context.Context, id string, params *ProjectPreviewReviewParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ProjectPreviewReviewResponse, error)
+
+	// ProjectPreviewReviewWithResponse Review a proposed preview policy without saving it
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{id}/preview/policy/review (the `ProjectPreviewReview` operationId).
+	ProjectPreviewReviewWithResponse(ctx context.Context, id string, params *ProjectPreviewReviewParams, body ProjectPreviewReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*ProjectPreviewReviewResponse, error)
+
+	// ProjectPreviewStatusWithResponse Show status for a scoped pull-request preview
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /projects/{id}/preview/pull-requests/{number} (the `ProjectPreviewStatus` operationId).
+	ProjectPreviewStatusWithResponse(ctx context.Context, id string, number int64, params *ProjectPreviewStatusParams, reqEditors ...RequestEditorFn) (*ProjectPreviewStatusResponse, error)
+
+	// ProjectPreviewReviewCleanupRetryWithResponse Review replacement of a settled preview cleanup
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /projects/{id}/preview/pull-requests/{number}/cleanup-retry (the `ProjectPreviewReviewCleanupRetry` operationId).
+	ProjectPreviewReviewCleanupRetryWithResponse(ctx context.Context, id string, number int64, params *ProjectPreviewReviewCleanupRetryParams, reqEditors ...RequestEditorFn) (*ProjectPreviewReviewCleanupRetryResponse, error)
+
+	// ProjectPreviewRetryCleanupWithBodyWithResponse Retry the exact reviewed preview cleanup
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{id}/preview/pull-requests/{number}/cleanup-retry (the `ProjectPreviewRetryCleanup` operationId).
+	ProjectPreviewRetryCleanupWithBodyWithResponse(ctx context.Context, id string, number int64, params *ProjectPreviewRetryCleanupParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ProjectPreviewRetryCleanupResponse, error)
+
+	// ProjectPreviewRetryCleanupWithResponse Retry the exact reviewed preview cleanup
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /projects/{id}/preview/pull-requests/{number}/cleanup-retry (the `ProjectPreviewRetryCleanup` operationId).
+	ProjectPreviewRetryCleanupWithResponse(ctx context.Context, id string, number int64, params *ProjectPreviewRetryCleanupParams, body ProjectPreviewRetryCleanupJSONRequestBody, reqEditors ...RequestEditorFn) (*ProjectPreviewRetryCleanupResponse, error)
 
 	// ProjectRenameWithBodyWithResponse Rename a project slug
 	//
@@ -34773,6 +36605,254 @@ func (r EnvironmentCreateResponse) ContentType() string {
 	return ""
 }
 
+type GitGroupRunStartResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *GitGroupRunAccepted
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r GitGroupRunStartResponse) GetJSON202() *GitGroupRunAccepted {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GitGroupRunStartResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GitGroupRunStartResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GitGroupRunStartResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GitGroupRunStartResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GitGroupRunStartResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GitGroupRunStartResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GitGroupRunStartResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GitGroupRunReviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GitGroupRunReview
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GitGroupRunReviewResponse) GetJSON200() *GitGroupRunReview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GitGroupRunReviewResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GitGroupRunReviewResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GitGroupRunReviewResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GitGroupRunReviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GitGroupRunReviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GitGroupRunReviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GitGroupRunReviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GitGroupRunShowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GitGroupRunStatus
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GitGroupRunShowResponse) GetJSON200() *GitGroupRunStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GitGroupRunShowResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GitGroupRunShowResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GitGroupRunShowResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GitGroupRunShowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GitGroupRunShowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GitGroupRunShowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GitGroupRunShowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GitGroupRunStopResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GitGroupRunStop
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GitGroupRunStopResponse) GetJSON200() *GitGroupRunStop {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GitGroupRunStopResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GitGroupRunStopResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GitGroupRunStopResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GitGroupRunStopResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GitGroupRunStopResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GitGroupRunStopResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GitGroupRunStopResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type EnvironmentDeleteResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -37499,6 +39579,384 @@ func (r ProjectEditResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ProjectEditResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ProjectPreviewDisableResponse200Headers the declared response headers of an HTTP 200 response for ProjectPreviewDisable
+type ProjectPreviewDisableResponse200Headers struct {
+	ContentType *string
+}
+
+type ProjectPreviewDisableResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProjectPreviewPolicyState
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ProjectPreviewDisableResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ProjectPreviewDisableResponse) GetJSON200() *ProjectPreviewPolicyState {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ProjectPreviewDisableResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ProjectPreviewDisableResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ProjectPreviewDisableResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ProjectPreviewDisableResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ProjectPreviewDisableResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ProjectPreviewPolicyResponse200Headers the declared response headers of an HTTP 200 response for ProjectPreviewPolicy
+type ProjectPreviewPolicyResponse200Headers struct {
+	ETag *string
+}
+
+type ProjectPreviewPolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProjectPreviewPolicyState
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ProjectPreviewPolicyResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ProjectPreviewPolicyResponse) GetJSON200() *ProjectPreviewPolicyState {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ProjectPreviewPolicyResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ProjectPreviewPolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ProjectPreviewPolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ProjectPreviewPolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ProjectPreviewPolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ProjectPreviewApplyResponse200Headers the declared response headers of an HTTP 200 response for ProjectPreviewApply
+type ProjectPreviewApplyResponse200Headers struct {
+	ContentType *string
+}
+
+type ProjectPreviewApplyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProjectPreviewPolicyState
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ProjectPreviewApplyResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ProjectPreviewApplyResponse) GetJSON200() *ProjectPreviewPolicyState {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ProjectPreviewApplyResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ProjectPreviewApplyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ProjectPreviewApplyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ProjectPreviewApplyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ProjectPreviewApplyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ProjectPreviewReviewResponse200Headers the declared response headers of an HTTP 200 response for ProjectPreviewReview
+type ProjectPreviewReviewResponse200Headers struct {
+	ETag *string
+}
+
+type ProjectPreviewReviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProjectPreviewPolicyReview
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ProjectPreviewReviewResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ProjectPreviewReviewResponse) GetJSON200() *ProjectPreviewPolicyReview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ProjectPreviewReviewResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ProjectPreviewReviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ProjectPreviewReviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ProjectPreviewReviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ProjectPreviewReviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ProjectPreviewStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProjectPreviewStatus
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ProjectPreviewStatusResponse) GetJSON200() *ProjectPreviewStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ProjectPreviewStatusResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ProjectPreviewStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ProjectPreviewStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ProjectPreviewStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ProjectPreviewStatusResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ProjectPreviewReviewCleanupRetryResponse200Headers the declared response headers of an HTTP 200 response for ProjectPreviewReviewCleanupRetry
+type ProjectPreviewReviewCleanupRetryResponse200Headers struct {
+	ETag *string
+}
+
+type ProjectPreviewReviewCleanupRetryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProjectPreviewCleanupReview
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ProjectPreviewReviewCleanupRetryResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ProjectPreviewReviewCleanupRetryResponse) GetJSON200() *ProjectPreviewCleanupReview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ProjectPreviewReviewCleanupRetryResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ProjectPreviewReviewCleanupRetryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ProjectPreviewReviewCleanupRetryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ProjectPreviewReviewCleanupRetryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ProjectPreviewReviewCleanupRetryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ProjectPreviewRetryCleanupResponse200Headers the declared response headers of an HTTP 200 response for ProjectPreviewRetryCleanup
+type ProjectPreviewRetryCleanupResponse200Headers struct {
+	ContentType *string
+}
+
+type ProjectPreviewRetryCleanupResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProjectPreviewCleanupRetryReceipt
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ProjectPreviewRetryCleanupResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ProjectPreviewRetryCleanupResponse) GetJSON200() *ProjectPreviewCleanupRetryReceipt {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ProjectPreviewRetryCleanupResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ProjectPreviewRetryCleanupResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ProjectPreviewRetryCleanupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ProjectPreviewRetryCleanupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ProjectPreviewRetryCleanupResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -44288,6 +46746,84 @@ func (c *ClientWithResponses) EnvironmentCreateWithResponse(ctx context.Context,
 	return ParseEnvironmentCreateResponse(rsp)
 }
 
+// GitGroupRunStartWithBodyWithResponse Start a reviewed Git run for a Release Group
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs (the `GitGroupRunStart` operationId).
+func (c *ClientWithResponses) GitGroupRunStartWithBodyWithResponse(ctx context.Context, environmentId string, id string, params *GitGroupRunStartParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GitGroupRunStartResponse, error) {
+	rsp, err := c.GitGroupRunStartWithBody(ctx, environmentId, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGitGroupRunStartResponse(rsp)
+}
+
+// GitGroupRunStartWithResponse Start a reviewed Git run for a Release Group
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs (the `GitGroupRunStart` operationId).
+func (c *ClientWithResponses) GitGroupRunStartWithResponse(ctx context.Context, environmentId string, id string, params *GitGroupRunStartParams, body GitGroupRunStartJSONRequestBody, reqEditors ...RequestEditorFn) (*GitGroupRunStartResponse, error) {
+	rsp, err := c.GitGroupRunStart(ctx, environmentId, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGitGroupRunStartResponse(rsp)
+}
+
+// GitGroupRunReviewWithBodyWithResponse Review ordered Git sources for a Release Group
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs/review (the `GitGroupRunReview` operationId).
+func (c *ClientWithResponses) GitGroupRunReviewWithBodyWithResponse(ctx context.Context, environmentId string, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GitGroupRunReviewResponse, error) {
+	rsp, err := c.GitGroupRunReviewWithBody(ctx, environmentId, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGitGroupRunReviewResponse(rsp)
+}
+
+// GitGroupRunReviewWithResponse Review ordered Git sources for a Release Group
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs/review (the `GitGroupRunReview` operationId).
+func (c *ClientWithResponses) GitGroupRunReviewWithResponse(ctx context.Context, environmentId string, id string, body GitGroupRunReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*GitGroupRunReviewResponse, error) {
+	rsp, err := c.GitGroupRunReview(ctx, environmentId, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGitGroupRunReviewResponse(rsp)
+}
+
+// GitGroupRunShowWithResponse Show a Release Group Git run and its native Task
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /environments/{environment_id}/release-groups/{id}/git-runs/{run} (the `GitGroupRunShow` operationId).
+func (c *ClientWithResponses) GitGroupRunShowWithResponse(ctx context.Context, environmentId string, id string, run string, reqEditors ...RequestEditorFn) (*GitGroupRunShowResponse, error) {
+	rsp, err := c.GitGroupRunShow(ctx, environmentId, id, run, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGitGroupRunShowResponse(rsp)
+}
+
+// GitGroupRunStopWithResponse Stop Git preparation or identify the accepted native Release Group Task
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /environments/{environment_id}/release-groups/{id}/git-runs/{run}/stop (the `GitGroupRunStop` operationId).
+func (c *ClientWithResponses) GitGroupRunStopWithResponse(ctx context.Context, environmentId string, id string, run string, params *GitGroupRunStopParams, reqEditors ...RequestEditorFn) (*GitGroupRunStopResponse, error) {
+	rsp, err := c.GitGroupRunStop(ctx, environmentId, id, run, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGitGroupRunStopResponse(rsp)
+}
+
 // EnvironmentDeleteWithBodyWithResponse Delete a Environment
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -45261,6 +47797,136 @@ func (c *ClientWithResponses) ProjectEditWithResponse(ctx context.Context, id st
 		return nil, err
 	}
 	return ParseProjectEditResponse(rsp)
+}
+
+// ProjectPreviewDisableWithResponse Disable new pull-request preview effects
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /projects/{id}/preview/policy (the `ProjectPreviewDisable` operationId).
+func (c *ClientWithResponses) ProjectPreviewDisableWithResponse(ctx context.Context, id string, params *ProjectPreviewDisableParams, reqEditors ...RequestEditorFn) (*ProjectPreviewDisableResponse, error) {
+	rsp, err := c.ProjectPreviewDisable(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProjectPreviewDisableResponse(rsp)
+}
+
+// ProjectPreviewPolicyWithResponse Show the Project's pull-request preview policy
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /projects/{id}/preview/policy (the `ProjectPreviewPolicy` operationId).
+func (c *ClientWithResponses) ProjectPreviewPolicyWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*ProjectPreviewPolicyResponse, error) {
+	rsp, err := c.ProjectPreviewPolicy(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProjectPreviewPolicyResponse(rsp)
+}
+
+// ProjectPreviewApplyWithBodyWithResponse Apply the exact reviewed preview policy
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /projects/{id}/preview/policy (the `ProjectPreviewApply` operationId).
+func (c *ClientWithResponses) ProjectPreviewApplyWithBodyWithResponse(ctx context.Context, id string, params *ProjectPreviewApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ProjectPreviewApplyResponse, error) {
+	rsp, err := c.ProjectPreviewApplyWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProjectPreviewApplyResponse(rsp)
+}
+
+// ProjectPreviewApplyWithResponse Apply the exact reviewed preview policy
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /projects/{id}/preview/policy (the `ProjectPreviewApply` operationId).
+func (c *ClientWithResponses) ProjectPreviewApplyWithResponse(ctx context.Context, id string, params *ProjectPreviewApplyParams, body ProjectPreviewApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*ProjectPreviewApplyResponse, error) {
+	rsp, err := c.ProjectPreviewApply(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProjectPreviewApplyResponse(rsp)
+}
+
+// ProjectPreviewReviewWithBodyWithResponse Review a proposed preview policy without saving it
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{id}/preview/policy/review (the `ProjectPreviewReview` operationId).
+func (c *ClientWithResponses) ProjectPreviewReviewWithBodyWithResponse(ctx context.Context, id string, params *ProjectPreviewReviewParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ProjectPreviewReviewResponse, error) {
+	rsp, err := c.ProjectPreviewReviewWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProjectPreviewReviewResponse(rsp)
+}
+
+// ProjectPreviewReviewWithResponse Review a proposed preview policy without saving it
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{id}/preview/policy/review (the `ProjectPreviewReview` operationId).
+func (c *ClientWithResponses) ProjectPreviewReviewWithResponse(ctx context.Context, id string, params *ProjectPreviewReviewParams, body ProjectPreviewReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*ProjectPreviewReviewResponse, error) {
+	rsp, err := c.ProjectPreviewReview(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProjectPreviewReviewResponse(rsp)
+}
+
+// ProjectPreviewStatusWithResponse Show status for a scoped pull-request preview
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /projects/{id}/preview/pull-requests/{number} (the `ProjectPreviewStatus` operationId).
+func (c *ClientWithResponses) ProjectPreviewStatusWithResponse(ctx context.Context, id string, number int64, params *ProjectPreviewStatusParams, reqEditors ...RequestEditorFn) (*ProjectPreviewStatusResponse, error) {
+	rsp, err := c.ProjectPreviewStatus(ctx, id, number, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProjectPreviewStatusResponse(rsp)
+}
+
+// ProjectPreviewReviewCleanupRetryWithResponse Review replacement of a settled preview cleanup
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /projects/{id}/preview/pull-requests/{number}/cleanup-retry (the `ProjectPreviewReviewCleanupRetry` operationId).
+func (c *ClientWithResponses) ProjectPreviewReviewCleanupRetryWithResponse(ctx context.Context, id string, number int64, params *ProjectPreviewReviewCleanupRetryParams, reqEditors ...RequestEditorFn) (*ProjectPreviewReviewCleanupRetryResponse, error) {
+	rsp, err := c.ProjectPreviewReviewCleanupRetry(ctx, id, number, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProjectPreviewReviewCleanupRetryResponse(rsp)
+}
+
+// ProjectPreviewRetryCleanupWithBodyWithResponse Retry the exact reviewed preview cleanup
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{id}/preview/pull-requests/{number}/cleanup-retry (the `ProjectPreviewRetryCleanup` operationId).
+func (c *ClientWithResponses) ProjectPreviewRetryCleanupWithBodyWithResponse(ctx context.Context, id string, number int64, params *ProjectPreviewRetryCleanupParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ProjectPreviewRetryCleanupResponse, error) {
+	rsp, err := c.ProjectPreviewRetryCleanupWithBody(ctx, id, number, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProjectPreviewRetryCleanupResponse(rsp)
+}
+
+// ProjectPreviewRetryCleanupWithResponse Retry the exact reviewed preview cleanup
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /projects/{id}/preview/pull-requests/{number}/cleanup-retry (the `ProjectPreviewRetryCleanup` operationId).
+func (c *ClientWithResponses) ProjectPreviewRetryCleanupWithResponse(ctx context.Context, id string, number int64, params *ProjectPreviewRetryCleanupParams, body ProjectPreviewRetryCleanupJSONRequestBody, reqEditors ...RequestEditorFn) (*ProjectPreviewRetryCleanupResponse, error) {
+	rsp, err := c.ProjectPreviewRetryCleanup(ctx, id, number, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProjectPreviewRetryCleanupResponse(rsp)
 }
 
 // ProjectRenameWithBodyWithResponse Rename a project slug
@@ -49458,6 +52124,194 @@ func ParseEnvironmentCreateResponse(rsp *http.Response) (*EnvironmentCreateRespo
 	return response, nil
 }
 
+// ParseGitGroupRunStartResponse parses an HTTP response from a GitGroupRunStartWithResponse call
+func ParseGitGroupRunStartResponse(rsp *http.Response) (*GitGroupRunStartResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GitGroupRunStartResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest GitGroupRunAccepted
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGitGroupRunReviewResponse parses an HTTP response from a GitGroupRunReviewWithResponse call
+func ParseGitGroupRunReviewResponse(rsp *http.Response) (*GitGroupRunReviewResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GitGroupRunReviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GitGroupRunReview
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGitGroupRunShowResponse parses an HTTP response from a GitGroupRunShowWithResponse call
+func ParseGitGroupRunShowResponse(rsp *http.Response) (*GitGroupRunShowResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GitGroupRunShowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GitGroupRunStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGitGroupRunStopResponse parses an HTTP response from a GitGroupRunStopWithResponse call
+func ParseGitGroupRunStopResponse(rsp *http.Response) (*GitGroupRunStopResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GitGroupRunStopResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GitGroupRunStop
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseEnvironmentDeleteResponse parses an HTTP response from a EnvironmentDeleteWithResponse call
 func ParseEnvironmentDeleteResponse(rsp *http.Response) (*EnvironmentDeleteResponse, error) {
 	defer func() { _ = rsp.Body.Close() }()
@@ -51640,6 +54494,315 @@ func ParseProjectEditResponse(rsp *http.Response) (*ProjectEditResponse, error) 
 	switch {
 	case rsp.StatusCode == 200:
 		var headers ProjectEditResponse200Headers
+		if values := rsp.Header.Values("Content-Type"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Type", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentType = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseProjectPreviewDisableResponse parses an HTTP response from a ProjectPreviewDisableWithResponse call
+func ParseProjectPreviewDisableResponse(rsp *http.Response) (*ProjectPreviewDisableResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ProjectPreviewDisableResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProjectPreviewPolicyState
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ProjectPreviewDisableResponse200Headers
+		if values := rsp.Header.Values("Content-Type"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Type", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentType = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseProjectPreviewPolicyResponse parses an HTTP response from a ProjectPreviewPolicyWithResponse call
+func ParseProjectPreviewPolicyResponse(rsp *http.Response) (*ProjectPreviewPolicyResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ProjectPreviewPolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProjectPreviewPolicyState
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ProjectPreviewPolicyResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseProjectPreviewApplyResponse parses an HTTP response from a ProjectPreviewApplyWithResponse call
+func ParseProjectPreviewApplyResponse(rsp *http.Response) (*ProjectPreviewApplyResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ProjectPreviewApplyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProjectPreviewPolicyState
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ProjectPreviewApplyResponse200Headers
+		if values := rsp.Header.Values("Content-Type"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Type", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentType = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseProjectPreviewReviewResponse parses an HTTP response from a ProjectPreviewReviewWithResponse call
+func ParseProjectPreviewReviewResponse(rsp *http.Response) (*ProjectPreviewReviewResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ProjectPreviewReviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProjectPreviewPolicyReview
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ProjectPreviewReviewResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseProjectPreviewStatusResponse parses an HTTP response from a ProjectPreviewStatusWithResponse call
+func ParseProjectPreviewStatusResponse(rsp *http.Response) (*ProjectPreviewStatusResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ProjectPreviewStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProjectPreviewStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseProjectPreviewReviewCleanupRetryResponse parses an HTTP response from a ProjectPreviewReviewCleanupRetryWithResponse call
+func ParseProjectPreviewReviewCleanupRetryResponse(rsp *http.Response) (*ProjectPreviewReviewCleanupRetryResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ProjectPreviewReviewCleanupRetryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProjectPreviewCleanupReview
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ProjectPreviewReviewCleanupRetryResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseProjectPreviewRetryCleanupResponse parses an HTTP response from a ProjectPreviewRetryCleanupWithResponse call
+func ParseProjectPreviewRetryCleanupResponse(rsp *http.Response) (*ProjectPreviewRetryCleanupResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ProjectPreviewRetryCleanupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProjectPreviewCleanupRetryReceipt
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ProjectPreviewRetryCleanupResponse200Headers
 		if values := rsp.Header.Values("Content-Type"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Type", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {

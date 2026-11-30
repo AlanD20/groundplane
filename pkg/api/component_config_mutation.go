@@ -13,6 +13,7 @@ type componentConfigMutationWire struct {
 	CaddyfileTemplate json.RawMessage `json:"caddyfile_template"`
 	Alias             json.RawMessage `json:"alias"`
 	Credential        json.RawMessage `json:"credential"`
+	PublicHostnames   json.RawMessage `json:"public_hostnames"`
 	UpstreamAuto      json.RawMessage `json:"upstream_auto"`
 	UpstreamResolvers json.RawMessage `json:"upstream_resolvers"`
 	Forwarders        json.RawMessage `json:"forwarders"`
@@ -39,10 +40,9 @@ func (input ComponentConfigMutationInput) MarshalJSON() ([]byte, error) {
 		}{"envoy", input.Envoy})
 	case input.CloudflareTunnel != nil:
 		return json.Marshal(struct {
-			Implementation string                          `json:"implementation"`
-			ZoneIDs        []string                        `json:"zone_ids"`
-			Credential     CloudflareTunnelCredentialInput `json:"credential"`
-		}{"cloudflare-tunnel", input.CloudflareTunnel.ZoneIDs, input.CloudflareTunnel.Credential})
+			Implementation string `json:"implementation"`
+			*CloudflareTunnelComponentConfigMutationInput
+		}{"cloudflare-tunnel", input.CloudflareTunnel})
 	default:
 		return json.Marshal(struct {
 			Implementation    string                  `json:"implementation"`
@@ -73,9 +73,12 @@ func (input *ComponentConfigMutationInput) UnmarshalJSON(data []byte) error {
 	}
 	switch implementation {
 	case "caddy", "envoy":
-		if present(wire.Credential) || present(wire.UpstreamAuto) || present(wire.UpstreamResolvers) ||
+		if present(wire.Credential) || present(wire.PublicHostnames) || present(wire.UpstreamAuto) ||
+			present(wire.UpstreamResolvers) ||
 			present(wire.Forwarders) ||
-			present(wire.TailnetDelegation) || present(wire.Records) || present(wire.CorefileTemplate) {
+			present(wire.TailnetDelegation) ||
+			present(wire.Records) ||
+			present(wire.CorefileTemplate) {
 			return malformedComponentConfig("component config mutation router variant is incomplete or mixed")
 		}
 		zoneIDs, err := decodeStringArray(wire.ZoneIDs, "zone_ids")
@@ -119,12 +122,16 @@ func (input *ComponentConfigMutationInput) UnmarshalJSON(data []byte) error {
 		if err != nil {
 			return err
 		}
-		*input = ComponentConfigMutationInput{
-			CloudflareTunnel: &CloudflareTunnelComponentConfigMutationInput{ZoneIDs: zoneIDs, Credential: credential},
+		hostnames, err := DecodeTunnelPublicHostnames(wire.PublicHostnames)
+		if err != nil {
+			return err
 		}
+		*input = ComponentConfigMutationInput{CloudflareTunnel: &CloudflareTunnelComponentConfigMutationInput{
+			ZoneIDs: zoneIDs, Credential: credential, PublicHostnames: hostnames,
+		}}
 	case "coredns":
 		if present(wire.ZoneIDs) || (present(wire.CaddyfileTemplate) || present(wire.Alias)) ||
-			present(wire.Credential) ||
+			present(wire.Credential) || present(wire.PublicHostnames) ||
 			!present(wire.CorefileTemplate) ||
 			!present(wire.UpstreamAuto) ||
 			!present(wire.UpstreamResolvers) ||
@@ -196,6 +203,9 @@ func (input ComponentConfigMutationInput) validate() error {
 			return invalidComponentConfig("component config mutation Cloudflare Tunnel zone_ids is invalid")
 		}
 		if err := input.CloudflareTunnel.Credential.Validate(); err != nil {
+			return err
+		}
+		if err := validateTunnelPublicHostnames(input.CloudflareTunnel.PublicHostnames); err != nil {
 			return err
 		}
 	}

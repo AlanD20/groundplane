@@ -9,6 +9,7 @@ import type {
   GitRunnerChoice,
   GitRunnerSelector,
 } from "./types";
+import { runnerSelectorReadiness } from "./runner-readiness";
 
 type Schemas = components["schemas"];
 export type Scope = Schemas["GitHubConnectionScope"];
@@ -329,18 +330,20 @@ export async function readRunnerSelectors(
     200,
     { signal },
   );
-  return (page.items ?? []).map((item) => ({
-    label: item.label,
-    group: item.group,
-    groupId: item.group_id ? String(item.group_id) : undefined,
-    status:
-      item.available > 0
-        ? "ready"
-        : item.matching > 0
-          ? "unavailable"
-          : "ineligible",
-    detail: `${item.available} available of ${item.matching} matching`,
-  }));
+  return (page.items ?? []).map((item) => {
+    const counts = {
+      matching: item.matching,
+      online: item.online,
+      available: item.available,
+    };
+    return {
+      label: item.label,
+      group: item.group,
+      groupId: item.group_id ? String(item.group_id) : undefined,
+      ...counts,
+      ...runnerSelectorReadiness(counts),
+    };
+  });
 }
 
 export function connectionView(item: Connection): GitHubConnection {

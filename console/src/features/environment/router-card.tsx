@@ -22,6 +22,16 @@ import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 import { ComponentZonePicker } from "@/features/environment/component-zone-picker";
 import { CaddyTemplateEditor } from "@/features/environment/caddy-template-editor";
 import { TunnelAccessCheck } from "@/features/environment/tunnel-check-panel";
+import {
+  TunnelCredentialFields,
+  type TunnelCredentialMode,
+} from "@/features/environment/tunnel-credential-fields";
+import {
+  TunnelHostnameFields,
+  formatPublicHostnames,
+  tunnelHostnameDeclaration,
+  type TunnelHostnamesDraft,
+} from "@/features/environment/tunnel-hostnames";
 import type { Environment, Zone } from "@/lib/types";
 
 // ---- Router ----
@@ -69,9 +79,7 @@ export function RouterCard({ env }: { env: Environment }) {
     proxy?.kind === "caddy" ? (proxy.config?.caddyfile_template ?? "") : "",
   );
   const [caddyTemplateBlocked, setCaddyTemplateBlocked] = useState(false);
-  const [tunnelCredentialMode, setTunnelCredentialMode] = useState<
-    "environment" | "existing" | "new"
-  >(tunnel?.config?.token_entry || !tunnel?.config?.secret_id ? "environment" : "existing");
+  const [tunnelCredentialMode, setTunnelCredentialMode] = useState<TunnelCredentialMode>(tunnel?.config?.token_entry || !tunnel?.config?.secret_id ? "environment" : "existing");
   const [tunnelEntry, setTunnelEntry] = useState(tunnel?.config?.token_entry ?? "");
   const [tunnelSecret, setTunnelSecret] = useState(
     tunnel?.config?.secret_id ?? "",
@@ -80,6 +88,10 @@ export function RouterCard({ env }: { env: Environment }) {
     "CLOUDFLARE_TUNNEL_TOKEN",
   );
   const [tunnelToken, setTunnelToken] = useState("");
+  const [tunnelHostnames, setTunnelHostnames] = useState<TunnelHostnamesDraft>({
+    mode: "keep",
+    text: "",
+  });
   if (!routerReady) return <EnvironmentRouterUnavailable />;
 
   const openConfig = (
@@ -102,6 +114,10 @@ export function RouterCard({ env }: { env: Environment }) {
       setTunnelEntry(component.config?.token_entry ?? "");
       setTunnelSecret(component.config?.secret_id ?? "");
       setTunnelToken("");
+      setTunnelHostnames({
+        mode: "keep",
+        text: component.config?.public_hostnames?.join("\n") ?? "",
+      });
     }
     setOperation({ component, action });
   };
@@ -117,6 +133,7 @@ export function RouterCard({ env }: { env: Environment }) {
   const tunnelHasEgress = selectedZoneIds.some((id) =>
     availableComponentZones.some((zone) => zone.id === id && !zone.internal),
   );
+  const hostnameDeclaration = tunnelHostnameDeclaration(tunnelHostnames);
   const operationDisabled =
     configuring &&
     (creatingComponentZone ||
@@ -125,7 +142,7 @@ export function RouterCard({ env }: { env: Environment }) {
         ? (routerAlias !== "" &&
             !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(routerAlias)) ||
           (routerImplementation === "caddy" && caddyTemplateBlocked)
-        : !tunnelHasEgress ||
+        : !tunnelHasEgress || Boolean(hostnameDeclaration.error) ||
           (tunnelCredentialMode === "environment"
             ? !tunnelEntry
             : tunnelCredentialMode === "existing"
@@ -281,86 +298,27 @@ export function RouterCard({ env }: { env: Environment }) {
                 </AdvancedDetails>
               </div>
             ) : (
-              <FormSection title="Tunnel credentials">
-                <div className="flex flex-col gap-3 sm:col-span-2">
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="component-credential-source">
-                      Credential source
-                    </Label>
-                    <Select
-                      id="component-credential-source"
-                      value={tunnelCredentialMode}
-                      onValueChange={(value) =>
-                        setTunnelCredentialMode(value as "environment" | "existing" | "new")
-                      }
-                      options={[
-                        {value: "environment", label: "Environment variable"},
-                        {
-                          value: "existing",
-                          label: "Existing configuration value",
-                        },
-                        { value: "new", label: "New Project token" },
-                      ]}
-                    />
-                  </div>
-                  {tunnelCredentialMode === "environment" ? (
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor="tunnel-environment-token">Environment token</Label>
-                      <Select searchable id="tunnel-environment-token" value={tunnelEntry} onValueChange={setTunnelEntry} options={tunnelEntries.flatMap((entry) => entry.key ? [{value: entry.key, label: entry.key + (entry.emptySecretValue ? " · Empty" : "")}] : [])} />
-                      <p className="text-xs text-muted-foreground">Use a protected variable from this Environment, available only to Cloudflare Tunnel. Set its value in Environment Configuration before enabling.</p>
-                    </div>
-                  ) : tunnelCredentialMode === "existing" ? (
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor="component-reusable-secret">
-                        Token value
-                      </Label>
-                      <Select
-                        searchable
-                        id="component-reusable-secret"
-                        value={tunnelSecret}
-                        onValueChange={setTunnelSecret}
-                        options={tunnelSecrets.map((secret) => ({
-                          value: secret.id,
-                          label: `${secret.key} · ${secret.scope === "platform" ? "Platform" : "Project"}`,
-                        }))}
-                      />
-                      {tunnelSecrets.length === 0 && (
-                        <p className="text-xs text-warning">
-                          Add a Project or Platform variable or Secret first, or
-                          choose New Project token.
-                        </p>
-                      )}
-                    </div>
-                  ) : (
-                    <>
-                      <div className="flex flex-col gap-1">
-                        <Label htmlFor="tunnel-secret-name">Secret name</Label>
-                        <Input
-                          id="tunnel-secret-name"
-                          value={tunnelSecretName}
-                          onChange={(event) =>
-                            setTunnelSecretName(event.target.value)
-                          }
-                        />
-                      </div>
-                      <div className="flex flex-col gap-1">
-                        <Label htmlFor="tunnel-token">Tunnel token</Label>
-                        <Input
-                          id="tunnel-token"
-                          type="password"
-                          value={tunnelToken}
-                          onChange={(event) =>
-                            setTunnelToken(event.target.value)
-                          }
-                        />
-                        <p className="text-xs text-muted-foreground">
-                          The token is write-only and becomes a Project Secret.
-                        </p>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </FormSection>
+              <TunnelCredentialFields
+                tunnelCredentialMode={tunnelCredentialMode}
+                setTunnelCredentialMode={setTunnelCredentialMode}
+                tunnelEntry={tunnelEntry}
+                setTunnelEntry={setTunnelEntry}
+                tunnelSecret={tunnelSecret}
+                setTunnelSecret={setTunnelSecret}
+                tunnelSecretName={tunnelSecretName}
+                setTunnelSecretName={setTunnelSecretName}
+                tunnelToken={tunnelToken}
+                setTunnelToken={setTunnelToken}
+                tunnelEntries={tunnelEntries}
+                tunnelSecrets={tunnelSecrets}
+              />
+            )}
+            {operation.component.kind === "cloudflare-tunnel" && (
+              <TunnelHostnameFields
+                draft={tunnelHostnames}
+                error={hostnameDeclaration.error}
+                onChange={setTunnelHostnames}
+              />
             )}
           </div>
         ) : undefined
@@ -397,6 +355,9 @@ export function RouterCard({ env }: { env: Environment }) {
               : {
                   implementation: "cloudflare-tunnel" as const,
                   zone_ids: selectedZoneIds,
+                  ...(hostnameDeclaration.hostnames === undefined
+                    ? {}
+                    : { public_hostnames: hostnameDeclaration.hostnames }),
                   credential:
                     tunnelCredentialMode === "environment"
                       ? {mode: "environment" as const, token_entry: tunnelEntry}
@@ -557,7 +518,11 @@ export function RouterCard({ env }: { env: Environment }) {
                           )
                           .join(", ") || "not configured"}
                       </span>
-                      <span>Routing: managed in Cloudflare</span>
+                      {component.config && (
+                        <span>
+                          Public hostnames: {formatPublicHostnames(component.config.public_hostnames)}
+                        </span>
+                      )}
                     </div>
                   )}
                   {configuring && operation?.component.id === component.id && (

@@ -9,10 +9,13 @@ import (
 	apiTypes "github.com/AlanD20/groundplane/pkg/api"
 )
 
+const maxTunnelConfigBytes = 256 << 10
+
 type cloudflareTunnelConfigFile struct {
-	Implementation string                                   `json:"implementation"`
-	ZoneIDs        []string                                 `json:"zone_ids"`
-	Credential     apiTypes.CloudflareTunnelCredentialInput `json:"credential"`
+	Implementation  string                                   `json:"implementation"`
+	ZoneIDs         []string                                 `json:"zone_ids"`
+	Credential      apiTypes.CloudflareTunnelCredentialInput `json:"credential"`
+	PublicHostnames json.RawMessage                          `json:"public_hostnames"`
 }
 
 func decodeCloudflareTunnelConfigFile(
@@ -47,6 +50,10 @@ func decodeCloudflareTunnelConfigFile(
 	if err := file.Credential.Validate(); err != nil {
 		return apiTypes.ComponentConfigMutationInput{}, err
 	}
+	hostnames, err := apiTypes.DecodeTunnelPublicHostnames(file.PublicHostnames)
+	if err != nil {
+		return apiTypes.ComponentConfigMutationInput{}, err
+	}
 	if len(file.ZoneIDs) == 0 && !allowMissingZoneIDs {
 		return apiTypes.ComponentConfigMutationInput{}, fmt.Errorf(
 			"config for Cloudflare Tunnel requires zone_ids or explicit --zone/--create-zone placement",
@@ -54,8 +61,9 @@ func decodeCloudflareTunnelConfigFile(
 	}
 	return apiTypes.ComponentConfigMutationInput{
 		CloudflareTunnel: &apiTypes.CloudflareTunnelComponentConfigMutationInput{
-			ZoneIDs:    append([]string(nil), file.ZoneIDs...),
-			Credential: file.Credential,
+			ZoneIDs:         append([]string(nil), file.ZoneIDs...),
+			Credential:      file.Credential,
+			PublicHostnames: hostnames,
 		},
 	}, nil
 }

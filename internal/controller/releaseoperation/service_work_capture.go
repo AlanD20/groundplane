@@ -9,6 +9,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/common/taskmaterialization"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/blueprintrelease"
 	"github.com/AlanD20/groundplane/internal/controller/rollingpredecessor"
@@ -251,8 +252,16 @@ func (service *Service) captureReleaseMember(
 			ctx, work, candidate.move.configuration, projection.RenderGeneration,
 		)
 	} else {
+		var files []taskmaterialization.Record
+		if candidate.gitPredecessor != nil {
+			var fileErr error
+			files, fileErr = service.previewReleaseFiles(ctx, work, projection)
+			if fileErr != nil {
+				return task, item, request, capture, fileErr
+			}
+		}
 		configuration, err = service.ledger.PrepareReleaseWorkConfiguration(ctx, work, ids.New(ids.KindConfig),
-			projection.RenderGeneration, nil)
+			projection.RenderGeneration, files)
 	}
 	if err != nil {
 		return task, item, request, capture, err
@@ -260,6 +269,7 @@ func (service *Service) captureReleaseMember(
 	request = etcd.DirectReleasePreparation{
 		Remote:          candidate.remoteAuthority,
 		RemoteDirectory: candidate.remoteDirectory,
+		GitRefresh:      candidate.gitRefresh,
 		Rollout:         rollout,
 		Intent:          intent,
 		Manifest:        manifest,

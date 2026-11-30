@@ -5,6 +5,7 @@ package runnerscoped
 import (
 	"context"
 	"encoding/hex"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"net/netip"
 	"slices"
 	"time"
@@ -169,7 +170,7 @@ func (repository *Repository) PrepareBegin(ctx context.Context, runnerID, taskID
 		view.owner.DaemonInstanceNonce, view.owner.SocketDevice, view.owner.SocketInode
 	record := Migration{ID: taskID, Phase: Pending, Legacy: legacy, Candidate: candidate.Clone(),
 		CandidateSoftware: software, GitHubID: githubID, Request: request, AcceptedAt: now}
-	change, err := prepare(record, conditions,
+	change, err := prepare(record, view.current.Desired.TenantID, conditions,
 		keyvalue.Mutation{Type: keyvalue.MutationPut, Key: runnerchecks.ActiveKey(runnerID), Value: []byte(record.ID)})
 	return record, change, err
 }
@@ -190,10 +191,14 @@ func (repository *Repository) PrepareCancel(
 	}
 	// Store proof of predecessor authority until the same CAS releases the lease.
 	id := view.Record.Candidate.RunnerID
-	return workqueue.Change{Conditions: view.conditions, Mutations: []keyvalue.Mutation{
+	mutations, err := gitgroupauthority.AppendMutations([]keyvalue.Mutation{
 		{Type: keyvalue.MutationDelete, Key: Key(id)},
 		{Type: keyvalue.MutationDelete, Key: runnerchecks.ActiveKey(id)},
-	}}, nil
+	}, gitgroupauthority.Tenant(view.current.Desired.TenantID))
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	return workqueue.Change{Conditions: view.conditions, Mutations: mutations}, nil
 }
 
 func (repository *Repository) Advance(ctx context.Context, runnerID string, revision int64,
@@ -219,7 +224,7 @@ func (repository *Repository) Advance(ctx context.Context, runnerID string, revi
 			}
 		}
 		record.Phase = Cutover
-		return repository.publish(ctx, record, view.conditions)
+		return repository.publish(ctx, record, view.current.Desired.TenantID, view.conditions)
 	case record.Phase == Cutover && evidence == nil:
 		if len(authorized) != 1 || len(authorized[0].Conditions) == 0 || len(authorized[0].Mutations) != 0 {
 			return keyvalue.Versioned[Migration]{}, errs.New(
@@ -233,7 +238,7 @@ func (repository *Repository) Advance(ctx context.Context, runnerID string, revi
 		}
 		// A freshly authorized manual Recovery attempt may advance the same
 		// idempotent host transition. Ordinary reconciliation is read-only.
-		return repository.publish(ctx, record, conditions)
+		return repository.publish(ctx, record, view.current.Desired.TenantID, conditions)
 	case record.Phase == Cutover && evidence != nil:
 		return repository.complete(ctx, view, *evidence, now, authorized...)
 	default:
@@ -300,7 +305,7 @@ func (repository *Repository) complete(ctx context.Context, view source,
 		}
 		changes = append(changes, change.Mutations...)
 	}
-	return repository.publish(ctx, record, view.conditions, changes...)
+	return repository.publish(ctx, record, view.current.Desired.TenantID, view.conditions, changes...)
 }
 
 type ActiveAuthority struct {
@@ -416,10 +421,14 @@ func (repository *Repository) read(ctx context.Context, id string) (source, erro
 	return view, nil
 }
 
-func (repository *Repository) publish(ctx context.Context, record Migration, conditions []keyvalue.Condition,
+func (repository *Repository) publish(
+	ctx context.Context,
+	record Migration,
+	tenantID string,
+	conditions []keyvalue.Condition,
 	mutations ...keyvalue.Mutation,
 ) (keyvalue.Versioned[Migration], error) {
-	change, err := prepare(record, conditions, mutations...)
+	change, err := prepare(record, tenantID, conditions, mutations...)
 	if err != nil {
 		return keyvalue.Versioned[Migration]{}, err
 	}
@@ -438,6 +447,7 @@ func (repository *Repository) publish(ctx context.Context, record Migration, con
 
 func prepare(
 	record Migration,
+	tenantID string,
 	conditions []keyvalue.Condition,
 	mutations ...keyvalue.Mutation,
 ) (workqueue.Change, error) {
@@ -450,6 +460,10 @@ func prepare(
 		return workqueue.Change{}, err
 	}
 	mutations = append(mutations, keyvalue.Mutation{Type: keyvalue.MutationPut, Key: Key(id), Value: value})
+	mutations, err = gitgroupauthority.AppendMutations(mutations, gitgroupauthority.Tenant(tenantID))
+	if err != nil {
+		return workqueue.Change{}, err
+	}
 	return workqueue.Change{Conditions: conditions, Mutations: mutations}, nil
 }
 

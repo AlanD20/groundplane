@@ -51,7 +51,9 @@ func PrepareInputDecision(
 		at.IsZero() || at.Location() != time.UTC || at.Before(task.UpdatedAt) || at.Before(item.UpdatedAt) ||
 		reason == "" || len(reason) > 512 || strings.TrimSpace(reason) != reason ||
 		task.Stop != nil && outcome != task.Stop.Outcome {
-		return Change{}, invalid("input decision requires an accepted policy and never-executable work")
+		return Change{}, invalid(
+			"input decision requires an accepted policy and never-executable work",
+		)
 	}
 	return prepareInputSettlement(view, InputSettlement{
 		TaskID: task.ID, WorkID: item.ID, Outcome: outcome, Reason: reason, At: at, Authority: &authority,
@@ -61,7 +63,11 @@ func PrepareInputDecision(
 // PrepareInputSupersession closes a captured preparation that has not acquired
 // executable input. The owner must prove the newer resource source in the same
 // transaction; this receipt cannot stand in for settlement of host effects.
-func PrepareInputSupersession(view View, source []keyvalue.Condition, at time.Time) (Change, error) {
+func PrepareInputSupersession(
+	view View,
+	source []keyvalue.Condition,
+	at time.Time,
+) (Change, error) {
 	task, item := view.Task.Task, view.Item.Item
 	if !waitingInput(item) || item.AttemptNumber != 0 || item.ActiveAttemptID != "" ||
 		item.Cleanup != workexecution.CleanupNone || item.Result != nil || item.FirstFailure != nil ||
@@ -69,7 +75,9 @@ func PrepareInputSupersession(view View, source []keyvalue.Condition, at time.Ti
 		len(
 			source,
 		) == 0 || at.IsZero() || at.Location() != time.UTC || at.Before(task.UpdatedAt) || at.Before(item.UpdatedAt) {
-		return Change{}, invalid("input supersession requires unstarted preparation and current resource evidence")
+		return Change{}, invalid(
+			"input supersession requires unstarted preparation and current resource evidence",
+		)
 	}
 	change, err := prepareInputSettlement(view, InputSettlement{
 		TaskID: task.ID, WorkID: item.ID, Outcome: workexecution.Superseded,
@@ -94,7 +102,9 @@ func PrepareInputRejection(view View, reason string, at time.Time) (Change, erro
 		!at.Before(
 			task.Deadline,
 		) || !at.Before(item.Deadline) || reason == "" || len(reason) > 512 || strings.TrimSpace(reason) != reason {
-		return Change{}, invalid("input rejection requires current unstarted work and an operation-owned reason")
+		return Change{}, invalid(
+			"input rejection requires current unstarted work and an operation-owned reason",
+		)
 	}
 	return prepareInputSettlement(view, InputSettlement{
 		TaskID: task.ID, WorkID: item.ID, Outcome: workexecution.Failed, Reason: reason, At: at,
@@ -109,7 +119,9 @@ func PrepareInputSettlement(view View, at time.Time) (Change, error) {
 	if !waitingInput(item) || item.AttemptNumber != 0 || item.ActiveAttemptID != "" ||
 		item.Cleanup != workexecution.CleanupNone || item.Result != nil || item.FirstFailure != nil ||
 		task.FinishedAt != nil || !task.PublicationComplete || task.CollectionStartedAt != nil ||
-		!at.Equal(at.UTC()) || at.IsZero() || at.Before(task.UpdatedAt) || at.Before(item.UpdatedAt) {
+		!at.Equal(
+			at.UTC(),
+		) || at.IsZero() || at.Before(task.UpdatedAt) || at.Before(item.UpdatedAt) {
 		return Change{}, invalid("input settlement requires unstarted waiting work")
 	}
 	outcome, reason := workexecution.Failed, "Executable input was not ready before the deadline"
@@ -127,14 +139,20 @@ func PrepareInputSettlement(view View, at time.Time) (Change, error) {
 // A failed required dependency makes executable input impossible. Compare the
 // dependency outcome with settlement so a concurrent permitted retry cannot be
 // mistaken for a permanently failed prerequisite.
-func PrepareInputDependencyFailure(view View, dependency ItemSnapshot, at time.Time) (Change, error) {
+func PrepareInputDependencyFailure(
+	view View,
+	dependency ItemSnapshot,
+	at time.Time,
+) (Change, error) {
 	task, item, prerequisite := view.Task.Task, view.Item.Item, dependency.Item
 	if !waitingInput(item) || item.AttemptNumber != 0 || task.Stop != nil ||
 		!task.PublicationComplete || task.FinishedAt != nil || task.CollectionStartedAt != nil ||
 		dependency.Revision <= 0 || dependency.Revision > view.ReadRevision || prerequisite.Validate() != nil ||
 		prerequisite.TaskID != task.ID || !slices.Contains(item.Dependencies, prerequisite.ID) ||
 		prerequisite.Phase != workexecution.Settled || prerequisite.Outcome == workexecution.Succeeded {
-		return Change{}, invalid("input failure requires a settled unsuccessful captured dependency")
+		return Change{}, invalid(
+			"input failure requires a settled unsuccessful captured dependency",
+		)
 	}
 	change, err := prepareInputSettlement(view, InputSettlement{
 		TaskID: task.ID, WorkID: item.ID, Outcome: workexecution.Failed,
@@ -153,10 +171,15 @@ func PrepareInputDependencyFailure(view View, dependency ItemSnapshot, at time.T
 func prepareInputSettlement(view View, result InputSettlement) (Change, error) {
 	item := view.Item.Item
 	if workexecution.IsMoveRetirement(view.Task.Task, item) {
-		return Change{}, invalid("source retirement must settle through its cutover and cleanup proofs")
+		return Change{}, invalid(
+			"source retirement must settle through its cutover and cleanup proofs",
+		)
 	}
 	if workexecution.IsMoveDiscard(view.Task.Task, item) && result.Authority == nil {
 		return Change{}, invalid("destination discard requires an operation-owned settlement")
+	}
+	if workexecution.IsGitCompensation(view.Task.Task, item) {
+		return Change{}, invalid("Git compensation requires operation-owned settlement")
 	}
 	return recordInputSettlement(view, result)
 }
@@ -176,7 +199,7 @@ func recordInputSettlement(view View, result InputSettlement) (Change, error) {
 			"input-settlement",
 		), SHA256: hex.EncodeToString(digest[:]),
 	}
-	change, err := PrepareUnstartedSettlement(view.Task, view.Item, workexecution.Completion{
+	change, err := prepareUnstartedSettlement(view.Task, view.Item, workexecution.Completion{
 		Outcome: result.Outcome, Evidence: evidence, EffectsSettled: true,
 	}, result.At)
 	if err != nil {
@@ -185,6 +208,9 @@ func recordInputSettlement(view View, result InputSettlement) (Change, error) {
 	}
 	key := inputSettlementKey(item.ID)
 	change.Conditions = append(change.Conditions, keyvalue.Condition{Key: key})
-	change.Mutations = append(change.Mutations, keyvalue.Mutation{Type: keyvalue.MutationPut, Key: key, Value: value})
+	change.Mutations = append(
+		change.Mutations,
+		keyvalue.Mutation{Type: keyvalue.MutationPut, Key: key, Value: value},
+	)
 	return change, nil
 }

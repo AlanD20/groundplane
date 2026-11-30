@@ -205,6 +205,7 @@ func newEntryAddCmd() *cobra.Command {
 		factAttach, factKey string
 		factGrantAttach     string
 		services            []string
+		expectedServiceID   string
 		all                 bool
 		secret              bool
 		encryption          string
@@ -269,7 +270,7 @@ func newEntryAddCmd() *cobra.Command {
 			entry, err := app.Client.CreateEntry(cmd.Context(), apiTypes.EntryCreateRequest{
 				After: after, EnvironmentID: environmentID, Type: entryType, Key: key, Path: path,
 				UID: uidValue, GID: gidValue, Source: source, Exposure: exposure, Secret: secret,
-				Encryption: encryption,
+				Encryption: encryption, ExpectedExposureServiceID: expectedServiceID,
 			})
 			if err != nil {
 				return err
@@ -297,6 +298,8 @@ func newEntryAddCmd() *cobra.Command {
 	cmd.Flags().
 		StringVar(&factKey, "fact-key", "", "a live fact source: the fact key, e.g. pg_URL — pairs with --fact-attach")
 	cmd.Flags().StringSliceVar(&services, "service", nil, "expose to specific service(s) (repeatable); omit for --all")
+	cmd.Flags().
+		StringVar(&expectedServiceID, "expected-exposure-service-id", "", "require the single --service to have this stable Service ID")
 	cmd.Flags().
 		BoolVar(&all, "all", true, "expose to all services in the environment (default; overridden by --service)")
 	cmd.Flags().BoolVar(&secret, "secret", false, "classify the Entry value as confidential")

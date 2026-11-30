@@ -260,6 +260,7 @@ type HierarchyDeletionCapture struct {
 	Locator         idempotencyrecord.IdempotencyLocator
 	CreatedAt       time.Time
 	DeadlineAt      time.Time
+	Guards          []etcdstore.Condition
 }
 type HierarchyDeletionCaptureResult struct {
 	Intent     workexecution.Input
@@ -278,6 +279,7 @@ type hierarchyDeletionRoot struct {
 	primaryFences, referenceFences []etcdstore.Condition
 	coordination                   []etcdstore.Versioned[hierarchydeletion.HierarchyCoordinationRecord]
 	coordinationKeys               []string
+	publicIngress                  workqueue.Change
 }
 
 func (repository *HierarchyDeletionRepository) PrepareCapture(
@@ -306,6 +308,10 @@ func (repository *HierarchyDeletionRepository) PrepareCapture(
 		return HierarchyDeletionCaptureResult{}, err
 	}
 	defer clear(root.targetValue)
+	defer etcdstore.ClearMutationValues(root.publicIngress.Mutations)
+	if err := etcdstore.CheckExactConditions(ctx, repository.store, begin.Guards, revision); err != nil {
+		return HierarchyDeletionCaptureResult{}, err
+	}
 	operation, conditions, mutations, err := prepareHierarchyDeletionPublication(begin, root, revision)
 	if err != nil {
 		return HierarchyDeletionCaptureResult{}, err
@@ -317,6 +323,7 @@ func (repository *HierarchyDeletionRepository) PrepareCapture(
 		return HierarchyDeletionCaptureResult{}, err
 	}
 	conditions = append(conditions, hostConditions...)
+	conditions = append(conditions, begin.Guards...)
 	binding, err := hierarchydeletion.EncodeTaskBinding(
 		hierarchydeletion.TaskBinding{
 			TaskID:      begin.TaskID,

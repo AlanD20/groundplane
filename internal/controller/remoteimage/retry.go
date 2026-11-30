@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
+	"github.com/AlanD20/groundplane/internal/controller/hostplacement"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/remoteimages"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -16,12 +18,7 @@ func (service *Service) PrepareWorkRetry(ctx context.Context, task workqueue.Tas
 	if err != nil {
 		return workqueue.Change{}, err
 	}
-	selected, err := service.placement.ResolveRemote(
-		ctx,
-		plan.Record.Executor.HostID,
-		revision,
-		workexecution.RemoteImage,
-	)
+	selected, err := service.retryPlacement(ctx, plan.Record, revision)
 	if err != nil {
 		kind, _ := errs.KindOf(err)
 		if kind == errs.KindAgentReadinessChanged || kind == errs.KindStateConflict {
@@ -39,10 +36,16 @@ func (service *Service) PrepareWorkRetry(ctx context.Context, task workqueue.Tas
 		change, err = workqueue.PrepareUnstartedRetry(task, item, at.Add(timeout), at)
 	} else {
 		if previous.Attempt.Outcome != workexecution.Failed || previous.Attempt.Result == nil {
-			return workqueue.Change{}, errs.New(errs.KindTaskNotRetryable, "Remote Fetch has no settled failure to retry")
+			return workqueue.Change{}, errs.New(
+				errs.KindTaskNotRetryable,
+				"Remote Fetch has no settled failure to retry",
+			)
 		}
 		change, err = workqueue.PrepareRetry(task, item, previous, workexecution.RetryDecision{
-			Direction: workexecution.Forward, Result: *previous.Attempt.Result, NotBefore: at, Deadline: at.Add(timeout),
+			Direction: workexecution.Forward,
+			Result:    *previous.Attempt.Result,
+			NotBefore: at,
+			Deadline:  at.Add(timeout),
 		}, at)
 	}
 	if err != nil {
@@ -51,4 +54,13 @@ func (service *Service) PrepareWorkRetry(ctx context.Context, task workqueue.Tas
 	change.Conditions = append(change.Conditions, planGuard(plan).Conditions...)
 	change.Conditions = append(change.Conditions, selected.Conditions...)
 	return change, nil
+}
+
+func (service *Service) retryPlacement(ctx context.Context, plan remoteimages.Plan,
+	revision int64,
+) (hostplacement.Snapshot, error) {
+	if plan.Git != nil {
+		return service.resolveGit(ctx, gitPlanInput(plan), revision)
+	}
+	return service.placement.ResolveRemote(ctx, plan.Executor.HostID, revision, workexecution.RemoteImage)
 }

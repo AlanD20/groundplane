@@ -8,9 +8,13 @@ import { useStore } from "@/lib/store";
 import { SoftwarePreparationPanel } from "./software-preparation-panel";
 import { AgentImageUpdate } from "./agent-image-update";
 
+type ConsoleIdentity =
+  { version: string } | { sourceBuild: true; sourceCommit: string };
+
 export function SoftwareUpdates() {
   const { host, platform } = useStore();
-  const [consoleVersion, setConsoleVersion] = useState<string | null>();
+  const [consoleIdentity, setConsoleIdentity] =
+    useState<ConsoleIdentity | null>();
 
   useEffect(() => {
     const request = new AbortController();
@@ -23,15 +27,22 @@ export function SoftwareUpdates() {
         if (!response.ok) throw new Error("Console version unavailable");
         const identity: { release?: unknown } | null = await response.json();
         const release = identity?.release;
-        if (
-          typeof release !== "string" ||
-          !/^console\/v\d+\.\d+\.\d+$/.test(release)
-        )
+        if (typeof release !== "string")
           throw new Error("Invalid Console version");
-        if (!request.signal.aborted) setConsoleVersion(release);
+        const sourceCommit = /^console\/ref\/([a-f0-9]{40})$/.exec(
+          release,
+        )?.[1];
+        if (request.signal.aborted) return;
+        if (sourceCommit) {
+          setConsoleIdentity({ sourceBuild: true, sourceCommit });
+        } else if (/^console\/v\d+\.\d+\.\d+$/.test(release)) {
+          setConsoleIdentity({ version: release });
+        } else {
+          throw new Error("Invalid Console version");
+        }
       })
       .catch(() => {
-        if (!request.signal.aborted) setConsoleVersion(null);
+        if (!request.signal.aborted) setConsoleIdentity(null);
       });
     return () => request.abort();
   }, []);
@@ -67,10 +78,9 @@ export function SoftwareUpdates() {
         ))}
         <SummaryItem label="Installed Console">
           <SoftwareIdentity
-            version={consoleVersion}
-            showReferences={false}
+            {...consoleIdentity}
             unavailable={
-              consoleVersion === undefined ? "Loading…" : "Version unavailable"
+              consoleIdentity === undefined ? "Loading…" : "Version unavailable"
             }
           />
         </SummaryItem>

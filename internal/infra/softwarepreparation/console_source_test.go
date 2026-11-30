@@ -50,7 +50,7 @@ func TestSourceConsoleStagedForIncomingAPI(t *testing.T) {
 	if err := store.VerifyActivation(artifact); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Activate(artifact); err == nil {
+	if err := store.Activate(context.Background(), artifact); err == nil {
 		t.Fatal("predecessor activated the incompatible Console")
 	}
 	if current, ok := store.Current(); !ok || current.Release != "console/v0.0.1" {
@@ -63,7 +63,7 @@ func TestSourceConsoleStagedForIncomingAPI(t *testing.T) {
 	if err := successor.BindAPIDocument(api); err != nil {
 		t.Fatal(err)
 	}
-	if err := successor.Activate(artifact); err != nil {
+	if err := successor.Activate(context.Background(), artifact); err != nil {
 		t.Fatal(err)
 	}
 	assets, err := successor.Assets()

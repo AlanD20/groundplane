@@ -131,6 +131,9 @@ func (operator *Operator) receiveWebhook(ctx context.Context, writer http.Respon
 	if len(events) != 1 {
 		return http.StatusBadRequest
 	}
+	if events[0] == "pull_request" {
+		return operator.receivePullRequestWake(ctx, body, current.Record)
+	}
 	if events[0] != "push" {
 		return http.StatusNoContent
 	}

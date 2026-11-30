@@ -33,8 +33,12 @@ func (work *Work) PrepareFinish(
 
 func (work *Work) PrepareWorkRetry(
 	ctx context.Context, task workqueue.TaskSnapshot, item workqueue.ItemSnapshot,
-	previous workqueue.AttemptSnapshot, _ int64, at time.Time,
+	previous workqueue.AttemptSnapshot, revision int64, at time.Time,
 ) (workqueue.Change, error) {
+	if workexecution.IsGitRefreshPrune(task.Task, item.Item) {
+		view := workqueue.View{Task: task, Item: item, ReadRevision: revision}
+		return work.retryGitPrune(ctx, view, previous, at)
+	}
 	if !matchesHost(task.Task, item.Item) || task.Task.CollectionStartedAt != nil ||
 		item.Item.Phase != workexecution.Attention || previous.Attempt.Result == nil || previous.Attempt.FinishedAt == nil ||
 		previous.Attempt.Number != item.Item.AttemptNumber ||
@@ -44,7 +48,10 @@ func (work *Work) PrepareWorkRetry(
 			"public ingress can retry only its exact pending recovery",
 		)
 	}
-	state, _, err := work.captured(ctx, task.Task, item.Item)
+	state, _, err := work.capturedAt(
+		ctx,
+		workqueue.View{Task: task, Item: item, ReadRevision: revision},
+	)
 	if err != nil {
 		return workqueue.Change{}, err
 	}
@@ -69,7 +76,11 @@ func (work *Work) RetireWork(
 	ctx context.Context, view workqueue.View, _ time.Time, final bool,
 ) (bool, workqueue.Change, error) {
 	task, item := view.Task.Task, view.Item.Item
-	unmaterialized := matchesMoveEdge(task, item) && item.Input == nil &&
+	if workexecution.IsGitRefreshPrune(task, item) {
+		return work.retireGitPrune(ctx, view, final)
+	}
+	unmaterialized := (matchesMoveEdge(task, item) || matchesGitRefreshEdge(task, item)) &&
+		item.Input == nil &&
 		item.Phase == workexecution.Settled &&
 		item.Result != nil
 	if (!matchesHost(task, item) && !unmaterialized) || task.CollectionStartedAt == nil {
@@ -83,6 +94,9 @@ func (work *Work) RetireWork(
 		return false, workqueue.Change{}, nil
 	}
 	if state.Move != nil && state.Move.TaskID == task.ID {
+		return false, workqueue.Change{}, nil
+	}
+	if state.GitRefresh != nil && state.GitRefresh.TaskID == task.ID {
 		return false, workqueue.Change{}, nil
 	}
 	change := stateGuard(state)

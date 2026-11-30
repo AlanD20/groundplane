@@ -28,7 +28,7 @@ type observationReply struct {
 func (r *Registry) ObserveServices(
 	ctx context.Context, agentID string, targets []*agentpb.ServiceObservationTarget,
 ) (*agentpb.ServiceObservationResult, error) {
-	return r.observeServices(ctx, agentID, 0, [16]byte{}, targets)
+	return r.observeServices(ctx, agentID, 0, [16]byte{}, targets, nil)
 }
 
 // ObserveServicesForProcess requires the same authenticated Agent process
@@ -40,12 +40,12 @@ func (r *Registry) ObserveServicesForProcess(
 	if generation == 0 || process == [16]byte{} {
 		return nil, errs.New(errs.KindValidationFailed, "service observation requires a captured Agent process")
 	}
-	return r.observeServices(ctx, agentID, generation, process, targets)
+	return r.observeServices(ctx, agentID, generation, process, targets, nil)
 }
 
 func (r *Registry) observeServices(
 	ctx context.Context, agentID string, generation uint64, process [16]byte,
-	targets []*agentpb.ServiceObservationTarget,
+	targets []*agentpb.ServiceObservationTarget, ingress *agentpb.ObservePublicIngress,
 ) (*agentpb.ServiceObservationResult, error) {
 	if ctx == nil || r == nil {
 		return nil, errs.New(errs.KindInternal, "service observation context and registry are required")
@@ -55,7 +55,7 @@ func (r *Registry) observeServices(
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	request := &agentpb.ObserveServices{RequestId: ids.NewULID(), Targets: targets}
+	request := &agentpb.ObserveServices{RequestId: ids.NewULID(), Targets: targets, PublicIngress: ingress}
 	if err := serviceobservation.ValidateRequest(request); err != nil {
 		return nil, err
 	}
@@ -68,7 +68,8 @@ func (r *Registry) observeServices(
 		}
 		if state == nil || r.agents[agentID] != state || !state.online || state.revoked || closed(state.done) ||
 			generation != 0 &&
-				(state.generation != generation || state.processAuthentication.ProcessGeneration != process) {
+				(state.generation != generation || state.processAuthentication.ProcessGeneration != process) ||
+			!state.remotePeer.matchesIngressPeer(ingress) || ingress != nil && !state.readyReported {
 			r.mu.Unlock()
 			return nil, observationUnavailable()
 		}
@@ -92,6 +93,7 @@ func (r *Registry) observeServices(
 		}
 		r.mu.Lock()
 	}
+	remote := state.remotePeer
 	command := &observationCommand{
 		ctx: ctx, request: proto.CloneOf(request),
 		result: make(chan observationReply, 1), released: make(chan struct{}),
@@ -107,6 +109,11 @@ func (r *Registry) observeServices(
 		close(command.released)
 		r.mu.Unlock()
 	}()
+	if ingress != nil {
+		if _, err := remote.current(ctx); err != nil {
+			return nil, observationUnavailable()
+		}
+	}
 	select {
 	case state.observationCommands <- command:
 	case <-ctx.Done():
@@ -124,6 +131,21 @@ func (r *Registry) observeServices(
 		}
 		if !current {
 			return nil, observationUnavailable()
+		}
+		if ingress != nil && reply.err == nil {
+			if _, err := remote.current(ctx); err != nil {
+				return nil, observationUnavailable()
+			}
+			r.mu.Lock()
+			current = r.agents[agentID] == state && state.online && state.readyReported && !state.revoked &&
+				!closed(state.done) && r.auxiliaryAllowedLocked(agentID, state)
+			r.mu.Unlock()
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if !current {
+				return nil, observationUnavailable()
+			}
 		}
 		return reply.result, reply.err
 	case <-ctx.Done():

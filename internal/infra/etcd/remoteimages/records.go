@@ -22,6 +22,7 @@ type Plan struct {
 	TaskID   string                 `json:"task_id"`
 	Executor workexecution.Identity `json:"executor"`
 	Image    imagefetch.Plan        `json:"image"`
+	Git      *GitAuthority          `json:"git,omitempty"`
 }
 
 type Witness struct {
@@ -44,15 +45,15 @@ func ReadPlan(ctx context.Context, reader hostbindings.Reader, taskID string,
 		return keyvalue.Versioned[Plan]{}, corrupt()
 	}
 	value, err := read[Plan](ctx, reader, PlanKey(taskID), "remote-image-plan", revision)
-	if err == nil && value.Revision != 0 && (value.Record.TaskID != taskID || !validPlan(value.Record)) {
+	if err == nil && value.Revision != 0 && (value.Record.TaskID != taskID || value.Record.Validate() != nil) {
 		return keyvalue.Versioned[Plan]{}, corrupt()
 	}
 	return value, err
 }
 
 func PreparePlan(plan Plan) (workqueue.Change, error) {
-	if !validPlan(plan) {
-		return workqueue.Change{}, corrupt()
+	if err := plan.Validate(); err != nil {
+		return workqueue.Change{}, err
 	}
 	return put(PlanKey(plan.TaskID), "remote-image-plan", plan, 0)
 }
@@ -76,11 +77,6 @@ func PrepareWitness(witness Witness, prior int64) (workqueue.Change, error) {
 		return workqueue.Change{}, corrupt()
 	}
 	return put(WitnessKey(witness.HostID, witness.Image), "remote-image-witness", witness, prior)
-}
-
-func validPlan(plan Plan) bool {
-	return ids.Validate(ids.KindTask, plan.TaskID) == nil && plan.Executor.Executor == workexecution.Agent &&
-		plan.Executor.Validate() == nil && remotefetch.ValidatePlan(plan.Image) == nil
 }
 
 func validWitness(witness Witness) bool {

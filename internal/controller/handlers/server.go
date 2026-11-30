@@ -25,17 +25,18 @@ import (
 // cmd/controller and pass down; handlers are methods on *Server so they
 // share the store/logger without globals.
 type Server struct {
-	Store                  etcdstore.Store
-	Logger                 *slog.Logger
-	Mux                    *http.ServeMux
-	API                    huma.API
-	onHTTPReady            func()
-	mutationAdmission      MutationAdmission
-	storageAdmission       StorageAdmission
-	runnerListener         *RunnerListener
-	runnerRegistryListener *RunnerListener
-	githubWebhookListener  *RunnerListener
-	hostIdentity           func(context.Context) (string, error)
+	Store                      etcdstore.Store
+	Logger                     *slog.Logger
+	Mux                        *http.ServeMux
+	API                        huma.API
+	onHTTPReady                func()
+	mutationAdmission          MutationAdmission
+	storageAdmission           StorageAdmission
+	runnerListener             *RunnerListener
+	runnerRegistryListener     *RunnerListener
+	managedGitRegistryListener *RunnerListener
+	githubWebhookListener      *RunnerListener
+	hostIdentity               func(context.Context) (string, error)
 
 	host                    HostReader
 	hostTerminals           *hostterminal.Manager
@@ -67,6 +68,7 @@ type Server struct {
 	releaseGroups           ReleaseGroupReader
 	releaseGroupMutations   ReleaseGroupMutator
 	releases                ReleaseReader
+	releaseGitProvenance    releaseGitProvenanceReader
 	releaseOperations       ReleaseOperator
 	serviceMoves            ServiceMover
 	serviceMoveReviews      ServiceMoveReviewer
@@ -125,103 +127,106 @@ type Server struct {
 }
 
 type Options struct {
-	OnHTTPReady             func()
-	MutationAdmission       MutationAdmission
-	StorageAdmission        StorageAdmission
-	Host                    HostReader
-	HostTerminals           *hostterminal.Manager
-	ServiceTerminals        *serviceterminal.Service
-	ControllerConfig        NativeConfigStore
-	TaskAlerts              *taskalerts.Service
-	EtcdConfig              NativeConfigStore
-	EtcdConfigApplier       EtcdConfigApplier
-	ControllerUpdates       ControllerUpdater
-	SoftwarePreparer        SoftwarePreparer
-	SoftwareActivator       SoftwareActivator
-	SoftwareReleases        SoftwareReleaseReader
-	Images                  ImageFetcher
-	Agents                  AgentReader
-	AgentMutations          AgentMutator
-	Tenants                 TenantReader
-	TenantMutations         TenantMutator
-	TenantChanges           TenantChanger
-	Projects                ProjectReader
-	ProjectMutations        ProjectMutator
-	ProjectChanges          ProjectChanger
-	BackingServices         BackingServiceReader
-	BackingServiceMutations BackingServiceMutator
-	Components              ComponentReader
-	ComponentMutations      ComponentMutator
-	Environments            *environmentcapability.Reader
-	Services                ServiceReader
-	ServiceObservations     ServiceObserver
-	ServiceMutations        ServiceMutator
-	ReleaseGroups           ReleaseGroupReader
-	ReleaseGroupMutations   ReleaseGroupMutator
-	Releases                ReleaseReader
-	ReleaseOperations       ReleaseOperator
-	ServiceMoves            ServiceMover
-	ServiceMoveReviews      ServiceMoveReviewer
-	Zones                   ZoneReader
-	ZoneMutations           ZoneMutator
-	Routes                  RouteReader
-	RouteMutations          RouteMutator
-	Scripts                 ScriptReader
-	ScriptMutations         ScriptMutator
-	Entries                 EntryReader
-	EntryMutations          EntryMutator
-	Secrets                 SecretReader
-	SecretMutations         SecretMutator
-	SecretDeletions         SecretDeleter
-	Connectors              ConnectorReader
-	ConnectorMutations      ConnectorMutator
-	ConnectorDeletions      ConnectorDeleter
-	ConnectorChecks         ConnectorChecker
-	Runners                 RunnerReader
-	RunnerProvisioning      RunnerProvisioner
-	RunnerMutations         RunnerMutator
-	RunnerRemovals          RunnerRemover
-	RunnerChecks            RunnerChecker
-	RunnerSoftware          RunnerSoftware
-	BackupPolicies          BackupPolicyReader
-	BackupPolicyMutations   BackupPolicyMutator
-	RecoveryPoints          RecoveryPointReader
-	BackupRuns              BackupRunMutator
-	RecoveryPointRemover    RecoveryPointRemover
-	BackupRestores          BackupRestorer
-	BackupRestorePreviews   BackupRestorePreviewer
-	BackupKeyMutations      BackupKeyMutator
-	BackupKeyExports        BackupKeyExporter
-	Volumes                 VolumeReader
-	VolumeMutations         VolumeMutator
-	EnvironmentMutations    EnvironmentMutator
-	EnvironmentChanges      EnvironmentChanger
-	EnvironmentBlueprints   EnvironmentBlueprintService
-	HierarchyDeletions      HierarchyDeletionService
-	AttachMutations         AttachMutator
-	AttachFacts             AttachFactReader
-	BackingChecks           BackingChecker
-	EdgeChecks              EdgeChecker
-	DNSChecks               DNSChecker
-	EnvironmentDNS          EnvironmentDNSService
-	TaskMutations           TaskRetrier
-	TaskAborts              TaskAborter
-	TaskInspection          *taskinspection.Service
-	ControllerTaskWake      func()
-	AgentTaskWake           func()
-	Console                 ConsoleAssets
-	Logs                    *servicelogs.Service
-	Monitoring              MonitoringReader
-	RunnerListener          *RunnerListener
-	RunnerRegistryListener  *RunnerListener
-	GitHubWebhookListener   *RunnerListener
-	HostIdentity            func(context.Context) (string, error)
-	GitDelivery             GitDeliveryOperator
-	PublicIngress           PublicIngressOperator
-	RemoteHosts             RemoteHostOperator
-	RemoteImages            RemoteImageFetcher
-	RunnerScopedMigration   RunnerScopedMigrationOperator
-	RunnerCLIGrants         RunnerCLIGrantOperator
+	OnHTTPReady                func()
+	MutationAdmission          MutationAdmission
+	StorageAdmission           StorageAdmission
+	Host                       HostReader
+	HostTerminals              *hostterminal.Manager
+	ServiceTerminals           *serviceterminal.Service
+	ControllerConfig           NativeConfigStore
+	TaskAlerts                 *taskalerts.Service
+	EtcdConfig                 NativeConfigStore
+	EtcdConfigApplier          EtcdConfigApplier
+	ControllerUpdates          ControllerUpdater
+	SoftwarePreparer           SoftwarePreparer
+	SoftwareActivator          SoftwareActivator
+	SoftwareReleases           SoftwareReleaseReader
+	Images                     ImageFetcher
+	Agents                     AgentReader
+	AgentMutations             AgentMutator
+	Tenants                    TenantReader
+	TenantMutations            TenantMutator
+	TenantChanges              TenantChanger
+	Projects                   ProjectReader
+	ProjectMutations           ProjectMutator
+	ProjectChanges             ProjectChanger
+	BackingServices            BackingServiceReader
+	BackingServiceMutations    BackingServiceMutator
+	Components                 ComponentReader
+	ComponentMutations         ComponentMutator
+	Environments               *environmentcapability.Reader
+	Services                   ServiceReader
+	ServiceObservations        ServiceObserver
+	ServiceMutations           ServiceMutator
+	ReleaseGroups              ReleaseGroupReader
+	ReleaseGroupMutations      ReleaseGroupMutator
+	Releases                   ReleaseReader
+	ReleaseOperations          ReleaseOperator
+	ServiceMoves               ServiceMover
+	ServiceMoveReviews         ServiceMoveReviewer
+	Zones                      ZoneReader
+	ZoneMutations              ZoneMutator
+	Routes                     RouteReader
+	RouteMutations             RouteMutator
+	Scripts                    ScriptReader
+	ScriptMutations            ScriptMutator
+	Entries                    EntryReader
+	EntryMutations             EntryMutator
+	Secrets                    SecretReader
+	SecretMutations            SecretMutator
+	SecretDeletions            SecretDeleter
+	Connectors                 ConnectorReader
+	ConnectorMutations         ConnectorMutator
+	ConnectorDeletions         ConnectorDeleter
+	ConnectorChecks            ConnectorChecker
+	Runners                    RunnerReader
+	RunnerProvisioning         RunnerProvisioner
+	RunnerMutations            RunnerMutator
+	RunnerRemovals             RunnerRemover
+	RunnerChecks               RunnerChecker
+	RunnerSoftware             RunnerSoftware
+	BackupPolicies             BackupPolicyReader
+	BackupPolicyMutations      BackupPolicyMutator
+	RecoveryPoints             RecoveryPointReader
+	BackupRuns                 BackupRunMutator
+	RecoveryPointRemover       RecoveryPointRemover
+	BackupRestores             BackupRestorer
+	BackupRestorePreviews      BackupRestorePreviewer
+	BackupKeyMutations         BackupKeyMutator
+	BackupKeyExports           BackupKeyExporter
+	Volumes                    VolumeReader
+	VolumeMutations            VolumeMutator
+	EnvironmentMutations       EnvironmentMutator
+	EnvironmentChanges         EnvironmentChanger
+	EnvironmentBlueprints      EnvironmentBlueprintService
+	HierarchyDeletions         HierarchyDeletionService
+	AttachMutations            AttachMutator
+	AttachFacts                AttachFactReader
+	BackingChecks              BackingChecker
+	EdgeChecks                 EdgeChecker
+	DNSChecks                  DNSChecker
+	EnvironmentDNS             EnvironmentDNSService
+	TaskMutations              TaskRetrier
+	TaskAborts                 TaskAborter
+	TaskInspection             *taskinspection.Service
+	ControllerTaskWake         func()
+	AgentTaskWake              func()
+	Console                    ConsoleAssets
+	Logs                       *servicelogs.Service
+	Monitoring                 MonitoringReader
+	RunnerListener             *RunnerListener
+	RunnerRegistryListener     *RunnerListener
+	ManagedGitRegistryListener *RunnerListener
+	GitHubWebhookListener      *RunnerListener
+	HostIdentity               func(context.Context) (string, error)
+	GitDelivery                GitDeliveryOperator
+	GitGroupRuns               GitGroupRunOperator
+	ProjectPreview             ProjectPreviewOperator
+	PublicIngress              PublicIngressOperator
+	RemoteHosts                RemoteHostOperator
+	RemoteImages               RemoteImageFetcher
+	RunnerScopedMigration      RunnerScopedMigrationOperator
+	RunnerCLIGrants            RunnerCLIGrantOperator
 }
 
 func New(store etcdstore.Store, logger *slog.Logger, options Options) *Server {
@@ -231,71 +236,73 @@ func New(store etcdstore.Store, logger *slog.Logger, options Options) *Server {
 	config := problemAPIConfig("Groundplane API", "1")
 
 	s := &Server{
-		Store:                   store,
-		runnerListener:          options.RunnerListener,
-		runnerRegistryListener:  options.RunnerRegistryListener,
-		githubWebhookListener:   options.GitHubWebhookListener,
-		hostIdentity:            options.HostIdentity,
-		Logger:                  logger,
-		Mux:                     mux,
-		API:                     humago.NewWithPrefix(mux, "/api/v1", config),
-		onHTTPReady:             options.OnHTTPReady,
-		mutationAdmission:       options.MutationAdmission,
-		storageAdmission:        options.StorageAdmission,
-		host:                    options.Host,
-		hostTerminals:           options.HostTerminals,
-		serviceTerminals:        options.ServiceTerminals,
-		controllerConfig:        options.ControllerConfig,
-		taskAlerts:              options.TaskAlerts,
-		etcdConfig:              options.EtcdConfig,
-		etcdConfigApplier:       options.EtcdConfigApplier,
-		controllerUpdates:       options.ControllerUpdates,
-		softwarePreparer:        options.SoftwarePreparer,
-		softwareActivator:       options.SoftwareActivator,
-		softwareReleases:        options.SoftwareReleases,
-		images:                  options.Images,
-		agents:                  options.Agents,
-		agentMutations:          options.AgentMutations,
-		tenants:                 options.Tenants,
-		tenantMutations:         options.TenantMutations,
-		tenantChanges:           options.TenantChanges,
-		projects:                options.Projects,
-		projectMutations:        options.ProjectMutations,
-		projectChanges:          options.ProjectChanges,
-		backingServices:         options.BackingServices,
-		backingServiceMutations: options.BackingServiceMutations,
-		components:              options.Components,
-		componentMutations:      options.ComponentMutations,
-		environments:            options.Environments,
-		services:                options.Services,
-		serviceObservations:     options.ServiceObservations,
-		serviceMutations:        options.ServiceMutations,
-		releaseGroups:           options.ReleaseGroups,
-		releaseGroupMutations:   options.ReleaseGroupMutations,
-		releases:                options.Releases,
-		releaseOperations:       options.ReleaseOperations,
-		serviceMoves:            options.ServiceMoves,
-		serviceMoveReviews:      options.ServiceMoveReviews,
-		zones:                   options.Zones,
-		zoneMutations:           options.ZoneMutations,
-		routeReads:              options.Routes,
-		routeMutations:          options.RouteMutations,
-		scriptReads:             options.Scripts,
-		scriptMutations:         options.ScriptMutations,
-		entries:                 options.Entries,
-		entryMutations:          options.EntryMutations,
-		secrets:                 options.Secrets,
-		secretMutations:         options.SecretMutations,
-		secretDeletions:         options.SecretDeletions,
-		connectors:              options.Connectors,
-		connectorMutations:      options.ConnectorMutations,
-		connectorDeletions:      options.ConnectorDeletions,
-		connectorChecks:         options.ConnectorChecks,
-		runners:                 options.Runners,
-		runnerProvisioning:      options.RunnerProvisioning,
-		runnerMutations:         options.RunnerMutations,
-		runnerRemovals:          options.RunnerRemovals,
-		runnerChecks:            options.RunnerChecks, runnerSoftware: options.RunnerSoftware,
+		Store:                      store,
+		runnerListener:             options.RunnerListener,
+		runnerRegistryListener:     options.RunnerRegistryListener,
+		managedGitRegistryListener: options.ManagedGitRegistryListener,
+		githubWebhookListener:      options.GitHubWebhookListener,
+		hostIdentity:               options.HostIdentity,
+		Logger:                     logger,
+		Mux:                        mux,
+		API:                        humago.NewWithPrefix(mux, "/api/v1", config),
+		onHTTPReady:                options.OnHTTPReady,
+		mutationAdmission:          options.MutationAdmission,
+		storageAdmission:           options.StorageAdmission,
+		host:                       options.Host,
+		hostTerminals:              options.HostTerminals,
+		serviceTerminals:           options.ServiceTerminals,
+		controllerConfig:           options.ControllerConfig,
+		taskAlerts:                 options.TaskAlerts,
+		etcdConfig:                 options.EtcdConfig,
+		etcdConfigApplier:          options.EtcdConfigApplier,
+		controllerUpdates:          options.ControllerUpdates,
+		softwarePreparer:           options.SoftwarePreparer,
+		softwareActivator:          options.SoftwareActivator,
+		softwareReleases:           options.SoftwareReleases,
+		images:                     options.Images,
+		agents:                     options.Agents,
+		agentMutations:             options.AgentMutations,
+		tenants:                    options.Tenants,
+		tenantMutations:            options.TenantMutations,
+		tenantChanges:              options.TenantChanges,
+		projects:                   options.Projects,
+		projectMutations:           options.ProjectMutations,
+		projectChanges:             options.ProjectChanges,
+		backingServices:            options.BackingServices,
+		backingServiceMutations:    options.BackingServiceMutations,
+		components:                 options.Components,
+		componentMutations:         options.ComponentMutations,
+		environments:               options.Environments,
+		services:                   options.Services,
+		serviceObservations:        options.ServiceObservations,
+		serviceMutations:           options.ServiceMutations,
+		releaseGroups:              options.ReleaseGroups,
+		releaseGroupMutations:      options.ReleaseGroupMutations,
+		releases:                   options.Releases,
+		releaseGitProvenance:       options.GitDelivery,
+		releaseOperations:          options.ReleaseOperations,
+		serviceMoves:               options.ServiceMoves,
+		serviceMoveReviews:         options.ServiceMoveReviews,
+		zones:                      options.Zones,
+		zoneMutations:              options.ZoneMutations,
+		routeReads:                 options.Routes,
+		routeMutations:             options.RouteMutations,
+		scriptReads:                options.Scripts,
+		scriptMutations:            options.ScriptMutations,
+		entries:                    options.Entries,
+		entryMutations:             options.EntryMutations,
+		secrets:                    options.Secrets,
+		secretMutations:            options.SecretMutations,
+		secretDeletions:            options.SecretDeletions,
+		connectors:                 options.Connectors,
+		connectorMutations:         options.ConnectorMutations,
+		connectorDeletions:         options.ConnectorDeletions,
+		connectorChecks:            options.ConnectorChecks,
+		runners:                    options.Runners,
+		runnerProvisioning:         options.RunnerProvisioning,
+		runnerMutations:            options.RunnerMutations,
+		runnerRemovals:             options.RunnerRemovals,
+		runnerChecks:               options.RunnerChecks, runnerSoftware: options.RunnerSoftware,
 		backupPolicies:        options.BackupPolicies,
 		backupPolicyMutations: options.BackupPolicyMutations,
 		recoveryPoints:        options.RecoveryPoints,
@@ -374,6 +381,7 @@ func New(store etcdstore.Store, logger *slog.Logger, options Options) *Server {
 	s.registerMonitoring()
 	s.registerHostTerminal()
 	s.registerGitDelivery(options.GitDelivery)
+	s.registerGitDeliveryFeatures(options)
 	s.registerPublicIngress(options.PublicIngress)
 	s.registerRemoteHosts(options.RemoteHosts)
 	s.registerRemoteImage(options.RemoteImages)

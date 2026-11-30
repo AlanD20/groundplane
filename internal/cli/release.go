@@ -52,11 +52,34 @@ func newReleaseCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fields, values := fieldsOfVia(releaseFields(release.ReleaseSummary))
+			fields, values := fieldsOfVia(releaseDetailFields(release))
 			return fromContext(cmd).Out.RenderOne(fields, values, release)
 		},
 	})
 	return cmd
+}
+
+func releaseDetailFields(release apiTypes.ReleaseDetail) map[string]any {
+	fields := releaseFields(release.ReleaseSummary)
+	git := release.GitProvenance
+	if git == nil {
+		return fields
+	}
+	fields["git_run_id"] = git.RunID
+	fields["git_commit"] = git.Commit
+	fields["git_image_digest"] = git.ImageDigest
+	fields["deploy_task_id"] = git.DeployTaskID
+	for key, value := range map[string]string{
+		"github_build_url": git.GitHubURL,
+		"fetch_task_id":    git.FetchTaskID,
+		"git_group_id":     git.GroupID,
+		"git_group_run_id": git.GroupRunID,
+	} {
+		if value != "" {
+			fields[key] = value
+		}
+	}
+	return fields
 }
 
 func releaseFields(release apiTypes.ReleaseSummary) map[string]any {

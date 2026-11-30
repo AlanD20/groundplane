@@ -19,6 +19,7 @@ import (
 )
 
 type EnvironmentServiceDesiredPublication struct {
+	Guards               []etcdstore.Condition
 	Project              etcdstore.Versioned[hierarchyrecord.ProjectRecord]
 	Environment          etcdstore.Versioned[hierarchyrecord.EnvironmentRecord]
 	ExpectedHeadRevision int64
@@ -167,6 +168,11 @@ func (repository *HierarchyRepository) PublishEnvironmentServiceDesiredRevisionD
 	referenceOffset := len(conditions) - len(referenceConditions)
 	fenceOffset := len(conditions)
 	conditions = append(conditions, fence.TransactionConditions()...)
+	fenceEnd := len(conditions)
+	conditions, err = etcdstore.MergeExactGuards(conditions, input.Guards)
+	if err != nil {
+		return IdempotencyTransactionResult{}, err
+	}
 	mutations := []etcdstore.Mutation{
 		{Type: etcdstore.MutationPut, Key: publication.descriptorKey, Value: publication.publishedDescriptor},
 		{Type: etcdstore.MutationDelete, Key: publication.locatorKey},
@@ -199,6 +205,9 @@ func (repository *HierarchyRepository) PublishEnvironmentServiceDesiredRevisionD
 		if len(values) != len(conditions) {
 			return errs.New(errs.KindInternal, "direct Service publication compare evidence is incomplete")
 		}
+		if err := etcdstore.CheckExactGuardFailure(conditions, input.Guards, values); err != nil {
+			return err
+		}
 		if values[removalLockIndex] != nil {
 			return errs.New(errs.KindStateConflict, "Environment Volume removal is in progress")
 		}
@@ -220,7 +229,7 @@ func (repository *HierarchyRepository) PublishEnvironmentServiceDesiredRevisionD
 		if err := servicerecord.ClassifyServiceMutationReferenceConflict(values[referenceOffset:fenceOffset], input.References); err != nil {
 			return err
 		}
-		if conflict := fence.ClassifyConflict(values[fenceOffset:]); conflict != nil {
+		if conflict := fence.ClassifyConflict(values[fenceOffset:fenceEnd]); conflict != nil {
 			return conflict
 		}
 		return errs.New(errs.KindStateConflict, "direct Service desired publication raced")

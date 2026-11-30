@@ -26,14 +26,23 @@ const (
 
 func ValidateRequest(request *agentpb.ObserveServices) error {
 	if request == nil || len(request.ProtoReflect().GetUnknown()) != 0 ||
-		ids.Validate(ids.KindOperation, "op_"+request.RequestId) != nil ||
-		len(request.Targets) == 0 || len(request.Targets) > MaximumTargets {
+		ids.Validate(ids.KindOperation, "op_"+request.RequestId) != nil {
 		return invalid()
 	}
 	envelope := &agentpb.ControllerMessage{
 		Payload: &agentpb.ControllerMessage_ObserveServices{ObserveServices: request},
 	}
 	if proto.Size(envelope) > MaximumEnvelopeBytes {
+		return invalid()
+	}
+	if request.PublicIngress != nil {
+		if len(request.Targets) != 0 {
+			return invalid()
+		}
+		_, err := decodePublicIngressRequest(request.PublicIngress)
+		return err
+	}
+	if len(request.Targets) == 0 || len(request.Targets) > MaximumTargets {
 		return invalid()
 	}
 	seen := make(map[string]bool, len(request.Targets))
@@ -145,7 +154,11 @@ func ValidateResult(request *agentpb.ObserveServices, result *agentpb.ServiceObs
 		return err
 	}
 	if result == nil || result.RequestId != request.RequestId || len(result.ProtoReflect().GetUnknown()) != 0 ||
-		len(result.Observations) != len(request.Targets) {
+		len(
+			result.Observations,
+		) != len(
+			request.Targets,
+		) || (result.PublicIngress != nil) != (request.PublicIngress != nil) {
 		return invalid()
 	}
 	envelope := &agentpb.AgentMessage{
@@ -153,6 +166,10 @@ func ValidateResult(request *agentpb.ObserveServices, result *agentpb.ServiceObs
 	}
 	if proto.Size(envelope) > MaximumEnvelopeBytes {
 		return invalid()
+	}
+	if request.PublicIngress != nil {
+		_, err := decodePublicIngressResult(request.PublicIngress, result.PublicIngress)
+		return err
 	}
 	var total uint64
 	for index, row := range result.Observations {

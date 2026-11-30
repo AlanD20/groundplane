@@ -12,6 +12,8 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/config"
 	commandrunner "github.com/AlanD20/groundplane/internal/common/runner"
 	"github.com/AlanD20/groundplane/internal/controller/acceptedaction"
+	"github.com/AlanD20/groundplane/internal/controller/gitdelivery"
+	"github.com/AlanD20/groundplane/internal/controller/gitpreview"
 	"github.com/AlanD20/groundplane/internal/controller/gitreleasebridge"
 	"github.com/AlanD20/groundplane/internal/controller/handlers"
 	requestidempotency "github.com/AlanD20/groundplane/internal/controller/idempotency"
@@ -31,6 +33,7 @@ import (
 
 type RuntimeDependencies struct {
 	Config      config.ControllerConfig
+	Admission   gitdelivery.GroupMutationAdmission
 	Store       etcd.EnvironmentBlueprintStore
 	Cipher      githubconnection.Cipher
 	Intents     *requestidempotency.Coordinator
@@ -47,6 +50,10 @@ type RuntimeDependencies struct {
 
 type Runtime struct {
 	Operator            *Operator
+	bridge              *gitreleasebridge.Service
+	groupHTTP           handlers.GitGroupRunOperator
+	previewHTTP         *previewHTTP
+	previewWorker       *gitpreview.Worker
 	Migration           handlers.RunnerScopedMigrationOperator
 	CLIGrants           handlers.RunnerCLIGrantOperator
 	RunnerMigrationWork *runnermigrationoperator.Work
@@ -90,6 +97,11 @@ func NewRuntime(ctx context.Context, dependencies RuntimeDependencies) (*Runtime
 		return nil, err
 	}
 	runtime.Operator = operator
+	runtime.bridge = bridge
+	operator.ConfigureGitGroupMutationAdmission(dependencies.Admission)
+	if err := runtime.configureGitGroupHTTP(dependencies.Store, queue); err != nil {
+		return nil, err
+	}
 	if listen.GitHubWebhooks != "" {
 		runtime.Webhooks = &handlers.RunnerListener{Address: listen.GitHubWebhooks, Handler: operator.GitHubWebhook()}
 	}
@@ -120,6 +132,9 @@ func NewRuntime(ctx context.Context, dependencies RuntimeDependencies) (*Runtime
 	}
 	if runtime.Registry != nil {
 		if err := runtime.configureMigration(dependencies, queue); err != nil {
+			return nil, err
+		}
+		if err := runtime.configurePreviewHTTP(dependencies, queue); err != nil {
 			return nil, err
 		}
 	}
@@ -186,7 +201,7 @@ func (runtime *Runtime) Run(ctx context.Context) error {
 		return nil
 	case <-runtime.start:
 	}
-	err := runtime.Operator.Run(ctx, runtime.interval, runtime.logger)
+	err := runtime.runDeliveryWorkers(ctx)
 	if errors.Is(err, ctx.Err()) {
 		return nil
 	}

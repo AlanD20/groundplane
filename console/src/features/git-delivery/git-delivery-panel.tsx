@@ -76,6 +76,7 @@ export function GitDeliveryPanel(props: GitDeliveryPanelProps) {
     error,
     canDeploy,
     deployUnavailableReason,
+    busyRunnerDetail,
     onConnect,
     onRefresh,
     onBeginEdit,
@@ -252,6 +253,10 @@ export function GitDeliveryPanel(props: GitDeliveryPanelProps) {
               <p role="status" className="text-sm text-muted-foreground">
                 {deployUnavailableReason ||
                   "Deployment readiness is unavailable."}
+              </p>
+            ) : deployable && busyRunnerDetail ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                {busyRunnerDetail}
               </p>
             ) : null}
           </>

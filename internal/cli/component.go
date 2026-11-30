@@ -255,7 +255,7 @@ func newComponentCmd() *cobra.Command {
 						return fmt.Errorf("zone placement for Cloudflare Tunnel requires --file while disabled or unconfigured")
 					}
 					if componentFile {
-						value, readErr := readValueFile(configFile, cmd.InOrStdin(), 64<<10, "component config")
+						value, readErr := readValueFile(configFile, cmd.InOrStdin(), maxTunnelConfigBytes, "component config")
 						if readErr != nil {
 							return readErr
 						}

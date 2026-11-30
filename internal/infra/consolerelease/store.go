@@ -51,14 +51,16 @@ type releaseFS struct {
 // Store is the one serving and activation boundary. Every filesystem admitted
 // here has been verified against a canonical manifest.
 type Store struct {
-	mu        sync.RWMutex
-	root      string
-	bootstrap fs.FS
-	version   string
-	apiHash   string
-	receipt   activeReceipt
-	releases  []releaseFS
-	now       func() time.Time
+	mu           sync.RWMutex
+	root         string
+	bootstrap    fs.FS
+	version      string
+	apiHash      string
+	receipt      activeReceipt
+	releases     []releaseFS
+	trial        *trialSelection
+	protectTrial trialProtection
+	now          func() time.Time
 }
 
 func New(root string, bootstrap fs.FS, version string) (*Store, error) {
@@ -77,6 +79,7 @@ func (store *Store) BindAPIDocument(document []byte) error {
 	if len(document) == 0 {
 		return errs.New(errs.KindInternal, "Controller API document is unavailable for Console compatibility")
 	}
+	store.trial = nil
 	store.apiHash = APIHash(document)
 	if err := store.ensureRoots(); err != nil {
 		return err
@@ -99,27 +102,6 @@ func (store *Store) BindAPIDocument(document []byte) error {
 		}
 	}
 	return store.loadReceipt(receipt)
-}
-
-func (store *Store) Assets() (fs.FS, error) {
-	store.mu.RLock()
-	defer store.mu.RUnlock()
-	if store.apiHash == "" || len(store.releases) == 0 {
-		return nil, errs.New(errs.KindRequestUnavailable, "verified Console assets are unavailable")
-	}
-	if store.receipt.Active.APISHA256 != store.apiHash {
-		return nil, errs.Newf(errs.KindRequestUnavailable,
-			"installed Console requires API %s but this Controller provides %s; apply a matching Console release",
-			store.receipt.Active.APISHA256, store.apiHash)
-	}
-	releases := append([]releaseFS(nil), store.releases...)
-	return compositeFS{releases: releases}, nil
-}
-
-func (store *Store) Current() (Artifact, bool) {
-	store.mu.RLock()
-	defer store.mu.RUnlock()
-	return store.receipt.Active, store.receipt.Active.Valid()
 }
 
 func (store *Store) Verify(artifact Artifact) error {
@@ -184,6 +166,9 @@ func (store *Store) StageArchive(
 ) (Artifact, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
+	if err := store.allowIndependentUpdate(ctx); err != nil {
+		return Artifact{}, err
+	}
 	if store.apiHash == "" || !releasePattern.MatchString(expectedRelease) ||
 		!digestPattern.MatchString(expectedBundleSHA256) || !commitPattern(expectedSourceCommit) {
 		return Artifact{}, errs.New(errs.KindStateConflict, "Console store or captured artifact is invalid")
@@ -258,9 +243,12 @@ func (store *Store) StageArchive(
 	return actual, nil
 }
 
-func (store *Store) Activate(artifact Artifact) error {
+func (store *Store) Activate(ctx context.Context, artifact Artifact) error {
 	store.mu.Lock()
 	defer store.mu.Unlock()
+	if err := store.allowIndependentUpdate(ctx); err != nil {
+		return err
+	}
 	if err := checkAPICompatibility(store.apiHash, artifact.APISHA256); err != nil {
 		return err
 	}

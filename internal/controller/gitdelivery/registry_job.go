@@ -35,15 +35,17 @@ func (service *Service) CaptureRegistryJob(ctx context.Context, id string) (Regi
 	if view.run.Phase != Building || view.run.GitHubRunID <= 0 || view.run.GitHubRunAttempt <= 0 || view.head <= 0 {
 		return RegistryJobSnapshot{}, registryJobDenied()
 	}
+	preview, err := service.previewForward(ctx, view.run, 0)
+	if err != nil {
+		return RegistryJobSnapshot{}, err
+	}
 	serviceID := view.run.Binding.ServiceID
-	return RegistryJobSnapshot{
-		Run: view.run,
-		Conditions: []keyvalue.Condition{
-			condition(runKey(id), view.rev),
-			condition(headKey(serviceID), view.head),
-			condition(bindingKey(serviceID), view.run.BindingRevision),
-		},
-	}, nil
+	guards := []keyvalue.Condition{
+		condition(runKey(id), view.rev),
+		condition(headKey(serviceID), view.head),
+		condition(bindingKey(serviceID), view.run.BindingRevision),
+	}
+	return RegistryJobSnapshot{Run: view.run, Conditions: append(guards, preview...)}, nil
 }
 
 func registryJobDenied() *errs.Error {

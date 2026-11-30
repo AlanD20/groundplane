@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"github.com/AlanD20/groundplane/internal/common/dnsname"
 	apiTypes "github.com/AlanD20/groundplane/pkg/api"
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -171,12 +172,14 @@ func componentImplementationSchema(implementation string) *huma.Schema {
 
 func cloudflareTunnelComponentConfigSchema() *huma.Schema {
 	three := 3
+	four := 4
 	return &huma.Schema{
 		Type:                 huma.TypeObject,
 		AdditionalProperties: false,
 		Properties: map[string]*huma.Schema{
-			"implementation": componentImplementationSchema("cloudflare-tunnel"),
-			"zone_ids":       componentZoneIDsSchema(),
+			"implementation":   componentImplementationSchema("cloudflare-tunnel"),
+			"zone_ids":         componentZoneIDsSchema(),
+			"public_hostnames": tunnelPublicHostnamesSchema(),
 			"credential": {
 				OneOf: []*huma.Schema{
 					cloudflareTunnelEnvironmentCredentialSchema(),
@@ -187,19 +190,21 @@ func cloudflareTunnelComponentConfigSchema() *huma.Schema {
 		},
 		Required:      []string{"implementation", "zone_ids", "credential"},
 		MinProperties: &three,
-		MaxProperties: &three,
+		MaxProperties: &four,
 	}
 }
 
 func cloudflareTunnelComponentConfigResponseSchema() *huma.Schema {
 	three := 3
+	four := 4
 	return &huma.Schema{
 		Type:                 huma.TypeObject,
 		AdditionalProperties: false,
 		Properties: map[string]*huma.Schema{
-			"implementation": componentImplementationSchema("cloudflare-tunnel"),
-			"zone_ids":       componentZoneIDsSchema(),
-			"token_entry":    {Type: huma.TypeString, Pattern: "^[A-Za-z_][A-Za-z0-9_]*$"},
+			"implementation":   componentImplementationSchema("cloudflare-tunnel"),
+			"zone_ids":         componentZoneIDsSchema(),
+			"public_hostnames": tunnelPublicHostnamesSchema(),
+			"token_entry":      {Type: huma.TypeString, Pattern: "^[A-Za-z_][A-Za-z0-9_]*$"},
 			"secret_id": {
 				Type:    huma.TypeString,
 				Pattern: "^sec_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -208,10 +213,24 @@ func cloudflareTunnelComponentConfigResponseSchema() *huma.Schema {
 		Required:      []string{"implementation", "zone_ids"},
 		OneOf:         []*huma.Schema{{Required: []string{"secret_id"}}, {Required: []string{"token_entry"}}},
 		MinProperties: &three,
-		MaxProperties: &three,
+		MaxProperties: &four,
 	}
 }
 
+func tunnelPublicHostnamesSchema() *huma.Schema {
+	maximum := dnsname.MaximumPublicHostnames
+	maxHostnameLength := 253
+	const label = "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
+	return &huma.Schema{
+		Type: huma.TypeArray, MaxItems: &maximum, UniqueItems: true,
+		Description: "Exact public DNS hostnames configured in Cloudflare. An empty array declares none.",
+		Items: &huma.Schema{
+			Type:      huma.TypeString,
+			MaxLength: &maxHostnameLength,
+			Pattern:   "^" + label + "(\\." + label + ")+$",
+		},
+	}
+}
 func componentZoneIDsSchema() *huma.Schema {
 	one := 1
 	return &huma.Schema{

@@ -201,10 +201,25 @@ func (publisher *RouteWorkPublisher) prepare(
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
+	defer keyvalue.ClearMutationValues(captureResult.Change.Mutations)
+	// Hold the Environment when publishing the Agent graph, before its first
+	// assignment can acquire the ordinary Work claim. Host ingress compares
+	// this reservation, so it cannot begin between promotion and dispatch.
+	reservation, err := workqueue.PrepareAcceptedTaskReservation(request.Accepted, task,
+		workexecution.Claim{ScopeID: task.Scope.EnvironmentID})
+	if err != nil {
+		return taskdependencies.Prepared{}, err
+	}
+	defer keyvalue.ClearMutationValues(reservation.Mutations)
+	authority, err := workqueue.JoinChanges(captureResult.Change, reservation)
+	if err != nil {
+		return taskdependencies.Prepared{}, err
+	}
+	authority.Mutations = keyvalue.CloneMutations(authority.Mutations)
 	return taskdependencies.Prepared{
 		Task:      task,
 		Graph:     []workexecution.Item{captureResult.Item},
-		Authority: captureResult.Change,
+		Authority: authority,
 		Finalize:  finish,
 	}, nil
 }

@@ -20,6 +20,7 @@ import {
   type Connection,
   type Scope,
 } from "./api-runtime";
+import { runnerPoolCanQueue } from "./runner-readiness";
 import { GitDeliveryPanel } from "./git-delivery-panel";
 import type {
   GitDeliveryBinding,
@@ -132,6 +133,7 @@ function ServiceGitDelivery({
     canDeploy?: boolean;
     error?: string;
     effectiveRunner?: GitRunnerChoice;
+    busyRunnerDetail?: string;
   }>();
   const currentRead = useRef<AbortController | null>(null);
   const olderRead = useRef<AbortController | null>(null);
@@ -288,11 +290,14 @@ function ServiceGitDelivery({
         setReadiness({
           key: readinessKey,
           effectiveRunner,
-          canDeploy: Boolean(
-            match &&
-            match.status !== "ineligible" &&
-            match.status !== "offline",
-          ),
+          canDeploy: Boolean(match && runnerPoolCanQueue(match.status)),
+          busyRunnerDetail: match?.status === "busy" ? match.detail : undefined,
+          error:
+            match && !runnerPoolCanQueue(match.status)
+              ? match.detail
+              : !match
+                ? "No eligible registered Runner matches the saved label and group."
+                : undefined,
         });
       })
       .catch((cause) => {
@@ -446,6 +451,7 @@ function ServiceGitDelivery({
       loading={loading}
       error={setupError || historyError || undefined}
       canDeploy={canDeploy}
+      busyRunnerDetail={currentReadiness?.busyRunnerDetail}
       effectiveRunner={currentReadiness?.effectiveRunner}
       deployUnavailableReason={
         currentReadiness?.error ||

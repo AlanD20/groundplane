@@ -89,12 +89,7 @@ func (service *Service) report(ctx context.Context, authorization agentregistrat
 			(localID != plan.Record.Image.ConfigDigest && localID != plan.Record.Image.ManifestDigest) {
 			return nil, conflict()
 		}
-		prior, err := remoteimages.ReadWitness(ctx, service.reader, task.TargetID, task.TargetName, 0)
-		if err != nil {
-			return nil, err
-		}
-		witness, err := remoteimages.PrepareWitness(remoteimages.Witness{HostID: task.TargetID,
-			Image: task.TargetName, LocalImageID: localID, Executor: attempt.Executor}, prior.Revision)
+		witness, err := service.prepareWitness(ctx, plan.Record, localID)
 		if err != nil {
 			return nil, err
 		}
@@ -124,4 +119,28 @@ func (service *Service) report(ctx context.Context, authorization agentregistrat
 		return nil, err
 	}
 	return remotefetch.EncodeAcknowledgement(finished)
+}
+
+func (service *Service) prepareWitness(ctx context.Context, plan remoteimages.Plan,
+	localID string,
+) (workqueue.Change, error) {
+	host, image := plan.Executor.HostID, plan.Image.Reference()
+	if plan.Git != nil {
+		witness, err := plan.GitWitness(localID)
+		if err != nil {
+			return workqueue.Change{}, err
+		}
+		prior, err := remoteimages.ReadGitWitness(ctx, service.reader, host, image, 0)
+		if err != nil {
+			return workqueue.Change{}, err
+		}
+		return remoteimages.PrepareGitWitness(witness, prior.Revision)
+	}
+	prior, err := remoteimages.ReadWitness(ctx, service.reader, host, image, 0)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	return remoteimages.PrepareWitness(remoteimages.Witness{
+		HostID: host, Image: image, LocalImageID: localID, Executor: plan.Executor,
+	}, prior.Revision)
 }

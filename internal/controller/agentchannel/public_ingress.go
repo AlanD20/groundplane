@@ -2,10 +2,13 @@ package agentchannel
 
 import (
 	"context"
+	"time"
 
+	"github.com/AlanD20/groundplane/internal/common/ingressexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/agentregistration"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
+	"google.golang.org/grpc/metadata"
 )
 
 type PublicIngressReporter interface {
@@ -14,6 +17,35 @@ type PublicIngressReporter interface {
 		agentregistration.WorkAuthorization,
 		*agentpb.PublicIngressResultRequest,
 	) (*agentpb.PublicIngressResultAck, error)
+	ObservePublicIngressFailure(
+		context.Context,
+		agentregistration.WorkAuthorization,
+		*agentpb.PublicIngressFailureDiagnostic,
+	)
+}
+
+func (server *Server) advertisePublicIngressDiagnostics(stream agentpb.AgentChannel_ConnectServer) {
+	if server.publicIngress != nil {
+		_ = stream.SetHeader(
+			metadata.Pairs(ingressexecution.FailureDiagnosticHeader, ingressexecution.FailureDiagnosticVersion),
+		)
+	}
+}
+
+func (server *Server) observePublicIngressFailure(
+	session *Session,
+	generation uint64,
+	diagnostic *agentpb.PublicIngressFailureDiagnostic,
+) {
+	if server.publicIngress == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(session.ctx, 2*time.Second)
+	defer cancel()
+	authorization, err := server.authenticatedWorkIdentity(ctx, session, generation)
+	if err == nil {
+		server.publicIngress.ObservePublicIngressFailure(ctx, authorization, diagnostic)
+	}
 }
 
 func (server *Server) ConfigurePublicIngress(owner PublicIngressReporter) error {

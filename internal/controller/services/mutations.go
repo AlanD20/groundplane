@@ -59,6 +59,26 @@ func (service *serviceMutationService) CreateService(
 	input apiTypes.ServiceCreate,
 	idempotencyKey string,
 ) (idempotencyrecord.IdempotencyResponse, error) {
+	return service.createService(ctx, input, idempotencyKey, 0, nil)
+}
+
+// CreateServiceGuarded selects only native desired publication for the exact
+// lifecycle generation and baseline supplied by its internal caller.
+func (service *serviceMutationService) CreateServiceGuarded(ctx context.Context, input apiTypes.ServiceCreate,
+	idempotencyKey string, baselineHead int64, guards []etcdstore.Condition,
+) (idempotencyrecord.IdempotencyResponse, error) {
+	if baselineHead <= 0 || len(guards) == 0 {
+		return idempotencyrecord.IdempotencyResponse{}, errs.New(
+			errs.KindValidationFailed,
+			"Service creation authority is required",
+		)
+	}
+	return service.createService(ctx, input, idempotencyKey, baselineHead, guards)
+}
+
+func (service *serviceMutationService) createService(ctx context.Context, input apiTypes.ServiceCreate,
+	idempotencyKey string, baselineHead int64, guards []etcdstore.Condition,
+) (idempotencyrecord.IdempotencyResponse, error) {
 	if ctx == nil {
 		return idempotencyrecord.IdempotencyResponse{}, errs.New(
 			errs.KindInternal,
@@ -77,7 +97,7 @@ func (service *serviceMutationService) CreateService(
 		body:          serviceCreateIntentValue(input),
 	}
 	for attempt := 0; attempt < maximumServiceMutationAttempts; attempt++ {
-		response, err := service.createServiceOnce(ctx, input, desired, idempotencyKey, intent)
+		response, err := service.createServiceOnce(ctx, input, desired, idempotencyKey, intent, baselineHead, guards)
 		if err == nil {
 			return response, nil
 		}
@@ -98,6 +118,8 @@ func (service *serviceMutationService) createServiceOnce(
 	desired core.Service,
 	idempotencyKey string,
 	intent serviceMutationIntent,
+	baselineHead int64,
+	guards []etcdstore.Condition,
 ) (idempotencyrecord.IdempotencyResponse, error) {
 	evidence, err := service.idempotency.Prepare(ctx, intent)
 	if err != nil {
@@ -128,7 +150,7 @@ func (service *serviceMutationService) createServiceOnce(
 		servicerecord.ServiceRecord{EnvironmentID: input.EnvironmentID, Desired: desired},
 		servicerecord.ServiceMutationReferences{},
 		serviceMutationAuditFromCreate(input), blueprints.EnvironmentServiceMutationCreate,
-		http.StatusCreated, locator, evidence,
+		http.StatusCreated, locator, evidence, baselineHead, guards,
 	)
 }
 
@@ -219,7 +241,7 @@ func (service *serviceMutationService) editServiceOnce(
 	return service.publishServiceDesiredMutation(
 		ctx, environment, project, &current, replacement, references,
 		serviceMutationAuditFromEdit(input), blueprints.EnvironmentServiceMutationEdit,
-		http.StatusOK, locator, evidence,
+		http.StatusOK, locator, evidence, 0, nil,
 	)
 }
 

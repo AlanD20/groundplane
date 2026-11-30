@@ -36,6 +36,7 @@ import { useState } from "react";
 import RunnerManager from "@/features/runners/runner-manager";
 import { Link, useSearchParams } from "react-router-dom";
 import { ScopedMonitoring } from "@/features/monitoring/scoped-monitoring";
+import { ProjectPreviews } from "@/features/git-preview/project-previews";
 
 export default function TenantProjectPage() {
   const params = useRequiredParams("tenant", "project");
@@ -79,6 +80,16 @@ export default function TenantProjectPage() {
       <RunnerManager
         key={project.id}
         scope={{ kind: "Project", id: project.id, name: project.name }}
+      />
+    );
+
+  if (search.get("view") === "previews")
+    return (
+      <ProjectPreviews
+        key={project.id}
+        projectId={project.id}
+        projectName={project.name}
+        tenantId={tenant.id}
       />
     );
 

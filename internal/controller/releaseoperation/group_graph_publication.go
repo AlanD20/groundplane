@@ -23,15 +23,40 @@ func (owner *GraphPublication) prepareGroupPublication(ctx context.Context, task
 	}
 	guards := []keyvalue.Condition{{Key: workqueue.TaskKey(task.Task.ID), ModRevision: task.Revision},
 		{Key: releasegroups.ExecutionCaptureKey(task.Task.ID), ModRevision: root.Revision}}
+	verifySource := false
+	if task.Task.AcceptedIntent != nil && task.Task.Stop == nil {
+		kind, kindGuard, err := owner.queue.ReadAcceptedInputKind(ctx, task, revision)
+		if err != nil {
+			return workdispatch.PublicationBatch{}, err
+		}
+		if kind == "group-git-deploy" {
+			verifySource = true
+			hold, err := owner.queue.RequireEnvironmentReservation(ctx, task.Task, revision)
+			if err != nil {
+				return workdispatch.PublicationBatch{}, err
+			}
+			guards = append(guards, kindGuard.Conditions...)
+			guards = append(guards, hold)
+			if !at.Before(task.Task.Deadline) {
+				return stopReleasePublication(task, guards, at)
+			}
+		}
+	}
 	staged := workqueue.Change{Conditions: guards}
 	defer func() { keyvalue.ZeroMutationBytes(staged.Mutations) }()
 	prepared := 0
 	for index := range root.Record.Members {
-		ready, part, err := owner.ledger.PrepareGroupReleaseMemberPublication(ctx, task, root, index, revision)
+		member, err := owner.ledger.PrepareGroupReleaseMemberPublication(ctx, task, root, index, revision, verifySource)
 		if err != nil {
 			return workdispatch.PublicationBatch{}, err
 		}
-		if ready {
+		part := member.Change
+		if member.Superseded {
+			return stopReleasePublication(task, append(guards, part.Conditions...), at)
+		}
+		if member.Ready {
+			guards = append(guards, part.Conditions...)
+			staged.Conditions = append(staged.Conditions, part.Conditions...)
 			continue
 		}
 		fits, err := owner.groupPreparationFits(ctx, task, staged, part, at)

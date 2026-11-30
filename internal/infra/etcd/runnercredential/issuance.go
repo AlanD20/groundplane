@@ -13,9 +13,9 @@ import (
 )
 
 const (
-	MaximumLifetime            = time.Hour
-	maximumAuthorityConditions = 32
-	maximumPrunedCredentials   = (keyvalue.MaximumOperations - maximumAuthorityConditions - 7) / 2
+	MaximumLifetime           = time.Hour
+	credentialIssueWrites     = 2
+	credentialPruneOperations = 2
 )
 
 // IssueRequest captures a token digest minted by the authenticated transport.
@@ -66,14 +66,29 @@ func (repository *Repository) Issue(ctx context.Context, input IssueRequest) (id
 		return identity.Binding{}, err
 	}
 	conditions = append(conditions, compare(setKey, setValue), keyvalue.Condition{Key: tokenKey})
+	conditions, err = mergeAuthority(conditions, input.Authority)
+	if err != nil {
+		return identity.Binding{}, err
+	}
+	pruneBudget := keyvalue.MaximumOperations -
+		len(keyvalue.ImageSelectionConditions(ctx, conditions)) - credentialIssueWrites
+	// Always leave room to replace an expired token for the same request.
+	if pruneBudget < credentialPruneOperations {
+		return identity.Binding{}, errs.New(
+			errs.KindValidationFailed,
+			"Runner credential authority exceeds its transaction budget",
+		)
+	}
+	pruneLimit := pruneBudget / credentialPruneOperations
 	set := credentialSet{RunnerID: record.RunnerID}
 	var mutations []keyvalue.Mutation
+	var pruned []keyvalue.Condition
 	for _, item := range indexed {
 		sameRequest := item.record.RunnerEpoch == record.RunnerEpoch && item.record.RequestID == record.RequestID
 		stale := item.record.RunnerEpoch < record.RunnerEpoch || !item.record.binding(item.revision).ActiveAt(now)
 		// Reserve one removal for an expired credential for this exact request.
-		if stale && (sameRequest || len(mutations) < maximumPrunedCredentials-1) {
-			conditions = append(conditions, keyvalue.Condition{Key: item.key, ModRevision: item.revision})
+		if stale && (sameRequest || len(mutations) < pruneLimit-1) {
+			pruned = append(pruned, keyvalue.Condition{Key: item.key, ModRevision: item.revision})
 			mutations = append(mutations, keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: item.key})
 			continue
 		}
@@ -106,7 +121,7 @@ func (repository *Repository) Issue(ctx context.Context, input IssueRequest) (id
 	if !repository.now().Before(record.ExpiresAt) {
 		return identity.Binding{}, credentialConflict()
 	}
-	conditions, err = mergeAuthority(conditions, input.Authority)
+	conditions, err = mergeAuthority(conditions, pruned)
 	if err != nil {
 		return identity.Binding{}, err
 	}
@@ -126,7 +141,7 @@ func (repository *Repository) Issue(ctx context.Context, input IssueRequest) (id
 // A captured authority includes a currently existing approved grant or job.
 // Absence conditions may further fence deletion or competing authorization.
 func validAuthority(conditions []keyvalue.Condition) bool {
-	if len(conditions) == 0 || len(conditions) > maximumAuthorityConditions {
+	if len(conditions) == 0 || len(conditions) > keyvalue.MaximumOperations {
 		return false
 	}
 	existing := false

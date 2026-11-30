@@ -11,6 +11,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/app/adaptercompiler"
 	"github.com/AlanD20/groundplane/internal/app/componentregistration"
 	"github.com/AlanD20/groundplane/internal/app/consoleplatform"
+	"github.com/AlanD20/groundplane/internal/app/remoteagentplatform"
 	"github.com/AlanD20/groundplane/internal/common/config"
 	"github.com/AlanD20/groundplane/internal/common/imagefetch"
 	"github.com/AlanD20/groundplane/internal/common/logging"
@@ -26,7 +27,8 @@ import (
 type controllerBootstrapComposition struct {
 	config             config.ControllerConfig
 	agentBootstrap     *config.RemoteAgentBootstrapConfig
-	publicIngress      *config.PublicIngressConfig
+	managedGitRegistry *config.ManagedGitRegistryConfig
+	publicIngress      config.ControllerPublicIngress
 	controllerConfig   *controllerconfigstore.Store
 	tick               time.Duration
 	logger             *slog.Logger
@@ -62,17 +64,11 @@ func newControllerBootstrapComposition(
 	if err != nil {
 		return controllerBootstrapComposition{}, err
 	}
-	publicIngress, err := config.LoadPublicIngress(ctx, configPath)
+	publicIngress, err := config.LoadControllerPublicIngress(ctx, configPath)
 	if err != nil {
 		return controllerBootstrapComposition{}, err
 	}
-	if err := config.LoadCompanion(ctx, configPath, "remote-agent", &cfg.RemoteAgent); err != nil {
-		return controllerBootstrapComposition{}, err
-	}
-	if err := cfg.Validate(); err != nil {
-		return controllerBootstrapComposition{}, err
-	}
-	agentBootstrap, err := config.LoadRemoteAgentBootstrap(ctx, configPath, cfg)
+	agentBootstrap, managedGitRegistry, err := remoteagentplatform.LoadControllerCompanions(ctx, configPath, &cfg)
 	if err != nil {
 		return controllerBootstrapComposition{}, err
 	}
@@ -86,11 +82,7 @@ func newControllerBootstrapComposition(
 			if err != nil {
 				return err
 			}
-			candidate.RemoteAgent = cfg.RemoteAgent
-			candidate.Listen.ScopedRunnerHTTP = cfg.Listen.ScopedRunnerHTTP
-			candidate.Listen.ScopedRunnerRegistry = cfg.Listen.ScopedRunnerRegistry
-			candidate.Listen.GitHubWebhooks = cfg.Listen.GitHubWebhooks
-			return candidate.Validate()
+			return remoteagentplatform.ValidateControllerConfigEdit(candidate, cfg, agentBootstrap, managedGitRegistry)
 		},
 	)
 	if err != nil {
@@ -166,6 +158,7 @@ func newControllerBootstrapComposition(
 		config:             cfg,
 		agentBootstrap:     agentBootstrap,
 		publicIngress:      publicIngress,
+		managedGitRegistry: managedGitRegistry,
 		controllerConfig:   controllerConfig,
 		tick:               tick,
 		logger:             logger,

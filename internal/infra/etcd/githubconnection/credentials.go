@@ -21,16 +21,25 @@ func (repository *Repository) ActiveFence(
 	id string,
 	expectedGeneration uint64,
 ) ([]keyvalue.Condition, error) {
-	current, sealed, err := repository.readActive(ctx, scope, id, expectedGeneration)
+	_, conditions, err := repository.ActiveFenceAt(ctx, scope, id, expectedGeneration, 0)
+	return conditions, err
+}
+
+// ActiveFenceAt proves the exact credential and owner ancestry at the requested
+// revision. Joining its comparisons rejects replacement since that read.
+func (repository *Repository) ActiveFenceAt(
+	ctx context.Context, scope Scope, id string, expectedGeneration uint64, at int64,
+) (keyvalue.Versioned[Connection], []keyvalue.Condition, error) {
+	current, sealed, err := repository.readActiveAt(ctx, scope, id, expectedGeneration, at)
 	if err != nil {
-		return nil, err
+		return keyvalue.Versioned[Connection]{}, nil, err
 	}
 	defer clear(sealed.ciphertext)
 	owner, err := repository.ownerGuard(ctx, scope, current.ReadRevision)
 	if err != nil {
-		return nil, err
+		return keyvalue.Versioned[Connection]{}, nil, err
 	}
-	return append(comparison(current, sealed), owner...), nil
+	return current, append(comparison(current, sealed), owner...), nil
 }
 
 // WithCredentials borrows credentials for one GitHub operation. The consumer
@@ -47,7 +56,7 @@ func (repository *Repository) WithCredentials(
 	if consume == nil {
 		return errs.New(errs.KindInternal, "GitHub connection credential consumer is required")
 	}
-	current, sealed, err := repository.readActive(ctx, scope, id, expectedGeneration)
+	current, sealed, err := repository.readActiveAt(ctx, scope, id, expectedGeneration, 0)
 	if err != nil {
 		return err
 	}
@@ -81,17 +90,18 @@ func (repository *Repository) WithCredentials(
 	return consume(latest.Record, material.Credentials)
 }
 
-func (repository *Repository) readActive(
+func (repository *Repository) readActiveAt(
 	ctx context.Context,
 	scope Scope,
 	id string,
 	expectedGeneration uint64,
+	at int64,
 ) (keyvalue.Versioned[Connection], credentialSnapshot, error) {
 	if expectedGeneration == 0 {
 		return keyvalue.Versioned[Connection]{}, credentialSnapshot{},
 			errs.New(errs.KindValidationFailed, "GitHub connection credential generation is required")
 	}
-	current, sealed, err := repository.readPair(ctx, scope, id)
+	current, sealed, err := repository.readPairAt(ctx, scope, id, at)
 	if err != nil {
 		return keyvalue.Versioned[Connection]{}, credentialSnapshot{}, err
 	}
@@ -107,12 +117,22 @@ func (repository *Repository) readPair(
 	scope Scope,
 	id string,
 ) (keyvalue.Versioned[Connection], credentialSnapshot, error) {
+	return repository.readPairAt(ctx, scope, id, 0)
+}
+
+func (repository *Repository) readPairAt(
+	ctx context.Context, scope Scope, id string, at int64,
+) (keyvalue.Versioned[Connection], credentialSnapshot, error) {
+	if at < 0 {
+		return keyvalue.Versioned[Connection]{}, credentialSnapshot{},
+			errs.New(errs.KindValidationFailed, "GitHub connection read revision is invalid")
+	}
 	if err := verifyLookup(ctx, scope, id); err != nil {
 		return keyvalue.Versioned[Connection]{}, credentialSnapshot{}, err
 	}
 	privateKey := credentialKey(id)
 	result, err := repository.store.GetMany(ctx, keyvalue.GetManyRequest{
-		Keys: []string{connectionKey(scope, id), privateKey},
+		Keys: []string{connectionKey(scope, id), privateKey}, Revision: at,
 	})
 	if err != nil {
 		return keyvalue.Versioned[Connection]{}, credentialSnapshot{}, err
@@ -121,7 +141,7 @@ func (repository *Repository) readPair(
 		return keyvalue.Versioned[Connection]{}, credentialSnapshot{}, corruption()
 	}
 	defer keyvalue.ClearValues(result.Values)
-	if len(result.Values) != 2 || result.ReadRevision <= 0 {
+	if len(result.Values) != 2 || result.ReadRevision <= 0 || at > 0 && at != result.ReadRevision {
 		return keyvalue.Versioned[Connection]{}, credentialSnapshot{}, corruption()
 	}
 	current, err := readMetadata(result.Values[0], scope, id, result.ReadRevision)

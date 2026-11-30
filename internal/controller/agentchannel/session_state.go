@@ -10,6 +10,7 @@ import (
 )
 
 type sessionState struct {
+	remotePeer            *remoteSession
 	processAuthentication ProcessAuthentication
 	generation            uint64
 	fence                 uint64
@@ -18,6 +19,7 @@ type sessionState struct {
 	revoked               bool
 	lastReady             time.Time
 	readyReported         bool
+	remoteGitImage        remoteGitImageReadiness
 	capacity              int32
 	version               string
 	source                buildversion.BuildProvenance

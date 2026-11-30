@@ -12,6 +12,7 @@ type CreateEnvironmentInput struct {
 	ProjectID   string
 	Name        string
 	NetworkPool string
+	preview     *previewCreationAuthority
 }
 
 func ValidateEnvironmentCreateInput(input CreateEnvironmentInput) error {

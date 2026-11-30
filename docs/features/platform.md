@@ -344,6 +344,40 @@ application containers and their data in place. Check **Connected** or run
 `groundplane remote-host show HOST_ID --id` from an authenticated operator CLI
 to verify the reconnect.
 
+### Managed Git registry on a remote Host
+
+Installed qualification for remote Git deployment is pending. Its managed
+registry uses a dedicated private listener and the remote Agent's active
+enrollment. The Controller authorizes each image read against an approved Git
+run and an active Fetch attempt on the selected Host.
+
+For qualification, opt in with the owner-only Controller companion
+`controller.yaml.managed-git-registry.yaml`. Choose a private IPv4 address on
+the Controller for TCP 5000 and a TLS server certificate for
+`registry.groundplane.internal`.
+
+```yaml
+listen: 10.24.0.10:5000
+certificate: /etc/groundplane/remote/managed-git.pem
+private_key: /etc/groundplane/remote/managed-git-key.pem
+```
+
+On the enrolled destination, configure the Engine's DNS view so
+`registry.groundplane.internal` resolves to that exact address. From the
+verified Agent release bundle, run the installer as root with the CA that
+issued the registry server certificate.
+
+```sh
+python3 install_agent.py --remote-config-dir /etc/groundplane/remote-agent \
+  --remote-git-gateway 10.24.0.10 --remote-git-registry-ca /path/to/registry-ca.pem
+```
+
+This prepares per-registry Docker trust. The Agent selects the current
+credential and must pass a fresh Docker registry probe before advertising
+Git Fetch readiness. A certificate rotation requires a new proof. The setup
+leaves application containers and Docker running. Keep the listener private
+and restrict network access to enrolled Hosts.
+
 ## Images
 
 **Host → Images**, also linked from the Agent detail, lists the local Agent's

@@ -48,11 +48,34 @@ func ValidatePlan(plan imagefetch.Plan) error {
 }
 
 func EncodeAssignment(attempt workexecution.Attempt, plan imagefetch.Plan) (*agentpb.RemoteImageAssignment, error) {
+	if err := ValidatePlan(plan); err != nil {
+		return nil, err
+	}
+	return encodeAssignment(attempt, plan)
+}
+
+func EncodeManagedGitAssignment(
+	attempt workexecution.Attempt, plan imagefetch.Plan, authority *agentpb.ManagedGitImageAuthority,
+) (*agentpb.RemoteImageAssignment, error) {
+	if err := validateManagedGitAuthority(plan, authority); err != nil {
+		return nil, err
+	}
+	message, err := encodeAssignment(attempt, plan)
+	if err != nil {
+		return nil, err
+	}
+	message.ManagedGit = &agentpb.ManagedGitImageAuthority{
+		ServiceId: authority.ServiceId, RequestId: authority.RequestId,
+	}
+	return message, nil
+}
+
+func encodeAssignment(attempt workexecution.Attempt, plan imagefetch.Plan) (*agentpb.RemoteImageAssignment, error) {
 	document, digest, err := imagefetch.Encode(plan)
 	if err != nil {
 		return nil, err
 	}
-	if ValidatePlan(plan) != nil || attempt.Executor.Executor != workexecution.Agent || digest != attempt.Input.SHA256 {
+	if attempt.Executor.Executor != workexecution.Agent || digest != attempt.Input.SHA256 {
 		return nil, invalid()
 	}
 	wire, err := workexecution.EncodeAgentAttempt(attempt)
@@ -64,6 +87,45 @@ func EncodeAssignment(attempt workexecution.Attempt, plan imagefetch.Plan) (*age
 }
 
 func DecodeAssignment(message *agentpb.RemoteImageAssignment, identity workexecution.Identity,
+) (workexecution.Attempt, imagefetch.Plan, error) {
+	if message.GetManagedGit() != nil {
+		return workexecution.Attempt{}, imagefetch.Plan{}, invalid()
+	}
+	attempt, plan, err := decodeAssignment(message, identity)
+	if err != nil {
+		return workexecution.Attempt{}, imagefetch.Plan{}, err
+	}
+	return attempt, plan, ValidatePlan(plan)
+}
+
+func DecodeManagedGitAssignment(message *agentpb.RemoteImageAssignment, identity workexecution.Identity,
+) (workexecution.Attempt, imagefetch.Plan, error) {
+	attempt, plan, err := decodeAssignment(message, identity)
+	if err != nil {
+		return workexecution.Attempt{}, imagefetch.Plan{}, err
+	}
+	if err := validateManagedGitAuthority(plan, message.GetManagedGit()); err != nil {
+		return workexecution.Attempt{}, imagefetch.Plan{}, err
+	}
+	return attempt, plan, nil
+}
+
+func validateManagedGitAuthority(plan imagefetch.Plan, authority *agentpb.ManagedGitImageAuthority) error {
+	if err := ValidateGitPlan(plan); err != nil {
+		return err
+	}
+	serviceID, requestID, err := ParseGitReference(plan.Requested)
+	if err != nil {
+		return err
+	}
+	if authority == nil || !validMessage(authority, 256) ||
+		authority.ServiceId != serviceID || authority.RequestId != requestID {
+		return invalid()
+	}
+	return nil
+}
+
+func decodeAssignment(message *agentpb.RemoteImageAssignment, identity workexecution.Identity,
 ) (workexecution.Attempt, imagefetch.Plan, error) {
 	if !validMessage(message, 8192) || identity.Executor != workexecution.Agent || message.HostId != identity.HostID {
 		return workexecution.Attempt{}, imagefetch.Plan{}, invalid()
@@ -79,7 +141,7 @@ func DecodeAssignment(message *agentpb.RemoteImageAssignment, identity workexecu
 	if err != nil {
 		return workexecution.Attempt{}, imagefetch.Plan{}, err
 	}
-	return attempt, plan, ValidatePlan(plan)
+	return attempt, plan, nil
 }
 
 func EncodeReport(attempt workexecution.Attempt, localID string) (*agentpb.RemoteImageResultRequest, error) {

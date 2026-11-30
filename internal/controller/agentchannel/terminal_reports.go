@@ -14,6 +14,20 @@ import (
 	"github.com/AlanD20/groundplane/proto/agentpb"
 )
 
+func (server *Server) respondToTerminalOperation(
+	stream agentpb.AgentChannel_ConnectServer, session *Session, generation uint64, message *agentpb.AgentMessage,
+) (bool, error) {
+	if diagnostic := message.GetPublicIngressFailureDiagnostic(); diagnostic != nil {
+		server.observePublicIngressFailure(session, generation, diagnostic)
+		return true, nil
+	}
+	handled, reply, err := server.terminalOperationReport(session, generation, message)
+	if !handled || err != nil {
+		return handled, err
+	}
+	return true, stream.Send(reply)
+}
+
 func (server *Server) terminalOperationReport(
 	session *Session,
 	generation uint64,

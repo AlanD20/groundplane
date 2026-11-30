@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/remotefetch"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/core/release"
@@ -24,6 +25,7 @@ type DirectReleaseRemoteSource struct {
 	Executor          workexecution.Identity `json:"executor"`
 	ProcessGeneration [16]byte               `json:"process_generation"`
 	Conditions        []keyvalue.Condition   `json:"conditions"`
+	GitFetchTaskID    string                 `json:"git_fetch_task_id,omitempty"`
 }
 
 func CaptureDirectReleaseRemoteSource(
@@ -65,6 +67,7 @@ func compareRemoteConditions(left, right keyvalue.Condition) int {
 func (source *DirectReleaseRemoteSource) validate(readRevision int64) error {
 	if source.Executor.Validate() != nil || source.Executor.Executor != workexecution.Agent || readRevision <= 0 ||
 		source.ProcessGeneration == [16]byte{} ||
+		source.GitFetchTaskID != "" && ids.Validate(ids.KindTask, source.GitFetchTaskID) != nil ||
 		len(source.Conditions) == 0 || len(source.Conditions) > maximumRemoteReleaseConditions {
 		return invalidRemoteReleaseSource()
 	}
@@ -101,17 +104,29 @@ func (request DirectReleasePreparation) validateRemoteSource() error {
 		source.validate(request.Source.ReadRevision) != nil {
 		return invalidRemoteReleaseSource()
 	}
-	image, err := remotefetch.Reference(request.Intent.CandidateWorkload.RequestedReference)
-	if err != nil {
-		return invalidRemoteReleaseSource()
-	}
-	for _, key := range []string{
+	keys := []string{
 		hostbindings.AgentKey(source.Executor.AgentID),
 		hostbindings.HostKey(source.Executor.HostID),
 		hostbindings.PlatformKey(source.Executor.HostID),
 		remotehosts.Key(source.Executor.HostID),
-		remoteimages.WitnessKey(source.Executor.HostID, image),
-	} {
+	}
+	reference := request.Intent.CandidateWorkload.RequestedReference
+	if source.GitFetchTaskID == "" {
+		image, err := remotefetch.Reference(reference)
+		if err != nil {
+			return invalidRemoteReleaseSource()
+		}
+		keys = append(keys, remoteimages.WitnessKey(source.Executor.HostID, image))
+	} else {
+		serviceID, _, err := remotefetch.ParseGitReference(reference)
+		if err != nil || serviceID != request.Intent.ServiceID || request.Intent.PriorServingReleaseID == "" ||
+			request.Move != nil || source.GitFetchTaskID == request.Intent.OriginatingTaskID {
+			return invalidRemoteReleaseSource()
+		}
+		keys = append(keys, workqueue.TaskKey(source.GitFetchTaskID), remoteimages.PlanKey(source.GitFetchTaskID),
+			remoteimages.GitWitnessKey(source.Executor.HostID, reference))
+	}
+	for _, key := range keys {
 		index, found := slices.BinarySearchFunc(source.Conditions, key, func(value keyvalue.Condition, key string) int {
 			return strings.Compare(value.Key, key)
 		})

@@ -11,6 +11,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/dnsrecords"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentfence"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
@@ -205,6 +206,13 @@ func (repository *ServiceRepository) PrepareServiceRemoval(
 	)
 	mutations = append(mutations, identities.mutations...)
 	mutations = append(mutations, pinChange.Mutations...)
+	mutations, err = gitgroupauthority.AppendMutations(
+		mutations,
+		gitgroupauthority.Environment(input.Scope.EnvironmentID),
+	)
+	if err != nil {
+		return ServiceRemovalCapture{}, err
+	}
 	conditions, err = mergeServiceRemovalConditions(conditions)
 	if err != nil {
 		return ServiceRemovalCapture{}, err

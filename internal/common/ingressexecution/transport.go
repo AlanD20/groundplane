@@ -28,10 +28,14 @@ func EncodeAssignment(attempt workexecution.Attempt, plan Plan) (*agentpb.Public
 	if err != nil {
 		return nil, err
 	}
+	remote, err := encodeRemoteAuthority(plan.Remote)
+	if err != nil {
+		return nil, err
+	}
 	return &agentpb.PublicIngressAssignment{
 		Attempt: identity, HostId: plan.HostID, TaskId: plan.TaskID, Revision: plan.Revision,
 		Digest: plan.Digest, Addresses: addresses, Configuration: append([]byte(nil), plan.Configuration...),
-		Predecessor: encodeReceipt(plan.Predecessor), PrivateEdge: privateEdge,
+		Predecessor: encodeReceipt(plan.Predecessor), PrivateEdge: privateEdge, Remote: remote,
 	}, nil
 }
 
@@ -40,8 +44,10 @@ func DecodeAssignment(
 	identity workexecution.Identity,
 ) (workexecution.Attempt, Plan, error) {
 	privateSize := privateEdgeFieldSize(message.GetPrivateEdge())
-	if privateSize > MaximumPrivateEdgeBytes ||
-		!validMessage(message, MaximumConfigurationBytes+4096+privateSize) || len(message.Addresses) > 16 {
+	remoteSize := proto.Size(message.GetRemote())
+	if privateSize > MaximumPrivateEdgeBytes || remoteSize > maximumRemoteAuthorityBytes ||
+		!validMessage(message, MaximumConfigurationBytes+4096+privateSize+remoteSize) || len(message.Addresses) > 16 ||
+		message.RestoredPrivateEdgePrune != nil {
 		return workexecution.Attempt{}, Plan{}, invalidTransport()
 	}
 	attempt, err := workexecution.DecodeAgentAttempt(message.Attempt, identity)
@@ -52,13 +58,17 @@ func DecodeAssignment(
 	if err != nil {
 		return workexecution.Attempt{}, Plan{}, err
 	}
+	remote, err := decodeRemoteAuthority(message.Remote)
+	if err != nil {
+		return workexecution.Attempt{}, Plan{}, err
+	}
 	plan := Plan{
 		HostID: message.HostId, TaskID: message.TaskId, Revision: message.Revision, Digest: message.Digest,
 		Addresses: make(
 			[]netip.Addr,
 			len(message.Addresses),
-		), Configuration: append([]byte(nil), message.Configuration...),
-		Predecessor: decodeReceipt(message.Predecessor), PrivateEdge: privateEdge,
+		), Configuration: append([]byte(nil), message.Configuration...), Withdraw: len(message.Configuration) == 0,
+		Predecessor: decodeReceipt(message.Predecessor), PrivateEdge: privateEdge, Remote: remote,
 	}
 	for index, value := range message.Addresses {
 		address, err := netip.ParseAddr(value)
@@ -82,10 +92,23 @@ func ValidateAssignment(attempt workexecution.Attempt, plan Plan) error {
 	if attempt.Executor.HostID != plan.HostID || attempt.TaskID != plan.TaskID || attempt.Input.SHA256 != digest {
 		return errs.New(errs.KindStateConflict, "public ingress assignment does not match its authenticated input")
 	}
+	if plan.Remote != nil && attempt.Direction == workexecution.Forward {
+		request, _, err := plan.Remote.Open()
+		if err != nil || request.AgentId != attempt.Executor.AgentID ||
+			plan.Remote.ExecutorGeneration != attempt.Executor.Generation {
+			return errs.New(
+				errs.KindStateConflict,
+				"public ingress assignment does not match the selected remote executor",
+			)
+		}
+	}
 	return nil
 }
 
 func EncodeReport(attempt workexecution.Attempt, report Report) (*agentpb.PublicIngressResultRequest, error) {
+	if report.Result == RestoredPrivateEdgeStaged && attempt.Direction != workexecution.Recovery {
+		return nil, invalidTransport()
+	}
 	if err := report.Validate(); err != nil {
 		return nil, err
 	}
@@ -101,6 +124,10 @@ func EncodeReport(attempt workexecution.Attempt, report Report) (*agentpb.Public
 		outcome = agentpb.PublicIngressOutcome_PUBLIC_INGRESS_OUTCOME_RESTORED
 	case Uncertain:
 		outcome = agentpb.PublicIngressOutcome_PUBLIC_INGRESS_OUTCOME_UNCERTAIN
+	case RestoredPrivateEdgePruned:
+		outcome = agentpb.PublicIngressOutcome_PUBLIC_INGRESS_OUTCOME_RESTORED_PRIVATE_EDGE_PRUNED
+	case RestoredPrivateEdgeStaged:
+		outcome = agentpb.PublicIngressOutcome_PUBLIC_INGRESS_OUTCOME_RESTORED_PRIVATE_EDGE_STAGED
 	}
 	message := &agentpb.PublicIngressResultRequest{
 		Attempt: identity,
@@ -141,6 +168,13 @@ func DecodeReport(
 		report.Result = Restored
 	case agentpb.PublicIngressOutcome_PUBLIC_INGRESS_OUTCOME_UNCERTAIN:
 		report.Result = Uncertain
+	case agentpb.PublicIngressOutcome_PUBLIC_INGRESS_OUTCOME_RESTORED_PRIVATE_EDGE_PRUNED:
+		report.Result = RestoredPrivateEdgePruned
+	case agentpb.PublicIngressOutcome_PUBLIC_INGRESS_OUTCOME_RESTORED_PRIVATE_EDGE_STAGED:
+		if attempt.Direction != workexecution.Recovery {
+			return workexecution.Attempt{}, Report{}, invalidTransport()
+		}
+		report.Result = RestoredPrivateEdgeStaged
 	}
 	if err := report.Validate(); err != nil {
 		return workexecution.Attempt{}, Report{}, err

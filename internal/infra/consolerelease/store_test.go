@@ -58,7 +58,7 @@ func TestActivateReclaimsExpiredConsoleSlotsAtCapacity(t *testing.T) {
 		return artifact
 	}
 	for index := range maximumRetired + 1 {
-		if err := store.Activate(stage(index)); err != nil {
+		if err := store.Activate(context.Background(), stage(index)); err != nil {
 			t.Fatalf("fill retention at release %d: %v", index, err)
 		}
 	}
@@ -67,7 +67,7 @@ func TestActivateReclaimsExpiredConsoleSlotsAtCapacity(t *testing.T) {
 	if kind, _ := errs.KindOf(store.VerifyActivation(candidate)); kind != errs.KindResourceInUse {
 		t.Fatalf("staging must reject full retention before handoff, got error kind %v", kind)
 	}
-	if kind, _ := errs.KindOf(store.Activate(candidate)); kind != errs.KindResourceInUse {
+	if kind, _ := errs.KindOf(store.Activate(context.Background(), candidate)); kind != errs.KindResourceInUse {
 		t.Fatalf("active retention window must enforce capacity, got error kind %v", kind)
 	}
 	if retained, _ := store.Current(); retained != current {
@@ -83,7 +83,7 @@ func TestActivateReclaimsExpiredConsoleSlotsAtCapacity(t *testing.T) {
 	if _, err := os.Stat(store.releasePath(first.ManifestSHA256)); err != nil {
 		t.Fatalf("staging reclaimed a release before activation: %v", err)
 	}
-	if err := store.Activate(candidate); err != nil {
+	if err := store.Activate(context.Background(), candidate); err != nil {
 		t.Fatalf("expired bundles left activation blocked at capacity: %v", err)
 	}
 	reopened, err := New(root, bootstrap, "console/v0.0.1")
@@ -164,7 +164,7 @@ func TestPairedAPIMigrationStagesBeforeBootAndActivatesAfterBoot(t *testing.T) {
 	if err := newStore.CheckAPICompatibility(artifact); err != nil {
 		t.Fatalf("matching Console refused after Controller handoff: %v", err)
 	}
-	if err := newStore.Activate(artifact); err != nil {
+	if err := newStore.Activate(context.Background(), artifact); err != nil {
 		t.Fatalf("activate matching Console: %v", err)
 	}
 	assets, err := newStore.Assets()

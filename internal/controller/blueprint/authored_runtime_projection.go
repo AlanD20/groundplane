@@ -359,9 +359,13 @@ func projectAuthoredRuntimeRoutes(
 	}
 	routes := make([]projectionrecord.EnvironmentRouteProjection, len(reconciled.Current))
 	for index, route := range reconciled.Current {
+		generation := identities.RouteGenerations[route.ID]
+		if generation == 0 {
+			generation = desired.RenderGeneration
+		}
 		routes[index] = projectionrecord.EnvironmentRouteProjection{
 			EnvironmentID: desired.EnvironmentID, Desired: route,
-			DesiredGeneration: desired.RenderGeneration,
+			DesiredGeneration: generation,
 		}
 	}
 	return routes, nil

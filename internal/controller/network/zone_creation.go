@@ -194,6 +194,12 @@ func (service *zoneCreationService) CreateZone(
 	input apiTypes.ZoneCreate,
 	idempotencyKey string,
 ) (idempotencyrecord.IdempotencyResponse, error) {
+	return service.createZone(ctx, input, idempotencyKey, 0, nil)
+}
+
+func (service *zoneCreationService) createZone(ctx context.Context, input apiTypes.ZoneCreate, idempotencyKey string,
+	baselineHead int64, guards []etcdstore.Condition,
+) (idempotencyrecord.IdempotencyResponse, error) {
 	if ctx == nil {
 		return idempotencyrecord.IdempotencyResponse{}, errs.New(errs.KindInternal, "Zone creation context is required")
 	}
@@ -201,7 +207,7 @@ func (service *zoneCreationService) CreateZone(
 		return idempotencyrecord.IdempotencyResponse{}, err
 	}
 	for attempt := 0; attempt < maximumZoneCreationAttempts; attempt++ {
-		response, err := service.createZoneOnce(ctx, input, idempotencyKey)
+		response, err := service.createZoneOnce(ctx, input, idempotencyKey, baselineHead, guards)
 		if err == nil {
 			return response, nil
 		}
@@ -220,6 +226,8 @@ func (service *zoneCreationService) createZoneOnce(
 	ctx context.Context,
 	input apiTypes.ZoneCreate,
 	idempotencyKey string,
+	baselineHead int64,
+	guards []etcdstore.Condition,
 ) (idempotencyrecord.IdempotencyResponse, error) {
 	evidence, err := service.idempotency.Prepare(ctx, input)
 	if err != nil {
@@ -246,8 +254,20 @@ func (service *zoneCreationService) createZoneOnce(
 		}
 		return cloneIdempotencyResponse(resolution.Response), nil
 	}
-	if err := service.repository.InitializeEnvironmentDesiredState(ctx, input.EnvironmentID, locator, evidence.durable, service.now().UTC()); err != nil {
-		return idempotencyrecord.IdempotencyResponse{}, err
+	if len(guards) == 0 {
+		if err := service.repository.InitializeEnvironmentDesiredState(ctx, input.EnvironmentID, locator, evidence.durable, service.now().UTC()); err != nil {
+			return idempotencyrecord.IdempotencyResponse{}, err
+		}
+	} else if baselineHead == 0 {
+		initializer, supported := service.repository.(zoneDesiredInitializer)
+		if !supported {
+			return idempotencyrecord.IdempotencyResponse{}, errs.New(errs.KindInternal, "Guarded Zone initialization is unavailable")
+		}
+		baselineHead, err = initializer.InitializeEnvironmentDesiredStateGuarded(ctx, input.EnvironmentID,
+			locator, evidence.durable, service.now().UTC(), guards)
+		if err != nil {
+			return idempotencyrecord.IdempotencyResponse{}, err
+		}
 	}
 	projection, found, err := service.repository.GetEnvironmentComposeProjection(ctx, input.EnvironmentID)
 	if err != nil {
@@ -298,6 +318,20 @@ func (service *zoneCreationService) createZoneOnce(
 		)
 	}
 	expectedHeadRevision := projection.Revision
+	if len(guards) > 0 {
+		if expectedHeadRevision <= 0 || expectedHeadRevision != baselineHead {
+			return idempotencyrecord.IdempotencyResponse{}, errs.New(
+				errs.KindStateConflict,
+				"Zone creation desired baseline changed",
+			)
+		}
+		guards, err = etcdstore.MergeExactGuards(guards, []etcdstore.Condition{{
+			Key: blueprints.EnvironmentBlueprintHeadKey(input.EnvironmentID), ModRevision: baselineHead,
+		}})
+		if err != nil {
+			return idempotencyrecord.IdempotencyResponse{}, err
+		}
+	}
 	renderGeneration := projection.Record.RenderGeneration + 1
 	previousRevisionID := projection.Record.RevisionID
 	if renderGeneration == 0 {
@@ -313,10 +347,10 @@ func (service *zoneCreationService) createZoneOnce(
 		MatchExistingIntent: func(matchContext context.Context, existing idempotencyrecord.ProtectedIntentRecord) (bool, error) {
 			return service.idempotency.MatchesStaged(matchContext, evidence, existing)
 		},
-		BaselineHeadRevision: expectedHeadRevision,
-		SourceKind:           blueprints.EnvironmentBlueprintSourceMutation,
-		RenderGeneration:     renderGeneration,
-		CreatedAt:            createdAt,
+		BaselineHeadRevision: expectedHeadRevision, Guards: guards,
+		SourceKind:       blueprints.EnvironmentBlueprintSourceMutation,
+		RenderGeneration: renderGeneration,
+		CreatedAt:        createdAt,
 	})
 	if err != nil {
 		return idempotencyrecord.IdempotencyResponse{}, err
@@ -358,7 +392,7 @@ func (service *zoneCreationService) createZoneOnce(
 		return idempotencyrecord.IdempotencyResponse{}, err
 	}
 	if _, err := service.repository.StageEnvironmentBlueprintRevision(ctx, blueprints.EnvironmentBlueprintStageRequest{
-		Claim: claim,
+		Claim: claim, Guards: guards,
 		Mutation: &blueprints.EnvironmentDesiredMutationAudit{Zone: &blueprints.EnvironmentZoneMutationAudit{
 			Action: blueprints.EnvironmentZoneMutationCreate, BaseRevisionID: previousRevisionID,
 			ZoneID: record.Desired.ID,
@@ -404,7 +438,7 @@ func (service *zoneCreationService) createZoneOnce(
 			Revision: blueprints.EnvironmentDesiredRevisionIdentity{
 				EnvironmentID: environment.Record.ID, RevisionID: claim.RevisionID,
 			},
-			Projection: candidate, Zone: record, Marker: marker,
+			Projection: candidate, Zone: record, Marker: marker, Guards: guards,
 		},
 	)
 	if createErr != nil {

@@ -109,7 +109,7 @@ func PrepareMoveRestoration(state State, task workexecution.Task, item workexecu
 func moveRestorationCandidateOrigin(state State, candidate ingressexecution.Receipt,
 	manifest ingressexecution.PrivateEdgeManifest,
 ) (MoveRestorationRoute, bool) {
-	for _, incumbent := range state.Applied.PrivateEdge.Manifest.Publications {
+	for _, incumbent := range state.appliedPrivateEdge().Manifest.Publications {
 		if incumbent.Capture != state.Move.Source ||
 			incumbent.Origin.ReleaseID != state.Move.SourceReleaseID ||
 			!incumbent.Origin.Serving {
@@ -236,7 +236,7 @@ func (proof MoveRestoration) matches(
 }
 
 func (route MoveRestorationRoute) matchesSource(state State) bool {
-	for _, publication := range state.Applied.PrivateEdge.Manifest.Publications {
+	for _, publication := range state.appliedPrivateEdge().Manifest.Publications {
 		if publication.Capture == state.Move.Source &&
 			publication.Origin.ReleaseID == state.Move.SourceReleaseID &&
 			publication.Origin.Serving &&

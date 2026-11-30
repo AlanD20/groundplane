@@ -76,6 +76,15 @@ func (owner *InputPreparation) acknowledgeApplied(ctx context.Context, view work
 	) {
 		return false, nil
 	}
+	if item.Operation == workexecution.Release {
+		selected, err := owner.units.ReadSelectedService(ctx, task, view.ReadRevision)
+		if err != nil {
+			return false, err
+		}
+		if selected == item.TargetID {
+			return false, nil
+		}
+	}
 	dependencies := make([]workqueue.ItemSnapshot, 0, len(item.Dependencies))
 	for _, id := range item.Dependencies {
 		dependency, err := owner.queue.ReadWork(ctx, task.ID, id, view.ReadRevision)

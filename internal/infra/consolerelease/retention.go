@@ -48,6 +48,10 @@ func planActivation(current activeReceipt, artifact Artifact, at time.Time) (act
 	if current.Active == artifact {
 		return current, nil, nil
 	}
+	// Receipt order must survive backward wall-clock adjustments.
+	if at.Before(current.ActivatedAt) {
+		at = current.ActivatedAt
+	}
 	retired := slices.Clone(current.Retired)
 	if current.Predecessor != nil && *current.Predecessor != artifact {
 		retired = append(retired, retiredRelease{Artifact: *current.Predecessor, RetiredAt: at})

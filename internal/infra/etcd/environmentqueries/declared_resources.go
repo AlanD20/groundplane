@@ -204,17 +204,18 @@ func declaredResources(
 			environmentprojection.EnvironmentZoneProjection{EnvironmentID: input.EnvironmentID, Desired: zone},
 		)
 	}
-	routeIDs := make(map[string]string, len(owned.Routes))
+	routeIdentities := make(map[string]environmentprojection.OwnedIdentity, len(owned.Routes))
 	for _, identity := range owned.Routes {
-		routeIDs[identity.Name] = identity.ID
+		routeIdentities[identity.Name] = identity
 	}
 	for _, spec := range input.Input.Routes {
 		path := spec.Path
 		if path == "" {
 			path = "/"
 		}
+		identity := routeIdentities[environmentprojection.RouteIdentityName(spec.Hostname, path)]
 		route := core.Route{
-			ID:              routeIDs[environmentprojection.RouteIdentityName(spec.Hostname, path)],
+			ID:              identity.ID,
 			Host:            spec.Hostname,
 			Path:            path,
 			TargetServiceID: serviceIDs[spec.Target],
@@ -224,12 +225,16 @@ func declaredResources(
 		if err := route.Validate(); err != nil {
 			return DeclaredResources{}, errs.Wrap(errs.KindInternal, err)
 		}
+		generation := owned.RouteGenerations[identity.ID]
+		if generation == 0 {
+			generation = input.RenderGeneration
+		}
 		view.DesiredRoutes = append(
 			view.DesiredRoutes,
 			environmentprojection.EnvironmentRouteProjection{
 				EnvironmentID:     input.EnvironmentID,
 				Desired:           route,
-				DesiredGeneration: input.RenderGeneration,
+				DesiredGeneration: generation,
 			},
 		)
 	}

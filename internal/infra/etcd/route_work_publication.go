@@ -12,6 +12,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/publicingress"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/routepersistence"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/routes"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/services"
@@ -43,6 +44,14 @@ type RouteWorkPublication struct {
 	Marker                idempotency.IdempotencyMarker
 	PreparationConditions []keyvalue.Condition
 	InactiveRouterKinds   []core.ComponentKind
+}
+
+// RequireUnpublishedEnvironmentRouter guards a direct Route mutation against
+// every retained or pending Host publication of the Environment router.
+func (repository *HierarchyRepository) RequireUnpublishedEnvironmentRouter(
+	ctx context.Context, environmentID string, revision int64,
+) (keyvalue.Condition, error) {
+	return publicingress.RequireEnvironmentRouterUnclaimed(ctx, repository.store, environmentID, revision)
 }
 
 // PrepareRouteWorkCapture guards desired state and the native router operation.
@@ -81,6 +90,10 @@ func (repository *HierarchyRepository) PrepareRouteWorkCapture(
 			errs.KindStateConflict,
 			"Route Environment changed before publication",
 		)
+	}
+	routerGuard, err := repository.RequireUnpublishedEnvironmentRouter(ctx, environment.Record.ID, fence.ReadRevision())
+	if err != nil {
+		return RouteWorkCapture{}, err
 	}
 	publication, err := repository.prepareEnvironmentBlueprintPublication(ctx, claim,
 		blueprints.EnvironmentDesiredRevisionIdentity{EnvironmentID: environment.Record.ID, RevisionID: task.ID},
@@ -131,6 +144,7 @@ func (repository *HierarchyRepository) PrepareRouteWorkCapture(
 	guards = append(
 		guards,
 		check,
+		routerGuard,
 		keyvalue.Condition{Key: publication.descriptorKey, ModRevision: publication.descriptorRevision},
 		keyvalue.Condition{Key: publication.locatorKey, ModRevision: publication.locatorRevision},
 		keyvalue.Condition{

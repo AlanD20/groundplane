@@ -19,9 +19,14 @@ const activationTimeout = 10 * time.Minute
 
 // Work owns one native Agent operation for a reviewed ingress publication.
 type Work struct {
-	operator      *Operator
-	queue         *workqueue.Repository
-	movePromotion MovePromotion
+	operator           *Operator
+	queue              *workqueue.Repository
+	diagnostics        resultDiagnostics
+	movePromotion      MovePromotion
+	gitRefresh         *GitRefreshInputs
+	gitRestore         GitRefreshRestoreObserver
+	gitPrune           *GitRefreshPruneInputs
+	remoteIngressStart RemoteIngressStartVerifier
 }
 
 type MovePromotion func(context.Context, storage.State, ingressexecution.Report, workexecution.Input, time.Time) (workqueue.Change, error)
@@ -30,11 +35,26 @@ func (work *Work) ConfigureMovePromotion(promote MovePromotion) {
 	work.movePromotion = promote
 }
 
-func NewWork(operator *Operator, queue *workqueue.Repository) (*Work, error) {
-	if operator == nil || queue == nil {
-		return nil, errs.New(errs.KindInternal, "public ingress work requires native Task storage and authority")
+func (work *Work) ConfigureGitRefreshInputs(inputs *GitRefreshInputs) {
+	work.gitRefresh = inputs
+}
+
+func (work *Work) ConfigureGitRefreshRestoreObserver(observer GitRefreshRestoreObserver) {
+	work.gitRestore = observer
+}
+
+func (work *Work) ConfigureGitRefreshPruneInputs(inputs *GitRefreshPruneInputs) {
+	work.gitPrune = inputs
+}
+
+func NewWork(operator *Operator, queue *workqueue.Repository, diagnostics resultDiagnostics) (*Work, error) {
+	if operator == nil || queue == nil || diagnostics == nil {
+		return nil, errs.New(
+			errs.KindInternal,
+			"public ingress work requires native Task storage, authority and diagnostics",
+		)
 	}
-	return &Work{operator: operator, queue: queue}, nil
+	return &Work{operator: operator, queue: queue, diagnostics: diagnostics}, nil
 }
 
 func (work *Work) AcceptedPreparation() taskdependencies.Registration {
@@ -46,11 +66,17 @@ func (work *Work) AcceptedPreparation() taskdependencies.Registration {
 }
 
 func (work *Work) prepareAccepted(
-	ctx context.Context, snapshot workqueue.TaskSnapshot, _ int64, at time.Time, input AcceptedApply,
+	ctx context.Context,
+	snapshot workqueue.TaskSnapshot,
+	_ int64,
+	at time.Time,
+	input AcceptedApply,
 ) (taskdependencies.Prepared, error) {
 	task := snapshot.Task
 	if task.Action != TaskAction || task.TargetID != input.HostID {
-		return taskdependencies.Prepared{}, conflict("public ingress Task does not match its captured Host")
+		return taskdependencies.Prepared{}, conflict(
+			"public ingress Task does not match its captured Host",
+		)
 	}
 	state, err := work.operator.ingress.Read(ctx, input.HostID)
 	if err != nil {
@@ -58,7 +84,9 @@ func (work *Work) prepareAccepted(
 	}
 	if state.Pending == nil || state.Pending.Revision != input.PublicationRevision ||
 		state.Pending.Digest != input.Digest || state.Pending.TaskID != task.ID || state.Pending.Authorized {
-		return taskdependencies.Prepared{}, conflict("public ingress Task no longer has a matching pending publication")
+		return taskdependencies.Prepared{}, conflict(
+			"public ingress Task no longer has a matching pending publication",
+		)
 	}
 	plan := state.PendingPlan()
 	ref, err := planReference(plan, task.CreatedAt)
@@ -113,7 +141,9 @@ func planReference(plan ingressexecution.Plan, created time.Time) (workexecution
 
 func stateGuard(state storage.State) workqueue.Change {
 	return workqueue.Change{
-		Conditions: []keyvalue.Condition{{Key: storage.Key(state.HostID), ModRevision: state.Revision}},
+		Conditions: []keyvalue.Condition{
+			{Key: storage.Key(state.HostID), ModRevision: state.Revision},
+		},
 	}
 }
 

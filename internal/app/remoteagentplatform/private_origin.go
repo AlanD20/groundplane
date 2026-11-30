@@ -15,7 +15,7 @@ import (
 func ConfigureHostWork(ctx context.Context, cfg config.AgentConfig, client *agent.Client,
 	journal *agentworkjournal.Journal,
 ) error {
-	if err := configureImageFetch(client, journal); err != nil {
+	if err := configureImageFetch(cfg, client, journal); err != nil {
 		return err
 	}
 	return configurePrivateOrigin(ctx, cfg, client, journal)

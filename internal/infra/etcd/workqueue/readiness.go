@@ -9,7 +9,12 @@ import (
 
 // PrepareInput joins exact dependency-output comparisons and immutable input
 // publication supplied by the operation owner. It never selects newer intent.
-func PrepareInput(task TaskSnapshot, item ItemSnapshot, input workexecution.Input, at time.Time) (Change, error) {
+func PrepareInput(
+	task TaskSnapshot,
+	item ItemSnapshot,
+	input workexecution.Input,
+	at time.Time,
+) (Change, error) {
 	next, err := workexecution.PrepareInput(item.Item, input, at)
 	if err != nil {
 		return Change{}, err
@@ -29,6 +34,12 @@ func PrepareInput(task TaskSnapshot, item ItemSnapshot, input workexecution.Inpu
 func PrepareRetry(task TaskSnapshot, item ItemSnapshot, previous AttemptSnapshot,
 	decision workexecution.RetryDecision, at time.Time,
 ) (Change, error) {
+	if decision.Direction == workexecution.Forward &&
+		workexecution.IsGitRefreshPrune(task.Task, item.Item) {
+		return Change{}, invalid(
+			"Git edge prune forward retry requires its retained no-Start proof",
+		)
+	}
 	if previous.Revision <= 0 {
 		return Change{}, invalid("retry requires the saved preceding attempt")
 	}
@@ -56,7 +67,12 @@ func PrepareRetry(task TaskSnapshot, item ItemSnapshot, previous AttemptSnapshot
 	return change, nil
 }
 
-func PrepareRetryReady(task TaskSnapshot, item ItemSnapshot, queueRevision int64, at time.Time) (Change, error) {
+func PrepareRetryReady(
+	task TaskSnapshot,
+	item ItemSnapshot,
+	queueRevision int64,
+	at time.Time,
+) (Change, error) {
 	if item.Revision <= 0 || queueRevision <= 0 {
 		return Change{}, invalid("retry wake-up requires its persisted queue entry")
 	}
@@ -71,7 +87,9 @@ func PrepareRetryReady(task TaskSnapshot, item ItemSnapshot, queueRevision int64
 	change := Change{
 		Conditions: []keyvalue.Condition{{Key: ItemKey(next.ID), ModRevision: item.Revision},
 			{Key: QueueKey(next), ModRevision: queueRevision}},
-		Mutations: []keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: ItemKey(next.ID), Value: value}},
+		Mutations: []keyvalue.Mutation{
+			{Type: keyvalue.MutationPut, Key: ItemKey(next.ID), Value: value},
+		},
 	}
 	if err := countTransition(&change, task, item.Item, next, at); err != nil {
 		return Change{}, err
@@ -91,10 +109,15 @@ func prepareReadyChange(before ItemSnapshot, next workexecution.Item) (Change, e
 		Conditions: []keyvalue.Condition{
 			{Key: ItemKey(next.ID), ModRevision: before.Revision}, {Key: QueueKey(next)},
 		},
-		Mutations: []keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: ItemKey(next.ID), Value: value}},
+		Mutations: []keyvalue.Mutation{
+			{Type: keyvalue.MutationPut, Key: ItemKey(next.ID), Value: value},
+		},
 	}
 	if next.Phase == workexecution.Ready || retryWaiting(next) {
-		reference, err := encode("execution_owner", ClaimOwner{TaskID: next.TaskID, WorkItemID: next.ID})
+		reference, err := encode(
+			"execution_owner",
+			ClaimOwner{TaskID: next.TaskID, WorkItemID: next.ID},
+		)
 		if err != nil {
 			return Change{}, err
 		}
@@ -120,7 +143,9 @@ func PrepareCleanupRetryExpiry(task TaskSnapshot, item ItemSnapshot, at time.Tim
 	}
 	change := Change{
 		Conditions: []keyvalue.Condition{{Key: ItemKey(next.ID), ModRevision: item.Revision}},
-		Mutations:  []keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: ItemKey(next.ID), Value: value}},
+		Mutations: []keyvalue.Mutation{
+			{Type: keyvalue.MutationPut, Key: ItemKey(next.ID), Value: value},
+		},
 	}
 	if item.Item.Phase == workexecution.Ready || retryWaiting(item.Item) {
 		change.Mutations = append(
@@ -135,5 +160,6 @@ func PrepareCleanupRetryExpiry(task TaskSnapshot, item ItemSnapshot, at time.Tim
 }
 
 func retryWaiting(item workexecution.Item) bool {
-	return item.Phase == workexecution.Waiting && item.Wait != nil && item.Wait.Reason == workexecution.WaitRetry
+	return item.Phase == workexecution.Waiting && item.Wait != nil &&
+		item.Wait.Reason == workexecution.WaitRetry
 }

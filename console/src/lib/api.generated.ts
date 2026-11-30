@@ -601,6 +601,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/environments/{environment_id}/release-groups/{id}/git-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a reviewed Git run for a Release Group */
+        post: operations["git-group-run.start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/{environment_id}/release-groups/{id}/git-runs/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review ordered Git sources for a Release Group */
+        post: operations["git-group-run.review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/{environment_id}/release-groups/{id}/git-runs/{run}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show a Release Group Git run and its native Task */
+        get: operations["git-group-run.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/{environment_id}/release-groups/{id}/git-runs/{run}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Git preparation or identify the accepted native Release Group Task */
+        post: operations["git-group-run.stop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/environments/{id}": {
         parameters: {
             query?: never;
@@ -1225,6 +1293,77 @@ export interface paths {
         head?: never;
         /** Edit a project */
         patch: operations["project.edit"];
+        trace?: never;
+    };
+    "/projects/{id}/preview/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show the Project's pull-request preview policy */
+        get: operations["project-preview.policy"];
+        /** Apply the exact reviewed preview policy */
+        put: operations["project-preview.apply"];
+        post?: never;
+        /** Disable new pull-request preview effects */
+        delete: operations["project-preview.disable"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/preview/policy/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review a proposed preview policy without saving it */
+        post: operations["project-preview.review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/preview/pull-requests/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show status for a scoped pull-request preview */
+        get: operations["project-preview.status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/preview/pull-requests/{number}/cleanup-retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review replacement of a settled preview cleanup */
+        get: operations["project-preview.review-cleanup-retry"];
+        put?: never;
+        /** Retry the exact reviewed preview cleanup */
+        post: operations["project-preview.retry-cleanup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/projects/{id}/rename": {
@@ -2886,6 +3025,8 @@ export interface components {
         } | ({
             /** @enum {string} */
             implementation: "cloudflare-tunnel";
+            /** @description Exact public DNS hostnames configured in Cloudflare. An empty array declares none. */
+            public_hostnames?: string[];
             secret_id?: string;
             token_entry?: string;
             /** @description Ordered selected Environment Zone IDs; the first router Zone is primary. */
@@ -2949,6 +3090,8 @@ export interface components {
                 };
                 /** @enum {string} */
                 implementation: "cloudflare-tunnel";
+                /** @description Exact public DNS hostnames configured in Cloudflare. An empty array declares none. */
+                public_hostnames?: string[];
                 /** @description Ordered selected Environment Zone IDs; the first router Zone is primary. */
                 zone_ids: string[];
             } | {
@@ -3032,6 +3175,8 @@ export interface components {
                 };
                 /** @enum {string} */
                 implementation: "cloudflare-tunnel";
+                /** @description Exact public DNS hostnames configured in Cloudflare. An empty array declares none. */
+                public_hostnames?: string[];
                 /** @description Ordered selected Environment Zone IDs; the first router Zone is primary. */
                 zone_ids: string[];
             };
@@ -3498,6 +3643,8 @@ export interface components {
             /** @enum {string} */
             encryption?: "age" | "none";
             environment_id: string;
+            /** @description Require the sole explicit Service exposure to resolve to this stable Service ID. */
+            expected_exposure_service_id?: string;
             exposure: string[] | null;
             /** Format: int64 */
             gid?: number;
@@ -3864,6 +4011,109 @@ export interface components {
             readonly $schema?: string;
             expected_commit?: string;
         };
+        GitGroupReviewSource: {
+            /** Format: int64 */
+            binding_revision: number;
+            commit: string;
+            service_id: string;
+        };
+        GitGroupReviewedSource: {
+            commit: string;
+            service_id: string;
+        };
+        GitGroupRunAccepted: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/GitGroupRunAccepted.json
+             */
+            readonly $schema?: string;
+            environment_id: string;
+            group_id: string;
+            id: string;
+        };
+        GitGroupRunMember: {
+            commit?: string;
+            fetch_task_id?: string;
+            /** Format: uri */
+            github_url?: string;
+            phase?: string;
+            run_id: string;
+            service_id: string;
+        };
+        GitGroupRunReview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/GitGroupRunReview.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            desired_revision: number;
+            environment_id: string;
+            group_id: string;
+            /** Format: int64 */
+            group_revision: number;
+            review_id: string;
+            sources: components["schemas"]["GitGroupReviewSource"][] | null;
+        };
+        GitGroupRunSelection: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/GitGroupRunSelection.json
+             */
+            readonly $schema?: string;
+            sources?: components["schemas"]["GitGroupSourceSelection"][] | null;
+        };
+        GitGroupRunStart: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/GitGroupRunStart.json
+             */
+            readonly $schema?: string;
+            review_id: string;
+            sources: components["schemas"]["GitGroupReviewedSource"][] | null;
+        };
+        GitGroupRunStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/GitGroupRunStatus.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            enrolled: number;
+            environment_id: string;
+            error_code?: string;
+            group_id: string;
+            id: string;
+            members: components["schemas"]["GitGroupRunMember"][] | null;
+            native_task_id?: string;
+            /** @enum {string} */
+            phase: "enrolling" | "building" | "deploying" | "draining" | "succeeded" | "failed";
+            /** Format: int64 */
+            settled: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        GitGroupRunStop: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/GitGroupRunStop.json
+             */
+            readonly $schema?: string;
+            id: string;
+            native_task_id?: string;
+        };
+        GitGroupSourceSelection: {
+            commit?: string;
+            service_id: string;
+        };
         GitHubConnection: {
             /**
              * Format: uri
@@ -3978,6 +4228,8 @@ export interface components {
             label: string;
             /** Format: int64 */
             matching: number;
+            /** Format: int64 */
+            online: number;
         };
         HierarchyDeleteOutputBody: {
             /**
@@ -4658,6 +4910,185 @@ export interface components {
             items: components["schemas"]["Project"][] | null;
             next_cursor?: string;
         };
+        ProjectPreviewCleanupAvailability: {
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            stage: "withdraw-hostname" | "delete-environment";
+        };
+        ProjectPreviewCleanupRetryReceipt: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/ProjectPreviewCleanupRetryReceipt.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            attempt: number;
+            /** Format: int64 */
+            generation: number;
+        };
+        ProjectPreviewCleanupRetryRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/ProjectPreviewCleanupRetryRequest.json
+             */
+            readonly $schema?: string;
+            review_id: string;
+        };
+        ProjectPreviewCleanupReview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/ProjectPreviewCleanupReview.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            attempt: number;
+            failed_task_id: string;
+            /** Format: int64 */
+            generation: number;
+            review_id: string;
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            stage: "withdraw-hostname" | "delete-environment";
+        };
+        ProjectPreviewPolicy: {
+            base_ref: string;
+            build_context: string;
+            cidr_pool: string;
+            /** Format: int64 */
+            connection_generation: number;
+            connection_id: string;
+            /** @enum {string} */
+            connection_scope_kind: "tenant" | "project";
+            dockerfile: string;
+            hostname_suffix: string;
+            /** Format: int64 */
+            installation_id: number;
+            preset?: components["schemas"]["ProjectPreviewPreset"];
+            preset_id: string;
+            /** Format: int64 */
+            quota: number;
+            /** Format: int64 */
+            repository_id: number;
+            runner_group?: string;
+            /** Format: int64 */
+            runner_group_id?: number;
+            runner_label: string;
+            runtime_secret_names?: string;
+            workflow_commit: string;
+            /** Format: int64 */
+            workflow_id: number;
+            workflow_ref: string;
+        };
+        ProjectPreviewPolicyApply: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/ProjectPreviewPolicyApply.json
+             */
+            readonly $schema?: string;
+            policy: components["schemas"]["ProjectPreviewPolicyDraft"];
+            review_id: string;
+        };
+        ProjectPreviewPolicyDraft: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/ProjectPreviewPolicyDraft.json
+             */
+            readonly $schema?: string;
+            base_ref: string;
+            build_context: string;
+            cidr_pool: string;
+            connection_id: string;
+            /** @enum {string} */
+            connection_scope_kind: "tenant" | "project";
+            dockerfile: string;
+            hostname_suffix: string;
+            preset?: components["schemas"]["ProjectPreviewPreset"];
+            preset_id?: string;
+            /** Format: int64 */
+            quota: number;
+            /** Format: int64 */
+            repository_id: number;
+            runner_group?: string;
+            /** Format: int64 */
+            runner_group_id?: number;
+            runner_label: string;
+            runtime_secret_names?: string;
+            workflow_commit: string;
+            /** Format: int64 */
+            workflow_id: number;
+            workflow_ref: string;
+        };
+        ProjectPreviewPolicyReview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/ProjectPreviewPolicyReview.json
+             */
+            readonly $schema?: string;
+            policy: components["schemas"]["ProjectPreviewPolicy"];
+            review_id: string;
+            /** Format: int64 */
+            revision: number;
+        };
+        ProjectPreviewPolicyState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/ProjectPreviewPolicyState.json
+             */
+            readonly $schema?: string;
+            policy?: components["schemas"]["ProjectPreviewPolicy"];
+            /** Format: int64 */
+            revision: number;
+        };
+        ProjectPreviewPreset: {
+            /** Format: int64 */
+            cpu_millicore: number;
+            health_path: string;
+            image: string;
+            /** Format: int64 */
+            memory_mib: number;
+            /** Format: int64 */
+            port: number;
+        };
+        ProjectPreviewStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/ProjectPreviewStatus.json
+             */
+            readonly $schema?: string;
+            cleanup_retry?: components["schemas"]["ProjectPreviewCleanupAvailability"];
+            environment_id?: string;
+            /** Format: int64 */
+            generation: number;
+            head_sha: string;
+            /** @enum {string} */
+            phase: "open" | "closing" | "cleanup_failed" | "retired";
+            /** Format: int64 */
+            pull_request_number: number;
+            /** Format: int64 */
+            repository_id: number;
+            route_id?: string;
+            service_id?: string;
+            stage?: string;
+            /** @enum {string} */
+            stage_status?: "pending" | "completed" | "failed";
+            tasks: components["schemas"]["ProjectPreviewTask"][] | null;
+            url?: string;
+            zone_id?: string;
+        };
+        ProjectPreviewTask: {
+            id: string;
+            stage: string;
+        };
         ProjectRename: {
             /**
              * Format: uri
@@ -4792,6 +5223,7 @@ export interface components {
             current_successful: boolean;
             digest?: string;
             environment_id: string;
+            git_provenance?: components["schemas"]["ReleaseGitProvenance"];
             /** Format: int32 */
             group_member_ordinal?: number;
             group_operation_id?: string;
@@ -4814,6 +5246,16 @@ export interface components {
             state: string;
             strategy: string;
             tag: string;
+        };
+        ReleaseGitProvenance: {
+            commit: string;
+            deploy_task_id: string;
+            fetch_task_id?: string;
+            github_url?: string;
+            group_id?: string;
+            group_run_id?: string;
+            image_digest: string;
+            run_id: string;
         };
         ReleaseGroup: {
             /**
@@ -8386,6 +8828,220 @@ export interface operations {
             };
         };
     };
+    "git-group-run.start": {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                environment_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitGroupRunStart"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitGroupRunAccepted"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "git-group-run.review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitGroupRunSelection"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitGroupRunReview"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "git-group-run.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+                id: string;
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitGroupRunStatus"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "git-group-run.stop": {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                environment_id: string;
+                id: string;
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitGroupRunStop"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     "environment.show": {
         parameters: {
             query?: never;
@@ -10349,6 +11005,272 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Project"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "project-preview.policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPreviewPolicyState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "project-preview.apply": {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectPreviewPolicyApply"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPreviewPolicyState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "project-preview.disable": {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPreviewPolicyState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "project-preview.review": {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectPreviewPolicyDraft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPreviewPolicyReview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "project-preview.status": {
+        parameters: {
+            query: {
+                connection_scope_kind: "tenant" | "project";
+                connection_id: string;
+                installation_id: number;
+                repository_id: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPreviewStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "project-preview.review-cleanup-retry": {
+        parameters: {
+            query: {
+                connection_scope_kind: "tenant" | "project";
+                connection_id: string;
+                installation_id: number;
+                repository_id: number;
+            };
+            header: {
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPreviewCleanupReview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "project-preview.retry-cleanup": {
+        parameters: {
+            query: {
+                connection_scope_kind: "tenant" | "project";
+                connection_id: string;
+                installation_id: number;
+                repository_id: number;
+            };
+            header: {
+                "If-Match": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectPreviewCleanupRetryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPreviewCleanupRetryReceipt"];
                 };
             };
             /** @description Error */

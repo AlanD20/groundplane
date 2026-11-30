@@ -33,6 +33,7 @@ func (journal *Journal) PrepareRecoveryEffect(
 	}
 	if state == nil || state.Recovery == nil || state.Recovery.Report.Ack == nil ||
 		!workexecution.SameAssignment(state.Attempt, input.Input.Attempt) || state.Sequence < boundary.Sequence ||
+		!state.Recovery.matchesCause(input) ||
 		state.Recovery.Report.StageID != boundary.StageID || !releaseexecution.EqualRecoveryProgress(state.Recovery.Report.Progress, boundary.Progress) {
 		return nil, conflict()
 	}
@@ -72,7 +73,8 @@ func (journal *Journal) RecoveryEffect(
 	if err != nil || state == nil {
 		return nil, err
 	}
-	if !workexecution.SameAssignment(state.Attempt, input.Input.Attempt) || state.Recovery == nil {
+	if !workexecution.SameAssignment(state.Attempt, input.Input.Attempt) || state.Recovery == nil ||
+		!state.Recovery.matchesCause(input) {
 		return nil, conflict()
 	}
 	record := state.Recovery.Effect
@@ -101,7 +103,7 @@ func (journal *Journal) AcknowledgeRecoveryEffect(
 		return err
 	}
 	if state == nil || state.Recovery == nil || state.Recovery.Effect == nil ||
-		!workexecution.SameAssignment(state.Attempt, input.Input.Attempt) {
+		!workexecution.SameAssignment(state.Attempt, input.Input.Attempt) || !state.Recovery.matchesCause(input) {
 		return conflict()
 	}
 	record := state.Recovery.Effect

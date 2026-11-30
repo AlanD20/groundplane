@@ -32,8 +32,14 @@ func (service *Service) Admit(
 		change, err := unstarted(request.Task, request.Item, at)
 		return workdispatch.Decision{Disposition: workdispatch.Settle, Change: change}, err
 	}
+	guards, err := service.gitPlanGuards(ctx, plan)
+	if err != nil {
+		return workdispatch.Decision{}, err
+	}
+	change := planGuard(plan)
+	change.Conditions = append(change.Conditions, guards...)
 	return workdispatch.Decision{Disposition: workdispatch.Dispatch,
-		Deadline: item.Deadline, Change: planGuard(plan)}, nil
+		Deadline: item.Deadline, Change: change}, nil
 }
 
 func (service *Service) Stop(_ context.Context, task workqueue.TaskSnapshot, item workqueue.ItemSnapshot,
@@ -67,7 +73,13 @@ func (service *Service) AuthorizeAgentStart(ctx context.Context, view workqueue.
 	if view.Attempt.Attempt.StartedAt != nil {
 		return workqueue.Change{}, conflict()
 	}
-	return planGuard(plan), nil
+	guards, err := service.gitPlanGuards(ctx, plan)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	change := planGuard(plan)
+	change.Conditions = append(change.Conditions, guards...)
+	return change, nil
 }
 
 func (service *Service) LoadWorkAssignment(
@@ -77,6 +89,15 @@ func (service *Service) LoadWorkAssignment(
 	plan, err := service.openAssignment(ctx, view)
 	if err != nil {
 		return nil, err
+	}
+	if plan.Record.Git != nil {
+		if _, err := service.gitPlanGuards(ctx, plan); err != nil {
+			return nil, err
+		}
+		authority := &agentpb.ManagedGitImageAuthority{
+			ServiceId: plan.Record.Git.ServiceID, RequestId: plan.Record.Git.RequestID,
+		}
+		return remotefetch.EncodeManagedGitAssignment(view.Attempt.Attempt, plan.Record.Image, authority)
 	}
 	return remotefetch.EncodeAssignment(view.Attempt.Attempt, plan.Record.Image)
 }
@@ -106,6 +127,10 @@ func (service *Service) capture(ctx context.Context, task workexecution.Task, it
 	}
 	if plan.Revision == 0 || plan.Record.Executor.HostID != task.TargetID ||
 		plan.Record.Image.Reference() != task.TargetName {
+		return keyvalue.Versioned[remoteimages.Plan]{}, conflict()
+	}
+	if plan.Record.Git == nil && task.Scope != (workexecution.Scope{}) ||
+		plan.Record.Git != nil && plan.Record.Git.Scope != task.Scope {
 		return keyvalue.Versioned[remoteimages.Plan]{}, conflict()
 	}
 	_, digest, err := imagefetch.Encode(plan.Record.Image)
@@ -152,6 +177,7 @@ func (service *Service) RetireWork(ctx context.Context, view workqueue.View, _ t
 	}
 	change := planGuard(plan)
 	change.Mutations = []keyvalue.Mutation{{Type: keyvalue.MutationDelete, Key: remoteimages.PlanKey(taskID)}}
+	retireGitAssociation(plan, &change)
 	return true, change, nil
 }
 

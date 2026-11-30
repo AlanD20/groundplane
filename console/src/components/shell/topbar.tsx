@@ -226,6 +226,12 @@ export function Topbar({ pathname }: { pathname: string }) {
     search.get("view") === "monitoring"
   )
     baseCrumbs.push({ label: "Monitoring" });
+  if (
+    parts[0] === "t" &&
+    parts.length === 3 &&
+    search.get("view") === "previews"
+  )
+    baseCrumbs.push({ label: "PR previews" });
   const crumbs = attachOptions(pathname, baseCrumbs, store);
 
   return (

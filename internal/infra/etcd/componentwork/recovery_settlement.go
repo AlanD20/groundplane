@@ -22,13 +22,7 @@ func (repository *InputRepository) PrepareRestoredState(ctx context.Context, vie
 	if err != nil {
 		return workqueue.Change{}, workexecution.Completion{}, err
 	}
-	keep := capture.Current
-	keep.Desired.Enabled = false
-	keep.Runtime = componentrecord.RuntimeRecord{}
-	if capture.Predecessor != nil {
-		keep = capture.Predecessor.Component
-	}
-	addresses, err := repository.settleAddresses(ctx, view.Work, capture, keep)
+	addresses, err := repository.settleRestoredAddresses(ctx, view.Work, capture)
 	if err != nil {
 		keyvalue.ClearMutationValues(proof.Mutations)
 		return workqueue.Change{}, workexecution.Completion{}, err
@@ -54,4 +48,20 @@ func (repository *InputRepository) PrepareRestoredState(ctx context.Context, vie
 	proof.Conditions = append(proof.Conditions, keyvalue.Condition{
 		Key: componentplanning.RuntimeKey(view.Work.Item.Item.TargetID), ModRevision: capture.RuntimeRevision})
 	return proof, result, nil
+}
+
+func (repository *InputRepository) settleRestoredAddresses(ctx context.Context, view workqueue.View,
+	capture Capture,
+) (workqueue.Change, error) {
+	keep := capture.Current
+	if capture.Route == nil {
+		keep.Desired.Enabled = false
+		keep.Runtime = componentrecord.RuntimeRecord{}
+		if capture.Predecessor != nil {
+			keep = capture.Predecessor.Component
+		}
+	}
+	// Route recovery can remove a router that started during the Route attempt,
+	// but the authored Component still owns and retains its address.
+	return repository.settleAddresses(ctx, view, capture, keep)
 }

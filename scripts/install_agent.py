@@ -1,17 +1,21 @@
 """Install an independently selected Agent through the existing Controller Task."""
 import argparse
+from contextlib import ExitStack
 import fcntl
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
 import re
 import secrets
+import ssl
 import stat
 import subprocess
 import time
 
 from controller_update import Receipt, TASK_ID, TERMINAL, TASK_ACTIVE, Transport, task_state
+from controller_release import DIRECTORY_FLAGS, directory, private_directory, regular, trusted_directory
 
 REMOTE_NAME = "groundplane-agent"
 REMOTE_STATE = Path("/var/lib/groundplane/agent")
@@ -23,6 +27,15 @@ REMOTE_LABEL = "com.groundplane.kind"
 IMMUTABLE_IMAGE = r"[a-z0-9][a-z0-9._:/\[\]-]*@sha256:[0-9a-f]{64}"
 CONTAINER_ID = r"[a-f0-9]{64}"
 IMAGE_ID = r"sha256:[a-f0-9]{64}"
+REMOTE_GIT_STATE = REMOTE_STATE / "remote-git-registry"
+REMOTE_GIT_CA = "remote-git-registry-ca.pem"
+REMOTE_GIT_COMPANION = "agent.yaml.remote-git-registry.yaml"
+DOCKER_CERTS_DIR = Path("/etc/docker/certs.d")
+REMOTE_GIT_AUTHORITY = "registry.groundplane.internal:5000"
+REGISTRY_CA_MAXIMUM = 64 << 10
+PRIVATE_GATEWAYS = tuple(
+    ipaddress.IPv4Network(value) for value in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")
+)
 
 
 def pull_image(image):
@@ -200,6 +213,201 @@ def remote_mount(source, target, read_only=False):
     return f"type=bind,source={source},target={target}" + (",readonly" if read_only else "")
 
 
+def remote_registry_gateway(value):
+    message = "Remote Git registry gateway must be a canonical RFC1918 or Tailscale IPv4 address"
+    try:
+        address = ipaddress.IPv4Address(value)
+    except ipaddress.AddressValueError:
+        raise ValueError(message) from None
+    if str(address) != value or not any(address in network for network in PRIVATE_GATEWAYS):
+        raise ValueError(message)
+    return str(address)
+
+
+def remote_registry_ca(path, uid):
+    if not path.is_absolute():
+        raise ValueError("Use the absolute path to the public remote Git registry CA")
+    parent = directory(path.parent, uid)
+    try:
+        with regular(parent, path.name, uid, REGISTRY_CA_MAXIMUM) as source:
+            body = source.read(REGISTRY_CA_MAXIMUM + 1)
+    finally:
+        os.close(parent)
+    blocks = body.split(b"-----END CERTIFICATE-----")
+    if (len(body) > REGISTRY_CA_MAXIMUM or len(blocks) < 2 or blocks[-1].strip()
+            or any(re.fullmatch(rb"-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+", block.strip()) is None
+                   for block in blocks[:-1])):
+        raise ValueError("Remote Git registry trust requires a PEM bundle containing only CA certificates")
+    trust = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    try:
+        trust.load_verify_locations(cadata=body.decode("ascii"))
+    except (UnicodeError, ssl.SSLError):
+        raise ValueError("Remote Git registry CA certificates are invalid") from None
+    counts = trust.cert_store_stats()
+    if counts["x509"] != len(blocks) - 1 or counts["x509_ca"] != counts["x509"]:
+        raise ValueError("Remote Git registry trust requires distinct CA certificates")
+    return body
+
+
+def remote_registry_open_child(parent, name, uid, *, private=False):
+    try:
+        os.mkdir(name, 0o700, dir_fd=parent)
+    except FileExistsError:
+        pass
+    child = os.open(name, DIRECTORY_FLAGS, dir_fd=parent)
+    try:
+        trusted_directory(child, uid)
+        if private:
+            private_directory(child, uid)
+        os.fsync(parent)
+    except BaseException:
+        os.close(child)
+        raise
+    return child
+
+
+def remote_registry_existing(config, name, expected, uid):
+    try:
+        with regular(config, name, uid, REGISTRY_CA_MAXIMUM) as source:
+            mode = stat.S_IMODE(os.fstat(source.fileno()).st_mode)
+            if mode != 0o600 or source.read(REGISTRY_CA_MAXIMUM + 1) != expected:
+                raise ValueError("Existing remote Git registry policy differs; it was preserved")
+            return True
+    except FileNotFoundError:
+        return False
+
+
+def remote_registry_recover_file(config, name, uid):
+    stage = f".{name}.next"
+    try:
+        staged = os.stat(stage, dir_fd=config, follow_symlinks=False)
+    except FileNotFoundError:
+        return
+    if not stat.S_ISREG(staged.st_mode) or staged.st_uid != uid or stat.S_IMODE(staged.st_mode) != 0o600:
+        raise ValueError("Remote Git registry has unsafe staging material; it was preserved")
+    if staged.st_nlink != 1:
+        target = os.stat(name, dir_fd=config, follow_symlinks=False)
+        if staged.st_nlink != 2 or not os.path.samestat(staged, target):
+            raise ValueError("Remote Git registry staging has an unexpected link; it was preserved")
+    # The link-based create can be interrupted after publishing the name.
+    # Dropping our staging link restores the final file's single-link state.
+    os.unlink(stage, dir_fd=config)
+    os.fsync(config)
+
+
+def remote_registry_write(config, name, data):
+    stage = f".{name}.next"
+    fd = os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC, 0o600, dir_fd=config)
+    try:
+        with os.fdopen(fd, "wb") as output:
+            output.write(data)
+            output.flush()
+            os.fsync(output.fileno())
+        os.link(stage, name, src_dir_fd=config, dst_dir_fd=config, follow_symlinks=False)
+    finally:
+        os.unlink(stage, dir_fd=config)
+
+
+def remote_registry_link_exists(certs, uid, target):
+    try:
+        info = os.stat(REMOTE_GIT_AUTHORITY, dir_fd=certs, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    if (not stat.S_ISLNK(info.st_mode) or info.st_uid != uid
+            or os.readlink(REMOTE_GIT_AUTHORITY, dir_fd=certs) != str(target)):
+        raise ValueError("Docker registry authority already has a different owner or trust path; it was preserved")
+    return True
+
+
+def remote_registry_validate_selection(owned, uid, existing_link):
+    try:
+        current = os.stat("current", dir_fd=owned, follow_symlinks=False)
+    except FileNotFoundError:
+        return
+    if not existing_link or not stat.S_ISLNK(current.st_mode) or current.st_uid != uid:
+        raise ValueError("Remote Git registry selection has no matching owned trust link")
+    selected = os.readlink("current", dir_fd=owned)
+    if not re.fullmatch(r"credentials-[a-f0-9]{64}", selected):
+        raise ValueError("Remote Git registry selection does not target an owned credential directory")
+    credentials = os.open(selected, DIRECTORY_FLAGS, dir_fd=owned)
+    try:
+        private_directory(credentials, uid)
+        names = ("client.cert", "client.key", "ca.crt")
+        if set(os.listdir(credentials)) != set(names):
+            raise ValueError("Remote Git registry selected credentials are incomplete")
+        for name in names:
+            info = os.stat(name, dir_fd=credentials, follow_symlinks=False)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != uid or info.st_nlink != 1
+                    or stat.S_IMODE(info.st_mode) != 0o600):
+                raise ValueError("Remote Git registry selected credentials are not protected")
+    finally:
+        os.close(credentials)
+
+
+def install_remote_git_registry(config_dir, gateway, ca_path):
+    # This operation only provisions the authority. Agent startup owns
+    # credential selection and independently verifies the Engine and gateway.
+    uid = os.geteuid()
+    address = remote_registry_gateway(gateway)
+    ca = remote_registry_ca(ca_path, uid)
+    companion = (f'gateway_address: "{address}"\n'
+                 f'ca_certificate: "{REMOTE_CONFIG / REMOTE_GIT_CA}"\n').encode("ascii")
+    target = REMOTE_GIT_STATE / "current"
+    with ExitStack() as stack:
+        config = directory(config_dir, uid, private=True)
+        stack.callback(os.close, config)
+        for name in ("agent.yaml", "agent.yaml.remote-agent.yaml"):
+            with regular(config, name, uid, REGISTRY_CA_MAXIMUM):
+                pass
+        state = directory(REMOTE_STATE, uid, private=True)
+        stack.callback(os.close, state)
+        owned = remote_registry_open_child(state, REMOTE_GIT_STATE.name, uid, private=True)
+        stack.callback(os.close, owned)
+        try:
+            fcntl.flock(owned, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("Another remote Git registry operation is in progress") from None
+        # Walk the fixed Docker path without following existing symlink
+        # ancestors. Create an empty certs.d directory when needed.
+        etc = directory(DOCKER_CERTS_DIR.parent.parent, uid)
+        stack.callback(os.close, etc)
+        docker = remote_registry_open_child(etc, DOCKER_CERTS_DIR.parent.name, uid)
+        stack.callback(os.close, docker)
+        certs = remote_registry_open_child(docker, DOCKER_CERTS_DIR.name, uid)
+        stack.callback(os.close, certs)
+
+        existing_link = remote_registry_link_exists(certs, uid, target)
+        for name in (REMOTE_GIT_CA, REMOTE_GIT_COMPANION):
+            remote_registry_recover_file(config, name, uid)
+        existing_ca = remote_registry_existing(config, REMOTE_GIT_CA, ca, uid)
+        existing_policy = remote_registry_existing(config, REMOTE_GIT_COMPANION, companion, uid)
+        if existing_policy and (not existing_link or not existing_ca):
+            raise ValueError("Installed remote Git registry policy is incomplete; existing trust was preserved")
+        remote_registry_validate_selection(owned, uid, existing_link)
+
+        created = []
+        try:
+            if not existing_ca:
+                remote_registry_write(config, REMOTE_GIT_CA, ca)
+                created.append((config, REMOTE_GIT_CA))
+                os.fsync(config)
+            if not existing_link:
+                os.symlink(str(target), REMOTE_GIT_AUTHORITY, dir_fd=certs)
+                created.append((certs, REMOTE_GIT_AUTHORITY))
+                os.fsync(certs)
+            if not existing_policy:
+                # Publish opt-in last: a partial layout cannot ask the Agent
+                # to use an incomplete Engine trust configuration.
+                remote_registry_write(config, REMOTE_GIT_COMPANION, companion)
+                created.append((config, REMOTE_GIT_COMPANION))
+                os.fsync(config)
+        except (OSError, ValueError):
+            for parent, name in reversed(created):
+                os.unlink(name, dir_fd=parent)
+                os.fsync(parent)
+            raise
+
+
 def remote_validate(image, config_dir, identity):
     mounts = ["--mount", remote_mount(config_dir, REMOTE_CONFIG, True),
               "--mount", remote_mount(REMOTE_STATE, REMOTE_STATE, True)]
@@ -374,15 +582,29 @@ def install_remote(image, config_dir, host, agent, generation, *, recover=False)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--image", required=True)
+    parser.add_argument("--image")
     parser.add_argument("--remote-config-dir", type=Path)
     parser.add_argument("--host-id")
     parser.add_argument("--agent-id")
     parser.add_argument("--generation", type=int)
     parser.add_argument("--recover", action="store_true", help="Resume the existing signed remote Agent installation")
+    parser.add_argument("--remote-git-gateway", help="Enable remote Git pulls through the approved private gateway address")
+    parser.add_argument("--remote-git-registry-ca", type=Path, help="Absolute path to the approved public gateway CA bundle")
     args = parser.parse_args()
     if os.geteuid() != 0:
         parser.error("Agent installation requires root")
+    if args.remote_git_gateway is not None or args.remote_git_registry_ca is not None:
+        if (args.remote_config_dir is None or args.remote_git_gateway is None or args.remote_git_registry_ca is None
+                or args.recover or any(value is not None for value in (args.image, args.host_id, args.agent_id, args.generation))):
+            parser.error("Remote Git registry setup requires --remote-config-dir, --remote-git-gateway and --remote-git-registry-ca on their own")
+        try:
+            install_remote_git_registry(args.remote_config_dir, args.remote_git_gateway, args.remote_git_registry_ca)
+        except (ValueError, OSError) as err:
+            parser.error(str(err))
+        print("Remote Git registry trust configured. The Agent verifies it at startup.")
+        return
+    if args.image is None:
+        parser.error("Agent installation requires --image")
     if args.remote_config_dir is None:
         if args.recover or any(value is not None for value in (args.host_id, args.agent_id, args.generation)):
             parser.error("Remote Agent identity requires --remote-config-dir")

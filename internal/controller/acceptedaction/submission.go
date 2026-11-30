@@ -102,6 +102,11 @@ func Submit[T any](ctx context.Context, submitter *Submitter, submission Submiss
 		return idempotency.IdempotencyResponse{}, err
 	}
 	defer keyvalue.ClearMutationValues(accepted.Mutations)
+	retention, err := workqueue.PreparePreviewTaskRetention(task.ID, submission.Kind, submission.Guards)
+	if err != nil {
+		return idempotency.IdempotencyResponse{}, err
+	}
+	defer keyvalue.ClearMutationValues(retention.Mutations)
 	// These comparisons preserve operation-specific admission authority through
 	// the same transaction that publishes the Task and its replay receipt.
 	if len(submission.Guards) != 0 {
@@ -139,6 +144,7 @@ func Submit[T any](ctx context.Context, submitter *Submitter, submission Submiss
 		credentials,
 		submission.Publication,
 		taskPublication,
+		retention,
 	)
 	var resolution requestidempotency.Resolution
 	if err != nil {

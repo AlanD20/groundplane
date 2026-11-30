@@ -31,6 +31,10 @@ func (service *Service) PrepareForwardAssignment(ctx context.Context,
 		return workdispatch.Decision{}, err
 	}
 	defer clear(sources.Rollout.Record.CandidateArtifact)
+	git, err := service.gitForwardConditions(ctx, view, sources)
+	if err != nil {
+		return workdispatch.Decision{}, err
+	}
 	artifact, err := releaserender.OpenReleaseCandidateArtifact(sources.Rollout.Record)
 	if err != nil {
 		return workdispatch.Decision{}, err
@@ -39,7 +43,7 @@ func (service *Service) PrepareForwardAssignment(ctx context.Context,
 	if err != nil {
 		return workdispatch.Decision{}, err
 	}
-	conditions := append(sources.Conditions, storage...)
+	conditions := append(append(sources.Conditions, storage...), git...)
 	return workdispatch.Decision{Disposition: workdispatch.Dispatch, Deadline: item.Deadline,
 		Change: workqueue.Change{Conditions: conditions}}, nil
 }

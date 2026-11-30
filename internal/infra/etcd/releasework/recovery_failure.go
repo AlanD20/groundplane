@@ -51,8 +51,8 @@ func prepareRecoveryFailure(
 ) (workqueue.Change, workexecution.Completion, error) {
 	if ctx == nil || store == nil || input.Validate() != nil || !view.ActiveAttempt ||
 		!workexecution.SameAssignment(view.Attempt.Attempt, input.Input.Attempt) ||
-		(input.Group == nil && view.Work.Item.Item.Operation != workexecution.Release ||
-			input.Group != nil && view.Work.Item.Item.Operation != workexecution.ReleaseRestoration) {
+		(!input.SeparateRestoration() && view.Work.Item.Item.Operation != workexecution.Release ||
+			input.SeparateRestoration() && view.Work.Item.Item.Operation != workexecution.ReleaseRestoration) {
 		return workqueue.Change{}, workexecution.Completion{}, invalid()
 	}
 	progress, err := LoadRecovery(ctx, store, input, view.Work.ReadRevision)

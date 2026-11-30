@@ -39,17 +39,18 @@ type nativeWaiter struct {
 // nativeExchange is scoped to one authenticated stream. Only the session writer
 // consumes outgoing; workers never call stream.Send concurrently.
 type nativeExchange struct {
-	ctx           context.Context
-	journal       *agentworkjournal.Journal
-	backupConfigs *backupconfiguration.Inbox
-	backupVolumes map[string]*nativeVolumeSlot
-	backupSecrets *backupsecrettransfer.WorkInbox
-	mu            sync.Mutex
-	pending       map[nativeExchangeKey]*nativeWaiter
-	outgoing      chan *agentpb.AgentMessage
-	done          chan struct{}
-	closed        bool
-	identity      workexecution.Identity
+	ctx                       context.Context
+	journal                   *agentworkjournal.Journal
+	backupConfigs             *backupconfiguration.Inbox
+	backupVolumes             map[string]*nativeVolumeSlot
+	backupSecrets             *backupsecrettransfer.WorkInbox
+	mu                        sync.Mutex
+	pending                   map[nativeExchangeKey]*nativeWaiter
+	outgoing                  chan *agentpb.AgentMessage
+	done                      chan struct{}
+	closed                    bool
+	identity                  workexecution.Identity
+	ingressFailureDiagnostics bool
 }
 
 func newNativeExchange(ctx context.Context, journal *agentworkjournal.Journal) *nativeExchange {

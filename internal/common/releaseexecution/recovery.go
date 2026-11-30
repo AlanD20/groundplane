@@ -9,14 +9,15 @@ import (
 )
 
 // RecoveryInput binds the shared restoration procedure to a captured cause:
-// failed-attempt cleanup or a separate Group switch-back operation. Cleanup
-// retains the original failure; Group restoration retains the source member's
-// actual success and names the later failure that requires its restoration.
+// failed-attempt cleanup, a Group switch-back, or compensation after a Git
+// Deploy's edge failed and was restored. Separate restoration retains the
+// successful source and its actual later cause.
 type RecoveryInput struct {
 	Input        Input
 	Forward      workexecution.Attempt
 	Failure      Failure
 	Group        *GroupRestorationAuthority
+	Git          *GitRestorationAuthority
 	Interruption *RestorationInterruption
 	Disposition  agentpb.WorkReleaseRecoveryDisposition
 }
@@ -29,6 +30,10 @@ func (input RecoveryInput) Validate() error {
 		(input.Input.Release == nil || input.Input.Release.FailurePolicy != agentpb.WorkReleaseFailurePolicy_WORK_RELEASE_FAILURE_POLICY_LEAVE_ACTIVE) {
 		return invalidProgress()
 	}
+	if input.Git != nil &&
+		(input.Input.Release == nil || input.Input.Release.Predecessor == nil || input.Input.Release.Predecessor.Absent) {
+		return invalidProgress()
+	}
 	_, err := executionplan.OpenReleaseWorkArtifacts(input.Input.Attempt, input.Input.Release)
 	return err
 }
@@ -37,14 +42,30 @@ func (input RecoveryInput) PreservesServing() bool {
 	return input.Disposition == agentpb.WorkReleaseRecoveryDisposition_WORK_RELEASE_RECOVERY_DISPOSITION_PRESERVE_SERVING
 }
 
+func (input RecoveryInput) SeparateRestoration() bool {
+	return input.Group != nil || input.Git != nil
+}
+
 // ValidateIdentity checks the compact journal binding without requiring a copy
 // of configuration/artifact bytes. Effect execution also requires Validate.
 func (input RecoveryInput) ValidateIdentity() error {
 	recovery, forward := input.Input.Attempt, input.Forward
 	if input.Disposition != agentpb.WorkReleaseRecoveryDisposition_WORK_RELEASE_RECOVERY_DISPOSITION_RESTORE_CAPTURED &&
 		input.Disposition != agentpb.WorkReleaseRecoveryDisposition_WORK_RELEASE_RECOVERY_DISPOSITION_PRESERVE_SERVING ||
-		input.PreservesServing() && (input.Group != nil || forward.Outcome != workexecution.Failed) {
+		input.PreservesServing() && (input.SeparateRestoration() || forward.Outcome != workexecution.Failed) {
 		return invalidProgress()
+	}
+	if input.Git != nil {
+		if input.Group != nil || input.Failure != (Failure{}) {
+			return invalidProgress()
+		}
+		if recovery.Direction == workexecution.Recovery && input.Interruption != nil {
+			return input.Interruption.ValidateForGit(recovery, forward, *input.Git)
+		}
+		if input.Interruption != nil {
+			return invalidProgress()
+		}
+		return input.Git.ValidateFor(recovery, forward)
 	}
 	if input.Group != nil {
 		if input.Failure != (Failure{}) {

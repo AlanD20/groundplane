@@ -3,6 +3,7 @@ package hostplatform
 import (
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/blueprintrelease"
+	"github.com/AlanD20/groundplane/internal/controller/gitreleaserestoration"
 	"github.com/AlanD20/groundplane/internal/controller/grouprestoration"
 	"github.com/AlanD20/groundplane/internal/controller/operationretention"
 	"github.com/AlanD20/groundplane/internal/controller/releaseoperation"
@@ -20,7 +21,7 @@ import (
 type directReleaseExecution struct {
 	ledger      *etcd.ReleaseLedger
 	directories *environmentprovision.Repository
-	restoration *grouprestoration.Service
+	restoration *releaseRestorations
 	admission   []workdispatch.Registration
 	retention   []operationretention.TaskRegistration
 	input       []workdispatch.InputRegistration
@@ -35,15 +36,23 @@ func (platform *Platform) newDirectReleaseWork(
 	releases *blueprintrelease.Service,
 	scripts *etcd.ScriptRepository,
 	artifacts *taskplanning.ScriptArtifactService,
+	gitFinish releaseoperation.GitRefreshFinish,
+	gitRestore gitreleaserestoration.EdgeStartProof,
 ) (directReleaseExecution, error) {
 	groups, err := releasegroups.NewExecutionRepository(platform.dependencies.Store)
 	if err != nil {
 		return directReleaseExecution{}, err
 	}
-	restoration, err := grouprestoration.New(ledger, groups, queue, artifacts)
+	groupRestoration, err := grouprestoration.New(ledger, groups, queue, artifacts)
 	if err != nil {
 		return directReleaseExecution{}, err
 	}
+	gitRestoration, err := gitreleaserestoration.New(ledger, queue, artifacts)
+	if err != nil {
+		return directReleaseExecution{}, err
+	}
+	restoration := &releaseRestorations{Service: groupRestoration, git: gitRestoration, queue: queue}
+	gitRestoration.ConfigureEdgeStartProof(gitRestore)
 	inputs, err := releaseoperation.NewInputPreparation(ledger, queue, releases, groups)
 	if err != nil {
 		return directReleaseExecution{}, err
@@ -70,6 +79,7 @@ func (platform *Platform) newDirectReleaseWork(
 	if err != nil {
 		return directReleaseExecution{}, err
 	}
+	publication.ConfigureGitRefreshFinish(gitFinish)
 	return directReleaseExecution{
 		ledger:      ledger,
 		directories: directories,

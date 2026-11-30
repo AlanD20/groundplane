@@ -45,8 +45,11 @@ func (local *Local) Apply(
 	if err != nil {
 		return ingressexecution.Report{}, err
 	}
+	if plan.Withdraw {
+		return local.withdraw(ctx, plan, options)
+	}
 	if err := verifyLocalAddresses(options.Listeners); err != nil {
-		return ingressexecution.Report{}, err
+		return uncertainCheck(ingressexecution.FailureListener, err)
 	}
 	origins, err := routeOrigins(plan.Configuration)
 	if err != nil {
@@ -83,7 +86,7 @@ func (local *Local) Apply(
 		return ingressexecution.Report{}, err
 	}
 	if err := checkRelayOrigins(ctx, local.config.Relay.Listen(), origins); err != nil {
-		return ingressexecution.Report{}, err
+		return uncertainCheck(ingressexecution.FailureOrigin, err)
 	}
 	if plan.Predecessor != nil {
 		return local.applyExisting(ctx, plan, options, private)
@@ -104,7 +107,8 @@ func (local *Local) Apply(
 func (local *Local) applyExisting(ctx context.Context, plan ingressexecution.Plan,
 	options ProvisionOptions, private []routeOrigin,
 ) (ingressexecution.Report, error) {
-	identity, err := inspectInstallation(ctx, options, plan.Predecessor.RuntimeID)
+	running := plan.Predecessor.Digest != ingressexecution.WithdrawalDigest
+	identity, err := inspectInstallation(ctx, options, plan.Predecessor.RuntimeID, &running)
 	if err != nil {
 		return ingressexecution.Report{}, err
 	}
@@ -117,9 +121,10 @@ func (local *Local) applyExisting(ctx context.Context, plan ingressexecution.Pla
 		return ingressexecution.Report{}, err
 	}
 	if err := probeTCP(ctx, local.config.Relay.Listen()); err != nil {
-		return ingressexecution.Report{}, err
+		return uncertainCheck(ingressexecution.FailureOrigin, err)
 	}
-	store, err := local.store(identity)
+	check := activationCheck{revision: plan.Revision, digest: plan.Digest}
+	store, err := local.store(identity, &check)
 	if err != nil {
 		return ingressexecution.Report{}, err
 	}
@@ -134,8 +139,23 @@ func (local *Local) applyExisting(ctx context.Context, plan ingressexecution.Pla
 			return local.stagePrivateEdge(ctx, plan, private)
 		}
 	}
-	receipt, err := store.apply(ctx, *plan.Predecessor, config, prepare)
+	var receipt Receipt
+	if running {
+		receipt, err = store.apply(ctx, *plan.Predecessor, config, prepare)
+	} else {
+		receipt, err = store.Enable(ctx, *plan.Predecessor, config, prepare)
+	}
 	if err != nil {
+		if !running {
+			candidate, captureErr := Describe(config)
+			if captureErr == nil {
+				receipt, observationErr := store.ObserveEnable(ctx, *plan.Predecessor, candidate)
+				if observationErr == nil {
+					return local.verifiedReport(ctx, store, plan, receipt)
+				}
+			}
+			return uncertainCheck(check.failure, err)
+		}
 		// A failed candidate can have restored the exact predecessor. Evidence
 		// after the attempt, rather than a particular error string, settles it.
 		if observed, observationErr := local.observeReport(
@@ -144,11 +164,43 @@ func (local *Local) applyExisting(ctx context.Context, plan ingressexecution.Pla
 			plan,
 			*plan.Predecessor,
 		); observationErr == nil {
+			if observed.Result == ingressexecution.Restored {
+				observed.FailureStage = check.failure
+			}
 			return observed, nil
 		}
+		return uncertainCheck(check.failure, err)
+	}
+	report, err := local.verifiedReport(ctx, store, plan, receipt)
+	if err != nil {
+		return uncertainCheck(check.failure, err)
+	}
+	return report, nil
+}
+
+func (local *Local) withdraw(
+	ctx context.Context, plan ingressexecution.Plan, options ProvisionOptions,
+) (ingressexecution.Report, error) {
+	running := true
+	identity, err := inspectInstallation(ctx, options, plan.Predecessor.RuntimeID, &running)
+	if err != nil {
 		return ingressexecution.Report{}, err
 	}
-	return local.verifiedReport(ctx, store, plan, receipt)
+	store, err := local.store(identity, nil)
+	if err != nil {
+		return ingressexecution.Report{}, err
+	}
+	predecessor := Receipt(*plan.Predecessor)
+	candidate := Receipt{RuntimeID: identity.RuntimeID, Revision: plan.Revision, Digest: plan.Digest}
+	receipt, err := store.Withdraw(ctx, predecessor, plan.Revision)
+	if err != nil {
+		var observationErr error
+		receipt, observationErr = store.ObserveWithdrawal(ctx, predecessor, candidate)
+		if observationErr != nil {
+			return uncertainCheck(ingressexecution.FailureListener, err)
+		}
+	}
+	return localReport(plan, receipt)
 }
 
 func (local *Local) Observe(
@@ -175,14 +227,19 @@ func (local *Local) readOrRecover(ctx context.Context, plan ingressexecution.Pla
 	if plan.Predecessor != nil {
 		expectedID = plan.Predecessor.RuntimeID
 	}
-	identity, err := inspectInstallation(ctx, options, expectedID)
+	var expectedRunning *bool
+	if !plan.Withdraw && plan.Predecessor != nil && plan.Predecessor.Digest != ingressexecution.WithdrawalDigest {
+		running := true
+		expectedRunning = &running
+	}
+	identity, err := inspectInstallation(ctx, options, expectedID, expectedRunning)
 	if err != nil {
 		return ingressexecution.Report{}, err
 	}
 	if plan.Predecessor == nil {
 		return local.bootstrap(ctx, plan, identity)
 	}
-	store, err := local.store(identity)
+	store, err := local.store(identity, nil)
 	if err != nil {
 		return ingressexecution.Report{}, err
 	}
@@ -191,6 +248,30 @@ func (local *Local) readOrRecover(ctx context.Context, plan ingressexecution.Pla
 		RuntimeID: identity.RuntimeID,
 		Revision:  plan.Revision,
 		Digest:    plan.Digest,
+	}
+	if plan.Withdraw {
+		var receipt Receipt
+		if recover {
+			receipt, err = store.RecoverWithdrawal(ctx, predecessor, candidate)
+		} else {
+			receipt, err = store.ObserveWithdrawal(ctx, predecessor, candidate)
+		}
+		if err != nil {
+			return ingressexecution.Report{}, err
+		}
+		return localReport(plan, receipt)
+	}
+	if predecessor.Digest == ingressexecution.WithdrawalDigest {
+		var receipt Receipt
+		if recover {
+			receipt, err = store.RecoverEnable(ctx, predecessor, candidate)
+		} else {
+			receipt, err = store.ObserveEnable(ctx, predecessor, candidate)
+		}
+		if err != nil {
+			return ingressexecution.Report{}, err
+		}
+		return local.verifiedReport(ctx, store, plan, receipt)
 	}
 	if recover {
 		receipt, err := store.Recover(ctx, predecessor, candidate)
@@ -217,7 +298,8 @@ func (local *Local) bootstrap(
 	plan ingressexecution.Plan,
 	identity DockerIdentity,
 ) (ingressexecution.Report, error) {
-	store, err := local.store(identity)
+	check := activationCheck{revision: plan.Revision, digest: plan.Digest}
+	store, err := local.store(identity, &check)
 	if err != nil {
 		return ingressexecution.Report{}, err
 	}
@@ -225,7 +307,7 @@ func (local *Local) bootstrap(
 		RuntimeID: identity.RuntimeID, Revision: plan.Revision, JSON: plan.Configuration,
 	})
 	if err != nil {
-		return ingressexecution.Report{}, err
+		return uncertainCheck(check.failure, err)
 	}
 	return localReport(plan, receipt)
 }
@@ -246,8 +328,10 @@ func (local *Local) plan(
 	if plan.HostID != local.config.HostID {
 		return ProvisionOptions{}, conflict("public ingress assignment belongs to a different Host")
 	}
-	if _, err := caddyConfiguration(plan.Configuration); err != nil {
-		return ProvisionOptions{}, err
+	if !plan.Withdraw {
+		if _, err := caddyConfiguration(plan.Configuration); err != nil {
+			return ProvisionOptions{}, err
+		}
 	}
 	return ProvisionOptions{
 		StateDirectory: filepath.Join(localStateRoot, plan.HostID),
@@ -293,6 +377,7 @@ func inspectInstallation(
 	ctx context.Context,
 	options ProvisionOptions,
 	expectedID string,
+	expectedRunning *bool,
 ) (DockerIdentity, error) {
 	engine, err := client.New(client.WithHost(hostDockerSocket))
 	if err != nil {
@@ -320,7 +405,7 @@ func inspectInstallation(
 	}
 	if !validDockerIdentity(identity) || expectedID != "" && expectedID != identity.RuntimeID ||
 		!matchesInstallation(actual.Container, edgeContainerOptions(name, identity), identity) ||
-		!actual.Container.State.Running {
+		expectedRunning != nil && actual.Container.State.Running != *expectedRunning {
 		return DockerIdentity{}, conflict(
 			"public ingress runtime differs from its captured installation",
 		)

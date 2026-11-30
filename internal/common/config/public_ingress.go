@@ -16,11 +16,12 @@ import (
 // PublicIngressConfig identifies the local Host and its independently
 // provisioned transport. Main Controller and Agent YAML remain unchanged.
 type PublicIngressConfig struct {
-	HostID      string                          `yaml:"host_id"`
-	Bridge      string                          `yaml:"bridge_id"`
-	Image       string                          `yaml:"caddy_image"`
-	Relay       PublicIngressRelayConfig        `yaml:"relay"`
-	PrivateEdge *PublicIngressPrivateEdgeConfig `yaml:"private_edge,omitempty"`
+	AllowedBindAddresses []netip.Addr                    `yaml:"allowed_bind_addresses,omitempty"`
+	HostID               string                          `yaml:"host_id"`
+	Bridge               string                          `yaml:"bridge_id"`
+	Image                string                          `yaml:"caddy_image"`
+	Relay                PublicIngressRelayConfig        `yaml:"relay"`
+	PrivateEdge          *PublicIngressPrivateEdgeConfig `yaml:"private_edge,omitempty"`
 }
 
 type PublicIngressPrivateEdgeConfig struct {

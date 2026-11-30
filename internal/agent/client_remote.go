@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"io"
@@ -61,13 +62,22 @@ func NewRemoteClient(remote RemoteChannel, volumeRoot string, logger *slog.Logge
 		return nil, err
 	}
 	client.remoteHostID = remote.Identity.HostID
-	security := credentials.NewTLS(remote.clientTLS())
+	client.remoteEnrollment = remote.Identity
 	endpoint := remote.Endpoint
 	renewal := &remoteCertificateRenewal{
 		remote: remote, store: remoteCertificateStore{directory: remote.RenewStateDirectory, identity: remote.Identity},
 	}
 	client.connect = func(ctx context.Context, _ string) (agentStream, io.Closer, error) {
-		return connectRemoteGRPC(ctx, endpoint, security, renewal)
+		certificate, err := remote.currentCertificate()
+		if err != nil {
+			return nil, nil, err
+		}
+		// Keep the selected leaf fixed for a connection, including transport reconnects.
+		// A new Agent session rereads the durable selection.
+		pinned := remote
+		pinned.LoadCertificate = func() (tls.Certificate, error) { return *certificate, nil }
+		return connectRemoteGRPC(ctx, endpoint, credentials.NewTLS(pinned.clientTLS()), renewal,
+			sha256.Sum256(certificate.Certificate[0]))
 	}
 	return client, nil
 }
@@ -135,6 +145,7 @@ func connectRemoteGRPC(
 	endpoint string,
 	security credentials.TransportCredentials,
 	renewal *remoteCertificateRenewal,
+	certificate [sha256.Size]byte,
 ) (agentStream, io.Closer, error) {
 	connection, err := grpc.NewClient(
 		"passthrough:///groundplane-remote-agent",
@@ -157,5 +168,9 @@ func connectRemoteGRPC(
 		_ = connection.Close()
 		return nil, nil, err
 	}
-	return stream, &remoteAgentConnection{ClientConn: connection, renewal: renewal}, nil
+	return stream, &remoteAgentConnection{
+		ClientConn:  connection,
+		renewal:     renewal,
+		certificate: certificate,
+	}, nil
 }

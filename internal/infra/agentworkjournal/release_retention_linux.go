@@ -53,8 +53,9 @@ func (journal *Journal) retireRecoveredRelease(
 				state.Completion.Outcome != recovery.Forward.Outcome || !state.Completion.FinishedAt.Equal(*recovery.Forward.FinishedAt)) {
 				return conflict()
 			}
-			if recovery.Forward.Outcome == workexecution.Succeeded && (recovery.Group == nil || state.Release == nil ||
-				state.Release.Ack == nil || state.Release.Ack.Evidence != *recovery.Forward.Result) {
+			if recovery.Forward.Outcome == workexecution.Succeeded &&
+				(!input.SeparateRestoration() || state.Release == nil ||
+					state.Release.Ack == nil || state.Release.Ack.Evidence != *recovery.Forward.Result) {
 				return conflict()
 			}
 			if state.Failure != nil && state.Failure.Receipt != nil &&
@@ -80,6 +81,7 @@ func (journal *Journal) retireRecoveredRelease(
 			state.Attempt.Input != attempt.Input || state.Attempt.Number >= attempt.Number ||
 			!workexecution.SameAssignment(prior.Forward, recovery.Forward) || prior.Forward.Result == nil ||
 			*prior.Forward.Result != *recovery.Forward.Result || !releaseexecution.EqualGroupRestoration(prior.Group, recovery.Group) ||
+			!releaseexecution.EqualGitRestoration(prior.Git, recovery.Git) ||
 			prior.Completion != nil && prior.Completion.Outcome == workexecution.Succeeded {
 			return conflict()
 		}

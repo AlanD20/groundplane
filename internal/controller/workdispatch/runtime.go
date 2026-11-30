@@ -54,6 +54,9 @@ type RuntimeConfig struct {
 	HistoryRetention    time.Duration
 	DiagnosticRetention time.Duration
 	CollectionBudget    time.Duration
+	// ControllerReady receives the registered identity after startup
+	// reconciliation commits Ready under this process's ownership lease.
+	ControllerReady func(context.Context, workexecution.Identity) error
 }
 
 func NewRuntime(

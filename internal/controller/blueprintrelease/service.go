@@ -32,6 +32,8 @@ type Service struct {
 	agents      *agentregistration.Repository
 	images      workloadseal.Resolver
 	observer    rollingpredecessor.Observer
+	gitEdge     GitEdgeProcessObserver
+	gitForward  GitForwardAuthority
 	ledger      *etcd.ReleaseLedger
 	scripts     *etcd.ScriptRepository
 	plans       *taskplanning.TaskPlanResolver

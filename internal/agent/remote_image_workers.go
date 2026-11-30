@@ -28,11 +28,22 @@ func (workers *executionWorkers) submitRemoteImage(
 	message *agentpb.RemoteImageAssignment,
 	available int,
 	exchange *nativeExchange,
+	authenticatedRemote bool,
 ) error {
 	if workers.remoteImage == nil {
 		return errs.New(errs.KindStateConflict, "remote image Fetch is unavailable on this Agent")
 	}
-	attempt, plan, err := remotefetch.DecodeAssignment(message, workers.identity)
+	decode, run := remotefetch.DecodeAssignment, workers.remoteImage.Run
+	if message.GetManagedGit() != nil {
+		if !authenticatedRemote || !workers.remoteImage.ManagedGitReady() {
+			return errs.New(
+				errs.KindStateConflict,
+				"managed Git Fetch requires an authenticated, provisioned remote Agent",
+			)
+		}
+		decode, run = remotefetch.DecodeManagedGitAssignment, workers.remoteImage.RunManagedGit
+	}
+	attempt, plan, err := decode(message, workers.identity)
 	if err != nil {
 		return err
 	}
@@ -58,7 +69,7 @@ func (workers *executionWorkers) submitRemoteImage(
 	workers.wait.Add(1)
 	go func() {
 		defer workers.wait.Done()
-		err := workers.remoteImage.Run(workers.executionContext(attempt), attempt, plan, exchange)
+		err := run(workers.executionContext(attempt), attempt, plan, exchange)
 		err = errors.Join(err, lease.Close())
 		select {
 		case workers.outputs <- executionOutput{attempt: attempt, err: err}:

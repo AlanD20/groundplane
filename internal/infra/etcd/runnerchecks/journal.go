@@ -2,6 +2,7 @@ package runnerchecks
 
 import (
 	"context"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
@@ -154,6 +155,12 @@ func (journal *Journal) mutateState(
 	if record.Phase == Finished {
 		mutations = append(mutations, keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: keys[3]},
 			keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: activeKey})
+		mutations, err = gitgroupauthority.AppendMutations(
+			mutations, gitgroupauthority.Tenant(record.Source.Desired.TenantID),
+		)
+		if err != nil {
+			return err
+		}
 	}
 	result, err := journal.repository.store.Transact(ctx, conditions, mutations)
 	keyvalue.ClearValues(result.FailureReads)

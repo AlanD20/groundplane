@@ -19,6 +19,15 @@ func (service *routeMutationService) CreateRoute(
 	input apiTypes.RouteCreate,
 	idempotencyKey string,
 ) (idempotencyrecord.IdempotencyResponse, error) {
+	return service.createRoute(ctx, input, idempotencyKey, nil)
+}
+
+func (service *routeMutationService) createRoute(
+	ctx context.Context,
+	input apiTypes.RouteCreate,
+	idempotencyKey string,
+	authority *PreviewRouteAuthority,
+) (idempotencyrecord.IdempotencyResponse, error) {
 	if ctx == nil {
 		return idempotencyrecord.IdempotencyResponse{}, errs.New(
 			errs.KindInternal,
@@ -50,7 +59,7 @@ func (service *routeMutationService) CreateRoute(
 		),
 	}
 	for attempt := 0; attempt < maximumRouteMutationAttempts; attempt++ {
-		response, err := service.createRouteOnce(ctx, input, idempotencyKey, intent)
+		response, err := service.createRouteOnce(ctx, input, idempotencyKey, intent, authority)
 		if err == nil {
 			return response, nil
 		}
@@ -70,6 +79,7 @@ func (service *routeMutationService) createRouteOnce(
 	input apiTypes.RouteCreate,
 	idempotencyKey string,
 	intent routeMutationIntent,
+	authority *PreviewRouteAuthority,
 ) (idempotencyrecord.IdempotencyResponse, error) {
 	evidence, err := service.idempotency.Prepare(ctx, intent)
 	if err != nil {
@@ -97,7 +107,7 @@ func (service *routeMutationService) createRouteOnce(
 	if err != nil {
 		return idempotencyrecord.IdempotencyResponse{}, err
 	}
-	return service.submitRouteWork(
+	return service.submitGuardedRouteWork(
 		ctx,
 		environment,
 		project,
@@ -107,6 +117,7 @@ func (service *routeMutationService) createRouteOnce(
 		locator,
 		evidence,
 		acceptedRouteMutation{Create: &input, After: input.After},
+		authority,
 	)
 
 }

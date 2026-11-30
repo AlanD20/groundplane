@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -76,6 +77,7 @@ func JoinChanges(changes ...Change) (Change, error) {
 				conditions[condition] = struct{}{}
 			}
 		}
+	nextMutation:
 		for _, mutation := range change.Mutations {
 			if mutation.Key == "" ||
 				mutation.Type != keyvalue.MutationPut && mutation.Type != keyvalue.MutationDelete ||
@@ -84,6 +86,9 @@ func JoinChanges(changes ...Change) (Change, error) {
 				return Change{}, invalid("execution transaction has an invalid write")
 			}
 			for _, previous := range joined.Mutations {
+				if gitgroupauthority.SameMarkerPut(previous, mutation) {
+					continue nextMutation
+				}
 				if previous.Key == mutation.Key || previous.Prefix && strings.HasPrefix(mutation.Key, previous.Key) ||
 					mutation.Prefix && strings.HasPrefix(previous.Key, mutation.Key) {
 					return Change{}, invalid("execution transaction writes the same resource more than once")

@@ -20,6 +20,12 @@ type AgentStartOwner interface {
 	AuthorizeAgentStart(context.Context, workqueue.ResumeView) (workqueue.Change, error)
 }
 
+type gitPruneStartOwner interface {
+	AuthorizeAgentStartWithPruneCompletion(context.Context, workqueue.ResumeView) (
+		workqueue.Change, *agentpb.RestoredPrivateEdgePruneCompletionGrant, error,
+	)
+}
+
 type AgentStartRegistration struct {
 	Operation workexecution.Operation
 	Owner     AgentStartOwner
@@ -111,7 +117,7 @@ func (starts *AgentStarts) Start(ctx context.Context, authorization agentregistr
 		return nil, errs.New(errs.KindStorageUnavailable, "storage recovery pauses new Agent work")
 	}
 	defer release()
-	authority, err := owner.AuthorizeAgentStart(ctx, view)
+	authority, completionGrant, err := authorizeAgentStart(ctx, owner, view)
 	if err != nil {
 		return nil, err
 	}
@@ -129,6 +135,13 @@ func (starts *AgentStarts) Start(ctx context.Context, authorization agentregistr
 		return nil, err
 	}
 	defer keyvalue.ZeroMutationBytes(change.Mutations)
+	if attempt.Direction == workexecution.Forward {
+		preview, err := starts.queue.PreviewForwardConditions(ctx, view.Work.Task.Task, view.Work.ReadRevision)
+		if err != nil {
+			return nil, err
+		}
+		guards = append(guards, preview...)
+	}
 	result, err := starts.queue.Commit(ctx, workqueue.Change{Conditions: guards}, authority, change)
 	keyvalue.ClearValues(result.FailureReads)
 	if err != nil {
@@ -137,5 +150,21 @@ func (starts *AgentStarts) Start(ctx context.Context, authorization agentregistr
 	if !result.Succeeded {
 		return nil, errs.New(errs.KindStateConflict, "Agent start authority changed; reload the saved attempt")
 	}
-	return &agentpb.WorkStartAck{Attempt: identity, StartedAt: timestamppb.New(at)}, nil
+	return &agentpb.WorkStartAck{
+		Attempt: identity, StartedAt: timestamppb.New(at), RestoredPrivateEdgePruneCompletion: completionGrant,
+	}, nil
+}
+
+func authorizeAgentStart(ctx context.Context, owner AgentStartOwner, view workqueue.ResumeView) (
+	workqueue.Change, *agentpb.RestoredPrivateEdgePruneCompletionGrant, error,
+) {
+	if !workexecution.IsGitRefreshPrune(view.Work.Task.Task, view.Work.Item.Item) {
+		authority, err := owner.AuthorizeAgentStart(ctx, view)
+		return authority, nil, err
+	}
+	prune, ok := owner.(gitPruneStartOwner)
+	if !ok {
+		return workqueue.Change{}, nil, errs.New(errs.KindInternal, "Git edge prune requires its typed Start owner")
+	}
+	return prune.AuthorizeAgentStartWithPruneCompletion(ctx, view)
 }

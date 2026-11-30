@@ -126,6 +126,10 @@ func CompletionOutcome(task Task) (Outcome, error) {
 // identity. Captured timing is renewed only by the operation's retry decision.
 // The first failure stays available even if the new forward attempt succeeds.
 func CountRetry(task Task, before, after Item, at time.Time) (Task, error) {
+	return countRetry(task, before, after, at, false)
+}
+
+func countRetry(task Task, before, after Item, at time.Time, unstartedPrune bool) (Task, error) {
 	if err := task.Validate(); err != nil {
 		return Task{}, err
 	}
@@ -144,7 +148,8 @@ func CountRetry(task Task, before, after Item, at time.Time) (Task, error) {
 		at.Before(task.UpdatedAt) {
 		return Task{}, conflict("task cannot resume this captured work")
 	}
-	if task.Stop != nil && after.Cleanup == CleanupNone && !MoveDiscardGranted(task, after) {
+	if task.Stop != nil && after.Cleanup == CleanupNone && !MoveDiscardGranted(task, after) &&
+		!unstartedPrune {
 		return Task{}, conflict("stopped task cannot retry forward execution")
 	}
 	next := CloneTask(task)

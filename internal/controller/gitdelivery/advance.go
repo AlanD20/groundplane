@@ -28,11 +28,35 @@ func (service *Service) Advance(ctx context.Context, id string) (Run, error) {
 	if run.Phase.terminal() {
 		return run, nil
 	}
+	if view.group != nil {
+		group, _, _, err := service.repository.groupExecutionAt(ctx, view.group.GroupRunID, view.readRevision)
+		if err != nil {
+			return run, err
+		}
+		if group != nil {
+			if group.Phase != GroupEnrolling && group.Phase != GroupBuilding {
+				return run, nil
+			}
+			if err := service.checkGroupMutation(ctx); err != nil {
+				return run, err
+			}
+			current, err := service.repository.groupSourceCurrent(ctx, group.Group, view.readRevision)
+			if err != nil || !current {
+				return run, err
+			}
+		}
+	}
 	if run.Phase.activationOwned() && (!view.isLatest || view.lockID != id || view.lock <= 0) {
 		return Run{}, errs.New(errs.KindInternal, "GitHub deployment lost its activation claim")
 	}
 	if !view.isLatest {
 		return service.change(ctx, view, Superseded, "intent_changed")
+	}
+	if view.group != nil && run.Phase == Queued {
+		enrollment, _, err := service.repository.groupEnrollmentAt(ctx, view.group.GroupRunID, view.readRevision)
+		if err != nil || enrollment.ModRevision == 0 {
+			return run, err
+		}
 	}
 	switch run.Phase {
 	case Queued:
@@ -55,6 +79,14 @@ func (service *Service) Advance(ctx context.Context, id string) (Run, error) {
 
 func (service *Service) dispatch(ctx context.Context, view runView) (Run, error) {
 	run := view.run
+	preview, err := service.previewForward(ctx, run, 0)
+	if err != nil {
+		return service.rejectOrRetry(ctx, view, "authorization_changed", err)
+	}
+	placement, err := service.placementAuthority(ctx, run)
+	if err != nil {
+		return service.rejectOrRetry(ctx, view, "authorization_changed", err)
+	}
 	if err := service.github.VerifyWorkflow(ctx, run.Binding); err != nil {
 		return service.rejectOrRetry(ctx, view, "workflow_changed", err)
 	}
@@ -62,11 +94,16 @@ func (service *Service) dispatch(ctx context.Context, view runView) (Run, error)
 	if err != nil {
 		return service.rejectOrRetry(ctx, view, "authorization_changed", err)
 	}
+	group, err := service.groupMemberWriteGuards(ctx, view)
+	if err != nil {
+		return run, err
+	}
+	guards = append(guards, group...)
 	// Only the winner of this transition can issue the HTTP mutation. Discovery
 	// recovers a lost response or restart without sending a second dispatch.
 	run.Phase = Dispatching
 	run.UpdatedAt = maxTime(run.UpdatedAt, service.now().UTC())
-	if _, err := service.repository.updateRun(ctx, view, run, guards); err != nil {
+	if _, err := service.repository.updateRun(ctx, view, run, append(append(guards, placement...), preview...)); err != nil {
 		return Run{}, err
 	}
 	current, err := service.repository.run(ctx, run.ID)
@@ -75,6 +112,12 @@ func (service *Service) dispatch(ctx context.Context, view runView) (Run, error)
 	}
 	if !current.isLatest || current.run.Phase != Dispatching {
 		return current.run, nil
+	}
+	if _, err := service.previewForward(ctx, current.run, 0); err != nil {
+		return service.rejectOrRetry(ctx, current, "authorization_changed", err)
+	}
+	if _, err := service.groupMemberWriteGuards(ctx, current); err != nil {
+		return current.run, err
 	}
 	observed, err := service.github.Dispatch(ctx, current.run)
 	if err != nil {
@@ -170,25 +213,69 @@ func (service *Service) acceptBuild(ctx context.Context, view runView, observed 
 
 func (service *Service) fetch(ctx context.Context, view runView) (Run, error) {
 	run := view.run
+	input := FetchInput{
+		Target: run.Binding.Target, Placement: run.Placement, ImageRepository: run.ImageRepository(),
+		Digest: run.ImageDigest, RequestID: run.ID,
+	}
 	authority, err := service.nativeAuthority(ctx, view)
 	if err != nil {
-		return service.rejectOrRetry(ctx, view, "authorization_changed", err)
+		return service.reconcileFetch(ctx, view, input, "authorization_changed", err)
 	}
-	taskID, err := service.releases.Fetch(ctx, FetchInput{
-		Target: run.Binding.Target, ImageRepository: run.ImageRepository(), Digest: run.ImageDigest,
-		RequestID: run.ID, Authority: authority,
-	})
+	input.Authority = authority
+	input.PreviewForward, err = service.previewForward(ctx, run, 0)
 	if err != nil {
-		return service.pendingNativeAdmission(ctx, view, "fetch_admission_blocked", err)
+		return service.reconcileFetch(ctx, view, input, "authorization_changed", err)
 	}
+	taskID, err := service.releases.Fetch(ctx, input)
+	if err != nil {
+		return service.reconcileFetch(ctx, view, input, "fetch_admission_blocked", err)
+	}
+	return service.captureFetchTask(ctx, view, taskID)
+}
+
+func (service *Service) captureFetchTask(ctx context.Context, view runView, taskID string) (Run, error) {
+	run := view.run
 	run.FetchTaskID = taskID
 	return service.save(ctx, view, run, Fetching, "")
 }
 
+func (service *Service) reconcileFetch(
+	ctx context.Context,
+	view runView,
+	input FetchInput,
+	code string,
+	cause error,
+) (Run, error) {
+	if ctx.Err() != nil {
+		return view.run, cause
+	}
+	taskID, absent, err := service.releases.FetchReceipt(ctx, input)
+	if err != nil {
+		return service.pendingNativeAdmission(ctx, view, "fetch_admission_blocked", err)
+	}
+	if taskID != "" {
+		return service.captureFetchTask(ctx, view, taskID)
+	}
+	if !authorityRejected(cause) {
+		return service.pendingNativeAdmission(ctx, view, code, cause)
+	}
+	if absent.Key == "" || absent.Prefix || absent.ModRevision != 0 {
+		return view.run, errs.New(errs.KindInternal, "native Fetch receipt lacks an exact absence condition")
+	}
+	run := view.run
+	run.Phase = Failed
+	run.ErrorCode = code
+	run.UpdatedAt = maxTime(run.UpdatedAt, service.now().UTC())
+	return service.repository.updateRun(ctx, view, run, []keyvalue.Condition{absent})
+}
+
 func (service *Service) deploy(ctx context.Context, view runView) (Run, error) {
 	run := view.run
+	if view.group != nil {
+		return run, nil
+	}
 	input := DeployInput{
-		Target: run.Binding.Target, ImageRepository: run.ImageRepository(), Digest: run.ImageDigest,
+		Target: run.Binding.Target, Placement: run.Placement, ImageRepository: run.ImageRepository(), Digest: run.ImageDigest,
 		FetchTaskID: run.FetchTaskID, RequestID: run.ID, Policy: run.Policy,
 		Fence: condition(lockKey(run.Binding.ServiceID), view.lock),
 	}
@@ -197,6 +284,10 @@ func (service *Service) deploy(ctx context.Context, view runView) (Run, error) {
 		return service.reconcileDeploy(ctx, view, input, "authorization_changed", authorityRejected(err), err)
 	}
 	input.Authority = authority
+	input.PreviewForward, err = service.previewForward(ctx, run, 0)
+	if err != nil {
+		return service.reconcileDeploy(ctx, view, input, "authorization_changed", authorityRejected(err), err)
+	}
 	taskID, err := service.releases.Deploy(ctx, input)
 	if err != nil {
 		return service.reconcileDeploy(ctx, view, input, "deploy_admission_blocked", deployRejected(err), err)
@@ -249,7 +340,25 @@ func (service *Service) nativeAuthority(ctx context.Context, view runView) ([]ke
 	if err != nil {
 		return nil, err
 	}
-	return append(slices.Clone(guards),
+	placement, err := service.placementAuthority(ctx, run)
+	if err != nil {
+		return nil, err
+	}
+	preview, err := service.previewForward(ctx, run, 0)
+	if err != nil {
+		return nil, err
+	}
+	guards = append(guards, preview...)
+	guards = append(slices.Clone(guards), placement...)
+	group, err := service.groupMemberWriteGuards(ctx, view)
+	if err != nil {
+		return nil, err
+	}
+	guards = append(guards, group...)
+	return append(guards,
+		condition(runKey(run.ID), view.rev),
+		condition(placementKey(run.ID), view.placementRevision),
+		condition(groupMemberKey(run.ID), view.groupRevision),
 		condition(headKey(run.Binding.ServiceID), view.head),
 		condition(bindingKey(run.Binding.ServiceID), run.BindingRevision),
 	), nil
@@ -273,7 +382,7 @@ func (service *Service) accessConditions(
 func (service *Service) observeTask(ctx context.Context, view runView, kind TaskKind) (Run, error) {
 	run := view.run
 	input := TaskInput{
-		Kind: kind, Target: run.Binding.Target, TaskID: run.FetchTaskID,
+		Kind: kind, Target: run.Binding.Target, Placement: run.Placement, TaskID: run.FetchTaskID,
 		RequestID: run.ID, ImageRepository: run.ImageRepository(), Digest: run.ImageDigest,
 	}
 	if kind == TaskDeploy {
@@ -294,6 +403,10 @@ func (service *Service) observeTask(ctx context.Context, view runView, kind Task
 	case TaskSucceeded:
 		if kind == TaskFetch {
 			return service.change(ctx, view, DeployPending, "")
+		}
+		if run.Placement.Remote {
+			return service.pendingNativeAdmission(ctx, view, "deploy_task_unverifiable",
+				errs.New(errs.KindStateConflict, "remote Git deployment must settle with its native Task"))
 		}
 		run.ReleaseID = result.ReleaseID
 		return service.save(ctx, view, run, Succeeded, "")

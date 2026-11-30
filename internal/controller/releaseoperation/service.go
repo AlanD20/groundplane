@@ -9,6 +9,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/imagefence"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/acceptedaction"
+	"github.com/AlanD20/groundplane/internal/controller/previewruntime"
 	agentregistration "github.com/AlanD20/groundplane/internal/infra/etcd/agentregistration"
 	idempotencyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
@@ -39,6 +40,7 @@ type localAgentReader interface {
 }
 
 type Service struct {
+	previewRuntime  *previewruntime.Materializer
 	remotePlacement *remoteDeploymentPreparation
 	acceptedActions *acceptedaction.Submitter
 	queue           *workqueue.Repository
@@ -59,6 +61,9 @@ type Service struct {
 
 type releaseCandidateInput struct {
 	move             *moveReleaseCapture
+	gitPredecessor   *GitPredecessor
+	gitGroupImageID  string
+	gitRefresh       *etcd.DirectReleaseGitRefresh
 	remoteAuthority  *etcd.DirectReleaseRemoteSource
 	remoteDirectory  *environmentprovision.RemoteInput
 	remoteProxyImage *domain.ProxyImage
@@ -127,7 +132,7 @@ func (service *Service) DeployService(
 	request domain.ServiceDeployInput,
 	idempotencyKey string,
 ) (idempotencyrecord.IdempotencyResponse, error) {
-	return service.deployService(ctx, serviceID, request, idempotencyKey, nil, nil)
+	return service.deployService(ctx, serviceID, request, idempotencyKey, nil, nil, nil)
 }
 
 func (service *Service) deployService(
@@ -137,13 +142,14 @@ func (service *Service) deployService(
 	idempotencyKey string,
 	guards []etcdstore.Condition,
 	publicationForTask func(workexecution.Task) (workqueue.Change, error),
+	gitPredecessor *GitPredecessor,
 ) (idempotencyrecord.IdempotencyResponse, error) {
 	if request.SourceReleaseID != "" {
 		if err := validatePromotionRequest(request, len(guards) != 0); err != nil {
 			return idempotencyrecord.IdempotencyResponse{}, err
 		}
 	}
-	if request.HostID != "" {
+	if request.HostID != "" && gitPredecessor == nil {
 		if err := validateRemoteDeployRequest(request); err != nil {
 			return idempotencyrecord.IdempotencyResponse{}, err
 		}
@@ -165,8 +171,11 @@ func (service *Service) deployService(
 	}
 	defer protected.Destroy()
 	defer clear(durable.Ciphertext)
-	if request.HostID != "" {
-		if service.remotePlacement == nil || len(guards) != 0 {
+	if request.HostID != "" && service.remotePlacement == nil {
+		return idempotencyrecord.IdempotencyResponse{}, remotePlacementUnavailable()
+	}
+	if request.HostID != "" && gitPredecessor == nil {
+		if len(guards) != 0 {
 			return idempotencyrecord.IdempotencyResponse{}, remotePlacementUnavailable()
 		}
 		return acceptReleaseRequest(
@@ -209,6 +218,7 @@ func (service *Service) deployService(
 			acceptedServiceDeploy{
 				ServiceDeployInput: request,
 				Source:             &source,
+				GitPredecessor:     gitPredecessor,
 			},
 			locator,
 			durable,

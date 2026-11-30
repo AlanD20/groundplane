@@ -10,7 +10,6 @@ import (
 	recordcodec "github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
-	"github.com/AlanD20/groundplane/internal/infra/etcd"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -160,10 +159,8 @@ func (repository *Repository) claimEnvironmentBlueprintStage(
 		{Type: etcdstore.MutationPut, Key: descriptorKey, Value: descriptorValue},
 		{Type: etcdstore.MutationPut, Key: locatorKey, Value: locatorValue},
 	}
-	if err := etcd.ValidateBlueprintTransaction(repository.store, conditions, mutations, maximumOperations, blueprints.EnvironmentBlueprintStageTransactionBytes); err != nil {
-		return blueprints.EnvironmentBlueprintStageClaim{}, err
-	}
-	result, err := repository.store.Transact(ctx, conditions, mutations)
+	conditions, result, err := repository.stageTransaction(ctx, conditions, request.Guards, mutations,
+		maximumOperations, blueprints.EnvironmentBlueprintStageTransactionBytes)
 	if err != nil {
 		return blueprints.EnvironmentBlueprintStageClaim{}, err
 	}
@@ -246,13 +243,13 @@ func (repository *Repository) StageEnvironmentBlueprintRevision(
 	}
 	defer clear(streams.Audit)
 	defer clear(streams.Projection)
-	descriptor, revision, err := repository.bindEnvironmentBlueprintStage(ctx, streams.Descriptor)
+	descriptor, revision, err := repository.bindEnvironmentBlueprintStage(ctx, streams.Descriptor, request.Guards)
 	if err != nil {
 		return blueprints.EnvironmentBlueprintSeal{}, err
 	}
 	for descriptor.State == blueprints.EnvironmentBlueprintStageOpen && descriptor.NextAuditChunk < descriptor.AuditChunks {
 		descriptor, revision, err = repository.writeEnvironmentBlueprintStageBatch(
-			ctx, descriptor, revision, blueprints.EnvironmentBlueprintChunkAudit, streams.Audit,
+			ctx, descriptor, revision, blueprints.EnvironmentBlueprintChunkAudit, streams.Audit, request.Guards,
 		)
 		if err != nil {
 			return blueprints.EnvironmentBlueprintSeal{}, err
@@ -260,18 +257,24 @@ func (repository *Repository) StageEnvironmentBlueprintRevision(
 	}
 	for descriptor.State == blueprints.EnvironmentBlueprintStageOpen && descriptor.NextProjectionChunk < descriptor.ProjectionChunks {
 		descriptor, revision, err = repository.writeEnvironmentBlueprintStageBatch(
-			ctx, descriptor, revision, blueprints.EnvironmentBlueprintChunkProjection, streams.Projection,
+			ctx,
+			descriptor,
+			revision,
+			blueprints.EnvironmentBlueprintChunkProjection,
+			streams.Projection,
+			request.Guards,
 		)
 		if err != nil {
 			return blueprints.EnvironmentBlueprintSeal{}, err
 		}
 	}
-	return repository.sealEnvironmentBlueprintStage(ctx, descriptor, revision)
+	return repository.sealEnvironmentBlueprintStage(ctx, descriptor, revision, request.Guards)
 }
 
 func (repository *Repository) bindEnvironmentBlueprintStage(
 	ctx context.Context,
 	want blueprints.EnvironmentBlueprintStageDescriptor,
+	guards []etcdstore.Condition,
 ) (blueprints.EnvironmentBlueprintStageDescriptor, int64, error) {
 	key := blueprints.EnvironmentBlueprintDescriptorKeyByID(want.Claim.DescriptorID)
 	result, err := repository.store.Get(ctx, key)
@@ -314,10 +317,14 @@ func (repository *Repository) bindEnvironmentBlueprintStage(
 	defer clear(value)
 	conditions := []etcdstore.Condition{{Key: key, ModRevision: result.Entry.ModRevision}}
 	mutations := []etcdstore.Mutation{{Type: etcdstore.MutationPut, Key: key, Value: value}}
-	if err := etcd.ValidateBlueprintTransaction(repository.store, conditions, mutations, 2, blueprints.EnvironmentBlueprintStageTransactionBytes); err != nil {
-		return blueprints.EnvironmentBlueprintStageDescriptor{}, 0, err
-	}
-	transaction, err := repository.store.Transact(ctx, conditions, mutations)
+	_, transaction, err := repository.stageTransaction(
+		ctx,
+		conditions,
+		guards,
+		mutations,
+		2,
+		blueprints.EnvironmentBlueprintStageTransactionBytes,
+	)
 	if err != nil {
 		return blueprints.EnvironmentBlueprintStageDescriptor{}, 0, err
 	}
@@ -333,6 +340,7 @@ func (repository *Repository) writeEnvironmentBlueprintStageBatch(
 	descriptorRevision int64,
 	family uint8,
 	stream []byte,
+	guards []etcdstore.Condition,
 ) (blueprints.EnvironmentBlueprintStageDescriptor, int64, error) {
 	start, total := descriptor.NextAuditChunk, descriptor.AuditChunks
 	if family == blueprints.EnvironmentBlueprintChunkProjection {
@@ -389,16 +397,8 @@ func (repository *Repository) writeEnvironmentBlueprintStageBatch(
 	conditions = append(conditions, etcdstore.Condition{Key: descriptorKey, ModRevision: descriptorRevision})
 	mutations = append(mutations, etcdstore.Mutation{Type: etcdstore.MutationPut, Key: descriptorKey, Value: nextValue})
 	defer clearMutationValues(mutations)
-	if err := etcd.ValidateBlueprintTransaction(
-		repository.store,
-		conditions,
-		mutations,
-		2*blueprints.EnvironmentBlueprintStageBatchChunks+2,
-		blueprints.EnvironmentBlueprintStageTransactionBytes,
-	); err != nil {
-		return blueprints.EnvironmentBlueprintStageDescriptor{}, 0, err
-	}
-	transaction, err := repository.store.Transact(ctx, conditions, mutations)
+	_, transaction, err := repository.stageTransaction(ctx, conditions, guards, mutations,
+		2*blueprints.EnvironmentBlueprintStageBatchChunks+2, blueprints.EnvironmentBlueprintStageTransactionBytes)
 	if err != nil {
 		return blueprints.EnvironmentBlueprintStageDescriptor{}, 0, err
 	}
@@ -498,102 +498,4 @@ func (repository *Repository) verifyEnvironmentBlueprintChunkRange(
 		clear(chunk.Data)
 	}
 	return nil
-}
-
-func (repository *Repository) sealEnvironmentBlueprintStage(
-	ctx context.Context,
-	descriptor blueprints.EnvironmentBlueprintStageDescriptor,
-	descriptorRevision int64,
-) (blueprints.EnvironmentBlueprintSeal, error) {
-	seal := blueprints.EnvironmentBlueprintSealFromDescriptor(descriptor)
-	if descriptor.State == blueprints.EnvironmentBlueprintStageSealed ||
-		descriptor.State == blueprints.EnvironmentBlueprintStagePublished {
-		return repository.requireEnvironmentBlueprintSeal(ctx, seal)
-	}
-	if descriptor.State != blueprints.EnvironmentBlueprintStageOpen ||
-		descriptor.NextAuditChunk != descriptor.AuditChunks ||
-		descriptor.NextProjectionChunk != descriptor.ProjectionChunks {
-		return blueprints.EnvironmentBlueprintSeal{}, errs.New(
-			errs.KindStateConflict,
-			"Blueprint staging descriptor is not sealable",
-		)
-	}
-	keys := blueprints.EnvironmentBlueprintChunkKeys(descriptor)
-	chunks, err := repository.store.GetMany(ctx, etcdstore.GetManyRequest{Keys: keys})
-	if err != nil {
-		return blueprints.EnvironmentBlueprintSeal{}, err
-	}
-	if chunks == nil || len(chunks.Values) != len(keys) {
-		return blueprints.EnvironmentBlueprintSeal{}, blueprints.CorruptEnvironmentBlueprintStage()
-	}
-	defer clearKeyValues(chunks.Values)
-	conditions := make([]etcdstore.Condition, 0, len(keys)+2)
-	for index, chunk := range chunks.Values {
-		if chunk == nil || chunk.Key != keys[index] || chunk.ModRevision <= 0 {
-			return blueprints.EnvironmentBlueprintSeal{}, blueprints.CorruptEnvironmentBlueprintStage()
-		}
-		conditions = append(conditions, etcdstore.Condition{Key: chunk.Key, ModRevision: chunk.ModRevision})
-	}
-	if err := blueprints.VerifyEnvironmentBlueprintChunks(descriptor, chunks.Values); err != nil {
-		return blueprints.EnvironmentBlueprintSeal{}, err
-	}
-	descriptorKey := blueprints.EnvironmentBlueprintDescriptorKeyByID(descriptor.Claim.DescriptorID)
-	rootKey := blueprints.EnvironmentBlueprintRootKey(descriptor.Claim.EnvironmentID, descriptor.Claim.RevisionID)
-	conditions = append(conditions,
-		etcdstore.Condition{Key: descriptorKey, ModRevision: descriptorRevision},
-		etcdstore.Condition{Key: rootKey},
-	)
-	rootValue, err := blueprints.EncodeEnvironmentBlueprintSeal(seal)
-	if err != nil {
-		return blueprints.EnvironmentBlueprintSeal{}, err
-	}
-	defer clear(rootValue)
-	sealed := descriptor
-	sealed.State = blueprints.EnvironmentBlueprintStageSealed
-	sealed.UpdatedAt = blueprints.NextBlueprintProgressTime(descriptor.UpdatedAt)
-	descriptorValue, err := blueprints.EncodeEnvironmentBlueprintStageDescriptor(sealed)
-	if err != nil {
-		return blueprints.EnvironmentBlueprintSeal{}, err
-	}
-	defer clear(descriptorValue)
-	mutations := []etcdstore.Mutation{
-		{Type: etcdstore.MutationPut, Key: rootKey, Value: rootValue},
-		{Type: etcdstore.MutationPut, Key: descriptorKey, Value: descriptorValue},
-	}
-	if err := etcd.ValidateBlueprintTransaction(repository.store, conditions, mutations, 57, blueprints.EnvironmentBlueprintSealTransactionBytes); err != nil {
-		return blueprints.EnvironmentBlueprintSeal{}, err
-	}
-	transaction, err := repository.store.Transact(ctx, conditions, mutations)
-	if err != nil {
-		return blueprints.EnvironmentBlueprintSeal{}, err
-	}
-	if !transaction.Succeeded {
-		return repository.requireEnvironmentBlueprintSeal(ctx, seal)
-	}
-	return seal, nil
-}
-
-func (repository *Repository) requireEnvironmentBlueprintSeal(
-	ctx context.Context,
-	want blueprints.EnvironmentBlueprintSeal,
-) (blueprints.EnvironmentBlueprintSeal, error) {
-	result, err := repository.store.Get(
-		ctx,
-		blueprints.EnvironmentBlueprintRootKey(want.EnvironmentID, want.RevisionID),
-	)
-	if err != nil {
-		return blueprints.EnvironmentBlueprintSeal{}, err
-	}
-	if result == nil || result.Entry == nil {
-		return blueprints.EnvironmentBlueprintSeal{}, errs.New(
-			errs.KindStateConflict,
-			"Blueprint sealed root is unavailable",
-		)
-	}
-	defer clear(result.Entry.Value)
-	stored, err := blueprints.DecodeEnvironmentBlueprintSeal(result.Entry.Value)
-	if err != nil || stored != want {
-		return blueprints.EnvironmentBlueprintSeal{}, blueprints.CorruptEnvironmentBlueprintStage()
-	}
-	return stored, nil
 }

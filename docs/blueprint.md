@@ -744,7 +744,7 @@ Current Environment choices are:
 | --- | --- | --- |
 | `http-router` | `caddy` | Nonempty ordered `zone_ids`; optional `alias`; optional `implementation_config.caddyfile_template` |
 | `http-router` | `envoy` | Nonempty ordered `zone_ids`; optional `alias`; no Caddy template |
-| `edge-tunnel` | `cloudflare-tunnel` | Nonempty ordered `zone_ids` and exactly one of `token_entry` or `secret_id`; no alias or Caddy template |
+| `edge-tunnel` | `cloudflare-tunnel` | Nonempty ordered `zone_ids`, exactly one of `token_entry` or `secret_id`, and optional `public_hostnames` |
 
 Both implementations retain the same router identity. An engine change captures
 the affected Service rollouts and requires Recreate when replacing a running
@@ -770,6 +770,13 @@ observations. `token_entry` selects an Environment Entry key with the sole
 Project or Platform reusable Secret. Neither embeds token material in Component
 configuration. A selected Entry cannot be removed or have its grant widened
 until the Component reference is changed.
+
+`public_hostnames` declares the exact hostnames configured for this Tunnel in
+Cloudflare. Omit it when the external hostname inventory is unknown, or use
+`[]` when the Tunnel publishes no public names. Supply distinct lowercase DNS
+hostnames without wildcard paths, URLs or ports. Groundplane uses the
+declaration for publication ownership. Manage DNS and Tunnel routes in
+Cloudflare.
 
 Declare a token without committing its value:
 

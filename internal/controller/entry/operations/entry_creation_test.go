@@ -6,7 +6,9 @@ import (
 
 	testcomposeidentity "github.com/AlanD20/groundplane/internal/controller/composeidentity"
 	"github.com/AlanD20/groundplane/internal/controller/desiredrevision"
+	requestidempotency "github.com/AlanD20/groundplane/internal/controller/idempotency"
 	"github.com/AlanD20/groundplane/internal/core"
+	infraetcd "github.com/AlanD20/groundplane/internal/infra/etcd"
 	testenvironmentprojection "github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 	testservices "github.com/AlanD20/groundplane/internal/infra/etcd/services"
 	apiTypes "github.com/AlanD20/groundplane/pkg/api"
@@ -42,6 +44,78 @@ func TestPrepareEntryCreationAcceptsTransientSecretLiteral(t *testing.T) {
 	persisted.Source.Literal = ""
 	if err := persisted.Validate(); err != nil {
 		t.Fatalf("redacted Entry validation error = %v", err)
+	}
+}
+
+func TestExpectedServiceEntryRejectsSameNameReplacement(t *testing.T) {
+	t.Parallel()
+	const service = "svc_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	const replacement = "svc_01ARZ3NDEKTSV4RRFFQ69G5FAW"
+	bound := infraetcd.EntryMutationBindings{ServiceIDs: []string{service}}
+	if err := requireExpectedServiceExposure(service, bound); err != nil {
+		t.Fatal(err)
+	}
+	if kind, _ := errs.KindOf(requireExpectedServiceExposure(replacement, bound)); kind != errs.KindStateConflict {
+		t.Fatalf("same-name replacement accepted, error Kind = %v", kind)
+	}
+	if err := requireExpectedServiceExposure("", bound); err != nil {
+		t.Fatalf("existing named Entry rejected: %v", err)
+	}
+	owned := testenvironmentprojection.EnvironmentOwnedIdentities{
+		Services: []testenvironmentprojection.OwnedIdentity{{ID: service, Name: "api"}},
+	}
+	if names, err := infraetcd.ResolveEntryMutationExposureFrom(owned, bound); err != nil ||
+		!reflect.DeepEqual(names, []string{"api"}) {
+		t.Fatalf("stable Service did not resolve within its publication snapshot: %v %v", names, err)
+	}
+	owned.Services[0].ID = replacement
+	_, err := infraetcd.ResolveEntryMutationExposureFrom(owned, bound)
+	if kind, _ := errs.KindOf(err); kind != errs.KindServiceNotFound {
+		t.Fatalf("publication admitted a same-name replacement, error = %v", err)
+	}
+}
+
+func TestGuardedSecretEntryReplayAndRedaction(t *testing.T) {
+	t.Parallel()
+	const environment = "env_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	const service = "svc_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	const replacement = "svc_01ARZ3NDEKTSV4RRFFQ69G5FAW"
+	const task = "task_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	input := apiTypes.EntryCreateRequest{EnvironmentID: environment, Type: "env", Key: "TOKEN",
+		Source: apiTypes.EntrySource{Kind: "literal", Literal: "fixture-secret"}, Exposure: []string{"api"},
+		Secret: true, Encryption: "age", ExpectedExposureServiceID: service}
+	entry, err := prepareEntryCreation(input)
+	if err != nil || !entry.Encrypted() || entry.Source.Literal != "fixture-secret" {
+		t.Fatalf("encrypted literal was not retained for its generation: %v", err)
+	}
+	record, _, err := entryDesiredCandidateRecord(environment, nil,
+		entryDesiredMutationRequest{action: entryDesiredMutationCreate, desired: entry}, task)
+	if err != nil || record.Entry.Source.Literal != "" || !record.Entry.Encrypted() ||
+		!reflect.DeepEqual(record.Entry.Exposure, []string{"api"}) {
+		t.Fatalf("protected Entry metadata did not preserve only the scoped declaration: %v", err)
+	}
+	coordinator, err := requestidempotency.NewCoordinator(secretReadTestProtector(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	replay := durableEntryCreationIdempotency{coordinator: coordinator}
+	captured, err := replay.Prepare(t.Context(), environment, entry, nil, service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer captured.candidate.Destroy()
+	defer clear(captured.durable.Ciphertext)
+	for _, expected := range []string{service, replacement, ""} {
+		attempt, err := replay.Prepare(t.Context(), environment, entry, nil, expected)
+		if err != nil {
+			t.Fatal(err)
+		}
+		matches, err := replay.MatchesStaged(t.Context(), attempt, captured.durable)
+		attempt.candidate.Destroy()
+		clear(attempt.durable.Ciphertext)
+		if err != nil || matches != (expected == service) {
+			t.Fatalf("protected replay selection for %q = %v, %v", expected, matches, err)
+		}
 	}
 }
 

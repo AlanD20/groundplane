@@ -95,11 +95,14 @@ func recoveryHookCheckpointConditions(
 		return nil, err
 	}
 	progress := record.Report.Progress
-	if record.Group != nil || record.ActiveHookID != executionID || record.SourceResult.Validate() != nil ||
-		ids.Validate(ids.KindAttempt, record.ForwardAttemptID) != nil || progress.AttemptID != attempt.ID ||
-		!progress.InFlight || progress.Phase != releaseexecution.FailureHooks || progress.Hook >= progress.HookCount ||
-		progress.HookCount > 16 || progress.Sequence != 13+uint64(progress.Hook)*2 ||
-		record.Report.Sequence < progress.Sequence || ids.Validate(ids.KindStep, record.Report.StageID) != nil ||
+	validHookStage := record.Report.Sequence >= progress.Sequence &&
+		ids.Validate(ids.KindStep, record.Report.StageID) == nil
+	validProgress := progress.AttemptID == attempt.ID && progress.InFlight &&
+		progress.Phase == releaseexecution.FailureHooks && progress.Hook < progress.HookCount &&
+		progress.HookCount <= 16 && progress.Sequence == 13+uint64(progress.Hook)*2
+	validSource := record.Group == nil && record.Git == nil && record.SourceResult.Validate() == nil &&
+		ids.Validate(ids.KindAttempt, record.ForwardAttemptID) == nil
+	if !validSource || !validProgress || !validHookStage || record.ActiveHookID != executionID ||
 		progress.UpdatedAt.Before(*attempt.StartedAt) || record.Proofs[5] == nil || record.Proofs[5].Validate() != nil {
 		return nil, invalid()
 	}

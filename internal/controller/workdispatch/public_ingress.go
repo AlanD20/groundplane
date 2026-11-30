@@ -35,7 +35,13 @@ func (delivery *AgentDeliveries) publicIngressAssignment(
 	if err != nil {
 		return nil, err
 	}
-	attempt, _, err := ingressexecution.DecodeAssignment(assignment, view.Attempt.Attempt.Executor)
+	var attempt workexecution.Attempt
+	executor := view.Attempt.Attempt.Executor
+	if workexecution.IsGitRefreshPrune(view.Work.Task.Task, view.Work.Item.Item) {
+		attempt, _, err = ingressexecution.DecodeRestoredPrivateEdgePruneAssignment(assignment, executor)
+	} else {
+		attempt, _, err = ingressexecution.DecodeAssignment(assignment, executor)
+	}
 	if err != nil || !workexecution.SameAssignment(attempt, view.Attempt.Attempt) {
 		return nil, errs.New(errs.KindStateConflict, "public ingress delivery differs from its captured assignment")
 	}

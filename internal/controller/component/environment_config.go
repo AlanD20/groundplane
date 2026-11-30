@@ -36,11 +36,13 @@ func (service *MutationService) environmentComponentConfig(
 	if desired.Kind == core.ComponentKindEdgeCloudflare {
 		if input.CloudflareTunnel != nil {
 			credential := input.CloudflareTunnel.Credential
+			names := core.CanonicalTunnelPublicHostnames(input.CloudflareTunnel.PublicHostnames)
 			if credential.Mode == "environment" {
 				return apiTypes.ComponentConfig{
 					CloudflareTunnel: &apiTypes.CloudflareTunnelComponentConfig{
-						ZoneIDs:    append([]string(nil), input.CloudflareTunnel.ZoneIDs...),
-						TokenEntry: credential.TokenEntry,
+						ZoneIDs:         append([]string(nil), input.CloudflareTunnel.ZoneIDs...),
+						TokenEntry:      credential.TokenEntry,
+						PublicHostnames: names,
 					},
 				}, nil
 			}
@@ -51,7 +53,9 @@ func (service *MutationService) environmentComponentConfig(
 				return apiTypes.ComponentConfig{}, err
 			}
 			return apiTypes.ComponentConfig{CloudflareTunnel: &apiTypes.CloudflareTunnelComponentConfig{
-				ZoneIDs: append([]string(nil), input.CloudflareTunnel.ZoneIDs...), SecretID: secretID,
+				ZoneIDs: append(
+					[]string(nil),
+					input.CloudflareTunnel.ZoneIDs...), SecretID: secretID, PublicHostnames: names,
 			}}, nil
 		}
 	}
@@ -80,6 +84,15 @@ func applyEnvironmentComponentConfig(spec *yaml.Node, config apiTypes.ComponentC
 		settings.ZoneIDs = append([]string(nil), config.CloudflareTunnel.ZoneIDs...)
 		settings.SecretID = config.CloudflareTunnel.SecretID
 		settings.TokenEntry = config.CloudflareTunnel.TokenEntry
+		settings.PublicHostnames = core.CanonicalTunnelPublicHostnames(config.CloudflareTunnel.PublicHostnames)
+		if settings.PublicHostnames == nil {
+			current := yamlMappingValue(yamlMappingValue(spec, "settings"), "public_hostnames")
+			if current != nil {
+				if err := current.Decode(&settings.PublicHostnames); err != nil {
+					return errs.Wrap(errs.KindInternal, err)
+				}
+			}
+		}
 	default:
 		return errs.New(errs.KindValidationFailed, "Environment Component config is required")
 	}

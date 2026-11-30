@@ -19,23 +19,36 @@ func (work *Work) Admit(
 	ctx context.Context, request workqueue.Assignment, at time.Time,
 ) (workdispatch.Decision, error) {
 	task, item := request.Task.Task, request.Item.Item
+	if workexecution.IsGitRefreshPrune(task, item) {
+		return work.admitGitPrune(ctx, request, at)
+	}
 	if request.DecisionOnly || !matchesHost(task, item) ||
 		task.Action == workexecution.ActionMove && work.movePromotion == nil ||
 		request.Executor.Record.Identity.HostID != item.TargetID ||
 		request.Executor.Record.Identity.Executor != workexecution.Agent {
 		return workdispatch.Decision{}, conflict("public ingress cannot use this Host assignment")
 	}
-	state, _, err := work.captured(ctx, task, item)
+	view := workqueue.View{
+		Task:         request.Task,
+		Item:         request.Item,
+		ReadRevision: request.ReadRevision,
+	}
+	state, plan, err := work.capturedAt(ctx, view)
 	if err != nil {
 		return workdispatch.Decision{}, err
 	}
 	if request.Direction == workexecution.Recovery {
 		if !at.Before(item.Deadline) {
 			change, err := workqueue.PrepareCleanupRetryExpiry(request.Task, request.Item, at)
-			return workdispatch.Decision{Disposition: workdispatch.NeedsAttention, Change: change}, err
+			return workdispatch.Decision{
+				Disposition: workdispatch.NeedsAttention,
+				Change:      change,
+			}, err
 		}
 		if !state.Pending.Authorized {
-			return workdispatch.Decision{}, conflict("public ingress recovery has no prior authorized effect")
+			return workdispatch.Decision{}, conflict(
+				"public ingress recovery has no prior authorized effect",
+			)
 		}
 	} else if request.Direction != workexecution.Forward || state.Pending.Authorized {
 		return workdispatch.Decision{}, conflict("public ingress requires recovery after a granted activation")
@@ -43,7 +56,7 @@ func (work *Work) Admit(
 		change, err := work.cancelUnstarted(ctx, request.Task, request.Item, at)
 		return workdispatch.Decision{Disposition: workdispatch.Settle, Change: change}, err
 	} else {
-		reviewed, admission, err := work.operator.ingress.PrepareAuthorize(ctx, item.TargetID, task.ID)
+		reviewed, admission, err := work.prepareForwardDispatch(ctx, view, state, plan, request.Executor.Record.Identity)
 		defer keyvalue.ClearMutationValues(admission.Mutations)
 		if err != nil {
 			kind, _ := errs.KindOf(err)
@@ -71,6 +84,18 @@ func (work *Work) Admit(
 func (work *Work) Stop(
 	ctx context.Context, task workqueue.TaskSnapshot, item workqueue.ItemSnapshot, at time.Time,
 ) (workqueue.Change, error) {
+	if matchesGitRefreshEdge(task.Task, item.Item) && task.Task.Stop != nil {
+		view, err := work.gitRefreshView(ctx, task, item)
+		if err != nil {
+			return workqueue.Change{}, err
+		}
+		if item.Item.Input == nil {
+			return work.stopWaitingGitRefresh(ctx, view, at)
+		}
+		if _, _, err := work.capturedAt(ctx, view); err != nil {
+			return workqueue.Change{}, err
+		}
+	}
 	if matchesMoveEdge(task.Task, item.Item) && item.Item.Input == nil && task.Task.Stop != nil {
 		return work.stopWaitingMoveEdge(ctx, task, item, at)
 	}
@@ -86,7 +111,7 @@ func (work *Work) Stop(
 func (work *Work) cancelUnstarted(
 	ctx context.Context, task workqueue.TaskSnapshot, item workqueue.ItemSnapshot, at time.Time,
 ) (workqueue.Change, error) {
-	_, _, err := work.captured(ctx, task.Task, item.Item)
+	state, err := work.readUnstartedPublication(ctx, task, item)
 	if err != nil {
 		return workqueue.Change{}, err
 	}
@@ -102,7 +127,7 @@ func (work *Work) cancelUnstarted(
 	if err != nil {
 		return workqueue.Change{}, err
 	}
-	cancel, err := work.operator.ingress.PrepareCancel(ctx, item.Item.TargetID, task.Task.ID)
+	cancel, err := work.cancelPublication(ctx, task.Task, item.Item, state)
 	if err != nil {
 		keyvalue.ClearMutationValues(settlement.Mutations)
 		return workqueue.Change{}, err
@@ -115,29 +140,41 @@ func (work *Work) cancelUnstarted(
 	return joined, err
 }
 
-func (work *Work) AuthorizeAgentStart(ctx context.Context, view workqueue.ResumeView) (workqueue.Change, error) {
+func (work *Work) AuthorizeAgentStart(
+	ctx context.Context,
+	view workqueue.ResumeView,
+) (workqueue.Change, error) {
+	if workexecution.IsGitRefreshPrune(view.Work.Task.Task, view.Work.Item.Item) {
+		change, _, err := work.AuthorizeAgentStartWithPruneCompletion(ctx, view)
+		return change, err
+	}
 	if !view.CurrentExecutor || !view.ActiveAttempt || view.Attempt.Attempt.StartedAt != nil ||
 		workexecution.ValidateDelivery(view.Work.Item.Item, view.Attempt.Attempt) != nil {
 		return workqueue.Change{}, conflict("public ingress work has no fresh Agent assignment")
 	}
-	task, item := view.Work.Task.Task, view.Work.Item.Item
+	task := view.Work.Task.Task
 	if task.Action == workexecution.ActionMove && work.movePromotion == nil {
 		return workqueue.Change{}, conflict("Move edge Start has no configured serving authority")
 	}
-	state, _, err := work.captured(ctx, task, item)
+	state, plan, err := work.capturedAt(ctx, view.Work)
 	if err != nil {
 		return workqueue.Change{}, err
 	}
 	if view.Attempt.Attempt.Direction == workexecution.Recovery {
 		if !state.Pending.Authorized {
-			return workqueue.Change{}, conflict("public ingress recovery has no prior authorized effect")
+			return workqueue.Change{}, conflict(
+				"public ingress recovery has no prior authorized effect",
+			)
 		}
 		return stateGuard(state), nil
 	}
 	if state.Pending.Authorized {
 		return workqueue.Change{}, conflict("public ingress already has an authorized effect")
 	}
-	reviewed, change, err := work.operator.ingress.PrepareAuthorize(ctx, item.TargetID, task.ID)
+	if plan.Remote != nil {
+		return work.authorizeRemoteIngressStart(ctx, view, state, plan)
+	}
+	reviewed, change, err := work.authorizeAt(ctx, view.Work, state)
 	if err != nil {
 		return workqueue.Change{}, err
 	}
@@ -152,10 +189,21 @@ func (work *Work) LoadWorkAssignment(
 	ctx context.Context, view workqueue.ResumeView,
 ) (*agentpb.PublicIngressAssignment, error) {
 	attempt, item := view.Attempt.Attempt, view.Work.Item.Item
-	if !view.CurrentExecutor || !view.ActiveAttempt || workexecution.ValidateDelivery(item, attempt) != nil {
+	if !view.CurrentExecutor || !view.ActiveAttempt ||
+		workexecution.ValidateDelivery(item, attempt) != nil {
 		return nil, conflict("public ingress work has no retained Agent assignment")
 	}
-	_, plan, err := work.captured(ctx, view.Work.Task.Task, item)
+	if workexecution.IsGitRefreshPrune(view.Work.Task.Task, item) {
+		if work.gitPrune == nil {
+			return nil, conflict("Git edge prune has no configured Work owner")
+		}
+		plan, _, err := work.gitPrune.ReadGitRefreshPrunePlan(ctx, view.Work)
+		if err != nil {
+			return nil, err
+		}
+		return ingressexecution.EncodeRestoredPrivateEdgePruneAssignment(attempt, plan)
+	}
+	_, plan, err := work.capturedAt(ctx, view.Work)
 	if err != nil {
 		return nil, err
 	}
@@ -175,10 +223,14 @@ func (work *Work) captured(
 		return storage.State{}, ingressexecution.Plan{}, err
 	}
 	if state.Pending == nil || state.Pending.TaskID != task.ID {
-		return storage.State{}, ingressexecution.Plan{}, conflict("public ingress publication is no longer pending")
+		return storage.State{}, ingressexecution.Plan{}, conflict(
+			"public ingress publication is no longer pending",
+		)
 	}
 	if task.Action == workexecution.ActionMove && !matchesMoveReservation(task, state) {
-		return storage.State{}, ingressexecution.Plan{}, conflict("Move does not own this reserved ingress publication")
+		return storage.State{}, ingressexecution.Plan{}, conflict(
+			"Move does not own this reserved ingress publication",
+		)
 	}
 	plan := state.PendingPlan()
 	ref, err := edgeWorkReference(task, item.ID, plan)
@@ -186,18 +238,33 @@ func (work *Work) captured(
 		return storage.State{}, ingressexecution.Plan{}, err
 	}
 	if ref != *item.Input {
-		return storage.State{}, ingressexecution.Plan{}, conflict("public ingress plan changed since Task preparation")
+		return storage.State{}, ingressexecution.Plan{}, conflict(
+			"public ingress plan changed since Task preparation",
+		)
 	}
 	return state, plan, nil
 }
 
 func matchesHost(task workexecution.Task, item workexecution.Item) bool {
 	if item.Input == nil || item.Operation != workexecution.PublicIngress || item.TaskID != task.ID ||
-		item.Placement.Executor != workexecution.Agent || item.Placement.HostID != item.TargetID {
+		item.Placement.Executor != workexecution.Agent ||
+		item.Placement.HostID != item.TargetID {
 		return false
 	}
 	if task.Action == workexecution.ActionMove {
 		return matchesMoveEdge(task, item) && item.Input.ID == moveEdgeInputID(task, item.ID)
+	}
+	if task.Action == workexecution.ActionDeploy {
+		if workexecution.IsGitRefreshPrune(task, item) {
+			return item.Input.ID == ids.DeriveAt(
+				ids.KindPlan,
+				task.CreatedAt,
+				item.ID,
+				gitEdgePruneInputKind,
+			)
+		}
+		return matchesGitRefreshEdge(task, item) &&
+			item.Input.ID == ids.DeriveAt(ids.KindPlan, task.CreatedAt, task.ID, ApplyKind)
 	}
 	return task.Action == TaskAction && item.TargetID == task.TargetID && *item.Input == task.Intent
 }
@@ -212,11 +279,13 @@ func matchesMoveEdge(task workexecution.Task, item workexecution.Item) bool {
 		item.Placement == (workexecution.Placement{Executor: workexecution.Agent, HostID: item.TargetID}) &&
 		len(
 			item.Claims,
-		) == 1 && item.Claims[0] == (workexecution.Claim{HostID: item.TargetID, ScopeID: item.TargetID}) &&
+		) == 1 &&
+		item.Claims[0] == (workexecution.Claim{HostID: item.TargetID, ScopeID: item.TargetID}) &&
 		len(item.Dependencies) != 0
 }
 
 func matchesMoveReservation(task workexecution.Task, state storage.State) bool {
-	return state.Move != nil && state.Move.TaskID == task.ID && state.Move.ServiceID == task.TargetID &&
+	return state.Move != nil && state.Move.TaskID == task.ID &&
+		state.Move.ServiceID == task.TargetID &&
 		state.Move.EnvironmentID == task.Scope.EnvironmentID
 }

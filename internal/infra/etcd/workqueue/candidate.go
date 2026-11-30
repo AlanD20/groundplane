@@ -123,7 +123,7 @@ func (repository *Repository) ReadCandidate(
 		return Candidate{}, invalid("queue entry does not identify ready work for this executor")
 	}
 	if view.Task.Task.Stop != nil && direction == workexecution.Forward &&
-		!workexecution.MoveDiscardGranted(view.Task.Task, view.Item.Item) {
+		!workexecution.PermitsStoppedCompensation(view.Task.Task, view.Item.Item) {
 		return Candidate{
 			Stopped:    true,
 			Assignment: Assignment{Task: view.Task, Item: view.Item},
@@ -279,7 +279,8 @@ func (repository *Repository) ReadCandidate(
 		request.HostEffect, err = readHostEffect(
 			read.Values[offset+maximumExecutorCapacity],
 			item,
-			direction == workexecution.Recovery,
+			direction == workexecution.Recovery ||
+				retainsGitPruneRetryEffect(view.Task.Task, item, direction),
 		)
 		if err != nil {
 			return Candidate{}, err

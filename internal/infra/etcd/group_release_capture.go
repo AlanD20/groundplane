@@ -62,6 +62,7 @@ func (capture GroupReleaseCapture) Validate() (workexecution.Task, error) {
 			return workexecution.Task{}, err
 		}
 		if reference != capture.Root.Members[index].Forward || member.Preparation.GroupID != task.TargetID ||
+			member.Preparation.Source != capture.Members[0].Preparation.Source ||
 			member.Preparation.Intent.GroupOperationID != capture.Root.Policy.Manifest.OperationID ||
 			member.Preparation.Intent.GroupMemberOrdinal != binding.Member.Ordinal ||
 			member.Preparation.Intent.ID != binding.Member.ReleaseID || member.Preparation.Source.ReadRevision != capture.Root.SourceReadRevision {

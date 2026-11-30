@@ -2,8 +2,8 @@ package releaseoperation
 
 import (
 	"context"
-	"github.com/AlanD20/groundplane/internal/common/workexecution"
 
+	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/taskdependencies"
 	"github.com/AlanD20/groundplane/internal/controller/taskplanning"
 	"github.com/AlanD20/groundplane/internal/core"
@@ -21,6 +21,11 @@ func (service *Service) prepareGroupWork(ctx context.Context, scope releasequeri
 ) (taskdependencies.Prepared, error) {
 	if err := service.sealCandidates(ctx, candidates); err != nil {
 		return taskdependencies.Prepared{}, err
+	}
+	for _, candidate := range candidates {
+		if candidate.gitGroupImageID != "" && candidate.workload.LocalImageID != candidate.gitGroupImageID {
+			return taskdependencies.Prepared{}, staleGitGroupFetch()
+		}
 	}
 	projection, err := service.captureDesiredProjection(ctx, scope, false)
 	if err != nil {
@@ -53,7 +58,24 @@ func (service *Service) prepareGroupWork(ctx context.Context, scope releasequeri
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
-	authority, err := service.ledger.PrepareGroupReleaseCapture(ctx, accepted, capture, addresses)
+	stageMemberSourceChecks := candidates[0].gitPredecessor != nil
+	if stageMemberSourceChecks {
+		for index, candidate := range candidates {
+			if candidate.gitPredecessor == nil {
+				return taskdependencies.Prepared{}, staleGitPredecessor()
+			}
+			if _, err := candidate.gitPredecessor.preparationConditions(capture.Members[index].Preparation); err != nil {
+				return taskdependencies.Prepared{}, err
+			}
+		}
+	}
+	authority, err := service.ledger.PrepareGroupReleaseCapture(
+		ctx,
+		accepted,
+		capture,
+		addresses,
+		stageMemberSourceChecks,
+	)
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}

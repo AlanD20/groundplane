@@ -185,7 +185,7 @@ func (repository *RunnerRepository) PrepareRunnerCreationCapture(
 		return workqueue.Change{}, err
 	}
 	conditions = append(conditions, initiation.fences...)
-	return ownedRunnerCapture(workqueue.Change{Conditions: conditions, Mutations: mutations}), nil
+	return ownedRunnerCapture(workqueue.Change{Conditions: conditions, Mutations: mutations}, desired.TenantID)
 }
 
 func runnerCreationDesiredEqual(left, right runners.RunnerDesiredRecord) bool {

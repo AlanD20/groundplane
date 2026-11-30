@@ -163,6 +163,23 @@ func (repository *Repository) RequireEnvironmentReservation(
 	}, nil
 }
 
+// EnvironmentWriteCondition applies the same admission fence as assignment to
+// an operation-owned write that must happen before assignment.
+func (repository *Repository) EnvironmentWriteCondition(ctx context.Context, view View) (keyvalue.Condition, error) {
+	if view.ReadRevision <= 0 || view.Task.Task.Scope.EnvironmentID == "" {
+		return keyvalue.Condition{}, invalid("Environment write requires a versioned scoped Task")
+	}
+	snapshots, err := repository.readTaskReservations(ctx, view.Task.Task, view.ReadRevision)
+	if err != nil {
+		return keyvalue.Condition{}, err
+	}
+	conditions, err := taskReservationConditions(view.Task.Task, view.Item.Item, snapshots)
+	if err != nil {
+		return keyvalue.Condition{}, err
+	}
+	return conditions[0], nil
+}
+
 func taskReservationConditions(
 	task workexecution.Task,
 	item workexecution.Item,

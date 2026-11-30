@@ -34,6 +34,7 @@ import (
 )
 
 type environmentBlueprintRepository interface {
+	RequireBlueprintRouterUnclaimed(context.Context, string, int64) (etcdstore.Condition, error)
 	PrepareBlueprintEntryOmission(
 		context.Context,
 		workqueue.View,

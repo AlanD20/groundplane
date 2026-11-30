@@ -24,6 +24,7 @@ import (
 // Zone create. The immutable Environment revision remains the only desired
 // record; the pool registry is an operational reservation committed beside it.
 type EnvironmentZoneDesiredPublication struct {
+	Guards               []etcdstore.Condition
 	Project              etcdstore.Versioned[hierarchyrecord.ProjectRecord]
 	Environment          etcdstore.Versioned[hierarchyrecord.EnvironmentRecord]
 	ExpectedHeadRevision int64
@@ -144,6 +145,11 @@ func (repository *HierarchyRepository) PublishEnvironmentZoneDesiredRevisionDire
 	conditions = append(conditions, identityPublication.conditions...)
 	fenceOffset := len(conditions)
 	conditions = append(conditions, fence.TransactionConditions()...)
+	fenceEnd := len(conditions)
+	conditions, err = etcdstore.MergeExactGuards(conditions, input.Guards)
+	if err != nil {
+		return IdempotencyTransactionResult{}, err
+	}
 	mutations := []etcdstore.Mutation{
 		{Type: etcdstore.MutationPut, Key: publication.descriptorKey, Value: publication.publishedDescriptor},
 		{Type: etcdstore.MutationDelete, Key: publication.locatorKey},
@@ -164,6 +170,9 @@ func (repository *HierarchyRepository) PublishEnvironmentZoneDesiredRevisionDire
 		if len(values) != len(conditions) {
 			return errs.New(errs.KindInternal, "direct Zone publication compare evidence is incomplete")
 		}
+		if err := etcdstore.CheckExactGuardFailure(conditions, input.Guards, values); err != nil {
+			return err
+		}
 		if values[removalLockIndex] != nil {
 			return errs.New(errs.KindStateConflict, "Environment Volume removal is in progress")
 		}
@@ -180,7 +189,7 @@ func (repository *HierarchyRepository) PublishEnvironmentZoneDesiredRevisionDire
 			(registry.Revision > 0 && (values[4] == nil || values[4].ModRevision != registry.Revision)) {
 			return errs.New(errs.KindStateConflict, "Zone pool registry changed")
 		}
-		if conflict := fence.ClassifyConflict(values[fenceOffset:]); conflict != nil {
+		if conflict := fence.ClassifyConflict(values[fenceOffset:fenceEnd]); conflict != nil {
 			return conflict
 		}
 		return errs.New(errs.KindStateConflict, "direct Zone desired publication raced")

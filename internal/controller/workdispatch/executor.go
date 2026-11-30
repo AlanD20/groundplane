@@ -108,6 +108,13 @@ func (executor *ControllerExecutor) execute(ctx context.Context, delivery workqu
 		if err != nil {
 			return err
 		}
+		if attempt.Direction == workexecution.Forward {
+			preview, err := executor.queue.PreviewForwardConditions(ctx, view.Work.Task.Task, view.Work.ReadRevision)
+			if err != nil {
+				return err
+			}
+			operation.Conditions = append(operation.Conditions, preview...)
+		}
 		committed, err := executor.queue.Commit(ctx, start, operation)
 		if err != nil {
 			return err

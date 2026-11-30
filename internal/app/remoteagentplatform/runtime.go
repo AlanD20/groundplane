@@ -69,6 +69,7 @@ func ConfigureController(cfg config.ControllerConfig, store remotehosts.Store, a
 			workexecution.ServiceLifecycle,
 			workexecution.RemoteImage,
 			workexecution.PrivateOrigin,
+			workexecution.PublicIngress,
 		},
 	)
 	if err != nil {

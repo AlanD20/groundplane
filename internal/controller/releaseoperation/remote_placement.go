@@ -53,6 +53,7 @@ func validateRemoteDeployRequest(request domain.ServiceDeployInput) error {
 type remoteDeploymentPreparation struct {
 	hosts       *hostplacement.Resolver
 	moveIngress *publicingress.Service
+	gitRefresh  GitRefreshCapture
 	directory   *environmentprovision.Repository
 	origin      RemoteOriginReadiness
 	proxy       *RemoteProxyImageAuthority
@@ -103,9 +104,13 @@ func (service *Service) prepareRemoteServiceWork(
 		return taskdependencies.Prepared{}, remotePlacementUnavailable()
 	}
 	requested := candidate.selection.Requested
-	imageReference, err := remotefetch.Reference(requested.Reference)
-	if err != nil {
-		return taskdependencies.Prepared{}, err
+	imageReference := requested.Reference
+	if candidate.gitPredecessor == nil {
+		canonical, err := remotefetch.Reference(imageReference)
+		if err != nil {
+			return taskdependencies.Prepared{}, err
+		}
+		imageReference = canonical
 	}
 	if requested.Replicas != 1 {
 		return taskdependencies.Prepared{}, errs.New(
@@ -157,24 +162,13 @@ func (service *Service) prepareRemoteServiceWork(
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
-	image, err := remoteimages.ReadWitness(
-		ctx,
-		remote.store,
-		hostID,
-		imageReference,
-		scope.ReadRevision,
+	localImageID, imageGuards, err := service.readRemoteDeploymentImage(
+		ctx, task, candidate.gitPredecessor, selected, imageReference, scope.ReadRevision,
 	)
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
-	if image.Revision <= 0 || image.Record.Executor.AgentID != selected.Identity.AgentID ||
-		image.Record.Executor.Generation > selected.Identity.Generation {
-		return taskdependencies.Prepared{}, errs.New(
-			errs.KindStateConflict,
-			"selected host has no matching successful image Fetch",
-		)
-	}
-	if candidate.move != nil && image.Record.LocalImageID != candidate.workload.LocalImageID {
+	if candidate.move != nil && localImageID != candidate.workload.LocalImageID {
 		return taskdependencies.Prepared{}, errs.New(
 			errs.KindStateConflict,
 			"Move destination image differs from the serving workload",
@@ -195,15 +189,12 @@ func (service *Service) prepareRemoteServiceWork(
 		return taskdependencies.Prepared{}, err
 	}
 	conditions := slices.Concat(selected.Conditions, directoryGuards, originGuards, proxyGuards)
+	conditions = append(conditions, imageGuards...)
 	if candidate.move != nil {
 		conditions = append(conditions, candidate.move.guards...)
 	}
 	conditions = append(
 		conditions,
-		keyvalue.Condition{
-			Key:         remoteimages.WitnessKey(hostID, imageReference),
-			ModRevision: image.Revision,
-		},
 		keyvalue.Condition{
 			Key: environmentprojection.EnvironmentComposeProjectionStorageKey(
 				task.Scope.EnvironmentID,
@@ -219,12 +210,36 @@ func (service *Service) prepareRemoteServiceWork(
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
+	if candidate.gitPredecessor != nil {
+		authority.GitFetchTaskID = task.After[0]
+	}
 	candidate.remoteAuthority = authority
 	candidate.remoteProxyImage = &proxy
 	candidate.remoteDirectory = &directory
 	return service.prepareServiceWorkForHost(ctx, scope, candidate, task, &remoteServiceSelection{
-		host: selected, localImageID: image.Record.LocalImageID,
+		host: selected, localImageID: localImageID,
 	})
+}
+
+func (service *Service) readRemoteDeploymentImage(
+	ctx context.Context, task workexecution.Task, git *GitPredecessor, selected hostplacement.Snapshot,
+	reference string, revision int64,
+) (string, []keyvalue.Condition, error) {
+	if git != nil {
+		return service.readRemoteGitFetch(ctx, task, *git, selected, reference, revision)
+	}
+	hostID := selected.Identity.HostID
+	witness, err := remoteimages.ReadWitness(ctx, service.remotePlacement.store, hostID, reference, revision)
+	if err != nil {
+		return "", nil, err
+	}
+	if witness.Revision <= 0 || witness.Record.Executor.AgentID != selected.Identity.AgentID ||
+		witness.Record.Executor.Generation > selected.Identity.Generation {
+		return "", nil, errs.New(errs.KindStateConflict, "selected host has no matching successful image Fetch")
+	}
+	return witness.Record.LocalImageID, []keyvalue.Condition{{
+		Key: remoteimages.WitnessKey(hostID, reference), ModRevision: witness.Revision,
+	}}, nil
 }
 
 func (remote *remoteDeploymentPreparation) directoryInput(scope releasequeries.ReleasePlanningScope,

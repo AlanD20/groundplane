@@ -2,6 +2,7 @@ package runnerwork
 
 import (
 	"context"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 
 	"github.com/AlanD20/groundplane/internal/common/runnerallocation"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
@@ -27,8 +28,12 @@ func (repository *Repository) PrepareUnstartedRemoval(ctx context.Context,
 		return workqueue.Change{}, err
 	}
 	conditions = append(conditions, keyvalue.Condition{Key: InputKey(item.ID), ModRevision: input.Revision})
-	return workqueue.Change{Conditions: conditions, Mutations: []keyvalue.Mutation{{
+	mutations, err := gitgroupauthority.AppendMutations([]keyvalue.Mutation{{
 		Type: keyvalue.MutationDelete,
 		Key:  deletions.TombstoneKey(string(deletions.DeletionTargetRunner), input.Record.Desired.ID),
-	}}}, nil
+	}}, gitgroupauthority.Tenant(input.Record.Desired.TenantID))
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	return workqueue.Change{Conditions: conditions, Mutations: mutations}, nil
 }

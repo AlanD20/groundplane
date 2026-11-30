@@ -752,6 +752,21 @@ and any external GitHub effects require appropriate authority.
 | RUN-15 | Select an organization group and optional GitHub-visible name independently of GP ownership; reject malformed registration fields and custom groups on repository URLs. | Captured group/name survive persistence, replay and real entrypoint argument framing; tokens remain absent from arguments. | PARTIAL 2026-11-13: focused core/storage and real-entrypoint checks PASS. Live organization registration/group permissions NOT RUN. |
 | RUN-16 | Apply combined CPU/RAM ceilings to listener and rootless build descendants, observe actual kernel limits, then remove owned resources. | Both runtimes share one enforced slice; cleanup waits for process absence. | PARTIAL H122: Ubuntu amd64 0.5 CPU/512 MiB kernel limits, listener/rootless-child membership and cleanup PASS. Saturation/OOM, reboot and arm64 variants NOT RUN. |
 
+## Pull request previews
+
+Run on an installed candidate with a scoped GitHub App, a verified scoped Runner,
+a dedicated preview pool, and an externally reachable managed public Host ingress.
+Record the exact artifact digests and source, live outputs and preserved workload
+state. Unit and transport tests are supporting evidence for these live cases.
+
+| Case | Setup and action | Pass condition | Record |
+| --- | --- | --- | --- |
+| PRV-01 | Review and apply a policy through Console, CLI and API, test a stale review, and inspect status after disabling. | Same normalized source, scoped Runner, immutable preset and revision across surfaces. Review makes no writes. Stale Apply changes no policy. Exact old source still resolves status. | Open for live qualification |
+| PRV-02 | Open a same-repository PR, push two commits, delay the older job, repeat a signed event and omit one event during restart. Attempt a fork PR and an unrelated scope. | Exactly one current PR generation, with provenance for the reviewed workflow and latest exact head. Polling recovers the missed event. Superseded, fork and unrelated work receive no newer deployment or publication authority. | Open for live qualification |
+| PRV-03 | Build and publish the verified image, then inject a failed build, invalid TLS and mismatched artifact. Test from outside the Host. | The correct image digest reaches native Fetch and Deploy. URL appears after the expected Release serves through valid HTTPS. Failed or mismatched evidence grants no new URL. The established unrelated applications retain traffic. | Open for live qualification |
+| PRV-04 | Fill quota and dedicated CIDR capacity, close during provisioning and with a live preview, then interrupt cleanup and resume from recorded Tasks. Repeat with policy disable. | Only owned preview routes and Environments are removed. Cleanup waits for admitted effects, retains CIDR and quota until settlement, and releases each once. Unrelated containers, mounts, routes and data are unchanged. | Open for live qualification |
+| PRV-05 | Upgrade the exact installed predecessor through normal **All** Prepare and Apply with previews disabled, including an injected activation failure and native predecessor recovery. Enable previews separately after the successful trial. | Schema 1 and the application state persist. Continuous external HTTP and a held WebSocket survive activation and recovery. Containers, start times, mounts, data sentinels, routes, certificates and durable history match. Evidence establishes the predecessor readability boundary before and after the first preview write. | Open for installed qualification |
+
 ## Operator connection checks
 
 These cases verify the diagnostics, not full Backup/Restore, CI/CD or public

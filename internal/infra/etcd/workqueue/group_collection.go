@@ -63,6 +63,11 @@ func PrepareTaskCollection(task TaskSnapshot) (Change, error) {
 			{Type: keyvalue.MutationDelete, Key: stopKey(task.Task.ID)},
 		},
 	}
+	if previewForwardAction(task.Task.Action) && task.Task.Scope.EnvironmentID != "" {
+		change.Mutations = append(change.Mutations, keyvalue.Mutation{
+			Type: keyvalue.MutationDelete, Key: previewForwardKey(task.Task.ID),
+		})
+	}
 	for _, key := range taskListKeys(task.Task) {
 		change.Mutations = append(change.Mutations, keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: key})
 	}

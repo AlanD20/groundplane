@@ -102,6 +102,7 @@ func (ledger *ReleaseLedger) ReadDirectReleaseTaskPreparation(
 	}
 	if request.Configuration.TaskID != task.ID || request.Intent.ServiceID != task.TargetID ||
 		(task.Action == workexecution.ActionMove) != (request.Move != nil) ||
+		!request.matchesGitRefreshTask(task) ||
 		request.Source.ReadRevision > value.ModRevision {
 		return DirectReleasePreparation{}, keyvalue.Condition{}, errs.New(
 			errs.KindStateConflict,
@@ -168,6 +169,11 @@ func (ledger *ReleaseLedger) DirectReleasePreparationConditions(ctx context.Cont
 		return nil, err
 	}
 	guards = append(guards, bridges...)
+	gitRefresh, err := ledger.gitRefreshForwardConditions(ctx, request, work.Task.Task, work.ReadRevision)
+	if err != nil {
+		return nil, err
+	}
+	guards = append(guards, gitRefresh...)
 	return append(guards, condition, keyvalue.Condition{
 		Key: releaserender.ServiceRolloutKey(
 			work.Task.Task.Scope.EnvironmentID,
@@ -290,7 +296,9 @@ func (ledger *ReleaseLedger) readDirectReleaseSourceMatch(
 		},
 		{Key: deletions.TombstoneKey("environment", scope.EnvironmentID)},
 		{Key: deletions.TombstoneKey("project", scope.ProjectID)},
-		{Key: deletions.TombstoneKey("service", serviceID)},
+	}
+	if serviceID != "" {
+		guards = append(guards, keyvalue.Condition{Key: deletions.TombstoneKey("service", serviceID)})
 	}
 	if scope.TenantID != "" {
 		guards = append(
@@ -302,6 +310,12 @@ func (ledger *ReleaseLedger) readDirectReleaseSourceMatch(
 			keyvalue.Condition{Key: deletions.TombstoneKey("tenant", scope.TenantID)},
 		)
 	}
+	return ledger.readDirectReleaseConditions(ctx, revision, guards)
+}
+
+func (ledger *ReleaseLedger) readDirectReleaseConditions(ctx context.Context, revision int64,
+	guards []keyvalue.Condition,
+) (bool, []keyvalue.Condition, error) {
 	keys := make([]string, len(guards))
 	for index, guard := range guards {
 		keys[index] = guard.Key

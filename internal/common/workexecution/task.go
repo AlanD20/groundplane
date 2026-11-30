@@ -96,7 +96,8 @@ type Task struct {
 	Stop                *StopRequest     `json:"stop,omitempty"`
 	Activation          *ActivationGrant `json:"activation,omitempty"`
 
-	MoveCutover *MoveCutoverGrant `json:"move_cutover,omitempty"`
+	MoveCutover       *MoveCutoverGrant       `json:"move_cutover,omitempty"`
+	GitRefreshCutover *GitRefreshCutoverGrant `json:"git_refresh_cutover,omitempty"`
 }
 
 // StopRequest revokes future forward grants for the whole Task in one write.
@@ -195,6 +196,11 @@ func (task Task) Validate() error {
 			return invalid("Move cutover start conflicts with Task identity, stop, or timing")
 		}
 	}
+	if task.GitRefreshCutover != nil {
+		if err := task.GitRefreshCutover.validate(task); err != nil {
+			return err
+		}
+	}
 	if task.Outcome != "" && !validOutcome(task.Outcome) {
 		return invalid("task outcome is invalid")
 	}
@@ -246,6 +252,10 @@ func CloneTask(task Task) Task {
 	if task.MoveCutover != nil {
 		cutover := *task.MoveCutover
 		copy.MoveCutover = &cutover
+	}
+	if task.GitRefreshCutover != nil {
+		cutover := *task.GitRefreshCutover
+		copy.GitRefreshCutover = &cutover
 	}
 	if task.Stop != nil {
 		stop := *task.Stop

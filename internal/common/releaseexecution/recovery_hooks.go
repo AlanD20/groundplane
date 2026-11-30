@@ -9,7 +9,7 @@ import (
 )
 
 func (input RecoveryInput) failureHooks() []*agentpb.ReleaseWorkHook {
-	if input.Group != nil || input.Forward.Outcome != workexecution.Failed || input.Input.Release == nil {
+	if input.SeparateRestoration() || input.Forward.Outcome != workexecution.Failed || input.Input.Release == nil {
 		return nil
 	}
 	var hooks []*agentpb.ReleaseWorkHook

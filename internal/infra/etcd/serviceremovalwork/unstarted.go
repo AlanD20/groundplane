@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 )
@@ -48,5 +49,14 @@ func (repository *Repository) PrepareUnstartedStop(
 	}
 	change.Conditions = append(change.Conditions, capture, fence)
 	change.Mutations = append(change.Mutations, keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: fence.Key})
+	mutations, err := gitgroupauthority.AppendMutations(
+		change.Mutations,
+		gitgroupauthority.Environment(input.Scope.EnvironmentID),
+	)
+	if err != nil {
+		keyvalue.ClearMutationValues(change.Mutations)
+		return workqueue.Change{}, err
+	}
+	change.Mutations = mutations
 	return change, nil
 }

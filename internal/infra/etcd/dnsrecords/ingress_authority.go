@@ -22,21 +22,41 @@ func (reader *Reader) RouteNameCondition(ctx context.Context, revision int64) (k
 
 func (reader *Reader) protectIngressAuthoredRoutes(
 	ctx context.Context, input environmentprojection.EnvironmentDesiredInput, revision int64,
-) ([]keyvalue.Condition, error) {
+) ([]keyvalue.Condition, []keyvalue.Mutation, error) {
 	previous, _, err := blueprints.ReadCurrentDesiredInput(ctx, reader.store, input.EnvironmentID, revision)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	before, after := authoredRoutesByHostname(
 		previous.Record.Input.Routes,
 	), authoredRoutesByHostname(
 		input.Input.Routes,
 	)
-	policy := false
+	priorPolicies := enabledIngressPolicies(previous.Record.Input.Components)
+	addsPolicy := false
 	for _, component := range input.Input.Components {
-		policy = policy || component.Enabled && ingressKind(component.Implementation)
+		addsPolicy = addsPolicy || component.Enabled && ingressKind(component.Implementation) &&
+			!priorPolicies[component.Implementation]
 	}
-	return protectIngress(ctx, reader, input.EnvironmentID, revision, policy, before, after)
+	conditions, err := protectIngress(ctx, reader, input.EnvironmentID, revision, addsPolicy, before, after)
+	if err != nil {
+		return nil, nil, err
+	}
+	priorTunnel, err := publicingress.TunnelAuthorityFromDesired(previous.Record.Input)
+	if err != nil {
+		return nil, nil, err
+	}
+	nextTunnel, err := publicingress.TunnelAuthorityFromDesired(input.Input)
+	if err != nil {
+		return nil, nil, err
+	}
+	tunnel, err := publicingress.PrepareTunnelHostnameAuthority(
+		ctx, reader.store, input.EnvironmentID, priorTunnel, nextTunnel, revision,
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+	return append(conditions, tunnel.Conditions...), tunnel.Mutations, nil
 }
 
 func (reader *Reader) protectIngressProjectedRoutes(
@@ -51,11 +71,27 @@ func (reader *Reader) protectIngressProjectedRoutes(
 	), projectedRoutesByHostname(
 		projection.DesiredRoutes,
 	)
-	policy := false
-	for _, component := range projection.Components {
-		policy = policy || component.Desired.Enabled && ingressKind(component.Desired.Kind)
+	priorInput, _, err := blueprints.ReadCurrentDesiredInput(ctx, reader.store, projection.EnvironmentID, revision)
+	if err != nil {
+		return nil, err
 	}
-	return protectIngress(ctx, reader, projection.EnvironmentID, revision, policy, before, after)
+	priorPolicies := enabledIngressPolicies(priorInput.Record.Input.Components)
+	addsPolicy := false
+	for _, component := range projection.Components {
+		addsPolicy = addsPolicy || component.Desired.Enabled && ingressKind(component.Desired.Kind) &&
+			!priorPolicies[component.Desired.Kind]
+	}
+	return protectIngress(ctx, reader, projection.EnvironmentID, revision, addsPolicy, before, after)
+}
+
+func enabledIngressPolicies(components map[string]core.ComponentSpec) map[core.ComponentKind]bool {
+	policies := make(map[core.ComponentKind]bool)
+	for _, component := range components {
+		if component.Enabled && ingressKind(component.Implementation) {
+			policies[component.Implementation] = true
+		}
+	}
+	return policies
 }
 
 func protectIngress[T comparable](
@@ -63,7 +99,7 @@ func protectIngress[T comparable](
 	reader *Reader,
 	environmentID string,
 	revision int64,
-	enablesPolicy bool,
+	addsPolicy bool,
 	before, after map[string][]T,
 ) ([]keyvalue.Condition, error) {
 	names := make([]string, 0, len(before)+len(after))
@@ -82,7 +118,7 @@ func protectIngress[T comparable](
 		return nil, err
 	}
 	for name, owner := range owners {
-		if owner != environmentID || enablesPolicy || !slices.Equal(before[name], after[name]) {
+		if owner != environmentID || addsPolicy || !slices.Equal(before[name], after[name]) {
 			return nil, errs.Newf(
 				errs.KindResourceInUse,
 				"withdraw public ingress for hostname %s before changing its Routes or Environment ingress policy",

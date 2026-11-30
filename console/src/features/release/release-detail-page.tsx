@@ -4,6 +4,7 @@ import {
   deploymentRunParam,
 } from "./deployment-run-navigation";
 import { subscribeTerminalTasks } from "@/features/task/task-observation";
+import { gitHubUrl } from "@/features/git-delivery/github-url";
 import { workspaceSectionClassName } from "@/components/common/workspace-section";
 import { CompactReference } from "@/components/common/compact-reference";
 ("use client");
@@ -173,10 +174,23 @@ function ReleaseDetails({
       release.originating_task_id,
       originName ? release.id : undefined,
     );
-  const service =
-    environment.services.find(
-      (candidate) => candidate.id === release.service_id,
-    )?.name ?? release.service_id;
+  const service = environment.services.find(
+    (candidate) => candidate.id === release.service_id,
+  );
+  const monitoring = new URLSearchParams({
+    view: "overview",
+    service: release.service_id,
+    serviceTab: "monitoring",
+  });
+  const publicRoutes = release.serving
+    ? environment.routes.filter(
+        (route) =>
+          route.targetServiceId === release.service_id &&
+          route.exposure === "public",
+      )
+    : [];
+  const provenance = release.git_provenance;
+  const buildUrl = gitHubUrl(provenance?.github_url);
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -193,7 +207,7 @@ function ReleaseDetails({
             </Link>
           )
         }
-        title={service}
+        title={service?.name ?? release.service_id}
         icon={<History />}
         meta={
           <>
@@ -280,6 +294,69 @@ function ReleaseDetails({
                 Inspect Task
               </TaskLink>
             </p>
+            {provenance && (
+              <div className="space-y-2">
+                <p className="font-medium">GitHub build</p>
+                <CompactReference label="Source commit" value={provenance.commit} />
+                <CompactReference label="Build image digest" value={provenance.image_digest} />
+                <div className="flex flex-wrap gap-x-4 gap-y-1">
+                  {buildUrl && (
+                    <a
+                      href={buildUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-primary underline underline-offset-4"
+                    >
+                      View build on GitHub
+                    </a>
+                  )}
+                  {provenance.fetch_task_id && (
+                    <TaskLink taskId={provenance.fetch_task_id}>Fetch task</TaskLink>
+                  )}
+                </div>
+              </div>
+            )}
+            {release.serving && service && (
+              <div className="space-y-3">
+                <Link
+                  to={`${path}?${monitoring}`}
+                  className="text-primary underline underline-offset-4"
+                >
+                  View current service monitoring
+                </Link>
+                {publicRoutes.length > 0 && (
+                  <div className="space-y-1">
+                    <Link
+                      to={`${path}?view=network&panel=routes`}
+                      className="text-primary underline underline-offset-4"
+                    >
+                      Configured public routes
+                    </Link>
+                    <ul className="space-y-1 font-mono text-xs">
+                      {publicRoutes.map((route) => {
+                        const address = `${route.host}${route.path}`;
+                        return (
+                          <li key={route.id} className="break-all">
+                            {route.path.endsWith("*") ? (
+                              address
+                            ) : (
+                              <a
+                                className="underline underline-offset-4"
+                                href={`https://${address}`}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                {address}
+                              </a>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

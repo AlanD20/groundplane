@@ -95,11 +95,23 @@ func requiresIdempotencyKey(r *http.Request) bool {
 func isReadOnlyPostPath(path string) bool {
 	if remainder, found := strings.CutPrefix(path, "/api/v1/environments/"); found {
 		environmentID, action, found := strings.Cut(remainder, "/")
-		return found && environmentID != "" && (action == "export-key" || action == "blueprint/validate")
+		return found && environmentID != "" && (action == "export-key" || action == "blueprint/validate" ||
+			gitGroupReviewPath(environmentID, action))
+	}
+	if remainder, found := strings.CutPrefix(path, "/api/v1/projects/"); found {
+		projectID, action, found := strings.Cut(remainder, "/")
+		return found && action == "preview/policy/review" && ids.Validate(ids.KindProject, projectID) == nil
 	}
 	remainder, hostPath := strings.CutPrefix(path, "/api/v1/hosts/")
 	hostID, action, found := strings.Cut(remainder, "/")
 	return hostPath && found && action == "public-ingress/preflight" && ids.Validate(ids.KindHost, hostID) == nil
+}
+
+func gitGroupReviewPath(environmentID, action string) bool {
+	releaseGroup, ok := strings.CutPrefix(action, "release-groups/")
+	groupID, suffix, found := strings.Cut(releaseGroup, "/")
+	return ok && found && suffix == "git-runs/review" && ids.Validate(ids.KindEnvironment, environmentID) == nil &&
+		ids.Validate(ids.KindReleaseGroup, groupID) == nil
 }
 
 func hasValidIdempotencyKey(values []string) bool {

@@ -7,7 +7,6 @@ import (
 	"github.com/AlanD20/groundplane/internal/app/gitdeliveryplatform"
 	"github.com/AlanD20/groundplane/internal/app/hostplatform"
 	"github.com/AlanD20/groundplane/internal/app/publicingressplatform"
-	"github.com/AlanD20/groundplane/internal/app/remoteagentplatform"
 	"github.com/AlanD20/groundplane/internal/app/servicereadplatform"
 	"github.com/AlanD20/groundplane/internal/app/softwareplatform"
 	commonrunner "github.com/AlanD20/groundplane/internal/common/runner"
@@ -124,8 +123,9 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		_ = dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize host terminal service: %w", err)
 	}
+	authority, bootstrap := dependencies.authority, dependencies.bootstrap
 	gitRuntime, err := gitdeliveryplatform.NewRuntime(ctx, gitdeliveryplatform.RuntimeDependencies{
-		Config: dependencies.bootstrap.config, Store: dependencies.store,
+		Config: bootstrap.config, Store: dependencies.store, Admission: dependencies.platform.Upgrades,
 		Cipher:  secretvalue.NewControllerKeyCipher(dependencies.authority.controllerKey),
 		Intents: dependencies.authority.intentCoordinator, Replays: dependencies.authority.idempotency,
 		Accepted: dependencies.authority.acceptedActions, Images: dependencies.images,
@@ -141,33 +141,39 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 	acceptedPreparations = append(acceptedPreparations, dnsChecks.AcceptedPreparations()...)
 	acceptedPreparations = append(acceptedPreparations, backingChecks.AcceptedPreparations()...)
 	publicIngress, err := publicingressplatform.NewController(
-		dependencies.bootstrap.publicIngress,
-		dependencies.store,
-		dependencies.authority.releaseLedger,
-		dependencies.authority.acceptedActions,
-		dependencies.authority.idempotency,
-		dependencies.authority.intentCoordinator,
-		dependencies.bootstrap.logger, dependencies.agentRuntime.Registry,
+		bootstrap.publicIngress, bootstrap.componentCatalog, dependencies.store, authority.releaseLedger,
+		authority.acceptedActions, authority.idempotency, authority.intentCoordinator, bootstrap.logger,
+		dependencies.agentRuntime.Registry, dependencies.blueprintReleases, gitRuntime.AuthorizeGitForward,
 	)
 	if err != nil {
 		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize public ingress: %w", err)
 	}
-	remote, err := remoteagentplatform.NewControllerServices(
-		dependencies.remoteHosts,
-		dependencies.store,
-		dependencies.authority.acceptedActions,
-		dependencies.authority.intentCoordinator,
-		dependencies.authority.idempotency,
-		dependencies.authority.releaseLedger,
-		publicIngress.RemoteDeployServices(
-			dependencies.releaseOperations,
-			dependencies.bootstrap.config.Storage.VolumeRoot,
-		),
-	)
+	remote, managedGit, err := gitRuntime.ConfigureDeployment(publicIngress, gitdeliveryplatform.DeploymentOwners{
+		Store:     dependencies.store,
+		Hosts:     dependencies.remoteHosts,
+		Submitter: authority.acceptedActions,
+		Intents:   authority.intentCoordinator,
+		Replays:   authority.idempotency,
+		Ledger:    authority.releaseLedger,
+
+		Releases:      dependencies.releaseOperations,
+		VolumeRoot:    bootstrap.config.Storage.VolumeRoot,
+		Registry:      bootstrap.managedGitRegistry,
+		RemoteTLS:     bootstrap.config.RemoteAgent,
+		Sessions:      dependencies.agentRuntime.Registry,
+		PreviewValues: dependencies.execution.materializationResolver,
+		Preview: gitdeliveryplatform.PreviewOwners{
+			Hierarchy:    authority.hierarchyRecords,
+			Deletions:    dependencies.hierarchyDeletions,
+			Environments: dependencies.hierarchy.environmentMutations,
+			Services:     dependencies.serviceMutations,
+			Routes:       dependencies.network,
+		},
+	})
 	if err != nil {
 		_, _ = hostTerminals.Close(), dependencies.platform.Close()
-		return nil, fmt.Errorf("controller: initialize Remote Host services: %w", err)
+		return nil, fmt.Errorf("controller: %w", err)
 	}
 	acceptedPreparations, extensions := hostplatform.DeploymentWork(
 		gitRuntime, publicIngress, remote, dependencies.agentRuntime, acceptedPreparations,
@@ -301,16 +307,17 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		return nil, fmt.Errorf("controller: initialize Service reads: %w", err)
 	}
 	options := handlers.Options{
-		GitDelivery:           gitRuntime.Operator,
+		GitDelivery:           gitRuntime.HTTPGitDelivery(),
 		PublicIngress:         publicIngress.Operator,
 		RunnerScopedMigration: gitRuntime.Migration,
 		RunnerCLIGrants:       gitRuntime.CLIGrants,
 		RemoteHosts: remote.HostOperator(dependencies.registration, dependencies.registrationOrigin,
 			dependencies.registrationPin, dependencies.agentRuntime.Registry),
-		RemoteImages:           remote.Fetch,
-		RunnerListener:         gitRuntime.RunnerAPI,
-		RunnerRegistryListener: gitRuntime.Registry,
-		GitHubWebhookListener:  gitRuntime.Webhooks,
+		RemoteImages:               remote.Fetch,
+		RunnerListener:             gitRuntime.RunnerAPI,
+		RunnerRegistryListener:     gitRuntime.Registry,
+		ManagedGitRegistryListener: managedGit,
+		GitHubWebhookListener:      gitRuntime.Webhooks,
 		HostIdentity: func(ctx context.Context) (string, error) {
 			identity, err := hostbindings.ReadLocalIdentity(ctx, dependencies.store, 0)
 			return identity.Record, err
@@ -404,7 +411,7 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 	}
 	options = publicIngress.WithServiceMove(options, remote, serviceReads.Services, dependencies.releaseOperations)
 	server := handlers.New(dependencies.store, dependencies.bootstrap.logger, options)
-	if err := server.BindConsole(); err != nil {
+	if err := dependencies.platform.BindConsole(ctx, server.BindConsole); err != nil {
 		_ = serviceReads.Close()
 		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: bind verified Console release: %w", err)

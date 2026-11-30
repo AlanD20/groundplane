@@ -179,7 +179,11 @@ The build captures the source commit and publishes a digest to a dedicated
 registry repository. Groundplane verifies the job and digest before it creates
 the native Fetch and Deploy Tasks. Approval, when enabled, holds the image
 until an operator approves deployment. Deployment follows the captured Service
-rollout strategy.
+rollout strategy. For a deployment that switches traffic on a separate edge
+Host, Abort is available until Groundplane authorizes the edge switch. If
+the switch fails, Groundplane retains the deployment reservations while it
+verifies the predecessor and finishes cleanup. Follow recovery on the Deploy
+Task.
 
 For automatic deployments, pin the approved workflow to a protected ref
 separate from the moving source branch. Branch polling works on private
@@ -192,6 +196,10 @@ Service, Task and image operations within one Environment for up to an hour.
 A Runner can check the status of Tasks admitted under its own grant.
 Revoking the grant removes those CLI permissions while preserving the Runner's
 ability to authenticate a verified GitHub build.
+
+For disposable Environments from same-repository pull requests, configure the
+Project's [preview policy](pr-previews.md#review-and-apply-the-project-policy).
+The policy selects its own reviewed workflow, scoped Runner and runtime preset.
 
 #### Image delivery with legacy Runner access
 

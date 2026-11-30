@@ -22,11 +22,14 @@ func EncodeRecoveryAssignment(input RecoveryInput) (*agentpb.ReleaseRecoveryAssi
 	if err != nil {
 		return nil, err
 	}
-	var failure, group, interruption []byte
-	if input.Group == nil {
-		failure, _, err = EncodeFailure(input.Forward, input.Failure)
-	} else {
+	var failure, group, git, interruption []byte
+	switch {
+	case input.Git != nil:
+		git, err = canonicalCheckpoint(*input.Git)
+	case input.Group != nil:
 		group, err = canonicalCheckpoint(*input.Group)
+	default:
+		failure, _, err = EncodeFailure(input.Forward, input.Failure)
 	}
 	if err != nil {
 		return nil, err
@@ -45,6 +48,7 @@ func EncodeRecoveryAssignment(input RecoveryInput) (*agentpb.ReleaseRecoveryAssi
 		ForwardAttempt:          forward,
 		Failure:                 failure,
 		GroupRestoration:        group,
+		GitRestoration:          git,
 		RestorationInterruption: interruption,
 		Disposition:             input.Disposition,
 	}, nil
@@ -56,11 +60,7 @@ func DecodeRecoveryAssignment(
 ) (RecoveryInput, error) {
 	if message == nil || executionplan.RejectUnknown(message) != nil || message.Work == nil ||
 		len(message.ForwardAttempt) == 0 || len(message.ForwardAttempt) > MaximumCheckpointBytes ||
-		(len(message.Failure) == 0) == (len(message.GroupRestoration) == 0) ||
-		len(message.Failure) > MaximumCheckpointBytes || len(message.GroupRestoration) > MaximumCheckpointBytes ||
-		len(
-			message.RestorationInterruption,
-		) > MaximumCheckpointBytes || len(message.Failure) != 0 && len(message.RestorationInterruption) != 0 {
+		!validRecoveryDeliveryCause(message) {
 		return RecoveryInput{}, invalidProgress()
 	}
 	attempt, release, err := workexecution.DecodeReleaseDelivery(message.Work, identity)
@@ -77,18 +77,14 @@ func DecodeRecoveryAssignment(
 	}
 	var failure Failure
 	var group *GroupRestorationAuthority
-	if len(message.Failure) != 0 {
+	var git *GitRestorationAuthority
+	switch {
+	case len(message.Failure) != 0:
 		failure, err = DecodeFailure(forward, message.Failure, *forward.Result)
-	} else {
-		var decoded GroupRestorationAuthority
-		decoded, err = jcs.Decode[GroupRestorationAuthority](message.GroupRestoration)
-		if err == nil {
-			canonical, encodeErr := canonicalCheckpoint(decoded)
-			if encodeErr != nil || !bytes.Equal(canonical, message.GroupRestoration) {
-				return RecoveryInput{}, invalidProgress()
-			}
-			group = &decoded
-		}
+	case len(message.GroupRestoration) != 0:
+		group, err = decodeRecoveryAuthority[GroupRestorationAuthority](message.GroupRestoration)
+	case len(message.GitRestoration) != 0:
+		git, err = decodeRecoveryAuthority[GitRestorationAuthority](message.GitRestoration)
 	}
 	if err != nil {
 		return RecoveryInput{}, err
@@ -99,21 +95,17 @@ func DecodeRecoveryAssignment(
 	}
 	var interruption *RestorationInterruption
 	if len(message.RestorationInterruption) != 0 {
-		decoded, err := jcs.Decode[RestorationInterruption](message.RestorationInterruption)
+		interruption, err = decodeRecoveryAuthority[RestorationInterruption](message.RestorationInterruption)
 		if err != nil {
 			return RecoveryInput{}, err
 		}
-		canonical, err := canonicalCheckpoint(decoded)
-		if err != nil || !bytes.Equal(canonical, message.RestorationInterruption) {
-			return RecoveryInput{}, invalidProgress()
-		}
-		interruption = &decoded
 	}
 	input := RecoveryInput{
 		Input:        Input{Attempt: attempt, Release: release, Artifacts: artifacts},
 		Forward:      forward,
 		Failure:      failure,
 		Group:        group,
+		Git:          git,
 		Interruption: interruption,
 		Disposition:  message.Disposition,
 	}
@@ -121,4 +113,30 @@ func DecodeRecoveryAssignment(
 		return RecoveryInput{}, err
 	}
 	return input, nil
+}
+
+func validRecoveryDeliveryCause(message *agentpb.ReleaseRecoveryAssignment) bool {
+	count := 0
+	for _, cause := range [...][]byte{message.Failure, message.GroupRestoration, message.GitRestoration} {
+		if len(cause) > MaximumCheckpointBytes {
+			return false
+		}
+		if len(cause) != 0 {
+			count++
+		}
+	}
+	return count == 1 && len(message.RestorationInterruption) <= MaximumCheckpointBytes &&
+		(len(message.RestorationInterruption) == 0 || len(message.GroupRestoration) != 0 || len(message.GitRestoration) != 0)
+}
+
+func decodeRecoveryAuthority[T any](raw []byte) (*T, error) {
+	authority, err := jcs.Decode[T](raw)
+	if err != nil {
+		return nil, err
+	}
+	canonical, err := canonicalCheckpoint(authority)
+	if err != nil || !bytes.Equal(canonical, raw) {
+		return nil, invalidProgress()
+	}
+	return &authority, nil
 }

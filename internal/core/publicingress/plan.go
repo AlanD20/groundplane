@@ -45,6 +45,7 @@ type Endpoint struct {
 	PrivateRelay                                         bool
 	PrivateRouteKey                                      string `json:"PrivateRouteKey,omitempty"`
 	ProxyDigest                                          string `json:"ProxyDigest,omitempty"`
+	RouterComponentID                                    string `json:"RouterComponentID,omitempty"`
 	AcknowledgedRevision                                 int64
 }
 
@@ -220,6 +221,10 @@ func validateRoute(route Route, edgeHostID string, revision int64) error {
 		return errs.New(errs.KindValidationFailed, "public ingress requires an unambiguous public Route")
 	}
 	endpoint := route.Endpoint
+	if endpoint.Kind == EndpointPublicRouter && ids.Validate(ids.KindComponent, endpoint.RouterComponentID) != nil ||
+		endpoint.Kind != EndpointPublicRouter && endpoint.RouterComponentID != "" {
+		return errs.New(errs.KindStateConflict, "public ingress has invalid Environment router ownership")
+	}
 	if endpoint.PrivateRelay != (endpoint.HostID != edgeHostID) ||
 		endpoint.PrivateRelay && (endpoint.Kind != EndpointServiceProxy || !validRelayProof(endpoint.ProxyDigest)) {
 		return errs.New(errs.KindStateConflict, "cross-Host ingress requires the authenticated Service proxy transport")

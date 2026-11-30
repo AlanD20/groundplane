@@ -20,6 +20,8 @@ func PrepareGraphCollection(task workqueue.TaskSnapshot) (workqueue.Change, erro
 	}
 	change.Mutations = append(change.Mutations, keyvalue.Mutation{
 		Type: keyvalue.MutationDelete, Key: CapturedGraphKey(task.Task.Scope.EnvironmentID, task.Task.ID),
+	}, keyvalue.Mutation{
+		Type: keyvalue.MutationDelete, Key: selectedServiceKey(task.Task),
 	})
 	return change, nil
 }

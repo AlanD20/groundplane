@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -288,6 +289,7 @@ func (repository *RetentionRepository) pruneExpiredWithFences(
 	conditions := append([]etcdstore.Condition(nil), extraConditions...)
 	mutations := append([]etcdstore.Mutation(nil), extraMutations...)
 	seenMarkers := make(map[string]struct{}, len(candidates))
+	var gitFetchScopes []gitgroupauthority.Scope
 	for _, candidate := range candidates {
 		if candidate.MarkerModRevision <= 0 || candidate.RetentionModRevision <= 0 ||
 			ValidateIdempotencyMarker(candidate.Marker) != nil || candidate.Marker.RetainUntil.After(now) {
@@ -319,6 +321,9 @@ func (repository *RetentionRepository) pruneExpiredWithFences(
 			etcdstore.Mutation{Type: etcdstore.MutationDelete, Key: markerKey},
 			etcdstore.Mutation{Type: etcdstore.MutationDelete, Key: candidate.RetentionKey},
 		)
+		if scope, exact := retiredGitFetchScope(candidate.Marker); exact {
+			gitFetchScopes = append(gitFetchScopes, scope)
+		}
 		if candidate.Marker.ReplayTarget != nil {
 			targetKey, targetErr := IdempotencyReplayTargetKey(
 				*candidate.Marker.ReplayTarget,
@@ -341,6 +346,13 @@ func (repository *RetentionRepository) pruneExpiredWithFences(
 		} else if candidate.ReplayTargetKey != "" || candidate.ReplayTargetModRevision != 0 ||
 			len(candidate.ReplayTargetValue) != 0 {
 			return 0, CorruptIdempotencyMarker()
+		}
+	}
+	if len(gitFetchScopes) != 0 {
+		var err error
+		mutations, err = gitgroupauthority.AppendMutations(mutations, gitFetchScopes...)
+		if err != nil {
+			return 0, err
 		}
 	}
 	if len(conditions)+len(mutations) > etcdstore.MaximumOperations {
@@ -406,6 +418,7 @@ func (repository *RetentionRepository) pruneRetainedBatch(
 	}
 	selected := make([]pruneCandidate, 0, len(candidates))
 	conditions := []etcdstore.Condition{}
+	gitFetchScopes := make(map[gitgroupauthority.Scope]struct{})
 	last, truncated := "", false
 	for index, candidate := range candidates {
 		if guards[index].Retain {
@@ -416,11 +429,18 @@ func (repository *RetentionRepository) pruneRetainedBatch(
 		if candidate.Marker.ReplayTarget != nil {
 			cost += 2
 		}
+		scope, exact := retiredGitFetchScope(candidate.Marker)
+		if _, alreadyCounted := gitFetchScopes[scope]; exact && !alreadyCounted {
+			cost++ // One epoch put per Environment shares the receipt retirement.
+		}
 		if cost > budget {
 			truncated = true
 			break
 		}
 		budget -= cost
+		if exact {
+			gitFetchScopes[scope] = struct{}{}
+		}
 		selected = append(selected, candidate)
 		for _, fence := range guards[index].Conditions {
 			var err error

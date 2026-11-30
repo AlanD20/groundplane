@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
@@ -143,6 +144,19 @@ func (repository *Repository) prepareFinishedReplay(ctx context.Context, task Ta
 			return Change{}, err
 		}
 		change.Mutations = append(change.Mutations, keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: oldKey})
+	}
+	// A local Git Fetch first becomes admissible when the successful terminal
+	// Task and its exact receipt publish together. The image journal can settle
+	// earlier without making the Group's Fetch witness available.
+	if requestID, ok := groupFetchRun(next); ok {
+		if receiptRun, exact := idempotency.GitServiceFetchRun(locator); exact &&
+			receiptRun == requestID && locator.ScopeID == next.Scope.EnvironmentID {
+			change.Mutations, err = gitgroupauthority.AppendMutations(change.Mutations,
+				gitgroupauthority.Environment(next.Scope.EnvironmentID))
+			if err != nil {
+				return Change{}, err
+			}
+		}
 	}
 	return change, nil
 }

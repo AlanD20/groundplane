@@ -15,7 +15,12 @@ import (
 // Publication compares the descriptor and immutable roots; cleanup must first
 // change that descriptor, so it cannot expose an incomplete revision. No resource
 // or desired head changes here.
-func stage(ctx context.Context, store Store, publication Publication) (Publication, error) {
+func stage(
+	ctx context.Context,
+	store Store,
+	publication Publication,
+	guards ...keyvalue.Condition,
+) (Publication, error) {
 	defer keyvalue.ClearMutationValues(publication.Mutations)
 	if len(publication.Mutations) < 2 {
 		return Publication{}, errs.New(errs.KindInternal, "desired publication is incomplete")
@@ -31,8 +36,14 @@ func stage(ctx context.Context, store Store, publication Publication) (Publicati
 		return Publication{}, err
 	}
 	defer clear(sealed)
-	result, err := store.Transact(ctx, []keyvalue.Condition{{Key: descriptorMutation.Key}}, []keyvalue.Mutation{{
-		Type: keyvalue.MutationPut, Key: descriptorMutation.Key, Value: sealed}})
+	result, err := metadataTransaction(
+		ctx,
+		store,
+		guards,
+		[]keyvalue.Condition{{Key: descriptorMutation.Key}},
+		[]keyvalue.Mutation{{
+			Type: keyvalue.MutationPut, Key: descriptorMutation.Key, Value: sealed}},
+	)
 	if err != nil {
 		return Publication{}, err
 	}
@@ -49,8 +60,10 @@ func stage(ctx context.Context, store Store, publication Publication) (Publicati
 		keyvalue.Condition{Key: descriptorMutation.Key, ModRevision: descriptorRevision},
 	)
 	for _, mutation := range publication.Mutations[1 : len(publication.Mutations)-1] {
-		result, err = store.Transact(
+		result, err = metadataTransaction(
 			ctx,
+			store,
+			guards,
 			[]keyvalue.Condition{{Key: descriptorMutation.Key, ModRevision: descriptorRevision}, {Key: mutation.Key}},
 			[]keyvalue.Mutation{mutation},
 		)
@@ -86,6 +99,25 @@ func stage(ctx context.Context, store Store, publication Publication) (Publicati
 		head,
 	}
 	return final, nil
+}
+
+func metadataTransaction(ctx context.Context, store Store, guards, native []keyvalue.Condition,
+	mutations []keyvalue.Mutation,
+) (keyvalue.TransactionResult, error) {
+	conditions, err := keyvalue.MergeExactGuards(native, guards)
+	if err != nil {
+		return keyvalue.TransactionResult{}, err
+	}
+	result, err := store.Transact(ctx, conditions, mutations)
+	if err == nil && !result.Succeeded {
+		err = keyvalue.CheckExactGuardFailure(conditions, guards, result.FailureReads)
+	}
+	for _, value := range result.FailureReads {
+		if value != nil {
+			clear(value.Value)
+		}
+	}
+	return result, err
 }
 
 // Existing immutable content is reusable only byte for byte. The final

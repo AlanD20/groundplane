@@ -17,8 +17,14 @@ import (
 func (service *Service) ReadDeployServiceReceipt(ctx context.Context, environmentID, serviceID string,
 	request release.ServiceDeployInput, key string,
 ) (*idempotency.IdempotencyResponse, keyvalue.Condition, error) {
+	return service.readDeployReceipt(ctx, environmentID, serviceID, serviceDeployRoute, key, serviceDeployBody(request))
+}
+
+func (service *Service) readDeployReceipt(ctx context.Context, environmentID, targetID, route, key string,
+	body requestidempotency.Body,
+) (*idempotency.IdempotencyResponse, keyvalue.Condition, error) {
 	locator, protected, err := service.protectReleaseIntent(
-		ctx, environmentID, http.MethodPost, serviceDeployRoute, serviceID, key, serviceDeployBody(request),
+		ctx, environmentID, http.MethodPost, route, targetID, key, body,
 	)
 	defer protected.Destroy()
 	if err != nil {

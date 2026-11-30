@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/core/release"
 	idempotencyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	apiTypes "github.com/AlanD20/groundplane/pkg/api"
@@ -34,6 +35,7 @@ type GitDeliveryOperator interface {
 		string,
 	) (idempotencyrecord.IdempotencyResponse, error)
 	GitDeployment(context.Context, string, string) (apiTypes.GitDeployment, error)
+	ReadReleaseGitProvenance(context.Context, release.Intent, int64) (*apiTypes.ReleaseGitProvenance, error)
 	ApproveGitDeployment(context.Context, string, string, string) (idempotencyrecord.IdempotencyResponse, error)
 	ListGitRunnerSelectors(context.Context, string, string, int64) (apiTypes.Page[apiTypes.GitRunnerSelector], error)
 

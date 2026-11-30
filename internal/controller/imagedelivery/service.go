@@ -122,6 +122,18 @@ func (service *Service) FetchServiceImageGuarded(
 	return service.fetchServiceImageGuarded(ctx, serviceID, requested, key, after, guards, scope, nil)
 }
 
+func (service *Service) FetchServiceImageForPreviewGuarded(
+	ctx context.Context,
+	serviceID, requested, key string,
+	guards, forward []keyvalue.Condition,
+	scope workexecution.Scope,
+) (idempotencyrecord.IdempotencyResponse, error) {
+	return service.fetchServiceImageGuarded(ctx, serviceID, requested, key, nil, guards, scope,
+		func(task workexecution.Task) (workqueue.Change, error) {
+			return workqueue.PreparePreviewForward(task, forward)
+		})
+}
+
 func (service *Service) FetchServiceImageForRunnerGuarded(
 	ctx context.Context,
 	serviceID, requested, key string,
@@ -193,51 +205,11 @@ func (service *Service) accept(
 			return idempotencyrecord.IdempotencyResponse{}, err
 		}
 	}
-	afterValues := make([]requestidempotency.Value, len(after))
-	for i, id := range after {
-		afterValues[i] = requestidempotency.String(id)
-	}
-	method, route := http.MethodPost, FetchRoute
-	locatorScope, locatorID := idempotencyrecord.IdempotencyScopePlatform, "-"
-	intentInput := requestidempotency.CanonicalIntentV1{
-		Method: method, Route: route, Scope: requestidempotency.Scope{Kind: requestidempotency.ScopePlatform},
-		Query: requestidempotency.Object(), Body: requestidempotency.JSONBody(requestidempotency.Object(
-			requestidempotency.Field{Name: "image", Value: requestidempotency.String(requested)},
-			requestidempotency.Field{Name: "after", Value: requestidempotency.List(afterValues...)},
-		)),
-	}
-	if serviceID != "" {
-		route = "/services/{id}/images/fetch"
-		intentInput.Route = route
-		intentInput.Path = []requestidempotency.PathBinding{{Name: "id", Value: serviceID}}
-		intentInput.Scope = requestidempotency.Scope{Kind: requestidempotency.ScopeEnvironment, ID: scope.EnvironmentID}
-		locatorScope, locatorID = idempotencyrecord.IdempotencyScopeEnvironment, scope.EnvironmentID
-	}
-	if remove {
-		method, route = http.MethodDelete, RemoveRoute
-		intentInput.Method, intentInput.Route = method, route
-		intentInput.Path = []requestidempotency.PathBinding{{Name: "id", Value: requested}}
-		intentInput.Body = requestidempotency.JSONBody(
-			requestidempotency.Object(
-				requestidempotency.Field{Name: "after", Value: requestidempotency.List(afterValues...)},
-			),
-		)
-	}
-	version, digest, err := requestidempotency.Canonicalize(ctx, intentInput)
-	if err != nil {
-		return idempotencyrecord.IdempotencyResponse{}, err
-	}
-	defer digest.Destroy()
-	evidence, err := service.intents.ProtectIntent(ctx, version, digest)
+	locator, evidence, err := service.protectImageIntent(ctx, requested, key, remove, after, scope, serviceID)
 	if err != nil {
 		return idempotencyrecord.IdempotencyResponse{}, err
 	}
 	defer evidence.Destroy()
-	locator := idempotencyrecord.IdempotencyLocator{ScopeKind: locatorScope, ScopeID: locatorID,
-		Method: method, Route: route, Key: key}
-	if err := idempotencyrecord.ValidateIdempotencyLocator(locator); err != nil {
-		return idempotencyrecord.IdempotencyResponse{}, err
-	}
 	existing, found, err := service.intents.ResolveExisting(ctx, service.evidence, locator, evidence)
 	if err != nil {
 		return idempotencyrecord.IdempotencyResponse{}, err
@@ -273,6 +245,57 @@ func (service *Service) accept(
 		Task: task, Kind: kind, Locator: locator, Intent: durable, Evidence: evidence, Guards: guards, PublicationForTask: publish,
 	},
 		imageRequest{Requested: requested, HostID: host.Record})
+}
+
+func (service *Service) protectImageIntent(ctx context.Context, requested, key string, remove bool,
+	after []string, scope workexecution.Scope, serviceID string,
+) (idempotencyrecord.IdempotencyLocator, requestidempotency.ProtectedEvidence, error) {
+	afterValues := make([]requestidempotency.Value, len(after))
+	for i, id := range after {
+		afterValues[i] = requestidempotency.String(id)
+	}
+	method, route := http.MethodPost, FetchRoute
+	locatorScope, locatorID := idempotencyrecord.IdempotencyScopePlatform, "-"
+	intentInput := requestidempotency.CanonicalIntentV1{
+		Method: method, Route: route, Scope: requestidempotency.Scope{Kind: requestidempotency.ScopePlatform},
+		Query: requestidempotency.Object(), Body: requestidempotency.JSONBody(requestidempotency.Object(
+			requestidempotency.Field{Name: "image", Value: requestidempotency.String(requested)},
+			requestidempotency.Field{Name: "after", Value: requestidempotency.List(afterValues...)},
+		)),
+	}
+	if serviceID != "" {
+		route = "/services/{id}/images/fetch"
+		intentInput.Route = route
+		intentInput.Path = []requestidempotency.PathBinding{{Name: "id", Value: serviceID}}
+		intentInput.Scope = requestidempotency.Scope{Kind: requestidempotency.ScopeEnvironment, ID: scope.EnvironmentID}
+		locatorScope, locatorID = idempotencyrecord.IdempotencyScopeEnvironment, scope.EnvironmentID
+	}
+	if remove {
+		method, route = http.MethodDelete, RemoveRoute
+		intentInput.Method, intentInput.Route = method, route
+		intentInput.Path = []requestidempotency.PathBinding{{Name: "id", Value: requested}}
+		intentInput.Body = requestidempotency.JSONBody(
+			requestidempotency.Object(
+				requestidempotency.Field{Name: "after", Value: requestidempotency.List(afterValues...)},
+			),
+		)
+	}
+	version, digest, err := requestidempotency.Canonicalize(ctx, intentInput)
+	if err != nil {
+		return idempotencyrecord.IdempotencyLocator{}, requestidempotency.ProtectedEvidence{}, err
+	}
+	defer digest.Destroy()
+	evidence, err := service.intents.ProtectIntent(ctx, version, digest)
+	if err != nil {
+		return idempotencyrecord.IdempotencyLocator{}, requestidempotency.ProtectedEvidence{}, err
+	}
+	locator := idempotencyrecord.IdempotencyLocator{ScopeKind: locatorScope, ScopeID: locatorID,
+		Method: method, Route: route, Key: key}
+	if err := idempotencyrecord.ValidateIdempotencyLocator(locator); err != nil {
+		evidence.Destroy()
+		return idempotencyrecord.IdempotencyLocator{}, requestidempotency.ProtectedEvidence{}, err
+	}
+	return locator, evidence, nil
 }
 
 func replay(resolution requestidempotency.Resolution) (idempotencyrecord.IdempotencyResponse, error) {

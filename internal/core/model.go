@@ -361,9 +361,10 @@ type CaddyComponentConfig struct {
 }
 
 type CloudflareTunnelComponentConfig struct {
-	ZoneIDs    []string `yaml:"zone_ids" json:"zone_ids"`
-	SecretID   string   `yaml:"secret_id,omitempty" json:"secret_id"`
-	TokenEntry string   `yaml:"token_entry,omitempty" json:"token_entry,omitempty"`
+	ZoneIDs         []string  `yaml:"zone_ids" json:"zone_ids"`
+	SecretID        string    `yaml:"secret_id,omitempty" json:"secret_id"`
+	TokenEntry      string    `yaml:"token_entry,omitempty" json:"token_entry,omitempty"`
+	PublicHostnames *[]string `yaml:"public_hostnames,omitempty" json:"public_hostnames,omitempty"`
 }
 
 type DNSResolverEndpoint struct {
@@ -423,6 +424,7 @@ func CloneComponentConfig(config ComponentConfig) ComponentConfig {
 	if config.CloudflareTunnel != nil {
 		value := *config.CloudflareTunnel
 		value.ZoneIDs = append([]string(nil), value.ZoneIDs...)
+		value.PublicHostnames = CanonicalTunnelPublicHostnames(value.PublicHostnames)
 		clone.CloudflareTunnel = &value
 	}
 	if config.CoreDNS != nil {

@@ -69,6 +69,9 @@ func (request DirectReleasePreparation) WorkItemCount() uint32 {
 	if request.Move != nil {
 		count += 3
 	}
+	if request.GitRefresh != nil {
+		count += 3
+	}
 	return count
 }
 
@@ -84,6 +87,9 @@ func (request DirectReleasePreparation) WorkGraph(
 	}
 	if !request.matchesMoveTask(task) {
 		return nil, invalidDirectReleaseMove()
+	}
+	if !request.matchesGitRefreshTask(task) {
+		return nil, invalidDirectReleaseGitRefresh()
 	}
 	if task.ID != request.Configuration.TaskID || release.ID != request.Configuration.WorkItemID ||
 		release.TaskID != task.ID || release.Operation != workexecution.Release ||
@@ -141,6 +147,13 @@ func (request DirectReleasePreparation) WorkGraph(
 	if request.Move != nil {
 		edge, cleanup := request.moveWorkItems(task)
 		graph = append(graph, request.moveDiscardWorkItem(task), edge, cleanup)
+	}
+	if request.GitRefresh != nil {
+		restoration, err := GitReleaseRestorationWork(task, request.Configuration.Placement)
+		if err != nil {
+			return nil, err
+		}
+		graph = append(graph, request.gitRefreshWorkItem(task), restoration, request.gitRefreshPruneWorkItem(task))
 	}
 	if err := workexecution.ValidateGraph(task, graph); err != nil {
 		return nil, err

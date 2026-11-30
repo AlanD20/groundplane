@@ -177,6 +177,7 @@ type installationPermissions struct {
 	Contents                      string `json:"contents,omitempty"`
 	Metadata                      string `json:"metadata"`
 	OrganizationSelfHostedRunners string `json:"organization_self_hosted_runners,omitempty"`
+	PullRequests                  string `json:"pull_requests,omitempty"`
 }
 
 type installationToken struct {

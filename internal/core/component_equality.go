@@ -22,6 +22,7 @@ func EqualComponentConfig(left, right ComponentConfig) bool {
 	}
 	if left.CloudflareTunnel != nil && (left.CloudflareTunnel.SecretID != right.CloudflareTunnel.SecretID ||
 		left.CloudflareTunnel.TokenEntry != right.CloudflareTunnel.TokenEntry ||
+		!EqualTunnelPublicHostnames(left.CloudflareTunnel.PublicHostnames, right.CloudflareTunnel.PublicHostnames) ||
 		!equalComponentSlice(left.CloudflareTunnel.ZoneIDs, right.CloudflareTunnel.ZoneIDs)) {
 		return false
 	}

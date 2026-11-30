@@ -22,6 +22,7 @@ type componentConfigWire struct {
 	Alias             json.RawMessage `json:"alias"`
 	SecretID          json.RawMessage `json:"secret_id"`
 	TokenEntry        json.RawMessage `json:"token_entry"`
+	PublicHostnames   json.RawMessage `json:"public_hostnames"`
 	UpstreamAuto      json.RawMessage `json:"upstream_auto"`
 	UpstreamResolvers json.RawMessage `json:"upstream_resolvers"`
 	Forwarders        json.RawMessage `json:"forwarders"`
@@ -48,11 +49,9 @@ func (config ComponentConfig) MarshalJSON() ([]byte, error) {
 		}{"envoy", config.Envoy})
 	case config.CloudflareTunnel != nil:
 		return json.Marshal(struct {
-			Implementation string   `json:"implementation"`
-			ZoneIDs        []string `json:"zone_ids"`
-			SecretID       string   `json:"secret_id,omitempty"`
-			TokenEntry     string   `json:"token_entry,omitempty"`
-		}{"cloudflare-tunnel", config.CloudflareTunnel.ZoneIDs, config.CloudflareTunnel.SecretID, config.CloudflareTunnel.TokenEntry})
+			Implementation string `json:"implementation"`
+			*CloudflareTunnelComponentConfig
+		}{"cloudflare-tunnel", config.CloudflareTunnel})
 	default:
 		// Do not use omitempty here: empty resolver and forwarder lists are
 		// meaningful configured state and must remain JSON arrays.
@@ -87,7 +86,8 @@ func (config *ComponentConfig) UnmarshalJSON(data []byte) error {
 	}
 	switch implementation {
 	case "caddy", "envoy":
-		if (present(wire.SecretID) || present(wire.TokenEntry)) || present(wire.UpstreamAuto) ||
+		if (present(wire.SecretID) || present(wire.TokenEntry)) || present(wire.PublicHostnames) ||
+			present(wire.UpstreamAuto) ||
 			present(wire.UpstreamResolvers) ||
 			present(wire.Forwarders) ||
 			present(wire.TailnetDelegation) ||
@@ -144,16 +144,16 @@ func (config *ComponentConfig) UnmarshalJSON(data []byte) error {
 		if err != nil {
 			return err
 		}
-		*config = ComponentConfig{
-			CloudflareTunnel: &CloudflareTunnelComponentConfig{
-				ZoneIDs:    zoneIDs,
-				SecretID:   secretID,
-				TokenEntry: tokenEntry,
-			},
+		hostnames, err := DecodeTunnelPublicHostnames(wire.PublicHostnames)
+		if err != nil {
+			return err
 		}
+		*config = ComponentConfig{CloudflareTunnel: &CloudflareTunnelComponentConfig{
+			ZoneIDs: zoneIDs, SecretID: secretID, TokenEntry: tokenEntry, PublicHostnames: hostnames,
+		}}
 	case "coredns":
 		if present(wire.ZoneIDs) || (present(wire.CaddyfileTemplate) || present(wire.Alias)) ||
-			(present(wire.SecretID) || present(wire.TokenEntry)) ||
+			(present(wire.SecretID) || present(wire.TokenEntry)) || present(wire.PublicHostnames) ||
 			!present(wire.CorefileTemplate) ||
 			!present(wire.UpstreamAuto) ||
 			!present(wire.UpstreamResolvers) ||
@@ -225,6 +225,11 @@ func (config ComponentConfig) validate() error {
 			(config.CloudflareTunnel.SecretID != "" && !validStableID(config.CloudflareTunnel.SecretID, "sec_")) ||
 			!validComponentZoneIDs(config.CloudflareTunnel.ZoneIDs)) {
 		return invalidComponentConfig("component config Cloudflare Tunnel zone_ids or secret_id is invalid")
+	}
+	if config.CloudflareTunnel != nil {
+		if err := validateTunnelPublicHostnames(config.CloudflareTunnel.PublicHostnames); err != nil {
+			return err
+		}
 	}
 	if config.CoreDNS != nil {
 		if config.CoreDNS.CorefileTemplate == "" || config.CoreDNS.UpstreamResolvers == nil ||

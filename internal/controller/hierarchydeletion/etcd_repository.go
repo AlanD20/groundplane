@@ -12,6 +12,7 @@ import (
 	hierarchydeletion "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchydeletion"
 	hierarchydeletionplanning "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchydeletionplanning"
 	idempotencyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"time"
 
@@ -98,12 +99,14 @@ func (repository *EtcdRepository) BeginDeletion(ctx context.Context, begin Begin
 		Deadline:   begin.DeadlineAt,
 	}
 	input := acceptedDeletion{OperationID: begin.OperationID, TargetKind: begin.TargetKind, TargetID: begin.TargetID,
-		IdempotencyHash: idempotencyKeyHash(begin.IdempotencyKey), Locator: marker.Locator}
+		IdempotencyHash: idempotencyKeyHash(
+			begin.IdempotencyKey,
+		), Locator: marker.Locator, CaptureGuards: begin.CaptureGuards}
 	response, err := acceptedaction.Submit(
 		ctx,
 		repository.accepted,
 		acceptedaction.Submission{Task: task, Kind: "hierarchy-remove",
-			Locator: marker.Locator, ReplayTarget: marker.ReplayTarget, Intent: marker.Intent, Evidence: protected},
+			Locator: marker.Locator, ReplayTarget: marker.ReplayTarget, Intent: marker.Intent, Evidence: protected, Guards: begin.AdmissionGuards},
 		input,
 	)
 	if err != nil {
@@ -127,6 +130,7 @@ type acceptedDeletion struct {
 	TargetID        string
 	IdempotencyHash string
 	Locator         idempotencyrecord.IdempotencyLocator
+	CaptureGuards   []keyvalue.Condition `json:",omitempty"`
 }
 
 func (repository *EtcdRepository) AcceptedPreparations() []taskdependencies.Registration {
@@ -165,7 +169,8 @@ func (repository *EtcdRepository) prepareAcceptedRemoval(
 		TargetKind: hierarchydeletion.HierarchyDeletionTargetKind(
 			input.TargetKind,
 		), TargetID: input.TargetID, TaskID: task.ID,
-		TaskCreatedAt: task.CreatedAt, IdempotencyHash: input.IdempotencyHash, Locator: input.Locator, CreatedAt: at, DeadlineAt: task.Deadline})
+		TaskCreatedAt: task.CreatedAt, IdempotencyHash: input.IdempotencyHash, Locator: input.Locator,
+		CreatedAt: at, DeadlineAt: task.Deadline, Guards: input.CaptureGuards})
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}

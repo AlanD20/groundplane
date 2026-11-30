@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/hierarchydeletion"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
@@ -36,6 +37,10 @@ func (repository *HierarchyDeletionRepository) PrepareHierarchyPlanningRejection
 	op, err := repository.OperationByTaskAtRevision(ctx, task.Task.ID, revision)
 	if err != nil {
 		return workqueue.Change{}, workexecution.Input{}, err
+	}
+	if op.Scope != task.Task.Scope || op.Scope.TenantID != op.Tombstone.Workspace.TenantID ||
+		op.Tombstone.Workspace != op.Intent.Workspace {
+		return workqueue.Change{}, workexecution.Input{}, hierarchydeletion.CorruptHierarchyDeletion()
 	}
 	if op.Tombstone.Phase != hierarchydeletion.HierarchyDeletionPlanning || op.Tombstone.PlanCount != nil ||
 		op.Tombstone.PlanDigest != nil {
@@ -115,6 +120,14 @@ func (repository *HierarchyDeletionRepository) PrepareHierarchyPlanningRejection
 			change.Conditions,
 			keyvalue.Condition{Key: value.Key, ModRevision: value.ModRevision},
 		)
+	}
+	if op.Scope.TenantID != "" {
+		joined, err := gitgroupauthority.AppendMutations(change.Mutations, gitgroupauthority.Tenant(op.Scope.TenantID))
+		if err != nil {
+			keyvalue.ClearMutationValues(change.Mutations)
+			return workqueue.Change{}, workexecution.Input{}, err
+		}
+		change.Mutations = joined
 	}
 	return change, evidence, nil
 }

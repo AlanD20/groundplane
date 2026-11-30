@@ -8,6 +8,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/releaseexecution"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	domain "github.com/AlanD20/groundplane/internal/core/release"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releases"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
@@ -185,6 +186,17 @@ func (ledger *ReleaseLedger) prepareReleaseHistoryAt(ctx context.Context, captur
 	)
 	if err != nil {
 		return workqueue.Change{}, err
+	}
+	if !capture.PreserveProjection {
+		marked, err := gitgroupauthority.AppendMutations(
+			mutations,
+			gitgroupauthority.Environment(capture.EnvironmentID),
+		)
+		if err != nil {
+			keyvalue.ClearMutationValues(mutations)
+			return workqueue.Change{}, err
+		}
+		mutations = marked
 	}
 	return workqueue.Change{Conditions: conditions, Mutations: mutations}, nil
 }

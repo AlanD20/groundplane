@@ -203,7 +203,7 @@ func componentEnableConfig(
 			)
 		}
 		if configFile != "" {
-			value, err := readValueFile(configFile, cmd.InOrStdin(), 64<<10, "component config")
+			value, err := readValueFile(configFile, cmd.InOrStdin(), maxTunnelConfigBytes, "component config")
 			if err != nil {
 				return nil, err
 			}
@@ -296,13 +296,17 @@ func appendComponentZoneIDs(input *apiTypes.ComponentConfigMutationInput, zoneID
 }
 
 func readAuthoredComponentConfig(cmd *cobra.Command, path string) (apiTypes.ComponentConfigMutationInput, error) {
-	value, err := readValueFile(path, cmd.InOrStdin(), 64<<10, "Component config")
+	const maxNonTunnelConfigBytes = 64 << 10
+	value, err := readValueFile(path, cmd.InOrStdin(), maxTunnelConfigBytes, "Component config")
 	if err != nil {
 		return apiTypes.ComponentConfigMutationInput{}, err
 	}
 	var config apiTypes.ComponentConfigMutationInput
 	if err := json.Unmarshal([]byte(value), &config); err != nil {
 		return config, err
+	}
+	if config.CloudflareTunnel == nil && len(value) > maxNonTunnelConfigBytes {
+		return config, fmt.Errorf("component config exceeds %d bytes", maxNonTunnelConfigBytes)
 	}
 	return config, config.Validate()
 }

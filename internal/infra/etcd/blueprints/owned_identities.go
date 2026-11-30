@@ -91,6 +91,9 @@ func ReadOwnedIdentitiesRevision(
 		return etcdstore.Versioned[projectionrecord.EnvironmentOwnedIdentities]{}, false,
 			errs.New(errs.KindInternal, "Environment desired identity record is corrupt")
 	}
+	if err := readRouteGenerations(ctx, store, &identities, result.Values[1], result.ReadRevision); err != nil {
+		return etcdstore.Versioned[projectionrecord.EnvironmentOwnedIdentities]{}, false, err
+	}
 	return etcdstore.Versioned[projectionrecord.EnvironmentOwnedIdentities]{
 		Record: identities, Revision: result.Values[1].ModRevision, ReadRevision: result.ReadRevision,
 	}, true, nil

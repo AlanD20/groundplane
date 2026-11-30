@@ -22,8 +22,7 @@ func (journal *Journal) RecoveryCompletion(
 		return nil, err
 	}
 	if !workexecution.SameAssignment(state.Attempt, input.Input.Attempt) || state.Recovery == nil ||
-		state.Recovery.Forward.ID != input.Forward.ID || input.Forward.Result == nil ||
-		*state.Recovery.Forward.Result != *input.Forward.Result {
+		!state.Recovery.matchesCause(input) {
 		return nil, conflict()
 	}
 	return state.Recovery.Completion, nil
@@ -44,8 +43,7 @@ func (journal *Journal) AcknowledgeRecoveryCompletion(
 		return err
 	}
 	if state == nil || state.Recovery == nil || !workexecution.SameAssignment(state.Attempt, input.Input.Attempt) ||
-		state.Recovery.Forward.ID != input.Forward.ID || input.Forward.Result == nil ||
-		*state.Recovery.Forward.Result != *input.Forward.Result {
+		!state.Recovery.matchesCause(input) {
 		return conflict()
 	}
 	input.Input.Attempt = state.Attempt

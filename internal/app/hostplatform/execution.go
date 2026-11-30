@@ -1,14 +1,19 @@
 package hostplatform
 
 import (
+	"context"
+
+	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/attachments"
 	"github.com/AlanD20/groundplane/internal/controller/backup"
 	"github.com/AlanD20/groundplane/internal/controller/backupkey"
 	"github.com/AlanD20/groundplane/internal/controller/blueprint"
 	"github.com/AlanD20/groundplane/internal/controller/blueprintrelease"
+	"github.com/AlanD20/groundplane/internal/controller/gitreleaserestoration"
 	"github.com/AlanD20/groundplane/internal/controller/hierarchydeletion"
 	"github.com/AlanD20/groundplane/internal/controller/imagedelivery"
 	"github.com/AlanD20/groundplane/internal/controller/operationretention"
+	"github.com/AlanD20/groundplane/internal/controller/releaseoperation"
 	runnercapability "github.com/AlanD20/groundplane/internal/controller/runner"
 	"github.com/AlanD20/groundplane/internal/controller/taskcheckpoint"
 	"github.com/AlanD20/groundplane/internal/controller/taskdependencies"
@@ -41,13 +46,16 @@ type ExecutionDependencies struct {
 // WorkExtensions connects closed operation owners to the same native Task
 // runtime. Feature composition supplies these registrations before startup.
 type WorkExtensions struct {
-	Inputs        []workdispatch.InputRegistration
-	Admission     []workdispatch.Registration
-	Controller    []workdispatch.ControllerRegistration
-	Retry         []workdispatch.RetryRegistration
-	Completion    []workdispatch.CompletionRegistration
-	AgentStart    []workdispatch.AgentStartRegistration
-	Retention     []operationretention.WorkRegistration
-	AgentDelivery func(*workdispatch.AgentDeliveries) error
-	moveInputs    moveInputOwners
+	Inputs          []workdispatch.InputRegistration
+	Admission       []workdispatch.Registration
+	Controller      []workdispatch.ControllerRegistration
+	Retry           []workdispatch.RetryRegistration
+	Completion      []workdispatch.CompletionRegistration
+	AgentStart      []workdispatch.AgentStartRegistration
+	Retention       []operationretention.WorkRegistration
+	AgentDelivery   func(*workdispatch.AgentDeliveries) error
+	ControllerReady func(context.Context, workexecution.Identity) error
+	moveInputs      moveInputOwners
+	gitFinish       releaseoperation.GitRefreshFinish
+	gitRestore      gitreleaserestoration.EdgeStartProof
 }

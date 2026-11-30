@@ -27,7 +27,7 @@ func (move MoveReservation) MatchesSource(state State) bool {
 
 func (move MoveReservation) retainsSource(state State) bool {
 	if !move.ValidForEdge(state.HostID) || state.Active == nil || state.Applied == nil ||
-		state.Applied.PrivateEdge == nil || state.PrivateEdge == nil ||
+		state.appliedPrivateEdge() == nil || state.PrivateEdge == nil ||
 		state.Active.RuntimeID != move.Source.RuntimeID || state.Active.Revision < move.Source.Revision ||
 		state.PrivateEdge.Generation < move.Manifest.Generation ||
 		state.PrivateEdge.Generation == move.Manifest.Generation && *state.PrivateEdge != move.Manifest ||
@@ -36,7 +36,7 @@ func (move MoveReservation) retainsSource(state State) bool {
 		return false
 	}
 	if ingressexecution.Receipt(*state.Active) == move.Source {
-		observed, err := state.Applied.PrivateEdge.Manifest.Observation()
+		observed, err := state.appliedPrivateEdge().Manifest.Observation()
 		if err != nil || observed != move.Manifest {
 			return false
 		}
@@ -44,7 +44,7 @@ func (move MoveReservation) retainsSource(state State) bool {
 		state.Active.Digest != move.Source.Digest {
 		return false
 	}
-	for _, publication := range state.Applied.PrivateEdge.Manifest.Publications {
+	for _, publication := range state.appliedPrivateEdge().Manifest.Publications {
 		if publication.Capture != move.Source || publication.Origin.ReleaseID != move.SourceReleaseID ||
 			!publication.Origin.Serving {
 			continue

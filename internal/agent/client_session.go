@@ -88,6 +88,7 @@ func (c *Client) runSession(
 	if err := native.bindExecutor(registration, c.agentID, c.processGeneration); err != nil {
 		return false, err
 	}
+	native.ingressFailureDiagnostics = supportsIngressFailureDiagnostics(stream)
 	if err := c.replayWorkJournal(streamCtx, stream); err != nil {
 		return agentChannelTransportResult(ctx, err, "agent: replay retained native results", false)
 	}
@@ -127,6 +128,7 @@ func (c *Client) runSession(
 		}
 		c.executionWorkers = nil
 	}()
+	stream = c.withManagedGitProof(streamCtx, stream, connection)
 	if err := c.sendReady(stream); err != nil {
 		return agentChannelTransportResult(ctx, err, "agent: send readiness", false)
 	}
@@ -149,7 +151,7 @@ func (c *Client) runSession(
 	defer images.close()
 	monitoring := newMonitoringSession(c.monitoring)
 	defer monitoring.Close()
-	observations := newObservationSession(c.observer)
+	observations := newObservationSession(hostServiceObserver{service: c.observer, ingress: c.ingressObservation})
 	defer observations.Close()
 	backingAccess := newBackingAccessSession(c.backingAccess)
 	defer backingAccess.Close()
@@ -423,7 +425,8 @@ func (c *Client) runSession(
 				continue
 			}
 			if assignment := result.message.GetRemoteImageAssignment(); assignment != nil {
-				if err := releases.submitRemoteImage(assignment, c.availableWorkCapacity(), native); err != nil {
+				if err := releases.submitRemoteImage(assignment, c.availableWorkCapacity(), native,
+					assignment.GetManagedGit() != nil && sessionManagedGitReady(stream)); err != nil {
 					return false, err
 				}
 				receiveNext(streamCtx, stream, received)

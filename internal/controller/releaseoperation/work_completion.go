@@ -7,6 +7,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
+	"github.com/AlanD20/groundplane/internal/infra/etcd"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -91,8 +92,54 @@ func (owner *GraphPublication) PrepareFinish(
 			)
 		}
 	}
+	if request.GitRefresh != nil {
+		outcome, err := workexecution.CompletionOutcome(task)
+		if err != nil {
+			return workqueue.Change{}, err
+		}
+		if outcome != workexecution.Succeeded {
+			return owner.prepareFailedGitRefreshFinish(ctx, finished, request, guard)
+		}
+		if owner.gitFinish == nil {
+			return workqueue.Change{}, errs.New(errs.KindStateConflict, "Git Release has no atomic completion owner")
+		}
+		return owner.gitFinish(ctx, finished, request, guard)
+	}
 	// Every work transition advances the Task revision. Comparing that aggregate
 	// fences the complete snapshot without an unbounded per-member transaction.
 	return workqueue.Change{Conditions: []keyvalue.Condition{guard,
 		{Key: workqueue.TaskKey(task.ID), ModRevision: finished.Task.Revision}}}, nil
+}
+
+func (owner *GraphPublication) prepareFailedGitRefreshFinish(ctx context.Context, finished workqueue.FinishedWork,
+	request etcd.DirectReleasePreparation, guard keyvalue.Condition,
+) (workqueue.Change, error) {
+	change, settled, err := owner.ledger.PrepareAbandonUnstartedGitRefresh(ctx, finished, request)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	if settled {
+		change.Conditions = append(change.Conditions, guard)
+		return change, nil
+	}
+	edgeID := workexecution.GitRefreshEdgeWorkID(finished.Task.Task)
+	index := slices.IndexFunc(
+		finished.Items,
+		func(member workqueue.ItemSnapshot) bool { return member.Item.ID == edgeID },
+	)
+	if index < 0 {
+		return workqueue.Change{}, errs.New(errs.KindStateConflict, "Git Release has no settled ingress Work")
+	}
+	view := workqueue.View{Task: finished.Task, Item: finished.Items[index], ReadRevision: finished.ReadRevision}
+	proof, restored, err := owner.ledger.ReadGitForwardRecoveryConditions(ctx, view)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	if !restored {
+		proof, err = owner.ledger.ReadGitReleaseRestorationFinishConditions(ctx, finished, request)
+		if err != nil {
+			return workqueue.Change{}, err
+		}
+	}
+	return owner.ledger.PrepareRestoredGitRefreshFinish(ctx, finished, request, append(proof, guard))
 }

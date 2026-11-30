@@ -256,7 +256,7 @@ func NewAgent(ctx context.Context, configPath string) (result *Agent, resultErr 
 			return nil, preferAgentComposeCleanup(err, runtimeResources.Close())
 		}
 	}
-	if err := publicingressplatform.ConfigureAgent(ctx, configPath, remoteConnection == nil, client, workJournal, logger); err != nil {
+	if err := publicingressplatform.ConfigureAgent(ctx, configPath, client, workJournal, logger); err != nil {
 		return nil, preferAgentComposeCleanup(err, runtimeResources.Close())
 	}
 	scriptExecutor, err := scriptruntime.NewExecutor(scripts, workJournal)

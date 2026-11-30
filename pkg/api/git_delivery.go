@@ -44,6 +44,7 @@ type GitRunnerSelector struct {
 	Group     string `json:"group,omitempty"`
 	GroupID   int64  `json:"group_id,omitempty"`
 	Matching  int    `json:"matching"`
+	Online    int    `json:"online"`
 	Available int    `json:"available"`
 }
 

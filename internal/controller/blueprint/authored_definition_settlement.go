@@ -22,7 +22,23 @@ func (service *Service) PrepareDefinitionSettlement(ctx context.Context, work wo
 	case ids.KindScript:
 		return service.prepareScriptSettlement(ctx, work, unit, at)
 	case ids.KindRoute:
-		return service.prepareRouteSettlement(ctx, work, unit, at)
+		if routerUnitAcknowledged(snapshot, unit) {
+			return service.prepareRouteSettlement(ctx, work, unit, at)
+		}
+		guard, err := service.repository.RequireBlueprintRouterUnclaimed(
+			ctx,
+			snapshot.EnvironmentID,
+			snapshot.ReadRevision,
+		)
+		if err != nil {
+			return workqueue.Change{}, err
+		}
+		change, err := service.prepareRouteSettlement(ctx, work, unit, at)
+		if err != nil {
+			return workqueue.Change{}, err
+		}
+		change.Conditions = append(change.Conditions, guard)
+		return change, nil
 	default:
 		return workqueue.Change{}, errs.New(errs.KindValidationFailed, "Blueprint definition kind is unsupported")
 	}

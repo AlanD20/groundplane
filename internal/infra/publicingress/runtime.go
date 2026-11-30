@@ -30,5 +30,10 @@ func NewDockerStore(
 	if err != nil {
 		return nil, err
 	}
-	return New(identity.StateDirectory, runtime)
+	store, err := New(identity.StateDirectory, runtime)
+	if err != nil {
+		return nil, err
+	}
+	store.listener = owner
+	return store, nil
 }

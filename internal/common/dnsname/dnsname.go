@@ -2,14 +2,37 @@
 // CoreDNS validation.
 package dnsname
 
-import "net/netip"
+import (
+	"net/netip"
+	"strings"
+)
 
 const maxNameLength = 253
+const MaximumPublicHostnames = 512
 
 // Valid reports whether value is a canonical lowercase ASCII DNS name within
 // the standard 253-byte hostname limit.
 func Valid(value string) bool {
 	return ValidWithin(value, maxNameLength)
+}
+
+// ValidExactPublicHostnames accepts a bounded set of distinct DNS names that
+// identify whole public hostnames. It excludes wildcard and URL syntax.
+func ValidExactPublicHostnames(names []string) bool {
+	if len(names) > MaximumPublicHostnames {
+		return false
+	}
+	seen := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		if !Valid(name) || !strings.Contains(name, ".") {
+			return false
+		}
+		if _, duplicate := seen[name]; duplicate {
+			return false
+		}
+		seen[name] = struct{}{}
+	}
+	return true
 }
 
 // ValidWithin reports whether value is a canonical lowercase ASCII DNS name

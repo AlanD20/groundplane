@@ -148,6 +148,7 @@ type AgentConfig struct {
 	AgentID       string                    `yaml:"agent_id"`
 	Remote        *RemoteAgentTLSConfig     `yaml:"-"`
 	PrivateOrigin *AgentPrivateOriginConfig `yaml:"-"`
+	ManagedGit    *AgentManagedGitConfig    `yaml:"-"`
 	Log           LogConfig                 `yaml:"log"`
 	Runtime       AgentRuntimeConfig        `yaml:"runtime"`
 	Storage       struct {
@@ -343,6 +344,11 @@ func (c AgentConfig) Validate() error {
 		return fmt.Errorf(
 			"config: agent private origin requires Remote Agent enrollment, a digest-pinned image and dns_name",
 		)
+	}
+	if c.ManagedGit != nil {
+		if _, err := c.ManagedGit.Validate(c.Remote != nil); err != nil {
+			return err
+		}
 	}
 	if c.Remote == nil {
 		if err := validateAgentRuntime("agent runtime", c.Runtime); err != nil {

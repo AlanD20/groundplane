@@ -68,5 +68,8 @@ func CancellationRestriction(task Task) string {
 	if task.MoveCutover != nil {
 		return "Service Move cutover has started. Wait for source retirement or retry the saved work."
 	}
+	if task.GitRefreshCutover != nil {
+		return "Git deployment ingress cutover has started. Wait for the outcome or retry the saved work."
+	}
 	return ""
 }

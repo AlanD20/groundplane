@@ -231,6 +231,11 @@ func prepareCompletion(request Completion, options completionOptions) (Change, e
 			)
 		}
 	}
+	if item.Phase == workexecution.Settled {
+		if err := addRunnerClaimTenantEpoch(&change, item, request.Task.Task); err != nil {
+			return Change{}, err
+		}
+	}
 	if err := completeHostEffect(&change, hostBoundary, request.HostEffect); err != nil {
 		return Change{}, err
 	}

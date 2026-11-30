@@ -37,6 +37,24 @@ func (coordinator *Coordinator) prepare(
 	})
 	if preparationErr == nil {
 		preparationErr = progress.Run(preparation, "controller_update_stage", func(ctx context.Context) error {
+			if coordinator.beforeControllerUpdate != nil {
+				if err := coordinator.beforeControllerUpdate(ctx); err != nil {
+					return err
+				}
+			}
+			if coordinator.qualifiedConsole != nil {
+				previous, found, err := coordinator.journal.Current(ctx)
+				if err != nil {
+					return err
+				}
+				if found && previous.Phase == upgrade.PhaseHealthy {
+					// A newer journal must not replace the only authority that
+					// can reopen a previously qualified Console selection.
+					if err := coordinator.qualifiedConsole(ctx, previous); err != nil {
+						return err
+					}
+				}
+			}
 			return coordinator.journal.Prepare(ctx, expected)
 		})
 	}

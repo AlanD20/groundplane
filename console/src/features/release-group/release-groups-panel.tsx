@@ -13,7 +13,8 @@ import { EmptyState } from "@/components/common/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Environment } from "@/lib/types";
-import { ReleaseGroupControls } from "./release-group-controls";
+import { useSearchParams } from "react-router-dom";
+import { gitGroupParam, ReleaseGroupControls } from "./release-group-controls";
 import { ReleaseGroupFormDrawer } from "./release-group-form-drawer";
 import {
   releaseGroupPolicyLabel,
@@ -23,6 +24,7 @@ import {
 export function ReleaseGroupsPanel({ env }: { env: Environment }) {
   const [adding, setAdding] = useState(false);
   const [selectedId, setSelectedId] = useState<string>();
+  const [search] = useSearchParams();
   const [query, setQuery] = useState("");
   const table = useTableView(
     env.releaseGroups.filter((group) =>
@@ -42,7 +44,9 @@ export function ReleaseGroupsPanel({ env }: { env: Environment }) {
     `${env.id}/${query}`,
   );
   const selected =
-    table.rows.find((group) => group.id === selectedId) ?? table.rows[0];
+    table.rows.find(
+      (group) => group.id === (selectedId ?? search.get(gitGroupParam)),
+    ) ?? table.rows[0];
 
   return (
     <Card>

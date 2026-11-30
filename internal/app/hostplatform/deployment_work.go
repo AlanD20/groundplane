@@ -1,11 +1,14 @@
 package hostplatform
 
 import (
+	"context"
+
 	"github.com/AlanD20/groundplane/internal/app/gitdeliveryplatform"
 	"github.com/AlanD20/groundplane/internal/app/publicingressplatform"
 	"github.com/AlanD20/groundplane/internal/app/remoteagentplatform"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	channeltransport "github.com/AlanD20/groundplane/internal/controller/agentchannel/transport"
+	"github.com/AlanD20/groundplane/internal/controller/gitdelivery"
 	"github.com/AlanD20/groundplane/internal/controller/operationretention"
 	"github.com/AlanD20/groundplane/internal/controller/privateorigin"
 	"github.com/AlanD20/groundplane/internal/controller/publicingress"
@@ -53,10 +56,33 @@ func DeploymentWork(
 	channel *channeltransport.Runtime,
 	preparations []taskdependencies.Registration,
 ) ([]taskdependencies.Registration, WorkExtensions) {
-	var work WorkExtensions
+	work := WorkExtensions{ControllerReady: git.GroupWriterReady(gitdelivery.GroupAuthorityCoverage{
+		GitDelivery: true,
+		Connection:  true,
+		Runner:      true,
+		Environment: true,
+		NativeFetch: true,
+		Tombstones:  true,
+	})}
+	if ingress.RemoteReady != nil {
+		gitReady := work.ControllerReady
+		work.ControllerReady = func(ctx context.Context, identity workexecution.Identity) error {
+			if err := gitReady(ctx, identity); err != nil {
+				return err
+			}
+			return ingress.RemoteReady(ctx, identity)
+		}
+	}
 	if remote.Origins != nil && ingress.MoveSource != nil {
 		work.moveInputs = moveInputOwners{ingress: ingress.MoveIngress, edge: ingress.Work,
 			origins: remote.Origins, source: ingress.MoveSource}
+	}
+	if ingress.GitRefreshInput != nil {
+		work.gitFinish = git.PrepareGitRefreshFinish
+		work.gitRestore = ingress.GitRestoreStart
+		work.Inputs = append(work.Inputs, workdispatch.InputRegistration{
+			Action: workexecution.ActionDeploy, Operation: workexecution.PublicIngress, Owner: ingress.GitRefreshInput,
+		})
 	}
 	if owner := git.RunnerMigrationWork; owner != nil {
 		operation := workexecution.RunnerScopedMigration

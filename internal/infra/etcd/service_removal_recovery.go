@@ -6,6 +6,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/serviceremovalwork"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
@@ -81,6 +82,15 @@ func (repository *ServiceRepository) PrepareRecoveredServiceRemoval(ctx context.
 	}
 	proof.Mutations = append(proof.Mutations, keyvalue.Mutation{Type: keyvalue.MutationDelete,
 		Key: deletions.TombstoneKey(string(deletions.DeletionTargetService), input.ServiceID)})
+	mutations, err := gitgroupauthority.AppendMutations(
+		proof.Mutations,
+		gitgroupauthority.Environment(input.Scope.EnvironmentID),
+	)
+	if err != nil {
+		keyvalue.ClearMutationValues(proof.Mutations)
+		return workqueue.Change{}, workexecution.Completion{}, err
+	}
+	proof.Mutations = mutations
 	return proof, workexecution.Completion{
 		Outcome:        workexecution.Succeeded,
 		EffectsSettled: true,

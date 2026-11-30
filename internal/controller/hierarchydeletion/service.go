@@ -2,11 +2,13 @@ package hierarchydeletion
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/taskdependencies"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
@@ -32,6 +34,8 @@ type DeletionTargetResolution struct {
 }
 type BeginDeletion struct {
 	After             []string
+	AdmissionGuards   []keyvalue.Condition
+	CaptureGuards     []keyvalue.Condition
 	TaskScope         workexecution.Scope
 	TargetName        string
 	OperationID       string
@@ -121,6 +125,46 @@ func NewService(repository Repository, ids IDGenerator, clock Clock) *Service {
 }
 
 func (s *Service) Delete(ctx context.Context, request DeleteRequest) (TaskAccepted, error) {
+	return s.delete(ctx, request, nil, nil)
+}
+
+// DeleteEnvironmentGuarded joins durable Controller ownership to the native
+// hierarchy removal. Capture guards must remain true until the tombstone is
+// acquired, after asynchronous Task admission.
+func (s *Service) DeleteEnvironmentGuarded(ctx context.Context, targetID, key string,
+	admission, capture []keyvalue.Condition,
+) (TaskAccepted, error) {
+	if ids.Validate(ids.KindEnvironment, targetID) != nil || len(capture) == 0 {
+		return TaskAccepted{}, errs.New(
+			errs.KindValidationFailed,
+			"guarded Environment deletion requires exact ownership evidence",
+		)
+	}
+	return s.delete(
+		ctx,
+		DeleteRequest{TargetKind: TargetEnvironment, TargetID: targetID, IdempotencyKey: key},
+		admission,
+		capture,
+	)
+}
+
+// ResolveEnvironmentRemoval recovers an already accepted native identity without
+// starting a new removal. A caller can repeat it after the Environment is gone.
+func (s *Service) ResolveEnvironmentRemoval(ctx context.Context, targetID, key string) (TaskAccepted, bool, error) {
+	request := DeleteRequest{TargetKind: TargetEnvironment, TargetID: targetID, IdempotencyKey: key}
+	if err := validateRequest(request); err != nil {
+		return TaskAccepted{}, false, err
+	}
+	replay, found, err := s.repository.ResolveDeletionReplay(ctx, request)
+	if err != nil || !found {
+		return TaskAccepted{}, found, err
+	}
+	return TaskAccepted{TaskID: replay.Operation.TaskID, OperationID: replay.Operation.ID, Existing: true}, true, nil
+}
+
+func (s *Service) delete(ctx context.Context, request DeleteRequest,
+	admission, capture []keyvalue.Condition,
+) (TaskAccepted, error) {
 	if err := validateRequest(request); err != nil {
 		return TaskAccepted{}, err
 	}
@@ -145,7 +189,9 @@ func (s *Service) Delete(ctx context.Context, request DeleteRequest) (TaskAccept
 	result, err := s.repository.BeginDeletion(
 		ctx,
 		BeginDeletion{
-			OperationID: operationID,
+			OperationID:     operationID,
+			AdmissionGuards: slices.Concat(admission, capture),
+			CaptureGuards:   slices.Clone(capture),
 			After: append(
 				[]string(nil),
 				request.After...), TaskScope: resolved.TaskScope, TargetName: resolved.TargetName,

@@ -181,11 +181,14 @@ func (service *Service) readMoveIncumbent(
 	if err != nil {
 		return empty, err
 	}
-	if edge.Move != nil || edge.Pending != nil || edge.Active == nil || edge.PrivateEdge == nil ||
-		edge.Applied == nil || edge.Applied.PrivateEdge == nil {
+	servingEdge := edge.ServingPrivateEdge()
+	if edge.Move != nil || edge.GitRefresh != nil || edge.Pending != nil || edge.Active == nil ||
+		edge.PrivateEdge == nil ||
+		edge.Applied == nil ||
+		servingEdge == nil {
 		return empty, moveIncumbentChanged()
 	}
-	manifest, err := edge.Applied.PrivateEdge.Manifest.Observation()
+	manifest, err := servingEdge.Manifest.Observation()
 	if err != nil || manifest != *edge.PrivateEdge {
 		return empty, moveIncumbentChanged()
 	}
@@ -222,7 +225,9 @@ func moveWorkloadReference(workload domain.WorkloadSeal) (string, error) {
 func currentMoveSourceRoute(edge ingressrecords.State, environmentID, releaseID, proxyDigest string,
 	route core.Route,
 ) bool {
-	if !slices.Contains(edge.Applied.Desired.RouteIDs, route.ID) ||
+	serving := edge.ServingPrivateEdge()
+	if serving == nil || edge.Applied == nil || edge.Active == nil ||
+		!slices.Contains(edge.Applied.Desired.RouteIDs, route.ID) ||
 		!slices.Contains(
 			edge.Applied.Claims,
 			ingressrecords.Claim{Hostname: route.Host, EnvironmentID: environmentID},
@@ -234,7 +239,7 @@ func currentMoveSourceRoute(edge ingressrecords.State, environmentID, releaseID,
 		path = "/*"
 	}
 	matches := 0
-	for _, binding := range edge.Applied.PrivateEdge.Manifest.Publications {
+	for _, binding := range serving.Manifest.Publications {
 		origin := binding.Origin
 		if binding.Capture == ingressexecution.Receipt(*edge.Active) && origin.Serving &&
 			origin.ReleaseID == releaseID &&

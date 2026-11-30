@@ -1,12 +1,15 @@
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Box } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import { TaskLink } from "@/components/common/task-link";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, type SelectOption } from "@/components/ui/select";
 import type {
   BlueprintActions,
   BlueprintValidationResponse,
@@ -16,38 +19,25 @@ import {
   createBlueprintTextApplyRequest,
   type BlueprintApplyRequest,
 } from "@/lib/blueprint-bundle";
-import type { Environment } from "@/lib/types";
 import { newULID } from "@/lib/utils";
 import {
   firstDeploymentBlueprint,
+  firstDeploymentHasOtherServices,
   type FirstDeploymentDraft,
 } from "./first-deployment-model";
-import { FirstDeploymentServiceConfiguration } from "./first-deployment-service-configuration";
-import { FirstDeploymentStorageMigrations } from "./first-deployment-storage-migrations";
-import { FirstDeploymentAttachments } from "./first-deployment-attachments";
-import type { FirstDeploymentBackingOption } from "./first-deployment-attachment-model";
-
-type WizardEnvironment = Pick<
-  Environment,
-  | "id"
-  | "name"
-  | "networkPool"
-  | "provisioningState"
-  | "deletionTaskId"
-  | "createTaskId"
-> & {
-  zones: Pick<Environment["zones"][number], "id" | "name" | "subnet">[];
-  services: Pick<Environment["services"][number], "id" | "name" | "image">[];
-  volumes?: Environment["volumes"];
-};
-
-export type FirstDeploymentProject = {
-  id: string;
-  label: string;
-  environments?: WizardEnvironment[];
-  secretOptions?: SelectOption[];
-  backingOptions?: FirstDeploymentBackingOption[];
-};
+import {
+  firstDeploymentConfigurationReady,
+  newFirstDeploymentStaging,
+  stageFirstDeploymentConfiguration,
+  type FirstDeploymentStaging,
+  type FirstDeploymentStagingActions,
+} from "./first-deployment-secret-staging";
+import {
+  createChoice,
+  FirstDeploymentFields,
+  type FirstDeploymentAction,
+  type FirstDeploymentProject,
+} from "./first-deployment-fields";
 
 type TaskAccepted = { task_id: string };
 
@@ -57,6 +47,7 @@ export type FirstDeploymentWizardProps = {
   initialEnvironmentId?: string;
   environmentLocked?: boolean;
   blueprint: BlueprintActions;
+  stagingActions: FirstDeploymentStagingActions;
   renderRecoveryReview?: (
     environmentId: string,
     draft: FirstDeploymentDraft,
@@ -80,9 +71,9 @@ type Prepared = {
   request: BlueprintApplyRequest;
   validation: BlueprintValidationResponse;
   key: string;
+  staging?: FirstDeploymentStaging;
 };
 
-const create = "__create__";
 const errorClass =
   "rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive";
 
@@ -105,11 +96,11 @@ export function FirstDeploymentWizard({
   initialEnvironmentId,
   environmentLocked = false,
   blueprint,
+  stagingActions,
   renderRecoveryReview,
   onCreateEnvironment,
   onFetchImage,
 }: FirstDeploymentWizardProps) {
-  const prefix = useId();
   const params = useParams<"tenant" | "project">();
   const [projectId, setProjectId] = useState(initialProjectId ?? "");
   const [environmentId, setEnvironmentId] = useState(
@@ -127,9 +118,15 @@ export function FirstDeploymentWizard({
   const [fetched, setFetched] = useState<{ image: string; taskId: string }>();
   const [prepared, setPrepared] = useState<Prepared>();
   const [taskId, setTaskId] = useState<string>();
-  const [working, setWorking] = useState<
-    "environment" | "fetch" | "review" | "apply"
-  >();
+  const [working, setWorking] = useState<FirstDeploymentAction>();
+  const [staging, setStaging] = useState<FirstDeploymentStaging>();
+  const [stageSubmitted, setStageSubmitted] = useState(false);
+  const lifetime = useRef<AbortController>(undefined);
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => controller.abort();
+  }, []);
   const [error, setError] = useState("");
   const busy = useRef(false);
   const fetchIntent = useRef<{ image: string; key: string }>(undefined);
@@ -146,7 +143,7 @@ export function FirstDeploymentWizard({
         )
       : undefined;
   const selectedEnvironment =
-    environmentId === create
+    environmentId === createChoice
       ? createdEnvironment
       : environments.find((candidate) => candidate.id === environmentId);
   const environmentPath =
@@ -241,13 +238,47 @@ export function FirstDeploymentWizard({
     void perform("review", async () => {
       setPrepared(undefined);
       const current = await blueprint.getBlueprint(id);
+      const signal = lifetime.current!.signal;
+      if (staging) {
+        if (
+          !stageSubmitted ||
+          staging.environmentId !== id ||
+          !(await firstDeploymentConfigurationReady(
+            stagingActions,
+            staging,
+            signal,
+          ))
+        )
+          throw new Error(
+            "Wait for the secret save Tasks to finish, then review the deployment again.",
+          );
+        if ((await blueprint.getBlueprint(id)).revision !== current.revision)
+          throw new Error(
+            "Environment configuration changed during review. Review again.",
+          );
+      }
+      const needsStaging =
+        !staging && draft.entries.some(({ source }) => source === "new_secret");
+      const stageReview = needsStaging
+        ? newFirstDeploymentStaging(
+            draft,
+            id,
+            selectedEnvironment.services.find(
+              ({ name }) => name === draft.service.trim(),
+            )?.id,
+            newULID,
+          )
+        : undefined;
       const document = firstDeploymentBlueprint(
         current.document,
         draft,
         project?.backingOptions,
+        !!staging,
       );
       const request = await createBlueprintTextApplyRequest(document);
       if (
+        !staging &&
+        !stageReview &&
         current.revision !== "0" &&
         !(draft.newService && draft.newZone) &&
         !draft.entries.length &&
@@ -256,6 +287,21 @@ export function FirstDeploymentWizard({
         !draft.migration
       )
         request.manifest.service = draft.service.trim();
+      if (
+        (staging || stageReview) &&
+        firstDeploymentHasOtherServices(document, draft.service.trim())
+      ) {
+        if (
+          (draft.newService && draft.newZone) ||
+          draft.attachments?.length ||
+          draft.volumes.some((volume) => !volume.existing) ||
+          draft.migration
+        )
+          throw new Error(
+            "Choose an existing zone and keep shared configuration unchanged to deploy only this Service. Review shared changes in the Environment Blueprint.",
+          );
+        if (staging) request.manifest.service = draft.service.trim();
+      }
       if (applicableFetch) request.manifest.after = [applicableFetch.taskId];
       const validation = await blueprint.validateBlueprint(
         id,
@@ -282,13 +328,51 @@ export function FirstDeploymentWizard({
         request,
         validation,
         key: newULID(),
+        staging: stageReview,
       });
+    });
+  }
+
+  function saveConfiguration() {
+    const plan = staging ?? prepared?.staging;
+    if (!plan || selectedEnvironment?.id !== plan.environmentId || !ready)
+      return;
+    void perform("stage", async () => {
+      if (!staging) {
+        if (
+          (await blueprint.getBlueprint(plan.environmentId)).revision !==
+          prepared?.revision
+        ) {
+          setPrepared(undefined);
+          throw new Error(
+            "Environment configuration changed. Review before saving.",
+          );
+        }
+        setStaging(plan);
+      }
+      setPrepared(undefined);
+      await stageFirstDeploymentConfiguration(
+        stagingActions,
+        plan,
+        draft,
+        (entryId) => {
+          setDraft((current) => ({
+            ...current,
+            entries: current.entries.map((entry) =>
+              entry.id === entryId ? { ...entry, value: "" } : entry,
+            ),
+          }));
+        },
+        lifetime.current!.signal,
+      );
+      setStageSubmitted(true);
     });
   }
 
   function apply() {
     if (
       !prepared ||
+      !!prepared.staging ||
       selectedEnvironment?.id !== prepared.environmentId ||
       !ready
     )
@@ -305,17 +389,6 @@ export function FirstDeploymentWizard({
     });
   }
 
-  const projectOptions = projects.map((candidate) => ({
-    value: candidate.id,
-    label: candidate.label,
-  }));
-  const environmentOptions = [
-    ...environments
-      .filter((candidate) => !candidate.deletionTaskId)
-      .map((candidate) => ({ value: candidate.id, label: candidate.name })),
-    { value: create, label: "Create an Environment…" },
-  ];
-
   return (
     <ResourcePanel
       title={
@@ -325,187 +398,34 @@ export function FirstDeploymentWizard({
       }
     >
       <form onSubmit={review} className="space-y-5">
-        <fieldset disabled={!!working} className="space-y-5">
-          {(!environmentLocked || projectOptions.length > 1) && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {projectOptions.length > 1 && (
-                <div className="space-y-2">
-                  <Label htmlFor={`${prefix}-project`}>Project</Label>
-                  <Select
-                    id={`${prefix}-project`}
-                    searchable
-                    value={projectId || null}
-                    options={projectOptions}
-                    onValueChange={(value) => {
-                      setProjectId(value);
-                      selectEnvironment("");
-                    }}
-                  />
-                </div>
-              )}
-              {!environmentLocked && (
-                <div className="space-y-2">
-                  <Label htmlFor={`${prefix}-environment`}>Environment</Label>
-                  <Select
-                    id={`${prefix}-environment`}
-                    searchable
-                    value={selectedEnvironment?.id ?? (environmentId || null)}
-                    options={environmentOptions}
-                    disabled={!project}
-                    onValueChange={selectEnvironment}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-          {project && !project.environments && (
-            <p className="text-sm text-muted-foreground">
-              Waiting for the Project’s Environment list.
-            </p>
-          )}
-          {project && environmentId === create && !createdEnvironment && (
-            <div className="space-y-3 rounded-lg border border-border p-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="space-y-2 text-sm font-medium">
-                  Environment name
-                  <Input
-                    value={newName}
-                    onChange={(event) => setNewName(event.target.value)}
-                  />
-                </label>
-                <label className="space-y-2 text-sm font-medium">
-                  Environment network pool
-                  <Input
-                    value={newPool}
-                    placeholder="10.42.0.0/24"
-                    onChange={(event) => setNewPool(event.target.value)}
-                  />
-                </label>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!newName.trim() || !newPool.trim() || !!created}
-                onClick={createEnvironment}
-              >
-                {working === "environment"
-                  ? "Submitting…"
-                  : "Create Environment"}
-              </Button>
-            </div>
-          )}
-          {created && (
-            <p className="text-sm">
-              <TaskLink taskId={created.taskId}>
-                Open Environment creation Task
-              </TaskLink>
-            </p>
-          )}
-          {selectedEnvironment && !ready && (
-            <p role="status" className="text-sm text-muted-foreground">
-              Wait until the selected Environment is ready.
-            </p>
-          )}
-          {ready && selectedEnvironment && (
-            <>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor={`${prefix}-service`}>Service</Label>
-                  <Select
-                    id={`${prefix}-service`}
-                    searchable
-                    value={draft.newService ? create : draft.service}
-                    options={[
-                      { value: create, label: "Create a Service…" },
-                      ...selectedEnvironment.services.map((service) => ({
-                        value: service.name,
-                        label: service.name,
-                      })),
-                    ]}
-                    onValueChange={(value) => {
-                      const existing = selectedEnvironment.services.find(
-                        (service) => service.name === value,
-                      );
-                      updateDraft({
-                        newService: value === create,
-                        service: existing?.name ?? "",
-                        image: existing?.image ?? "",
-                        entries: [],
-                        volumes: [],
-                        migration: undefined,
-                        attachments: [],
-                      });
-                    }}
-                  />
-                </div>
-                {draft.newService && (
-                  <label className="space-y-2 text-sm font-medium">
-                    Service name
-                    <Input
-                      value={draft.service}
-                      onChange={(event) =>
-                        updateDraft({ service: event.target.value })
-                      }
-                      required
-                    />
-                  </label>
-                )}
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor={`${prefix}-image`}>OCI image</Label>
-                <div className="flex flex-wrap gap-2">
-                  <Input
-                    id={`${prefix}-image`}
-                    className="min-w-48 flex-1"
-                    value={draft.image}
-                    placeholder="registry.example.com/team/web:1.0.0"
-                    onChange={(event) =>
-                      updateDraft({ image: event.target.value })
-                    }
-                    required
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={!draft.image.trim() || !!applicableFetch}
-                    onClick={fetchImage}
-                  >
-                    {working === "fetch" ? "Submitting…" : "Fetch image"}
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Fetch the image first if it is not already present on the
-                  Host.
-                </p>
-                {applicableFetch && (
-                  <TaskLink taskId={applicableFetch.taskId}>
-                    Open image Fetch Task
-                  </TaskLink>
-                )}
-              </div>
-              <FirstDeploymentServiceConfiguration
-                draft={draft}
-                environment={selectedEnvironment}
-                secretOptions={project?.secretOptions}
-                onChange={updateDraft}
-              />
-              <FirstDeploymentStorageMigrations
-                draft={draft}
-                volumes={selectedEnvironment.volumes ?? []}
-                environmentPath={environmentPath}
-                disabled={Boolean(working)}
-                onChange={updateDraft}
-              />
-              {draft.newService && (
-                <FirstDeploymentAttachments
-                  attachments={draft.attachments ?? []}
-                  options={project?.backingOptions ?? []}
-                  onChange={(attachments) => updateDraft({ attachments })}
-                />
-              )}
-            </>
-          )}
-        </fieldset>
+        <FirstDeploymentFields
+          projects={projects}
+          project={project}
+          projectId={projectId}
+          environmentId={environmentId}
+          environmentLocked={environmentLocked}
+          selectedEnvironment={selectedEnvironment}
+          environmentCreated={Boolean(createdEnvironment)}
+          createdTaskId={created?.taskId}
+          environmentPath={environmentPath}
+          ready={ready}
+          draft={draft}
+          newName={newName}
+          newPool={newPool}
+          fetchTaskId={applicableFetch?.taskId}
+          working={working}
+          locked={Boolean(staging)}
+          selectProject={(value) => {
+            setProjectId(value);
+            selectEnvironment("");
+          }}
+          selectEnvironment={selectEnvironment}
+          setNewName={setNewName}
+          setNewPool={setNewPool}
+          updateDraft={updateDraft}
+          createEnvironment={createEnvironment}
+          fetchImage={fetchImage}
+        />
         {error && (
           <p role="alert" className={errorClass}>
             {error}
@@ -514,8 +434,18 @@ export function FirstDeploymentWizard({
         {prepared && (
           <div className="space-y-3 rounded-lg border border-border p-4">
             <h3 className="text-sm font-medium">
-              Review Blueprint and exposure
+              {prepared.staging
+                ? "Review configuration to save"
+                : "Review Blueprint and exposure"}
             </h3>
+            {prepared.staging && (
+              <p className="text-sm text-muted-foreground">
+                Save the encrypted Environment secrets for{" "}
+                {prepared.staging.serviceName}. This step saves desired
+                configuration without deploying the Service. Review the updated
+                Blueprint afterward.
+              </p>
+            )}
             <p className="text-sm text-muted-foreground">
               Existing public Routes stay as configured. This deployment adds no
               public listener or Route.
@@ -541,6 +471,19 @@ export function FirstDeploymentWizard({
             </details>
           </div>
         )}
+        {!!staging?.secrets.some(({ taskId }) => taskId) && (
+          <ul className="space-y-1 text-sm">
+            {staging.secrets.flatMap(({ name, taskId }) =>
+              taskId
+                ? [
+                    <li key={taskId}>
+                      <TaskLink taskId={taskId}>Save {name}</TaskLink>
+                    </li>,
+                  ]
+                : [],
+            )}
+          </ul>
+        )}
         {taskId && (
           <p role="status" className="text-sm">
             Deployment accepted.{" "}
@@ -556,12 +499,32 @@ export function FirstDeploymentWizard({
               !draft.service.trim() ||
               !draft.image.trim() ||
               !!working ||
-              !!taskId
+              !!taskId ||
+              (!!staging && !stageSubmitted)
             }
           >
-            {working === "review" ? "Validating…" : "Review deployment"}
+            {working === "review"
+              ? "Validating…"
+              : staging
+                ? "Review deployment"
+                : draft.entries.some(({ source }) => source === "new_secret")
+                  ? "Review configuration"
+                  : "Review deployment"}
           </Button>
-          {prepared && (
+          {(prepared?.staging || (staging && !stageSubmitted)) && (
+            <Button
+              type="button"
+              disabled={!!working || !ready}
+              onClick={saveConfiguration}
+            >
+              {working === "stage"
+                ? "Saving…"
+                : staging
+                  ? "Continue saving"
+                  : "Save configuration"}
+            </Button>
+          )}
+          {prepared && !prepared.staging && (
             <Button
               type="button"
               disabled={!!working || !ready}

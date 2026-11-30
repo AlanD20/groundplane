@@ -9,6 +9,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/dnsrecords"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentfence"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/networkreservations"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/scriptsourceevidence"
@@ -146,6 +147,14 @@ func (repository *ServiceRepository) prepareBlueprintServiceRemovalState(
 			Key:  deletions.TombstoneKey(string(deletions.DeletionTargetService), input.ServiceID),
 		},
 	)
+	mutations, err := gitgroupauthority.AppendMutations(
+		receipt.Mutations,
+		gitgroupauthority.Environment(input.Scope.EnvironmentID),
+	)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	receipt.Mutations = mutations
 	keep = true
 	return receipt, nil
 }

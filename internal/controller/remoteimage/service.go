@@ -30,13 +30,14 @@ type Registry interface {
 }
 
 type Service struct {
-	reader    hostbindings.Reader
-	placement *hostplacement.Resolver
-	queue     *workqueue.Repository
-	submitter *acceptedaction.Submitter
-	registry  Registry
-	intents   *intent.Coordinator
-	replays   *etcd.IdempotencyRepository
+	reader     hostbindings.Reader
+	placement  *hostplacement.Resolver
+	queue      *workqueue.Repository
+	submitter  *acceptedaction.Submitter
+	registry   Registry
+	intents    *intent.Coordinator
+	replays    *etcd.IdempotencyRepository
+	managedGit *ManagedGitDependencies
 }
 
 func New(reader hostbindings.Reader, queue *workqueue.Repository, submitter *acceptedaction.Submitter,
@@ -128,6 +129,13 @@ func (service *Service) Fetch(ctx context.Context, hostID, requested, key string
 type acceptedFetch struct {
 	Executor workexecution.Identity `json:"executor"`
 	Image    string                 `json:"image"`
+	Git      *acceptedGitFetch      `json:"git,omitempty"`
+}
+
+type acceptedGitFetch struct {
+	ServiceID        string `json:"service_id"`
+	RequestID        string `json:"request_id"`
+	ServingReleaseID string `json:"serving_release_id"`
 }
 
 func (service *Service) AcceptedPreparation() taskdependencies.Registration {
@@ -142,24 +150,26 @@ func (service *Service) prepare(ctx context.Context, snapshot workqueue.TaskSnap
 		task.TargetName != request.Image {
 		return taskdependencies.Prepared{}, conflict()
 	}
-	selected, err := service.placement.ResolveRemote(ctx, task.TargetID, revision, workexecution.RemoteImage)
+	selected, err := service.resolveAccepted(ctx, task, request, revision)
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
 	if selected.Identity != request.Executor {
 		return taskdependencies.Prepared{}, conflict()
 	}
-	plan, err := service.registry.ResolvePublicImage(ctx, request.Image, selected.Platform.Architecture)
+	plan, git, err := service.resolveAcceptedImage(ctx, task, request, selected.Platform.Architecture)
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
 	if plan.Requested != request.Image || plan.Architecture != selected.Platform.Architecture {
 		return taskdependencies.Prepared{}, conflict()
 	}
-	change, err := remoteimages.PreparePlan(
-		remoteimages.Plan{TaskID: task.ID, Executor: selected.Identity, Image: plan},
-	)
+	record := remoteimages.Plan{TaskID: task.ID, Executor: selected.Identity, Image: plan, Git: git}
+	change, err := remoteimages.PreparePlan(record)
 	if err != nil {
+		return taskdependencies.Prepared{}, err
+	}
+	if err := prepareGitAssociation(record, &change); err != nil {
 		return taskdependencies.Prepared{}, err
 	}
 	change.Conditions = append(change.Conditions, selected.Conditions...)
@@ -181,6 +191,31 @@ func (service *Service) prepare(ctx context.Context, snapshot workqueue.TaskSnap
 		CreatedAt: at, UpdatedAt: at, Deadline: acceptedaction.ExecutionDeadline(prepared, at, timeout),
 	}
 	return taskdependencies.Prepared{Task: prepared, Graph: []workexecution.Item{item}, Authority: change}, nil
+}
+
+func (service *Service) resolveAccepted(ctx context.Context, task workexecution.Task,
+	request acceptedFetch, revision int64,
+) (hostplacement.Snapshot, error) {
+	if request.Git == nil {
+		if task.Scope != (workexecution.Scope{}) {
+			return hostplacement.Snapshot{}, conflict()
+		}
+		return service.placement.ResolveRemote(ctx, task.TargetID, revision, workexecution.RemoteImage)
+	}
+	return service.resolveGit(ctx, GitFetchInput{
+		Scope: task.Scope, TaskID: task.ID, ServiceID: request.Git.ServiceID, RequestID: request.Git.RequestID,
+		ServingReleaseID: request.Git.ServingReleaseID, HostID: task.TargetID, Image: request.Image,
+	}, revision)
+}
+
+func (service *Service) resolveAcceptedImage(ctx context.Context, task workexecution.Task,
+	request acceptedFetch, architecture string,
+) (imagefetch.Plan, *remoteimages.GitAuthority, error) {
+	if request.Git != nil {
+		return gitFetchPlan(ctx, service.managedGit, task, *request.Git, architecture)
+	}
+	plan, err := service.registry.ResolvePublicImage(ctx, request.Image, architecture)
+	return plan, nil, err
 }
 
 func conflict() error {

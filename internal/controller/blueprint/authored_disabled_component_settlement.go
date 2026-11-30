@@ -11,14 +11,16 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/componentplanning"
 	componentrecord "github.com/AlanD20/groundplane/internal/infra/etcd/components"
 	projectionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
 type disabledComponentPreparation struct {
-	Selection etcd.BlueprintDisabledComponentSelection
-	Proxy     *componentplanning.ProxyServicePreflight
-	Sources   workqueue.Change
+	Selection   etcd.BlueprintDisabledComponentSelection
+	Proxy       *componentplanning.ProxyServicePreflight
+	Sources     workqueue.Change
+	RouterGuard keyvalue.Condition
 }
 
 // Preparation returns metadata and source-retention writes, not an independent
@@ -53,6 +55,15 @@ func (service *Service) prepareDisabledComponentSelection(
 	if !unit.Removal && spec.Enabled {
 		return nil, nil
 	}
+	var routerGuard keyvalue.Condition
+	if capability == core.ComponentCapabilityHTTPRouter {
+		routerGuard, err = service.repository.RequireBlueprintRouterUnclaimed(
+			ctx, snapshot.EnvironmentID, snapshot.ReadRevision,
+		)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if !authoredDisabledComponentAcknowledged(snapshot, *current) {
 		return nil, nil
 	}
@@ -86,7 +97,7 @@ func (service *Service) prepareDisabledComponentSelection(
 	if !identityFound {
 		return nil, errs.New(errs.KindStateConflict, "Blueprint Component identity changed")
 	}
-	result := &disabledComponentPreparation{Selection: selection}
+	result := &disabledComponentPreparation{Selection: selection, RouterGuard: routerGuard}
 	if record.Desired.Kind != spec.Implementation {
 		result.Selection.ProxyAuthority, err = service.prepareDisabledProxyServiceCapture(
 			ctx,

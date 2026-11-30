@@ -5,6 +5,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/infra/etcd/componentplanning"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/publicingress"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/runtimeconfiguration"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 )
@@ -18,6 +19,15 @@ func (repository *InputRepository) AdmissionConditions(
 	_, capture, guards, err := repository.Load(ctx, view)
 	if err != nil {
 		return nil, err
+	}
+	if capture.Current.Desired.Kind.IsEnvironmentProxy() || capture.Candidate.Desired.Kind.IsEnvironmentProxy() {
+		guard, err := publicingress.RequireEnvironmentRouterUnclaimed(
+			ctx, repository.store, view.Task.Task.Scope.EnvironmentID, view.ReadRevision,
+		)
+		if err != nil {
+			return nil, err
+		}
+		guards = append(guards, guard)
 	}
 	key := componentplanning.RuntimeKey(view.Item.Item.TargetID)
 	read, err := repository.read(ctx, []string{key}, view.ReadRevision)

@@ -38,11 +38,11 @@ func (repository *RunnerRepository) PrepareUnstartedRunnerCreation(ctx context.C
 		return workqueue.Change{}, err
 	}
 	id := record.Desired.ID
-	return workqueue.Change{Conditions: []keyvalue.Condition{
+	return runnerAuthorityChange(workqueue.Change{Conditions: []keyvalue.Condition{
 		{Key: runnerwork.InputKey(item.ID), ModRevision: input.Revision},
 		{Key: runners.RunnerKey(id), ModRevision: current.Revision},
 		{Key: runners.RunnerLifecycleKey(id), ModRevision: record.LifecycleRevision},
 		{Key: runners.RunnerRuntimeOwnershipKey(id)}, {Key: runnerwork.AppliedKey(id)},
 		{Key: deletions.TombstoneKey(string(deletions.DeletionTargetRunner), id)},
-	}, Mutations: []keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: runners.RunnerLifecycleKey(id), Value: value}}}, nil
+	}, Mutations: []keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: runners.RunnerLifecycleKey(id), Value: value}}}, record.Desired.TenantID)
 }

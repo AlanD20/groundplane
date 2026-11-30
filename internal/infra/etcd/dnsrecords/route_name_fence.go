@@ -101,36 +101,44 @@ func (reader *Reader) PrepareAuthoredRouteNamePublication(
 	ctx context.Context,
 	input environmentprojection.EnvironmentDesiredInput,
 	revision int64,
-) ([]keyvalue.Condition, []keyvalue.Mutation, error) {
-	ingressConditions, err := reader.protectIngressAuthoredRoutes(ctx, input, revision)
+) (conditions []keyvalue.Condition, mutations []keyvalue.Mutation, resultErr error) {
+	ingressConditions, tunnelMutations, err := reader.protectIngressAuthoredRoutes(ctx, input, revision)
 	if err != nil {
 		return nil, nil, err
 	}
+	mutations = tunnelMutations
+	defer func() {
+		if resultErr != nil {
+			keyvalue.ClearMutationValues(mutations)
+		}
+	}()
 	names := authoredRouteNames(input.Input.Routes)
-	conditions, err := reader.RequireHostnamesUnclaimed(ctx, names, revision)
+	conditions, err = reader.RequireHostnamesUnclaimed(ctx, names, revision)
 	if err != nil {
 		return nil, nil, err
 	}
 	conditions = append(conditions, ingressConditions...)
-	generationConditions, mutations, err := reader.prepareRouteNameSet(ctx, input.EnvironmentID, names, revision)
+	generationConditions, routeMutations, err := reader.prepareRouteNameSet(ctx, input.EnvironmentID, names, revision)
 	if err != nil {
 		return nil, nil, err
 	}
+	mutations = append(mutations, routeMutations...)
 	conditions = append(conditions, generationConditions...)
-	if len(mutations) == 0 {
+	if len(routeMutations) == 0 {
 		previous, _, err := blueprints.ReadCurrentDesiredInput(ctx, reader.store, input.EnvironmentID, revision)
 		if err != nil {
 			return nil, nil, err
 		}
 		if !maps.Equal(previous.Record.Input.DNS, input.Input.DNS) {
-			generationConditions, mutations, err = reader.prepareNameGeneration(ctx, revision)
+			generationConditions, routeMutations, err = reader.prepareNameGeneration(ctx, revision)
 			if err != nil {
 				return nil, nil, err
 			}
 			conditions = append(conditions, generationConditions...)
+			mutations = append(mutations, routeMutations...)
 		}
 	}
-	if len(mutations) == 0 {
+	if len(routeMutations) == 0 {
 		zoneConditions, zoneMutations, err := reader.prepareZoneDNSGeneration(
 			ctx,
 			input.EnvironmentID,
@@ -141,9 +149,10 @@ func (reader *Reader) PrepareAuthoredRouteNamePublication(
 			return nil, nil, err
 		}
 		conditions = append(conditions, zoneConditions...)
-		mutations = zoneMutations
+		mutations = append(mutations, zoneMutations...)
 	}
-	return conditions, mutations, nil
+	conditions, err = uniqueConditions(conditions)
+	return conditions, mutations, err
 }
 
 func (reader *Reader) prepareZoneDNSGeneration(

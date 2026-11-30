@@ -126,6 +126,7 @@ type entryDesiredMutationRequest struct {
 	desired       core.EnvEntry
 	locator       idempotencyrecord.IdempotencyLocator
 	evidence      entryDesiredEvidence
+	bindings      etcd.EntryMutationBindings
 }
 
 func (service *entryDesiredMutationService) prepareEntryMutation(
@@ -150,11 +151,6 @@ func (service *entryDesiredMutationService) prepareEntryMutation(
 			"Environment is not ready for Entry mutation",
 		)
 	}
-	if request.action != entryDesiredMutationRemove {
-		if err := service.validateExposure(ctx, request.environmentID, request.desired.Exposure); err != nil {
-			return taskdependencies.Prepared{}, err
-		}
-	}
 	if err := service.repository.InitializeEnvironmentDesiredState(ctx, request.environmentID, request.locator, request.evidence.durable, request.at); err != nil {
 		return taskdependencies.Prepared{}, err
 	}
@@ -168,6 +164,12 @@ func (service *entryDesiredMutationService) prepareEntryMutation(
 	}
 	if source.Desired.Revision != head.Revision || source.Desired.Record.RevisionID != head.Record.RevisionID {
 		return taskdependencies.Prepared{}, errs.New(errs.KindStateConflict, "Entry desired source changed")
+	}
+	if request.action != entryDesiredMutationRemove {
+		request.desired.Exposure, err = etcd.ResolveEntryMutationExposureFrom(source.Owned, request.bindings)
+		if err != nil {
+			return taskdependencies.Prepared{}, err
+		}
 	}
 	if request.action != entryDesiredMutationRemove || source.Runtime == nil {
 		return service.prepareEntryDefinition(ctx, request, source, project, environment)

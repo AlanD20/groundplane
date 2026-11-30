@@ -56,21 +56,49 @@ request policy; a template cannot grant access absent from GP's Routes.
 
 Host public ingress is opt-in and requires installed qualification before
 production use. It publishes selected public Routes on explicitly approved
-host addresses on TCP ports 80 and 443. Caddy terminates HTTPS and reaches
-the verified local Service proxies through a dedicated private relay.
+host addresses on TCP ports 80 and 443. The Host's Caddy listener terminates
+HTTPS and sends traffic through a dedicated private relay. It uses the
+Environment's acknowledged managed Caddy or Envoy router when configured,
+and the stable Service proxies otherwise.
 
 From **Platform → Host → Public ingress**, choose the addresses and Routes,
-run preflight, then Apply the reviewed configuration. Resolve each approved
-hostname to the selected addresses and allow inbound HTTP and HTTPS for
-certificate issuance and serving. The Task reports the result of activation.
+then run **Preflight**. **Controller DNS** shows how the Controller's resolver
+sees each checked hostname. For a Host behind NAT, compare the public records
+with the external addresses that forward to the Host.
+
+**Controller TCP** tests ports 80 and 443 on already active public bind
+addresses. A failure can come from the listener, routing or firewall rules.
+For a new listener or a Host behind NAT, test both ports from outside the Host
+after Apply. A successful Controller check only confirms its own network path.
+
+Apply the reviewed configuration and follow the activation Task. Groundplane
+checks the Host's listeners, trusted TLS and origin transport. From outside
+the Host, verify public DNS, inbound HTTP for certificate issuance, and HTTPS
+for serving. DNS observations in Preflight are advisory.
 If a route changes after review, review the new candidate before applying it.
 Serving application traffic is independent of the Controller and Agent
 connection once the configuration is active.
 
-The Controller and Agent require matching local public-ingress companion
-settings, a dedicated Docker bridge and pinned Caddy and relay images.
-An active hostname belongs to one Environment. Route changes that would
-invalidate an active claim require withdrawing that publication first.
+For a Host that shares the Controller machine, configure matching
+public-ingress companion settings on the Controller and Agent. For an
+enrolled remote Host, configure the listener on its Agent and approve that
+Host in the Controller's `controller.yaml.remote-public-ingress.yaml`
+companion. The approval records the Host ID, allowed bind addresses, dedicated
+Docker bridge, pinned Caddy and relay images, and private relay gateway and
+edge addresses. The relay key stays on the Agent host. After the Controller
+and Agent load the companions, Review and Apply verify the active enrollment,
+current Agent process and exact approved policy. A remote listener can publish
+Routes for eligible routers and Service proxies on its own Host.
+
+An active hostname belongs to one Environment. For a hostname served through
+an Environment router, select every Route on that hostname. Groundplane checks
+the router's running configuration and accepts the managed Caddy template or
+managed Envoy configuration. Withdraw the Host publication before changing
+its Routes or router policy. Releases that leave that policy and its Routes
+unchanged can deploy while the publication serves.
+Withdraw pending and active Host publications before deleting an Environment
+or a Project or Tenant that contains it. If review reports that the selection
+exceeds the atomic admission limit, select fewer Routes across Environments.
 Review of an empty Route list withdraws all hostnames while retaining the
 listener. The operator API, Console, registry and backing ports remain
 outside this publication.
@@ -88,6 +116,11 @@ fill it before enabling. After changing its value, apply the Tunnel configuratio
 to capture the new generation. Already accepted work keeps its captured value.
 The operator still configures provider DNS,
 public hostnames, ingress and origin policy. Tunnel is not an HTTP router.
+
+In **Proxy & tunnel**, use **Public hostnames** to record the Tunnel's exact
+public names. Choose **Declare no hostnames** when it serves none. An undeclared
+inventory means Groundplane has no list to compare with direct Host ingress.
+Keep the declaration in step with changes you make in Cloudflare.
 
 CLI `component enable` and `component config --file` accept the same credential
 selection as the Console. For an Environment Entry, the Tunnel configuration

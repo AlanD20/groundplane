@@ -38,14 +38,20 @@ type Inputs struct {
 
 func NewInputs(queue *workqueue.Repository, registrations []InputRegistration) (*Inputs, error) {
 	if queue == nil || len(registrations) == 0 {
-		return nil, errs.New(errs.KindInternal, "input preparation requires storage and operation owners")
+		return nil, errs.New(
+			errs.KindInternal,
+			"input preparation requires storage and operation owners",
+		)
 	}
 	owners := make(map[inputKind]InputOwner, len(registrations))
 	for _, registration := range registrations {
 		key := inputKind{registration.Action, registration.Operation}
 		if !workexecution.ValidAction(key.action) || !workexecution.ValidOperation(key.operation) ||
 			registration.Owner == nil || owners[key] != nil {
-			return nil, errs.New(errs.KindInternal, "input preparation owner is invalid or duplicated")
+			return nil, errs.New(
+				errs.KindInternal,
+				"input preparation owner is invalid or duplicated",
+			)
 		}
 		owners[key] = registration.Owner
 	}
@@ -73,11 +79,12 @@ func (inputs *Inputs) Advance(ctx context.Context, entry workqueue.QueueEntry) e
 	expired := !at.Before(task.Deadline) || !at.Before(item.Deadline)
 	retirement := workexecution.IsMoveRetirement(task, item)
 	discard := workexecution.IsMoveDiscard(task, item)
+	gitCompensation := workexecution.IsGitCompensation(task, item)
 	if expired && workexecution.MoveDiscardGranted(task, item) {
-		_, err := renewMoveWindow(ctx, inputs.queue, view, at)
+		_, err := renewCompensationWindow(ctx, inputs.queue, view, at)
 		return err
 	}
-	if !discard && !retirement && (task.Stop != nil || expired) {
+	if !discard && !retirement && !gitCompensation && (task.Stop != nil || expired) {
 		change, err := workqueue.PrepareInputSettlement(view, at)
 		if err != nil {
 			return err
@@ -91,7 +98,10 @@ func (inputs *Inputs) Advance(ctx context.Context, entry workqueue.QueueEntry) e
 	}
 	owner := inputs.owners[inputKind{task.Action, item.Operation}]
 	if owner == nil {
-		return errs.New(errs.KindStateConflict, "waiting work has no registered input preparation owner")
+		return errs.New(
+			errs.KindStateConflict,
+			"waiting work has no registered input preparation owner",
+		)
 	}
 	retirementWaiver := false
 	for _, id := range item.Dependencies {
@@ -121,14 +131,14 @@ func (inputs *Inputs) Advance(ctx context.Context, entry workqueue.QueueEntry) e
 		}
 	}
 	if retirement && expired && !retirementWaiver {
-		_, err := renewMoveWindow(ctx, inputs.queue, view, at)
+		_, err := renewCompensationWindow(ctx, inputs.queue, view, at)
 		return err
 	}
 	deadline := task.Deadline
 	if item.Deadline.Before(deadline) {
 		deadline = item.Deadline
 	}
-	if expired && (discard || retirementWaiver) {
+	if expired && (discard || retirementWaiver || gitCompensation) {
 		// After the forward window, these owners can still prove restored
 		// authority and either waive retirement or seal discard input.
 		deadline = at.Add(10 * time.Second)
@@ -136,7 +146,8 @@ func (inputs *Inputs) Advance(ctx context.Context, entry workqueue.QueueEntry) e
 	bounded, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	prepareErr := owner.Prepare(bounded, task.ID, item.ID)
-	if !retirement && !discard && errors.Is(prepareErr, errs.New(errs.KindRouterConfigurationInvalid, "")) {
+	if !retirement && !discard && !gitCompensation &&
+		errors.Is(prepareErr, errs.New(errs.KindRouterConfigurationInvalid, "")) {
 		return inputs.rejectInvalidRouterConfiguration(ctx, task.ID, item.ID, prepareErr)
 	}
 	if prepareErr == nil && item.Wait.Code == "" {
@@ -179,7 +190,11 @@ func (inputs *Inputs) rejectInvalidRouterConfiguration(
 	return err
 }
 
-func (inputs *Inputs) recordDiagnostic(ctx context.Context, taskID, workID string, preparation error) error {
+func (inputs *Inputs) recordDiagnostic(
+	ctx context.Context,
+	taskID, workID string,
+	preparation error,
+) error {
 	view, err := inputs.queue.ReadWork(ctx, taskID, workID, 0)
 	if err != nil {
 		return err

@@ -134,6 +134,10 @@ func taskChange(snapshot TaskSnapshot, next workexecution.Task) (Change, error) 
 	if grant := snapshot.Task.MoveCutover; grant != nil && (next.MoveCutover == nil || *next.MoveCutover != *grant) {
 		return Change{}, invalid("Move cutover start authority is immutable")
 	}
+	if grant := snapshot.Task.GitRefreshCutover; grant != nil &&
+		(next.GitRefreshCutover == nil || *next.GitRefreshCutover != *grant) {
+		return Change{}, invalid("Git ingress cutover start authority is immutable")
+	}
 	value, err := EncodeTask(next)
 	if err != nil {
 		return Change{}, err

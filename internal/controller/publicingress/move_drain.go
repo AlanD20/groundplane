@@ -37,13 +37,14 @@ func (service *Service) ObserveMoveIncumbent(ctx context.Context, state storage.
 	environmentID, releaseID string,
 ) ([16]byte, error) {
 	var empty [16]byte
+	serving := state.ServingPrivateEdge()
 	if service.moveObserver == nil || state.Revision <= 0 || state.Pending != nil || state.Active == nil ||
 		state.Applied == nil ||
-		state.Applied.PrivateEdge == nil {
+		serving == nil {
 		return empty, conflict("Move requires a live settled private edge")
 	}
 	active := ingressexecution.Receipt(*state.Active)
-	for _, binding := range state.Applied.PrivateEdge.Manifest.Publications {
+	for _, binding := range serving.Manifest.Publications {
 		if binding.Capture == active && binding.Origin.Serving &&
 			binding.Origin.ReleaseID == releaseID &&
 			slices.Contains(

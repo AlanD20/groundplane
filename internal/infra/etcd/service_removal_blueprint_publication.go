@@ -2,11 +2,13 @@ package etcd
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/dnsrecords"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentfence"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/scriptsourceevidence"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/serviceremovalwork"
@@ -33,6 +35,13 @@ func (repository *ServiceRepository) PrepareBlueprintServiceRemoval(
 	if !at.Before(view.Task.Task.Deadline) || !at.Before(view.Item.Item.Deadline) {
 		return errs.New(errs.KindStateConflict, "Blueprint removal input preparation deadline expired")
 	}
+	reservation, err := queue.EnvironmentWriteCondition(ctx, view)
+	if errors.Is(err, errs.New(errs.KindResourceInUse, "")) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
 	capture, err := repository.captureBlueprintServiceRemoval(ctx, view)
 	if err != nil {
 		return err
@@ -50,7 +59,7 @@ func (repository *ServiceRepository) PrepareBlueprintServiceRemoval(
 		keyvalue.ClearValues(result.FailureReads)
 		return err
 	}
-	guards := append(capture.guards,
+	guards := append(capture.guards, reservation,
 		keyvalue.Condition{Key: workqueue.TaskKey(taskID), ModRevision: view.Task.Revision},
 		keyvalue.Condition{Key: workqueue.ItemKey(workID), ModRevision: view.Item.Revision},
 		keyvalue.Condition{Key: serviceremovalwork.InputKey(workID)})
@@ -125,12 +134,19 @@ func (repository *ServiceRepository) PrepareBlueprintServiceRemoval(
 		return err
 	}
 	defer clear(epoch.Value)
+	mutations, err := gitgroupauthority.AppendMutations(
+		[]keyvalue.Mutation{epoch}, gitgroupauthority.Environment(capture.input.Scope.EnvironmentID),
+	)
+	if err != nil {
+		return err
+	}
+	defer keyvalue.ClearMutationValues(mutations)
 	result, err := queue.Commit(
 		ctx,
 		ready,
 		resource,
 		pins,
-		workqueue.Change{Conditions: guards, Mutations: []keyvalue.Mutation{epoch}},
+		workqueue.Change{Conditions: guards, Mutations: mutations},
 	)
 	keyvalue.ClearValues(result.FailureReads)
 	if err != nil {

@@ -32,6 +32,26 @@ func (repository *HierarchyRepository) PrepareEnvironmentCreation(
 	components []componentrecord.Record,
 	input environmentprovision.Input,
 ) (workqueue.Change, error) {
+	guard, err := networkreservations.NewPlanner(repository.store).GuardOrdinaryEnvironmentPool(
+		ctx, record.ID, record.NetworkPool, poolRegistry.ReadRevision,
+	)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	return repository.prepareEnvironmentCreation(ctx, volumeRoot, project, poolRegistry, record, components, input,
+		workqueue.Change{Conditions: []etcdstore.Condition{guard}})
+}
+
+func (repository *HierarchyRepository) prepareEnvironmentCreation(
+	ctx context.Context,
+	volumeRoot string,
+	project etcdstore.Versioned[hierarchyrecord.ProjectRecord],
+	poolRegistry etcdstore.Versioned[networkreservations.EnvironmentPoolRegistry],
+	record hierarchyrecord.EnvironmentRecord,
+	components []componentrecord.Record,
+	input environmentprovision.Input,
+	poolAuthority workqueue.Change,
+) (workqueue.Change, error) {
 	if err := etcdstore.ValidateContext(ctx); err != nil {
 		return workqueue.Change{}, err
 	}
@@ -182,6 +202,7 @@ func (repository *HierarchyRepository) PrepareEnvironmentCreation(
 		{Type: etcdstore.MutationPut, Key: coordinationKey, Value: coordinationValue},
 		{Type: etcdstore.MutationPut, Key: scriptSetKey, Value: scriptSetValue},
 	}
+	mutations = append(mutations, poolAuthority.Mutations...)
 	for index, component := range components {
 		mutations = append(
 			mutations,
@@ -215,6 +236,22 @@ func (repository *HierarchyRepository) PrepareEnvironmentCreation(
 	}
 	conditions = append(conditions, etcdstore.Condition{Key: environmentprovision.InputKey(input.WorkItemID)})
 	conditions = append(conditions, host.Conditions...)
+	for _, guard := range poolAuthority.Conditions {
+		found := false
+		for _, condition := range conditions {
+			if condition.Key != guard.Key {
+				continue
+			}
+			if condition != guard {
+				return workqueue.Change{}, errs.New(errs.KindStateConflict, "Environment creation authority changed")
+			}
+			found = true
+			break
+		}
+		if !found {
+			conditions = append(conditions, guard)
+		}
+	}
 	mutations = append(
 		mutations,
 		etcdstore.Mutation{

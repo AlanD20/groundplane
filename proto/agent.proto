@@ -105,6 +105,8 @@ message WorkStartAck {
   // Highest durable operation/hook checkpoint at this Start read. A saved
   // Start without checkpoints cannot have granted a Release host effect.
   uint64 checkpoint_sequence = 4;
+  // Only a newly committed native prune Recovery may carry this write grant.
+  RestoredPrivateEdgePruneCompletionGrant restored_private_edge_prune_completion = 5;
 }
 
 // Captured Environment cleanup under one hierarchy-removal work item. No child
@@ -363,6 +365,26 @@ message PublicIngressAssignment {
   bytes configuration = 7;
   PublicIngressReceipt predecessor = 8;
   PrivateEdgeUpdate private_edge = 9;
+  // Exclusive with ordinary Caddy plan fields and remote authority.
+  RestoredPrivateEdgePruneAssignment restored_private_edge_prune = 10;
+  PublicIngressRemoteAuthority remote = 11;
+}
+
+message PublicIngressRemoteAuthority {
+  uint64 executor_generation = 1;
+  bytes process_generation = 2;
+  ObservePublicIngress request = 3;
+  PublicIngressObservation expected = 4;
+}
+
+message RestoredPrivateEdgePruneAssignment {
+  // Canonical, bounded RestoredPrivateEdgePrunePlan. Its SHA-256 is the Work input.
+  bytes canonical_plan = 1;
+}
+
+message RestoredPrivateEdgePruneCompletionGrant {
+  // Bounded canonical terminal native Recovery that observed the staged plan.
+  bytes witness_attempt = 1;
 }
 
 enum PublicIngressOutcome {
@@ -370,6 +392,8 @@ enum PublicIngressOutcome {
   PUBLIC_INGRESS_OUTCOME_APPLIED = 1;
   PUBLIC_INGRESS_OUTCOME_RESTORED = 2;
   PUBLIC_INGRESS_OUTCOME_UNCERTAIN = 3;
+  PUBLIC_INGRESS_OUTCOME_RESTORED_PRIVATE_EDGE_PRUNED = 4;
+  PUBLIC_INGRESS_OUTCOME_RESTORED_PRIVATE_EDGE_STAGED = 5;
 }
 
 // A present empty observation witnesses absence of the private edge manifest.
@@ -383,6 +407,20 @@ message PublicIngressResultRequest {
   PublicIngressOutcome outcome = 2;
   PublicIngressReceipt receipt = 3;
   PrivateEdgeObservation private_edge = 4;
+}
+
+enum PublicIngressFailureStage {
+  PUBLIC_INGRESS_FAILURE_STAGE_UNSPECIFIED = 0;
+  PUBLIC_INGRESS_FAILURE_STAGE_LISTENER = 1;
+  PUBLIC_INGRESS_FAILURE_STAGE_TLS = 2;
+  PUBLIC_INGRESS_FAILURE_STAGE_ORIGIN = 3;
+}
+
+// Disposable observation sent on the authenticated stream after a successful
+// native result ACK. The nested result must match the retained attempt.
+message PublicIngressFailureDiagnostic {
+  PublicIngressResultRequest result = 1;
+  PublicIngressFailureStage failure_stage = 2;
 }
 
 message PublicIngressResultAck {
@@ -435,6 +473,12 @@ message RemoteImageAssignment {
   string task_id = 3;
   string plan = 4;
   string plan_sha256 = 5;
+  ManagedGitImageAuthority managed_git = 6;
+}
+
+message ManagedGitImageAuthority {
+  string service_id = 1;
+  string request_id = 2;
 }
 
 message RemoteImageResultRequest {
@@ -769,14 +813,16 @@ message ReleaseRecoveryAssignment {
   ReleaseWorkAssignment work = 1;
   bytes forward_attempt = 2;
   bytes failure = 3;
-  // Separate Group restoration authority after a later member failed. Exactly
-  // one of failure or group_restoration is present; successful source attempts
-  // retain their actual outcome. No generic command or execution plan is sent.
+  // Separate Group restoration authority after a later member failed.
+  // Exactly one of failure, group_restoration or git_restoration is present.
+  // Successful source attempts retain their actual outcome.
   bytes group_restoration = 4;
   // Group Retry also carries the actual failed restoration attempt and its
   // failure receipt. It never replaces the successful source attempt above.
   bytes restoration_interruption = 5;
   WorkReleaseRecoveryDisposition disposition = 6;
+  // Exact native Deploy input and restored edge attempt for Git compensation.
+  bytes git_restoration = 7;
 }
 
 // Canonical bounded Release cursor; its closed schema is owned by the Release
@@ -1258,6 +1304,7 @@ message AgentMessage {
     PublicIngressResultRequest public_ingress_result_request = 116;
     RemoteImageResultRequest remote_image_result_request = 117;
     PrivateOriginResultRequest private_origin_result_request = 118;
+    PublicIngressFailureDiagnostic public_ingress_failure_diagnostic = 119;
   }
 }
 
@@ -1285,6 +1332,7 @@ message Ready {
   bool remote_image_ready = 9; // Agent accepts digest-only public image Fetch
   bool private_origin_ready = 10; // Host has a provisioned destination private origin executor
   PrivateOriginPeer private_origin_peer = 11;
+  bool remote_git_image_ready = 12;
 }
 
 message BuildProvenance {
@@ -1379,6 +1427,7 @@ message DatabaseVersionObservation {
 message ObserveServices {
   string request_id = 1; // raw ULID; correlated with the exact authenticated session
   repeated ServiceObservationTarget targets = 2;
+  ObservePublicIngress public_ingress = 3; // mutually exclusive with targets
 }
 
 message CancelServiceObservation {
@@ -1429,6 +1478,56 @@ enum ServiceProxyObservationState {
 message ServiceObservationResult {
   string request_id = 1;
   repeated ServiceObservationRow observations = 2;
+  PublicIngressObservation public_ingress = 3; // only for the matching Host evidence request
+}
+
+// Read-only Host evidence for public ingress. Destinations are the exact
+// Controller-captured Service proxy sockets and optional managed router.
+message ObservePublicIngress {
+  string host_id = 1;
+  string agent_id = 2;
+  uint64 enrollment_generation = 3;
+  repeated string addresses = 4; // concrete canonical listener addresses
+  repeated PublicIngressObservationRoute routes = 5;
+  string policy_sha256 = 6;
+}
+
+message PublicIngressObservationRoute {
+  string route_id = 1;
+  uint64 executor_generation = 2;
+  repeated string addresses = 3; // canonical acknowledged private proxy sockets
+  ServiceObservationTarget target = 4;
+  uint32 expected_replicas = 5;
+  PublicIngressRouterTarget router = 6; // optional, same Environment and Host
+}
+
+message PublicIngressRouterTarget {
+  string component_id = 1;
+  string managed_service_id = 2;
+  string primary_zone_id = 3;
+  string listener = 4; // exact private HTTP router listener
+  bytes configuration_sha256 = 5;
+  string compose_service = 6; // caddy or envoy
+  string environment_volume_dir = 7; // derived stable-ID volume directory, never file contents
+  string plan_id = 8;
+  uint64 render_generation = 9;
+  string image_reference = 10; // exact OCI child manifest pin
+  bytes image_config_sha256 = 11;
+  string image_architecture = 12; // linux amd64/arm64 only
+  string image_variant = 13;
+  bytes image_index_sha256 = 14;
+}
+
+message PublicIngressObservation {
+  repeated PublicIngressObservationEndpoint endpoints = 1;
+  bool unavailable = 2; // true only without endpoints
+}
+
+message PublicIngressObservationEndpoint {
+  string route_id = 1;
+  string address = 2; // exact router listener, otherwise an acknowledged proxy socket
+  string relay = 3; // private Host relay
+  string proof = 4; // per-route Host HMAC, not the shared key
 }
 
 // Read-only telemetry for exact acknowledged runtime targets. These messages

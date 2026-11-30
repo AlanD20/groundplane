@@ -46,7 +46,12 @@ func PrepareRevocation(
 		return Change{}, invalid("revocation requires unsettled revisioned work")
 	}
 	if workexecution.MoveDiscardGranted(task.Task, item.Item) {
-		return Change{}, invalid("destination discard remains required after stopping a Move before cutover")
+		return Change{}, invalid(
+			"destination discard remains required after stopping a Move before cutover",
+		)
+	}
+	if workexecution.IsGitCompensation(task.Task, item.Item) {
+		return Change{}, invalid("Git compensation requires operation-owned settlement")
 	}
 	if task.Task.Stop != nil {
 		outcome = task.Task.Stop.Outcome
@@ -62,14 +67,19 @@ func PrepareRevocation(
 			return PrepareInputSettlement(view, at)
 		}
 		if outcome != workexecution.Cancelled && outcome != workexecution.Superseded {
-			return Change{}, invalid("unprepared work revocation requires cancellation or supersession")
+			return Change{}, invalid(
+				"unprepared work revocation requires cancellation or supersession",
+			)
 		}
 		reason := "Cancelled before executable input was published"
 		if outcome == workexecution.Superseded {
 			reason = "Superseded before executable input was published"
 		}
-		return prepareInputSettlement(view, InputSettlement{TaskID: task.Task.ID, WorkID: item.Item.ID,
-			Outcome: outcome, Reason: reason, At: at})
+		return prepareInputSettlement(
+			view,
+			InputSettlement{TaskID: task.Task.ID, WorkID: item.Item.ID,
+				Outcome: outcome, Reason: reason, At: at},
+		)
 	}
 	next, err := workexecution.RevokeForward(item.Item, outcome, at)
 	if err != nil {
@@ -81,9 +91,12 @@ func PrepareRevocation(
 	}
 	change := Change{
 		Conditions: []keyvalue.Condition{{Key: ItemKey(next.ID), ModRevision: item.Revision}},
-		Mutations:  []keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: ItemKey(next.ID), Value: value}},
+		Mutations: []keyvalue.Mutation{
+			{Type: keyvalue.MutationPut, Key: ItemKey(next.ID), Value: value},
+		},
 	}
-	if (item.Item.Phase == workexecution.Ready || retryWaiting(item.Item)) && next.Phase == workexecution.Settled {
+	if (item.Item.Phase == workexecution.Ready || retryWaiting(item.Item)) &&
+		next.Phase == workexecution.Settled {
 		change.Mutations = append(
 			change.Mutations,
 			keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: QueueKey(next)},

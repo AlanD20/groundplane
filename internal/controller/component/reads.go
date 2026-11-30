@@ -226,6 +226,7 @@ func projectComponentConfig(component core.Component) *apiTypes.ComponentConfig 
 		return &apiTypes.ComponentConfig{CloudflareTunnel: &apiTypes.CloudflareTunnelComponentConfig{
 			ZoneIDs:  append([]string(nil), config.CloudflareTunnel.ZoneIDs...),
 			SecretID: config.CloudflareTunnel.SecretID, TokenEntry: config.CloudflareTunnel.TokenEntry,
+			PublicHostnames: core.CanonicalTunnelPublicHostnames(config.CloudflareTunnel.PublicHostnames),
 		}}
 	}
 	if config.CoreDNS == nil {

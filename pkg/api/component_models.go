@@ -75,9 +75,10 @@ type EnvoyComponentConfig struct {
 }
 
 type CloudflareTunnelComponentConfig struct {
-	ZoneIDs    []string `json:"zone_ids"`
-	SecretID   string   `json:"secret_id,omitempty"`
-	TokenEntry string   `json:"token_entry,omitempty"`
+	ZoneIDs         []string  `json:"zone_ids"`
+	SecretID        string    `json:"secret_id,omitempty"`
+	TokenEntry      string    `json:"token_entry,omitempty"`
+	PublicHostnames *[]string `json:"public_hostnames,omitempty"`
 }
 
 type CoreDNSComponentConfig struct {
@@ -118,8 +119,9 @@ type EnvoyComponentConfigMutationInput struct {
 }
 
 type CloudflareTunnelComponentConfigMutationInput struct {
-	ZoneIDs    []string                        `json:"zone_ids"`
-	Credential CloudflareTunnelCredentialInput `json:"credential"`
+	ZoneIDs         []string                        `json:"zone_ids"`
+	Credential      CloudflareTunnelCredentialInput `json:"credential"`
+	PublicHostnames *[]string                       `json:"public_hostnames,omitempty"`
 }
 
 type CoreDNSComponentConfigMutationInput struct {

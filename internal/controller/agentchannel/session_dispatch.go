@@ -53,6 +53,7 @@ func (s *Session) invalidateReady() bool {
 	}
 	current.readyReported = false
 	current.lastReady = time.Time{}
+	current.remoteGitImage = remoteGitImageReadiness{}
 	current.capacity = 0
 	return true
 }
@@ -60,6 +61,12 @@ func (s *Session) invalidateReady() bool {
 // RecordReady records the most recent reported free capacity and binary
 // version for this session.
 func (s *Session) RecordReady(at time.Time, capacity int32, version string, source buildversion.BuildProvenance) error {
+	return s.recordReady(at, capacity, version, source, remoteGitImageReadiness{})
+}
+
+func (s *Session) recordReady(at time.Time, capacity int32, version string, source buildversion.BuildProvenance,
+	remoteGitImage remoteGitImageReadiness,
+) error {
 	if err := validateReady(capacity, version); err != nil {
 		return err
 	}
@@ -79,6 +86,7 @@ func (s *Session) RecordReady(at time.Time, capacity int32, version string, sour
 	}
 	current.lastReady = at
 	current.readyReported = true
+	current.remoteGitImage = remoteGitImage
 	current.capacity = capacity
 	current.version = version
 	current.source = source

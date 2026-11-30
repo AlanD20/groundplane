@@ -103,8 +103,12 @@ func moveSourceRoute(state publicingress.State, route core.Route, digest string)
 	if path == "/" {
 		path = "/*"
 	}
+	serving := state.ServingPrivateEdge()
+	if serving == nil {
+		return false
+	}
 	matches := 0
-	for _, binding := range state.Applied.PrivateEdge.Manifest.Publications {
+	for _, binding := range serving.Manifest.Publications {
 		origin := binding.Origin
 		if binding.Capture == state.Move.Source && origin.Serving && origin.ReleaseID == state.Move.SourceReleaseID &&
 			origin.ProxyDigest == digest && origin.Host == route.Host && origin.Path == path &&

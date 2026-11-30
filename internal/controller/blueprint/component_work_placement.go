@@ -34,6 +34,15 @@ func (service *Service) prepareComponentWorkPlacement(ctx context.Context, work 
 	if err != nil {
 		return componentWorkPlacement{}, err
 	}
+	var routerGuard keyvalue.Condition
+	if selected.Capability == core.ComponentCapabilityHTTPRouter {
+		routerGuard, err = service.repository.RequireBlueprintRouterUnclaimed(
+			ctx, snapshot.EnvironmentID, snapshot.ReadRevision,
+		)
+		if err != nil {
+			return componentWorkPlacement{}, err
+		}
+	}
 	source := selected.Source
 	project, err := composerender.LoadNormalizedEnvironmentDesiredProject(
 		ctx,
@@ -105,6 +114,9 @@ func (service *Service) prepareComponentWorkPlacement(ctx context.Context, work 
 	)
 	if err != nil {
 		return componentWorkPlacement{}, err
+	}
+	if routerGuard.Key != "" {
+		change.Conditions = append(change.Conditions, routerGuard)
 	}
 	return componentWorkPlacement{Selection: selected, Candidate: record, Authority: authority,
 		Zones: versions, Services: services, Change: change}, nil

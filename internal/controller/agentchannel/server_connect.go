@@ -79,6 +79,7 @@ func (s *Server) connect(stream agentpb.AgentChannel_ConnectServer, remote *remo
 	}
 	workDelivered := make(map[string]string, agentConcurrency(authorization.Config).Capacity())
 
+	s.advertisePublicIngressDiagnostics(stream)
 	config := proto.Clone(authorization.Config).(*agentpb.AgentConfig)
 	if err := stream.Send(&agentpb.ControllerMessage{
 		Payload: &agentpb.ControllerMessage_ConfigUpdate{
@@ -406,14 +407,12 @@ func (s *Server) connect(stream agentpb.AgentChannel_ConnectServer, remote *remo
 				}
 				reportedReadiness = workdispatch.AgentReadiness{
 					Staging: ready.GetStagingReady(), PublicIngress: ready.GetPublicIngressReady(),
-					RemoteImage: ready.GetRemoteImageReady(),
+					RemoteImage:    ready.GetRemoteImageReady(),
+					RemoteGitImage: remote != nil && ready.GetRemoteImageReady() && ready.GetRemoteGitImageReady(),
 				}
 				originReady, err := s.recordReadyWork(session, authorization.Generation, ready)
 				if err != nil {
 					return taskStoreStatus(err)
-				}
-				if err := session.RecordReady(s.now(), ready.Capacity, ready.Version, source); err != nil {
-					return status.Error(codes.FailedPrecondition, "agent session is not current")
 				}
 				reportedReadiness.PrivateOrigin = originReady
 				currentConfig, err := configuration(stream.Context())
@@ -424,7 +423,13 @@ func (s *Server) connect(stream agentpb.AgentChannel_ConnectServer, remote *remo
 					agentConcurrency(currentConfig).Validate() != nil {
 					return status.Error(codes.Internal, "agent configuration is invalid")
 				}
-				if !proto.Equal(currentConfig, authorization.Config) {
+				configCurrent := proto.Equal(currentConfig, authorization.Config)
+				managedGit := reportedReadiness.RemoteGitImage && configCurrent
+				err = session.recordChannelReady(s.now(), ready, source, managedGit, currentConfig.PullIntervalSeconds)
+				if err != nil {
+					return status.Error(codes.FailedPrecondition, "agent session is not current")
+				}
+				if !configCurrent {
 					// A config replacement drains under the old worker limit. The
 					// Agent applies it only when every reservation has completed,
 					// then advertises fresh capacity before dispatch resumes.
@@ -470,11 +475,8 @@ func (s *Server) connect(stream agentpb.AgentChannel_ConnectServer, remote *remo
 				}
 				continue
 			}
-			if handled, reply, err := s.terminalOperationReport(session, authorization.Generation, result.message); handled {
+			if handled, err := s.respondToTerminalOperation(stream, session, authorization.Generation, result.message); handled {
 				if err != nil {
-					return err
-				}
-				if err := stream.Send(reply); err != nil {
 					return err
 				}
 				continue

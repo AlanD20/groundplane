@@ -49,3 +49,19 @@ func TestDecodeCloudflareTunnelConfigFileAllowsMissingZonesOnlyForExplicitPlacem
 		t.Fatalf("decoded input = %#v", input)
 	}
 }
+
+func TestCloudflareTunnelFileDistinguishesOmittedAndEmptyHostnames(t *testing.T) {
+	const config = `{"implementation":"cloudflare-tunnel","credential":{"mode":"environment","token_entry":"TUNNEL_TOKEN"}`
+	omitted, err := decodeCloudflareTunnelConfigFile(config+"}", true)
+	if err != nil || omitted.CloudflareTunnel.PublicHostnames != nil {
+		t.Fatalf("omitted declaration did not stay omitted: %v", err)
+	}
+	explicit, err := decodeCloudflareTunnelConfigFile(config+`,"public_hostnames":[]}`, true)
+	if err != nil || explicit.CloudflareTunnel.PublicHostnames == nil ||
+		len(*explicit.CloudflareTunnel.PublicHostnames) != 0 {
+		t.Fatalf("explicit empty declaration lost: %v", err)
+	}
+	if _, err := decodeCloudflareTunnelConfigFile(config+`,"public_hostnames":null}`, true); err == nil {
+		t.Fatal("null declaration passed config-file validation")
+	}
+}

@@ -67,6 +67,12 @@ func (repository *HierarchyRepository) PrepareBackingServiceCreation(
 	if err := validateBackingServiceCreation(ctx, creation); err != nil {
 		return workqueue.Change{}, err
 	}
+	previewGuard, err := networkreservations.NewPlanner(repository.store).GuardOrdinaryEnvironmentPool(
+		ctx, creation.Environment.ID, creation.Environment.NetworkPool, creation.PoolRegistry.ReadRevision,
+	)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
 	name, err := repository.store.Get(ctx, hierarchyrecord.ProjectSlugKey(creation.Project))
 	if err != nil {
 		return workqueue.Change{}, err
@@ -237,7 +243,7 @@ func (repository *HierarchyRepository) PrepareBackingServiceCreation(
 	if err != nil {
 		return workqueue.Change{}, err
 	}
-	conditions := backingServiceCreationConditions(creation, publication, creationStageKey)
+	conditions := append(backingServiceCreationConditions(creation, publication, creationStageKey), previewGuard)
 	conditions = append(conditions, identityPublication.conditions...)
 	conditions = append(conditions, creation.Work.Change.Conditions...)
 	conditions = append(conditions, host.Conditions...)

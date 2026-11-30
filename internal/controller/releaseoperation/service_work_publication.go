@@ -60,6 +60,9 @@ func (service *Service) prepareServiceWorkForHost(ctx context.Context, scope rel
 			return taskdependencies.Prepared{}, err
 		}
 	}
+	if predecessor := candidate.gitPredecessor; predecessor != nil && placement.HostID != predecessor.HostID {
+		return taskdependencies.Prepared{}, staleGitPredecessor()
+	}
 	proxy := candidate.planning.Service.Record.Desired
 	proxy.Expose = proxy.ProxyExposures()
 	addresses, err := taskplanning.PrepareServiceProxyAddresses(
@@ -85,6 +88,13 @@ func (service *Service) prepareServiceWorkForHost(ctx context.Context, scope rel
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
+	var predecessorGuards []keyvalue.Condition
+	if predecessor := candidate.gitPredecessor; predecessor != nil {
+		predecessorGuards, err = predecessor.preparationConditions(request)
+		if err != nil {
+			return taskdependencies.Prepared{}, err
+		}
+	}
 	var authority workqueue.Change
 	if remote == nil {
 		authority, err = service.ledger.PrepareDirectReleaseCapture(ctx, task, item, request, rollout, addresses)
@@ -94,6 +104,7 @@ func (service *Service) prepareServiceWorkForHost(ctx context.Context, scope rel
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
+	authority.Conditions = append(authority.Conditions, predecessorGuards...)
 	if candidate.promotionSource != "" {
 		key := releases.ReleasePromotionSourceKey(request.Intent.ID)
 		authority.Conditions = append(authority.Conditions, candidate.promotionGuards...)

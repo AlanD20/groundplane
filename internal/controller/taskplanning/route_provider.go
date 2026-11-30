@@ -32,8 +32,23 @@ type routeProviderStateReader interface {
 // RouteProviderCapture owns immutable router selection and rendering independently
 // of Task scheduling and execution.
 type RouteProviderCapture struct {
-	state   routeProviderStateReader
+	*RouteProviderCatalog
+	state routeProviderStateReader
+}
+
+// RouteProviderCatalog resolves and renders registered HTTP routers from a
+// captured Environment without reading runtime state.
+type RouteProviderCatalog struct {
 	catalog []componentrender.EnvironmentComponentRegistration
+}
+
+func NewRouteProviderCatalog(
+	catalog []componentrender.EnvironmentComponentRegistration,
+) (*RouteProviderCatalog, error) {
+	if err := componentrender.ValidateEnvironmentComponentCatalog(catalog); err != nil {
+		return nil, err
+	}
+	return &RouteProviderCatalog{catalog: componentrender.CloneEnvironmentComponentCatalog(catalog)}, nil
 }
 
 func NewRouteProviderCapture(
@@ -43,16 +58,17 @@ func NewRouteProviderCapture(
 	if state == nil {
 		return nil, errs.New(errs.KindInternal, "Route runtime snapshot reader is required")
 	}
-	if err := componentrender.ValidateEnvironmentComponentCatalog(catalog); err != nil {
+	providers, err := NewRouteProviderCatalog(catalog)
+	if err != nil {
 		return nil, err
 	}
-	return &RouteProviderCapture{state: state, catalog: componentrender.CloneEnvironmentComponentCatalog(catalog)}, nil
+	return &RouteProviderCapture{state: state, RouteProviderCatalog: providers}, nil
 }
 
 // InactiveKinds identifies every registered router implementation, including
 // providers omitted from the current desired projection. Persistence checks
 // their retained runtimes before a metadata-only Route decision is accepted.
-func (resolver *RouteProviderCapture) InactiveKinds(
+func (resolver *RouteProviderCatalog) InactiveKinds(
 	projection projectionrecord.EnvironmentComposeProjection,
 ) ([]core.ComponentKind, error) {
 	if resolver == nil {
@@ -151,7 +167,7 @@ func (resolver *RouteProviderCapture) Capture(
 	}, nil
 }
 
-func (resolver *RouteProviderCapture) routeProviderRegistration(
+func (resolver *RouteProviderCatalog) routeProviderRegistration(
 	projection projectionrecord.EnvironmentComposeProjection,
 ) (componentrender.EnvironmentComponentRegistration, core.Component, bool, error) {
 	var selected componentrender.EnvironmentComponentRegistration
@@ -237,7 +253,7 @@ func routeProviderEnvironment(
 	return environment, projectionRevision, nil
 }
 
-func (resolver *RouteProviderCapture) Render(
+func (resolver *RouteProviderCatalog) Render(
 	pin environmentchanges.RouteProviderPin,
 	projection projectionrecord.EnvironmentComposeProjection,
 ) (componentsdk.EnvironmentPlan, core.Component, [sha256.Size]byte, [sha256.Size]byte, error) {
@@ -284,7 +300,7 @@ func (resolver *RouteProviderCapture) Render(
 	)
 }
 
-func (resolver *RouteProviderCapture) Configuration(
+func (resolver *RouteProviderCatalog) Configuration(
 	pin environmentchanges.RouteProviderPin,
 	projection projectionrecord.EnvironmentComposeProjection,
 ) ([]byte, error) {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/ingressexecution"
+	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/core"
 	edge "github.com/AlanD20/groundplane/internal/core/publicingress"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
@@ -21,6 +22,7 @@ func TestPublicationFencesReviewedAuthorityAndRetainsLastGood(t *testing.T) {
 	host := ids.New(ids.KindHost)
 	otherHost := ids.New(ids.KindHost)
 	environment := ids.New(ids.KindEnvironment)
+	router := ids.New(ids.KindComponent)
 	release := ids.New(ids.KindDeployment)
 	route := core.Route{
 		ID: ids.New(ids.KindRoute), Host: "app.example.com", Path: "/",
@@ -37,9 +39,10 @@ func TestPublicationFencesReviewedAuthorityAndRetainsLastGood(t *testing.T) {
 				input.Routes = []edge.Route{{
 					Source: route, EnvironmentID: environment,
 					Endpoint: edge.Endpoint{
-						Kind: edge.EndpointServiceProxy, HostID: host, EnvironmentID: environment,
+						Kind: edge.EndpointPublicRouter, HostID: host, EnvironmentID: environment,
 						RouteID: route.ID, ServiceID: route.TargetServiceID, ReleaseID: release,
-						Address: netip.MustParseAddrPort("10.5.1.2:8080"), AcknowledgedRevision: 1,
+						RouterComponentID: router,
+						Address:           netip.MustParseAddrPort("10.5.1.2:80"), AcknowledgedRevision: 1,
 					},
 				}}
 			}
@@ -57,6 +60,7 @@ func TestPublicationFencesReviewedAuthorityAndRetainsLastGood(t *testing.T) {
 		t.Fatal(err)
 	}
 	commitChange(t, store, begin)
+	assertRouterClaim(t, store, environment, router, host)
 	if _, err := service.Preflight(ctx, otherHost, desired); err == nil {
 		t.Fatal("a second Host obtained a reserved hostname")
 	}
@@ -84,6 +88,7 @@ func TestPublicationFencesReviewedAuthorityAndRetainsLastGood(t *testing.T) {
 		t.Fatal(err)
 	}
 	commitChange(t, store, settle)
+	assertRouterClaim(t, store, environment, router, host)
 
 	withoutRoute := Desired{Enabled: true, Addresses: desired.Addresses}
 	review, err = service.Preflight(ctx, host, withoutRoute)
@@ -96,6 +101,7 @@ func TestPublicationFencesReviewedAuthorityAndRetainsLastGood(t *testing.T) {
 		t.Fatal(err)
 	}
 	commitChange(t, store, begin)
+	assertRouterClaim(t, store, environment, router, host)
 	if _, err := service.Preflight(ctx, otherHost, desired); err == nil {
 		t.Fatal("pending withdrawal released a live hostname")
 	}
@@ -113,6 +119,158 @@ func TestPublicationFencesReviewedAuthorityAndRetainsLastGood(t *testing.T) {
 	if err != nil || got.Pending != nil || got.Active == nil || *got.Active != wrong {
 		t.Fatalf("last-known-good was lost: state=%+v err=%v", got, err)
 	}
+	assertRouterClaim(t, store, environment, router, host)
+
+	review, err = service.Preflight(ctx, host, withoutRoute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withdraw = ids.New(ids.KindTask)
+	pending, begin, err = service.PrepareBegin(ctx, host, withdraw, review.Revision, review.ReviewToken, withoutRoute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commitChange(t, store, begin)
+	_, authorize, err = service.PrepareAuthorize(ctx, host, withdraw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commitChange(t, store, authorize)
+	settle, err = service.PrepareSettle(ctx, host, withdraw, storage.Receipt{
+		RuntimeID: wrong.RuntimeID, Revision: pending.Revision, Digest: pending.Digest,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commitChange(t, store, settle)
+	assertRouterClaim(t, store, environment, "")
+}
+
+func TestRouterClaimAndEnvironmentExecutionHaveOneCASWinner(t *testing.T) {
+	host := ids.New(ids.KindHost)
+	environment := ids.New(ids.KindEnvironment)
+	router := ids.New(ids.KindComponent)
+	before, after := routerClaimStates(host, environment, router)
+	executionClaim := workexecution.Claim{ScopeID: environment}
+	executionKey := workqueue.ClaimKey(executionClaim)
+
+	t.Run("Environment execution wins", func(t *testing.T) {
+		store := &memoryStore{revision: 1, records: map[string]keyvalue.KeyValue{}}
+		repository := storage.NewRepository(store)
+		change, err := repository.PrepareReplace(t.Context(), before, after, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer keyvalue.ClearMutationValues(change.Mutations)
+		claim, condition, err := storage.ReadEnvironmentRouterClaim(
+			t.Context(), store, environment, store.revision,
+		)
+		if err != nil || claim.RouterComponentID != "" {
+			t.Fatalf("unexpected initial router claim: claim=%+v err=%v", claim, err)
+		}
+		result, err := store.Transact(t.Context(), []keyvalue.Condition{condition, {Key: executionKey}},
+			[]keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: executionKey, Value: []byte{1}}})
+		if err != nil || !result.Succeeded {
+			t.Fatalf("Environment execution did not win: result=%+v err=%v", result, err)
+		}
+		result, err = store.Transact(t.Context(), change.Conditions, change.Mutations)
+		if err != nil || result.Succeeded {
+			t.Fatalf("stale Host publication was admitted: result=%+v err=%v", result, err)
+		}
+	})
+
+	t.Run("Host publication wins", func(t *testing.T) {
+		store := &memoryStore{revision: 1, records: map[string]keyvalue.KeyValue{}}
+		repository := storage.NewRepository(store)
+		change, err := repository.PrepareReplace(t.Context(), before, after, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer keyvalue.ClearMutationValues(change.Mutations)
+		_, condition, err := storage.ReadEnvironmentRouterClaim(t.Context(), store, environment, store.revision)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := store.Transact(t.Context(), change.Conditions, change.Mutations)
+		if err != nil || !result.Succeeded {
+			t.Fatalf("Host publication did not win: result=%+v err=%v", result, err)
+		}
+		result, err = store.Transact(t.Context(), []keyvalue.Condition{condition, {Key: executionKey}},
+			[]keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: executionKey, Value: []byte{1}}})
+		if err != nil || result.Succeeded {
+			t.Fatalf("stale Environment execution was admitted: result=%+v err=%v", result, err)
+		}
+		assertRouterClaim(t, store, environment, router, host)
+	})
+}
+
+func TestRouterClaimAggregatesHostsAndRejectsMixedComponents(t *testing.T) {
+	store := &memoryStore{revision: 1, records: map[string]keyvalue.KeyValue{}}
+	repository := storage.NewRepository(store)
+	environment := ids.New(ids.KindEnvironment)
+	router := ids.New(ids.KindComponent)
+	hosts := []string{ids.New(ids.KindHost), ids.New(ids.KindHost)}
+	for index, hostID := range hosts {
+		before, after := routerClaimStatesForHostname(
+			hostID, environment, router, []string{"one.example.com", "two.example.com"}[index],
+		)
+		change, err := repository.PrepareReplace(t.Context(), before, after, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		commitChange(t, store, change)
+	}
+	slices.Sort(hosts)
+	assertRouterClaim(t, store, environment, router, hosts...)
+
+	before, after := routerClaimStatesForHostname(
+		ids.New(ids.KindHost), environment, ids.New(ids.KindComponent), "three.example.com",
+	)
+	if _, err := repository.PrepareReplace(t.Context(), before, after, nil); err == nil {
+		t.Fatal("a second router Component acquired the claimed Environment")
+	}
+
+	for index, hostID := range hosts {
+		current, err := repository.Read(t.Context(), hostID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next := current
+		next.Pending = nil
+		change, err := repository.PrepareReplace(t.Context(), current, next, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		commitChange(t, store, change)
+		if index == 0 {
+			assertRouterClaim(t, store, environment, router, hosts[1])
+		}
+	}
+	assertRouterClaim(t, store, environment, "")
+}
+
+func routerClaimStates(hostID, environmentID, routerComponentID string) (storage.State, storage.State) {
+	return routerClaimStatesForHostname(hostID, environmentID, routerComponentID, "app.example.com")
+}
+
+func routerClaimStatesForHostname(
+	hostID, environmentID, routerComponentID, hostname string,
+) (storage.State, storage.State) {
+	publication := storage.Publication{
+		TaskID: ids.New(ids.KindTask), Revision: 1,
+		Desired: storage.Desired{
+			Enabled: true, Addresses: []netip.Addr{netip.MustParseAddr("192.0.2.20")},
+			RouteIDs: []string{ids.New(ids.KindRoute)},
+		},
+		Configuration: []byte("router"), Claims: []storage.Claim{{
+			Hostname: hostname, EnvironmentID: environmentID, RouterComponentID: routerComponentID,
+		}},
+		ReviewToken: strings.Repeat("a", 64),
+	}
+	publication.Digest = storage.Digest(publication.Configuration)
+	before := storage.State{HostID: hostID}
+	after := storage.State{HostID: hostID, LastIssued: 1, Pending: &publication}
+	return before, after
 }
 
 func TestPrivateEdgePublicationFencesManifestAndRetainsExactPredecessor(t *testing.T) {
@@ -456,8 +614,9 @@ func (capture authorityFunc) Capture(ctx context.Context, host string, desired D
 }
 
 type memoryStore struct {
-	revision int64
-	records  map[string]keyvalue.KeyValue
+	revision     int64
+	records      map[string]keyvalue.KeyValue
+	transactions int
 }
 
 func (store *memoryStore) Get(_ context.Context, key string) (*keyvalue.GetResult, error) {
@@ -486,6 +645,7 @@ func (store *memoryStore) Transact(
 	guards []keyvalue.Condition,
 	updates []keyvalue.Mutation,
 ) (keyvalue.TransactionResult, error) {
+	store.transactions++
 	for _, guard := range guards {
 		if store.records[guard.Key].ModRevision != guard.ModRevision {
 			return keyvalue.TransactionResult{Revision: store.revision}, nil
@@ -508,5 +668,21 @@ func commitChange(t *testing.T, store *memoryStore, change workqueue.Change) {
 	result, err := store.Transact(t.Context(), change.Conditions, change.Mutations)
 	if err != nil || !result.Succeeded {
 		t.Fatalf("expected CAS to succeed: result=%+v err=%v", result, err)
+	}
+}
+
+func assertRouterClaim(
+	t *testing.T,
+	store *memoryStore,
+	environmentID, componentID string,
+	hostIDs ...string,
+) {
+	t.Helper()
+	claim, _, err := storage.ReadEnvironmentRouterClaim(t.Context(), store, environmentID, store.revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claim.RouterComponentID != componentID || !slices.Equal(claim.HostIDs, hostIDs) {
+		t.Fatalf("unexpected Environment router claim: %+v", claim)
 	}
 }
