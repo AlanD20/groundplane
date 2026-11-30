@@ -2,6 +2,7 @@ package runnermigrationoperator
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
@@ -158,7 +159,7 @@ func (work *Work) load(
 	if err != nil {
 		return keyvalue.Versioned[runnerscoped.Migration]{}, err
 	}
-	if !exists || state.Record.ID != item.TaskID || state.Record.Candidate.Digest() != item.Input.SHA256 {
+	if !exists || state.Record.ID != item.TaskID || candidateSHA256(state.Record) != item.Input.SHA256 {
 		return keyvalue.Versioned[runnerscoped.Migration]{}, conflict(
 			"Runner migration work differs from the saved capture",
 		)
@@ -168,9 +169,13 @@ func (work *Work) load(
 
 func reference(task workexecution.Task, record runnerscoped.Migration) workexecution.Input {
 	return workexecution.Input{
-		ID:     ids.DeriveAt(ids.KindOperation, task.CreatedAt, task.ID, Kind),
-		SHA256: record.Candidate.Digest(),
+		ID:     ids.DeriveAt(ids.KindPlan, task.CreatedAt, task.ID, Kind),
+		SHA256: candidateSHA256(record),
 	}
+}
+
+func candidateSHA256(record runnerscoped.Migration) string {
+	return strings.TrimPrefix(record.Candidate.Digest(), "sha256:")
 }
 
 func stateGuard(state keyvalue.Versioned[runnerscoped.Migration]) workqueue.Change {
