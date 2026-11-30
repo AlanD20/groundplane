@@ -12,6 +12,7 @@ import (
 func TestControllerMaintenanceIsolationChecksEffectiveFenceAndWriterState(t *testing.T) {
 	condition := `{"type":"a(sbbsi)","data":[["ConditionPathExists",false,true,"` + upgrade.MaintenanceFencePath + `",0]]}`
 	controller := `["groundplane-controller.service","Controller","loaded","inactive","dead","","/controller",0,"","/"]`
+	failed := strings.Replace(controller, `"inactive","dead"`, `"failed","failed"`, 1)
 	watchdog := `["groundplane-controller-upgrade-task_example.service","Watchdog","loaded","active","running","","/watchdog",0,"","/"]`
 	emptyProcesses := `{"type":"a(sus)","data":[[]]}`
 	for _, scenario := range []struct {
@@ -19,6 +20,7 @@ func TestControllerMaintenanceIsolationChecksEffectiveFenceAndWriterState(t *tes
 		allow                              bool
 	}{
 		{"stopped", condition, controller, emptyProcesses, true},
+		{"stopped with a failed exit", condition, failed, emptyProcesses, true},
 		{"missing condition", `{"type":"a(sbbsi)","data":[]}`, controller, emptyProcesses, false},
 		{"runtime-only condition", condition, controller, emptyProcesses, false},
 		{"trigger condition", strings.Replace(condition, "false,true", "true,true", 1), controller, emptyProcesses, false},
@@ -27,6 +29,7 @@ func TestControllerMaintenanceIsolationChecksEffectiveFenceAndWriterState(t *tes
 		{"pending start", condition, strings.Replace(controller, `,0,"","/"`, `,2,"start","/job/2"`, 1), emptyProcesses, false},
 		{"native watchdog", condition, controller + "," + watchdog, emptyProcesses, false},
 		{"remaining cgroup process", condition, controller, `{"type":"a(sus)","data":[[["/group",42,"worker"]]]}`, false},
+		{"failed exit with remaining cgroup process", condition, failed, `{"type":"a(sus)","data":[[["/group",42,"worker"]]]}`, false},
 		{"incomplete process response", condition, controller, `{"type":"a(sus)","data":[null]}`, false},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {

@@ -74,9 +74,14 @@ func (control *ControllerUpgrade) RequireMaintenanceIsolation(ctx context.Contex
 
 func stoppedUnit(raw json.RawMessage, name string) bool {
 	var fields []json.RawMessage
-	return json.Unmarshal(raw, &fields) == nil && len(fields) == 10 &&
-		string(fields[0]) == `"`+name+`"` && string(fields[2]) == `"loaded"` &&
-		string(fields[3]) == `"inactive"` && string(fields[4]) == `"dead"` && string(fields[7]) == "0"
+	if json.Unmarshal(raw, &fields) != nil || len(fields) != 10 ||
+		string(fields[0]) != `"`+name+`"` || string(fields[2]) != `"loaded"` || string(fields[7]) != "0" {
+		return false
+	}
+	// A predecessor can exit nonzero while draining on SIGTERM. Its failed
+	// result is historical. The caller still verifies an empty cgroup.
+	active, sub := string(fields[3]), string(fields[4])
+	return (active == `"inactive"` && sub == `"dead"`) || (active == `"failed"` && sub == `"failed"`)
 }
 
 func hasMaintenanceCondition(conditions []json.RawMessage) bool {

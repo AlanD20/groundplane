@@ -32,7 +32,7 @@ func (owner *Work) MaintenanceCatalogue(
 		return nil, err
 	}
 	item, attempt := view.Work.Item.Item, view.Attempt.Attempt
-	if !view.ActiveAttempt || !view.CurrentExecutor || view.Work.ReadRevision < plan.ReadRevision ||
+	if !view.ActiveAttempt || view.Work.ReadRevision < plan.ReadRevision ||
 		view.Work.Task.Task.Action != workexecution.ActionCreate ||
 		item.Operation != workexecution.Environment || item.AttemptNumber != pinned.Number ||
 		!workexecution.SameAssignment(attempt, pinned) || attempt.StartedAt != nil ||
@@ -46,7 +46,10 @@ func (owner *Work) MaintenanceCatalogue(
 	if err != nil {
 		return nil, err
 	}
-	if executor.Record.Identity != pinned.Executor || executor.Revision != view.ExecutorRevision {
+	current := executor.Record.Identity
+	if current.Executor != pinned.Executor.Executor || current.HostID != pinned.Executor.HostID ||
+		current.AgentID != pinned.Executor.AgentID || current.Generation < pinned.Executor.Generation ||
+		executor.Revision != view.ExecutorRevision {
 		return nil, maintenanceAssignmentChanged()
 	}
 	return executor.Record.Operations, nil
