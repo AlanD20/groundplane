@@ -110,9 +110,35 @@ func observeNetwork(ctx context.Context, engine *client.Client, plan corerunner.
 	return validateNetwork(result.Network, plan)
 }
 
+func replaceRunnerNetwork(ctx context.Context, engine *client.Client, predecessor, candidate corerunner.Plan) error {
+	result, err := engine.NetworkInspect(ctx, candidate.Network.Name, client.NetworkInspectOptions{})
+	if containerderrdefs.IsNotFound(err) {
+		return ensureNetwork(ctx, engine, candidate)
+	}
+	if err != nil {
+		return dockerError(ctx, "inspect Runner network during scoped cutover", err)
+	}
+	if validateNetwork(result.Network, candidate) == nil {
+		return nil
+	}
+	if err := validateNetwork(result.Network, predecessor); err != nil {
+		return err
+	}
+	if len(result.Network.Containers) != 0 {
+		return errs.New(errs.KindResourceInUse, "Runner predecessor network still has attached containers")
+	}
+	if _, err := engine.NetworkRemove(ctx, result.Network.ID, client.NetworkRemoveOptions{}); err != nil &&
+		!containerderrdefs.IsNotFound(err) {
+		return dockerError(ctx, "retire Runner predecessor network", err)
+	}
+	return ensureNetwork(ctx, engine, candidate)
+}
+
 func validateNetwork(inspected network.Inspect, plan corerunner.Plan) error {
 	if inspected.ID == "" || inspected.Name != plan.Network.Name || inspected.Driver != "bridge" ||
 		inspected.IPAM.Config == nil ||
+		inspected.Labels["com.groundplane.managed"] != "true" ||
+		inspected.Labels["com.groundplane.kind"] != "runner-network" ||
 		inspected.Labels["groundplane.runner.id"] != plan.RunnerID ||
 		inspected.Labels["groundplane.runtime.epoch"] != strconv.FormatUint(plan.RuntimeEpoch, 10) ||
 		len(inspected.IPAM.Config) != 1 ||

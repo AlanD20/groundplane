@@ -99,10 +99,16 @@ func (operations *localOperations) replaceRegisteredContainer(ctx context.Contex
 		}
 		// The candidate may already be present after an unknown Docker response
 		// or Controller exit. Never recreate an already-owned candidate.
+		if err := replaceRunnerNetwork(ctx, engine, legacy, next); err != nil {
+			return "", err
+		}
 		return result.Container.ID, nil
 	}
 	if err == nil {
 		if err := operations.checkScopedEgress(ctx, next); err != nil {
+			return "", err
+		}
+		if err := observeNetwork(ctx, engine, legacy); err != nil {
 			return "", err
 		}
 		if err := operations.drainLegacyRunner(ctx, engine, result.Container, legacy, expected); err != nil {
@@ -124,6 +130,9 @@ func (operations *localOperations) replaceRegisteredContainer(ctx context.Contex
 		return "", err
 	}
 	if err := operations.EnsureEgress(ctx, next); err != nil {
+		return "", err
+	}
+	if err := replaceRunnerNetwork(ctx, engine, legacy, next); err != nil {
 		return "", err
 	}
 	created, err := engine.ContainerCreate(ctx, runnerContainerOptions(next))
