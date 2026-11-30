@@ -2,6 +2,7 @@ package blueprint
 
 import (
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/controller/composerender"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprintunits"
 )
 
@@ -29,7 +30,7 @@ func (planner *authoredUnitPlanner) fingerprintServiceInputs() (bool, error) {
 			}
 			inputs = append(inputs, input{read, dependency.Fingerprint})
 		}
-		fingerprint, err := authoredUnitFingerprint("service-inputs", struct {
+		fingerprint, err := composerender.AuthoredUnitFingerprint("service-inputs", struct {
 			Definition string
 			Inputs     []input
 		}{unit.Fingerprint, inputs})

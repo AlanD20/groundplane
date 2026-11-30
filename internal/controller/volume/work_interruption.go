@@ -52,7 +52,7 @@ func (owner *AgentWork) ReconcileInterrupted(
 	if checkpoint := view.Checkpoint.Record; view.Attempt.Attempt.Direction == workexecution.Forward &&
 		checkpoint != nil &&
 		checkpoint.Sequence == finalSequence {
-		proof, err = owner.inputs.PrepareVolumeWorkCompletion(ctx, view, input, at)
+		proof, err = prepareVolumeCompletion(ctx, owner.inputs, view, input, at)
 		completion.Result = workexecution.Completion{
 			Outcome:        completedVolumeOutcome(view.Work),
 			Evidence:       checkpoint.Evidence,

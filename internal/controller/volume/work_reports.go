@@ -9,6 +9,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/volumeexecution"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/agentregistration"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/executiondiagnostics"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
@@ -33,8 +34,14 @@ type WorkRecords interface {
 		context.Context,
 		workqueue.ResumeView,
 		*agentpb.VolumeWorkInput,
+		string,
 		time.Time,
 	) (workqueue.Change, error)
+	ReadCapturedVolumeDeclaration(
+		context.Context,
+		workqueue.View,
+	) (environmentprojection.EnvironmentDesiredInput, environmentprojection.EnvironmentOwnedIdentities,
+		[]keyvalue.Condition, error)
 	PrepareFailure(
 		context.Context,
 		workqueue.ResumeView,

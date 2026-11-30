@@ -31,7 +31,7 @@ type AppliedVolume struct {
 func AppliedKey(volumeID string) string { return "/v1/volume-applied/" + volumeID }
 
 func (repository *InputRepository) PrepareVolumeWorkCompletion(ctx context.Context, view workqueue.ResumeView,
-	input *agentpb.VolumeWorkInput, at time.Time,
+	input *agentpb.VolumeWorkInput, fingerprint string, at time.Time,
 ) (workqueue.Change, error) {
 	proof, err := repository.PrepareCapturedCompletion(ctx, view, input, at)
 	if err != nil {
@@ -44,20 +44,23 @@ func (repository *InputRepository) PrepareVolumeWorkCompletion(ctx context.Conte
 	}
 	proof.Conditions = append(proof.Conditions, change.Conditions...)
 	proof.Mutations = append(proof.Mutations, change.Mutations...)
-	if view.Work.Task.Task.Action == workexecution.ActionApply {
-		ledger, err := blueprintunits.NewRepository(repository.store)
-		if err != nil {
-			keyvalue.ZeroMutationBytes(proof.Mutations)
-			return workqueue.Change{}, err
-		}
-		receipt, err := ledger.PrepareVolumeCompletionReceipt(ctx, view)
-		if err != nil {
-			keyvalue.ZeroMutationBytes(proof.Mutations)
-			return workqueue.Change{}, err
-		}
-		proof.Conditions = append(proof.Conditions, receipt.Conditions...)
-		proof.Mutations = append(proof.Mutations, receipt.Mutations...)
+	ledger, err := blueprintunits.NewRepository(repository.store)
+	if err != nil {
+		keyvalue.ZeroMutationBytes(proof.Mutations)
+		return workqueue.Change{}, err
 	}
+	var receipt workqueue.Change
+	if view.Work.Task.Task.Action == workexecution.ActionApply {
+		receipt, err = ledger.PrepareVolumeCompletionReceipt(ctx, view)
+	} else {
+		receipt, err = ledger.PrepareDirectVolumeReceipt(ctx, view, fingerprint)
+	}
+	if err != nil {
+		keyvalue.ZeroMutationBytes(proof.Mutations)
+		return workqueue.Change{}, err
+	}
+	proof.Conditions = append(proof.Conditions, receipt.Conditions...)
+	proof.Mutations = append(proof.Mutations, receipt.Mutations...)
 	return proof, nil
 }
 

@@ -3,6 +3,7 @@ package blueprint
 import (
 	"github.com/AlanD20/groundplane/internal/common/dnsrecords"
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/controller/composerender"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprintunits"
 )
 
@@ -31,7 +32,7 @@ func (planner *authoredUnitPlanner) planDNSUnits() (bool, error) {
 				reads = append(reads, authoredResourceKey(ids.KindService, serviceID))
 			}
 		}
-		fingerprint, err := authoredUnitFingerprint("dns", struct {
+		fingerprint, err := composerender.AuthoredUnitFingerprint("dns", struct {
 			Label              string
 			Spec               dnsrecords.EnvironmentSpec
 			ZoneID             string

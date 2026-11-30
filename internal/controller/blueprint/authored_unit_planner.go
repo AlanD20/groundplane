@@ -124,7 +124,7 @@ func (planner *authoredUnitPlanner) plan() ([]blueprintunits.Unit, bool, error) 
 		if !found || bool(config.External) {
 			return nil, false, planner.missingInput("Network", name)
 		}
-		fingerprint, err := authoredUnitFingerprint("network", struct {
+		fingerprint, err := composerender.AuthoredUnitFingerprint("network", struct {
 			Name string
 			Pool string
 			Spec composetypes.NetworkConfig
@@ -139,12 +139,12 @@ func (planner *authoredUnitPlanner) plan() ([]blueprintunits.Unit, bool, error) 
 		if !found || bool(config.External) {
 			return nil, false, planner.missingInput("Volume", name)
 		}
-		fingerprint, err := authoredUnitFingerprint("volume", struct {
-			Name  string
-			Slug  string
-			Spec  composetypes.VolumeConfig
-			Files []core.BlueprintFile
-		}{name, identity.Slug, config, planner.volumeRuntimeFiles(config)})
+		fingerprint, err := composerender.AuthoredVolumeFingerprint(
+			name,
+			identity.Slug,
+			config,
+			planner.input.desired.Input.RuntimeFiles,
+		)
 		if err != nil {
 			return nil, false, err
 		}
@@ -169,7 +169,7 @@ func (planner *authoredUnitPlanner) plan() ([]blueprintunits.Unit, bool, error) 
 		if err != nil {
 			return nil, false, err
 		}
-		fingerprint, err := authoredUnitFingerprint("entry", struct {
+		fingerprint, err := composerender.AuthoredUnitFingerprint("entry", struct {
 			Name              string
 			ValueGenerationID string
 			Spec              core.EntrySpec
@@ -216,7 +216,7 @@ func (planner *authoredUnitPlanner) plan() ([]blueprintunits.Unit, bool, error) 
 		if err != nil {
 			return nil, false, err
 		}
-		fingerprint, err := authoredUnitFingerprint("service", struct {
+		fingerprint, err := composerender.AuthoredUnitFingerprint("service", struct {
 			Name          string
 			Spec          composetypes.ServiceConfig
 			Extension     core.ServiceExtensionSpec
@@ -249,7 +249,7 @@ func (planner *authoredUnitPlanner) plan() ([]blueprintunits.Unit, bool, error) 
 		if !found {
 			return nil, false, planner.missingInput("Route target Service", spec.Target)
 		}
-		fingerprint, err := authoredUnitFingerprint("route", struct {
+		fingerprint, err := composerender.AuthoredUnitFingerprint("route", struct {
 			Ordinal int
 			Spec    core.RouteSpec
 		}{index, spec})
@@ -290,7 +290,7 @@ func (planner *authoredUnitPlanner) plan() ([]blueprintunits.Unit, bool, error) 
 		if err != nil {
 			return nil, false, err
 		}
-		fingerprint, err := authoredUnitFingerprint("component", struct {
+		fingerprint, err := composerender.AuthoredUnitFingerprint("component", struct {
 			Capability   string
 			Spec         core.ComponentSpec
 			Routes       []authoredComponentRouteInput
@@ -321,7 +321,7 @@ func (planner *authoredUnitPlanner) plan() ([]blueprintunits.Unit, bool, error) 
 			complete = false
 			continue
 		}
-		fingerprint, err := authoredUnitFingerprint("script", struct {
+		fingerprint, err := composerender.AuthoredUnitFingerprint("script", struct {
 			Key  string
 			Spec core.ScriptSpec
 		}{name, spec})

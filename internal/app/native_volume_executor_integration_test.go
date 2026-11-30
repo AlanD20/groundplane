@@ -18,6 +18,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/volume"
 	"github.com/AlanD20/groundplane/internal/controller/workdispatch"
 	"github.com/AlanD20/groundplane/internal/infra/agentworkjournal"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprintunits"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/executiondiagnostics"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/scriptexecutions"
@@ -63,7 +64,7 @@ func TestNativeVolumeExecutorCreateRemoveSettlesExactResource(t *testing.T) {
 		t.Fatal(err)
 	}
 	exchange := &nativeVolumeExecutorExchange{fixture: f, starts: starts}
-	run := func(view workqueue.ResumeView, expected []volumeexecution.Stage) {
+	run := func(view workqueue.ResumeView, expected []volumeexecution.Stage) blueprintunits.AppliedRecord {
 		t.Helper()
 		assignment, err := owner.LoadWorkAssignment(t.Context(), view)
 		if err != nil {
@@ -112,6 +113,28 @@ func TestNativeVolumeExecutorCreateRemoveSettlesExactResource(t *testing.T) {
 		if err := executor.Retire(t.Context(), terminal); err != nil {
 			t.Fatal(err)
 		}
+		repository, err := blueprintunits.NewRepository(f.store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snapshot, err := repository.LoadAtRevision(t.Context(), f.environmentID, saved.Work.ReadRevision)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, record := range snapshot.Applied {
+			receipt := record.Record
+			if receipt.Target.Kind != ids.KindVolume || receipt.Target.ID != f.created.Volume.ID {
+				continue
+			}
+			if receipt.Execution == nil || receipt.ParentTaskID != terminal.TaskID ||
+				receipt.Execution.AttemptID != terminal.ID || receipt.Execution.Executor != terminal.Executor ||
+				receipt.Execution.Input != terminal.Input || receipt.Execution.Result != *terminal.Result {
+				t.Fatalf("Blueprint Volume receipt differs from verified host work: %+v", receipt)
+			}
+			return receipt
+		}
+		t.Fatal("settled Volume work has no Blueprint receipt at its completion revision")
+		return blueprintunits.AppliedRecord{}
 	}
 	created := f.assign(t, f.created.TaskID)
 	pause, err := forward.Pause()
@@ -140,12 +163,33 @@ func TestNativeVolumeExecutorCreateRemoveSettlesExactResource(t *testing.T) {
 	if err := pause.Resume(); err != nil {
 		t.Fatal(err)
 	}
-	run(
+	initial := run(
 		created,
 		[]volumeexecution.Stage{volumeexecution.PrepareDirectory, volumeexecution.PrepareVolume},
 	)
+	if initial.State != blueprintunits.Applied || initial.Fingerprint == "" {
+		t.Fatalf("created storage was not acknowledged: %+v", initial)
+	}
 	if applied, err := f.inputs.ReadApplied(t.Context(), f.created.Volume.ID, 0); err != nil || applied == nil {
 		t.Fatalf("successful Agent create did not publish applied storage: %v", err)
+	}
+	// Model a Volume created before direct completion published Blueprint
+	// receipts. An ordinary same-slug edit must prove and acknowledge it.
+	if _, err := f.store.Delete(t.Context(), blueprintunits.AppliedKey(f.environmentID, initial.Target)); err != nil {
+		t.Fatal(err)
+	}
+	verify, err := f.mutations.EditVolume(t.Context(), f.created.Volume.ID,
+		api.VolumeEdit{Slug: "data"}, "native-volume-executor-verify")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var verified api.TaskAccepted
+	if err := json.Unmarshal(verify.Body, &verified); err != nil {
+		t.Fatal(err)
+	}
+	recovered := run(f.assign(t, verified.TaskID), nil)
+	if recovered.State != blueprintunits.Applied || recovered.Fingerprint != initial.Fingerprint {
+		t.Fatalf("same-slug verification did not acknowledge the unchanged declaration: %+v", recovered)
 	}
 	rename, err := f.mutations.EditVolume(t.Context(), f.created.Volume.ID,
 		api.VolumeEdit{Slug: "renamed"}, "native-volume-executor-rename")
@@ -157,7 +201,10 @@ func TestNativeVolumeExecutorCreateRemoveSettlesExactResource(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Renaming must verify the existing storage, not recreate it.
-	run(f.assign(t, edited.TaskID), nil)
+	renamed := run(f.assign(t, edited.TaskID), nil)
+	if renamed.State != blueprintunits.Applied || renamed.Fingerprint == initial.Fingerprint {
+		t.Fatalf("verified rename did not publish the new authored fingerprint: %+v", renamed)
+	}
 	impact, err := f.reads.GetVolumeDeletionImpact(t.Context(), f.created.Volume.ID, "", 40)
 	if err != nil || !impact.Complete {
 		t.Fatalf("removal impact: %v", err)
@@ -214,9 +261,12 @@ func TestNativeVolumeExecutorCreateRemoveSettlesExactResource(t *testing.T) {
 	if err := json.Unmarshal(response.Body, &accepted); err != nil {
 		t.Fatal(err)
 	}
-	run(f.assign(t, accepted.TaskID), []volumeexecution.Stage{
+	removed := run(f.assign(t, accepted.TaskID), []volumeexecution.Stage{
 		volumeexecution.DetachConsumers, volumeexecution.RemoveVolume, volumeexecution.RemoveDirectory,
 	})
+	if removed.State != blueprintunits.Absent || removed.Fingerprint != "" {
+		t.Fatalf("removed storage retained its applied fingerprint: %+v", removed)
+	}
 	if applied, err := f.inputs.ReadApplied(t.Context(), f.created.Volume.ID, 0); err != nil || applied != nil {
 		t.Fatalf("successful Agent removal retained applied storage: %v", err)
 	}

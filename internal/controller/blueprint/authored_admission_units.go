@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/controller/composerender"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
 	attachinputs "github.com/AlanD20/groundplane/internal/infra/etcd/blueprintattachinputs"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprintunits"
@@ -51,7 +52,7 @@ func (service *Service) planAuthoredAdmission(ctx context.Context, baseline auth
 		authority := generation
 		authority.WorkItemID = ""
 		authority.SecretPins = nil
-		fingerprint, err := authoredUnitFingerprint("attach", authority)
+		fingerprint, err := composerender.AuthoredUnitFingerprint("attach", authority)
 		if err != nil {
 			return authoredAdmissionPlan{}, err
 		}

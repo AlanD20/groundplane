@@ -1,15 +1,11 @@
 package blueprint
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"path"
 	"slices"
-	"strings"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/zonedns"
+	"github.com/AlanD20/groundplane/internal/controller/composerender"
 	"github.com/AlanD20/groundplane/internal/core"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprintunits"
 	projectionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
@@ -373,55 +369,7 @@ func (planner *authoredUnitPlanner) serviceRuntimeFiles(service composetypes.Ser
 			exact = append(exact, config.File)
 		}
 	}
-	return selectAuthoredRuntimeFiles(planner.input.desired.Input.RuntimeFiles, exact, trees)
-}
-
-func (planner *authoredUnitPlanner) volumeRuntimeFiles(volume composetypes.VolumeConfig) []core.BlueprintFile {
-	device := volume.DriverOpts["device"]
-	if device == "" {
-		return nil
-	}
-	return selectAuthoredRuntimeFiles(planner.input.desired.Input.RuntimeFiles, nil, []string{device})
-}
-
-func selectAuthoredRuntimeFiles(
-	files []core.BlueprintFile,
-	exact []string,
-	trees []string,
-) []core.BlueprintFile {
-	exactSet := make(map[string]bool, len(exact))
-	for _, value := range exact {
-		exactSet[path.Clean(value)] = true
-	}
-	prefixes := make([]string, 0, len(trees))
-	for _, value := range trees {
-		prefixes = append(prefixes, strings.TrimSuffix(path.Clean(value), "/")+"/")
-	}
-	result := make([]core.BlueprintFile, 0)
-	for _, file := range files {
-		selected := exactSet[file.Path]
-		for _, prefix := range prefixes {
-			selected = selected || strings.HasPrefix(file.Path, prefix)
-		}
-		if selected {
-			result = append(result, core.BlueprintFile{Path: file.Path, Content: append([]byte(nil), file.Content...)})
-		}
-	}
-	return result
-}
-
-func authoredUnitFingerprint[T any](domain string, value T) (string, error) {
-	encoded, err := json.Marshal(struct {
-		Schema uint8
-		Domain string
-		Input  T
-	}{1, domain, value})
-	if err != nil {
-		return "", errs.Wrap(errs.KindInternal, err)
-	}
-	digest := sha256.Sum256(encoded)
-	clear(encoded)
-	return hex.EncodeToString(digest[:]), nil
+	return composerender.SelectAuthoredRuntimeFiles(planner.input.desired.Input.RuntimeFiles, exact, trees)
 }
 
 func authoredResourceKey(kind ids.Kind, id string) blueprintunits.ResourceKey {

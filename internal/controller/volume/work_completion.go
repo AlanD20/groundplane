@@ -7,6 +7,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
+	"github.com/AlanD20/groundplane/internal/controller/composerender"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/agentregistration"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
@@ -43,7 +44,7 @@ func (service *WorkReports) CompleteVolume(ctx context.Context, authorization ag
 			return nil, err
 		}
 		at := time.Now().UTC()
-		proof, err := service.records.PrepareVolumeWorkCompletion(ctx, view, input, at)
+		proof, err := prepareVolumeCompletion(ctx, service.records, view, input, at)
 		if err != nil {
 			return nil, err
 		}
@@ -90,6 +91,55 @@ func (service *WorkReports) CompleteVolume(ctx context.Context, authorization ag
 		StartedAt:  timestamppb.New(*attempt.StartedAt),
 		FinishedAt: timestamppb.New(*attempt.FinishedAt),
 	}, nil
+}
+
+func prepareVolumeCompletion(ctx context.Context, records WorkRecords, view workqueue.ResumeView,
+	input *agentpb.VolumeWorkInput, at time.Time,
+) (workqueue.Change, error) {
+	action := view.Work.Task.Task.Action
+	if action != workexecution.ActionCreate && action != workexecution.ActionUpdate {
+		return records.PrepareVolumeWorkCompletion(ctx, view, input, "", at)
+	}
+	desired, identities, guards, err := records.ReadCapturedVolumeDeclaration(ctx, view.Work)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	defer clear(desired.Input.NormalizedCompose)
+	for _, file := range desired.Input.RuntimeFiles {
+		defer clear(file.Content)
+	}
+	for _, identity := range identities.Volumes {
+		if identity.ID != input.VolumeId || identity.Name != input.ComposeKey {
+			continue
+		}
+		if identity.Slug != view.Work.Task.Task.TargetName {
+			break
+		}
+		project, err := composerender.LoadNormalizedEnvironmentDesiredProject(ctx, desired, identities)
+		if err != nil {
+			return workqueue.Change{}, err
+		}
+		spec, found := project.Volumes[identity.Name]
+		if !found || bool(spec.External) {
+			break
+		}
+		fingerprint, err := composerender.AuthoredVolumeFingerprint(
+			identity.Name, identity.Slug, spec, desired.Input.RuntimeFiles,
+		)
+		if err != nil {
+			return workqueue.Change{}, err
+		}
+		proof, err := records.PrepareVolumeWorkCompletion(ctx, view, input, fingerprint, at)
+		if err != nil {
+			return workqueue.Change{}, err
+		}
+		proof.Conditions = append(proof.Conditions, guards...)
+		return proof, nil
+	}
+	return workqueue.Change{}, errs.New(
+		errs.KindStateConflict,
+		"captured Volume declaration does not match the host input",
+	)
 }
 
 // A proven host effect remains applied, but cannot turn cancelled or superseded

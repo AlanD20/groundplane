@@ -12,6 +12,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/volumeexecution"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprints"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprintunits"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
@@ -22,6 +23,65 @@ import (
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/protobuf/proto"
 )
+
+func TestNativeVolumeCompletionRetriesAfterBlueprintReceiptContention(t *testing.T) {
+	f := newNativeVolumeFixture(t)
+	view := f.start(t, f.created.TaskID)
+	progress := f.progress(t, view)
+	for progress.Stage != volumeexecution.Complete {
+		progress = f.advance(t, view, progress)
+	}
+	request := f.completionRequest(t, view, progress)
+	f.authorize(t)
+	target := blueprintunits.ResourceKey{Kind: ids.KindVolume, ID: f.created.Volume.ID}
+	receiptKey := blueprintunits.AppliedKey(f.environmentID, target)
+	epochKey := blueprintunits.EpochKey(f.environmentID)
+	current, err := f.store.Get(t.Context(), epochKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	epochRecord := blueprintunits.EpochRecord{EnvironmentID: f.environmentID}
+	if current.Entry != nil {
+		epochRecord, err = blueprintunits.DecodeEpoch(current.Entry.Value)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	epochRecord.Sequence++
+	epoch, err := blueprintunits.EncodeEpoch(epochRecord)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.store.beforeCommit = func(mutations []keyvalue.Mutation) {
+		for _, mutation := range mutations {
+			if mutation.Key != receiptKey {
+				continue
+			}
+			f.store.beforeCommit = nil
+			if _, err := f.store.Put(t.Context(), epochKey, epoch); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+	}
+	_, err = f.reports.CompleteVolume(t.Context(), f.authorization, request)
+	if !errors.Is(err, errs.New(errs.KindExecutionWriteContention, "")) || f.store.beforeCommit != nil {
+		t.Fatalf("competing ledger transaction did not fence storage completion: %v", err)
+	}
+	for _, key := range []string{receiptKey, volumework.AppliedKey(f.created.Volume.ID)} {
+		result, err := f.store.Get(t.Context(), key)
+		if err != nil || result.Entry != nil {
+			t.Fatalf("contended completion left a partial storage receipt at %s: %v", key, err)
+		}
+	}
+	f.complete(t, view, progress)
+	for _, key := range []string{receiptKey, volumework.AppliedKey(f.created.Volume.ID)} {
+		result, err := f.store.Get(t.Context(), key)
+		if err != nil || result.Entry == nil || result.Entry.ModRevision != f.store.revision {
+			t.Fatalf("retried completion did not publish both receipts at one revision: %v", err)
+		}
+	}
+}
 
 // TASK-56: operator acceptance, immutable input, authenticated checkpoints,
 // resource settlement and replay must agree without the retired Task engine.
@@ -287,7 +347,9 @@ func (f *nativeVolumeFixture) confirm(
 	return progress
 }
 
-func (f *nativeVolumeFixture) complete(t *testing.T, view workqueue.ResumeView, progress volumeexecution.Progress) {
+func (f *nativeVolumeFixture) completionRequest(t *testing.T, view workqueue.ResumeView,
+	progress volumeexecution.Progress,
+) *agentpb.VolumeWorkCompletionRequest {
 	t.Helper()
 	input, err := f.inputs.LoadVolumeWorkInput(t.Context(), view.Work)
 	if err != nil {
@@ -305,10 +367,15 @@ func (f *nativeVolumeFixture) complete(t *testing.T, view workqueue.ResumeView, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := &agentpb.VolumeWorkCompletionRequest{
+	return &agentpb.VolumeWorkCompletionRequest{
 		Attempt:  identity,
 		Evidence: &agentpb.WorkInputReference{InputId: checkpoint.Evidence.ID, Sha256: digest},
 	}
+}
+
+func (f *nativeVolumeFixture) complete(t *testing.T, view workqueue.ResumeView, progress volumeexecution.Progress) {
+	t.Helper()
+	request := f.completionRequest(t, view, progress)
 	f.authorize(t)
 	ack, err := f.reports.CompleteVolume(t.Context(), f.authorization, request)
 	if err != nil {
