@@ -3,14 +3,16 @@ package hierarchydeletion
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"time"
+
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	idempotencyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
-	"time"
 )
 
 type HierarchyDeletionOperation struct {
 	Tombstone         HierarchyDeletionTombstone
 	RootTaskID        string
+	TaskCreatedAt     time.Time `json:"-"`
 	MarkerLocator     idempotencyrecord.IdempotencyLocator
 	Scope             workexecution.Scope
 	TombstoneRevision int64

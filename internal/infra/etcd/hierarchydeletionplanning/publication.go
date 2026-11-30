@@ -3,9 +3,9 @@ package hierarchydeletionplanning
 import (
 	"bytes"
 	"context"
+
 	hierarchydeletion "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchydeletion"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
-
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
@@ -73,6 +73,9 @@ func (repository *Publication) AppendActions(
 		)
 	}
 	if len(actions) > 0 {
+		if !hierarchydeletion.ValidHierarchyDeletionTimestamp(current.TaskCreatedAt) {
+			return hierarchydeletion.HierarchyDeletionOperation{}, hierarchydeletion.CorruptHierarchyDeletion()
+		}
 		nextTombstone := current.Tombstone
 		nextTombstone.Checkpoint.NextOrdinal = start + int64(len(actions))
 		tombstoneValue, err := hierarchydeletion.EncodeHierarchyDeletionRecord(
@@ -96,7 +99,7 @@ func (repository *Publication) AppendActions(
 		for index, key := range keys {
 			workID := hierarchydeletion.ActionWorkID(
 				current.Tombstone.CurrentTaskID,
-				current.Tombstone.CreatedAt,
+				current.TaskCreatedAt,
 				current.Tombstone.OperationID,
 				actions[index].Ordinal,
 			)

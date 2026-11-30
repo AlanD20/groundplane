@@ -140,6 +140,7 @@ func (repository *HierarchyDeletionRepository) OperationByTaskAtRevision(
 			failure.Operation.MarkerLocator != binding.Marker {
 			return hierarchydeletion.HierarchyDeletionOperation{}, hierarchydeletion.CorruptHierarchyDeletion()
 		}
+		failure.Operation.TaskCreatedAt = task.CreatedAt
 		return failure.Operation, nil
 	}
 	operationID := binding.OperationID
@@ -218,6 +219,7 @@ func (repository *HierarchyDeletionRepository) OperationByTaskAtRevision(
 	}
 	return hierarchydeletion.HierarchyDeletionOperation{
 		Tombstone: tombstone, RootTaskID: replay.RootTaskID, MarkerLocator: binding.Marker, Scope: task.Scope,
+		TaskCreatedAt:     task.CreatedAt,
 		TombstoneRevision: tombstoneResult.Values[0].ModRevision,
 		Fence:             fence, FenceRevision: replayResult.Values[1].ModRevision,
 		Intent: intent, IntentRevision: replayResult.Values[0].ModRevision,
