@@ -176,6 +176,9 @@ func (operations *localOperations) inspectRunner(
 			"Runner container identity changed",
 		)
 	}
+	if err := inspectRunnerEndpoint(ctx, engine, inspected, plan); err != nil {
+		return runnerallocation.RunnerRuntimeEvidence{}, false, err
+	}
 	if err := registrationPresent(plan); err != nil {
 		return runnerallocation.RunnerRuntimeEvidence{}, false, err
 	}
@@ -195,6 +198,39 @@ func (operations *localOperations) inspectRunner(
 		Software:    software,
 		ContainerID: inspected.ID, DaemonNonce: nonce, SocketDevice: device, SocketInode: inode,
 	}, true, nil
+}
+
+func inspectRunnerEndpoint(
+	ctx context.Context,
+	engine *client.Client,
+	inspected container.InspectResponse,
+	plan corerunner.Plan,
+) error {
+	if inspected.NetworkSettings == nil {
+		return errs.New(errs.KindStateConflict, "Runner network endpoint changed")
+	}
+	endpoint, found := inspected.NetworkSettings.Networks[plan.Network.Name]
+	if !found || endpoint == nil || endpoint.NetworkID == "" || endpoint.EndpointID == "" ||
+		endpoint.IPAddress != plan.Network.RunnerAddress || endpoint.IPPrefixLen != plan.Network.Subnet.Bits() {
+		return errs.New(errs.KindStateConflict, "Runner network endpoint changed")
+	}
+	result, err := engine.NetworkInspect(ctx, plan.Network.Name, client.NetworkInspectOptions{})
+	if containerderrdefs.IsNotFound(err) {
+		return errs.New(errs.KindStateConflict, "Runner network endpoint changed")
+	}
+	if err != nil {
+		return dockerError(ctx, "inspect Runner network endpoint", err)
+	}
+	if err := validateNetwork(result.Network, plan); err != nil {
+		return err
+	}
+	attached, found := result.Network.Containers[inspected.ID]
+	expectedAddress := netip.PrefixFrom(plan.Network.RunnerAddress, plan.Network.Subnet.Bits())
+	if !found || result.Network.ID != endpoint.NetworkID || attached.EndpointID != endpoint.EndpointID ||
+		attached.IPv4Address != expectedAddress {
+		return errs.New(errs.KindStateConflict, "Runner network endpoint changed")
+	}
+	return nil
 }
 
 func validateRunnerContainer(inspected container.InspectResponse, plan corerunner.Plan) error {

@@ -71,7 +71,10 @@ func (operations *localOperations) checkScopedEgress(ctx context.Context, plan c
 	}
 	source := scopedFirewallBatch(plan, state)
 	if _, err := operations.runInput(ctx, []byte(source), "nft", "--check", "-f", "-"); err != nil {
-		return errs.New(errs.KindStateConflict, "Host nftables could not validate the scoped Runner firewall before replacing the listener")
+		return errs.New(
+			errs.KindStateConflict,
+			"Host nftables could not validate the scoped Runner firewall before replacing the listener",
+		)
 	}
 	return nil
 }
