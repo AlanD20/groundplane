@@ -30,11 +30,14 @@ type Scope struct {
 }
 
 type Client struct {
-	appID string
-	key   *rsa.PrivateKey
-	http  *http.Client
-	mu    sync.Mutex
-	last  installation
+	appID      string
+	key        *rsa.PrivateKey
+	http       *http.Client
+	mu         sync.Mutex
+	last       installation
+	shared     *InstallationCache
+	connection string
+	generation uint64
 }
 
 func New(appID int64, privateKeyPEM []byte) (*Client, error) {
@@ -55,6 +58,22 @@ func New(appID int64, privateKeyPEM []byte) (*Client, error) {
 			},
 		},
 	}, nil
+}
+
+// NewWithInstallationCache shares only scoped installation access. The App's
+// signing key remains local to this client and is never stored in the cache.
+func NewWithInstallationCache(
+	appID int64, privateKeyPEM []byte, shared *InstallationCache, connection string, generation uint64,
+) (*Client, error) {
+	if shared == nil || connection == "" || generation == 0 {
+		return nil, errs.New(errs.KindValidationFailed, "GitHub installation cache requires a connection generation")
+	}
+	client, err := New(appID, privateKeyPEM)
+	if err != nil {
+		return nil, err
+	}
+	client.shared, client.connection, client.generation = shared, connection, generation
+	return client, nil
 }
 
 func (client *Client) request(
@@ -109,16 +128,21 @@ func (client *Client) requestJSON(
 	}
 	defer response.Body.Close()
 	if response.StatusCode != status {
-		if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden ||
-			response.StatusCode == http.StatusNotFound {
+		failure := responseError(response)
+		kind, _ := errs.KindOf(failure)
+		if kind == errs.KindScopeUnauthorized || kind == errs.KindRequestNotFound {
 			client.forget(credential)
 		}
-		return responseError(response)
+		return failure
 	}
 	return decodeBoundedJSON(response.Body, maxJSONBytes, target)
 }
 
 func (client *Client) forget(credential string) {
+	if client.shared != nil {
+		client.shared.forget(credential)
+		return
+	}
 	client.mu.Lock()
 	defer client.mu.Unlock()
 	if client.last.token == credential {

@@ -73,6 +73,10 @@ func (gateway *Gateway) ServeHTTP(w http.ResponseWriter, request *http.Request) 
 		return
 	}
 	grant, err := gateway.authorizer.AuthorizeRegistryJob(request.Context(), username, credential)
+	if errs.IsRetryable(err) {
+		http.Error(w, "Registry job authorization is temporarily unavailable", http.StatusServiceUnavailable)
+		return
+	}
 	if err != nil || !grant.valid(time.Now()) {
 		unauthorized(w)
 		return

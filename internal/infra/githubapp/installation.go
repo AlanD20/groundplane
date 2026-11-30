@@ -103,6 +103,14 @@ func (client *Client) installation(ctx context.Context, scope Scope) (installati
 			"GitHub installation and repository IDs are required",
 		)
 	}
+	if client.shared != nil {
+		key := installationCacheKey{
+			app: client.appID, connection: client.connection, generation: client.generation, scope: scope,
+		}
+		return client.shared.get(ctx, key, func() (installation, error) {
+			return client.mintInstallation(ctx, scope)
+		})
+	}
 	now := time.Now()
 	client.mu.Lock()
 	cached := client.last
@@ -110,11 +118,7 @@ func (client *Client) installation(ctx context.Context, scope Scope) (installati
 	if cached.scope == scope && now.Before(cached.expires) {
 		return cached, nil
 	}
-	access, err := client.scopedInstallation(
-		ctx,
-		scope,
-		installationPermissions{Actions: "write", Contents: "read", Metadata: "read"},
-	)
+	access, err := client.mintInstallation(ctx, scope)
 	if err != nil {
 		return installation{}, err
 	}
@@ -122,6 +126,12 @@ func (client *Client) installation(ctx context.Context, scope Scope) (installati
 	client.last = access
 	client.mu.Unlock()
 	return access, nil
+}
+
+func (client *Client) mintInstallation(ctx context.Context, scope Scope) (installation, error) {
+	return client.scopedInstallation(
+		ctx, scope, installationPermissions{Actions: "write", Contents: "read", Metadata: "read"},
+	)
 }
 
 func (client *Client) scopedInstallation(

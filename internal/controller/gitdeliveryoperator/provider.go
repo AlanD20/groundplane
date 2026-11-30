@@ -20,6 +20,15 @@ func (operator *Operator) withRepository(
 	binding gitdelivery.Binding,
 	use func(*githubapp.Client, githubapp.Scope) error,
 ) error {
+	return operator.withRepositoryClient(ctx, binding, nil, use)
+}
+
+func (operator *Operator) withRepositoryClient(
+	ctx context.Context,
+	binding gitdelivery.Binding,
+	cache *githubapp.InstallationCache,
+	use func(*githubapp.Client, githubapp.Scope) error,
+) error {
 	return operator.connections.WithCredentials(
 		ctx,
 		bindingScope(binding),
@@ -29,7 +38,15 @@ func (operator *Operator) withRepository(
 			if connection.InstallationID != binding.InstallationID {
 				return errs.New(errs.KindScopeUnauthorized, "GitHub installation is outside the captured binding")
 			}
-			client, err := githubapp.New(connection.AppID, credentials.PrivateKeyPEM)
+			var client *githubapp.Client
+			var err error
+			if cache == nil {
+				client, err = githubapp.New(connection.AppID, credentials.PrivateKeyPEM)
+			} else {
+				client, err = githubapp.NewWithInstallationCache(
+					connection.AppID, credentials.PrivateKeyPEM, cache, connection.ID, connection.Generation,
+				)
+			}
 			if err != nil {
 				return err
 			}

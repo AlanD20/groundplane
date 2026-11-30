@@ -4,6 +4,8 @@ package buildcredentials
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"net/netip"
 	"strings"
 	"time"
@@ -125,29 +127,53 @@ func (service *Service) AuthorizeRegistryJob(
 		return runnerregistry.Grant{}, denied()
 	}
 	credential, err := service.credentials.ReadRunnerCredential(ctx, digest)
-	if err != nil || credential.RequestID != username || credential.Revision <= 0 || credential.EpochBound {
-		return runnerregistry.Grant{}, denied()
+	if err != nil {
+		return registryAuthorizationFailure(ctx, "credential_lookup", err)
+	}
+	if credential.RequestID != username || credential.Revision <= 0 || credential.EpochBound {
+		return registryAuthorizationFailure(ctx, "credential_binding", denied())
 	}
 	snapshot, conditions, err := service.capture(ctx, username, credential.RunnerID, nil)
 	if err != nil {
-		return runnerregistry.Grant{}, denied()
+		return registryAuthorizationFailure(ctx, "job_authority", err)
 	}
 	credentialConditions, err := service.credentials.AdmissionConditions(ctx, digest, credential)
 	if err != nil {
-		return runnerregistry.Grant{}, denied()
+		return registryAuthorizationFailure(ctx, "credential_authority", err)
 	}
 	conditions, err = mergeConditions(conditions, credentialConditions)
-	if err != nil || service.checkConditions(ctx, conditions) != nil || !credential.ActiveAt(time.Now()) {
-		return runnerregistry.Grant{}, denied()
+	if err != nil {
+		return registryAuthorizationFailure(ctx, "merge_authority", err)
+	}
+	if err := service.checkConditions(ctx, conditions); err != nil {
+		return registryAuthorizationFailure(ctx, "confirm_authority", err)
+	}
+	if !credential.ActiveAt(time.Now()) {
+		return registryAuthorizationFailure(ctx, "credential_expiry", denied())
 	}
 	repository, err := registryRepository(snapshot.Run)
 	if err != nil {
-		return runnerregistry.Grant{}, denied()
+		return registryAuthorizationFailure(ctx, "job_repository", err)
 	}
 	return runnerregistry.Grant{
 		Subject: username, Repository: repository, Actions: runnerregistry.Pull | runnerregistry.Push,
 		ExpiresAt: credential.ExpiresAt,
 	}, nil
+}
+
+// The log fields come from fixed stages and the closed error catalog. Causes
+// from GitHub or storage can contain private request metadata.
+func registryAuthorizationFailure(ctx context.Context, stage string, err error) (runnerregistry.Grant, error) {
+	if errors.Is(err, context.DeadlineExceeded) || (ctx.Err() == nil && errors.Is(err, context.Canceled)) {
+		err = errs.New(errs.KindRequestUnavailable, "build job authorization was interrupted")
+	}
+	kind, _ := errs.KindOf(err)
+	if errs.IsRetryable(err) {
+		slog.WarnContext(ctx, "registry job authorization unavailable", "stage", stage, "error_kind", kind)
+		return runnerregistry.Grant{}, err
+	}
+	slog.DebugContext(ctx, "registry job authorization stopped", "stage", stage, "error_kind", kind)
+	return runnerregistry.Grant{}, denied()
 }
 
 func (service *Service) capture(

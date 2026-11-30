@@ -17,6 +17,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/runners"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/services"
+	"github.com/AlanD20/groundplane/internal/infra/githubapp"
 	api "github.com/AlanD20/groundplane/pkg/api"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -38,6 +39,7 @@ type Operator struct {
 	services                 *environmentqueries.ServiceReader
 	runners                  *runners.Reader
 	connections              *githubconnection.Repository
+	installationCache        githubapp.InstallationCache
 	delivery                 *gitdelivery.Service
 	pullRequestWakeAdmission PullRequestWakeAdmission
 	idempotency              *requestidempotency.Coordinator

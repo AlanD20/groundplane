@@ -97,7 +97,7 @@ func (operator *Operator) verifyProviderRegistryJob(
 	proof *githubapp.OIDCProof,
 ) error {
 	binding := run.Binding
-	return operator.withRepository(ctx, binding, func(client *githubapp.Client, scope githubapp.Scope) error {
+	verify := func(client *githubapp.Client, scope githubapp.Scope) error {
 		observed, err := client.Run(ctx, scope, run.GitHubRunID)
 		if err != nil {
 			return err
@@ -145,7 +145,12 @@ func (operator *Operator) verifyProviderRegistryJob(
 			return deniedRegistryJob()
 		}
 		return nil
-	})
+	}
+	var cache *githubapp.InstallationCache
+	if proof == nil {
+		cache = &operator.installationCache
+	}
+	return operator.withRepositoryClient(ctx, binding, cache, verify)
 }
 
 func checkWorkflowProof(

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
 type testGatewayAuthorizer func(context.Context, string, string) (Grant, error)
@@ -34,10 +36,14 @@ func TestGatewayAuthenticatesEachScopedDistributionRequest(t *testing.T) {
 	digest := "sha256:" + strings.Repeat("a", 64)
 	base := "/v2/" + repository
 	granted := Pull | Push
+	var authorityError error
 	backend := &url.URL{Scheme: "https", Host: "127.0.0.1:5000"}
 	gateway, err := NewGateway(GatewayConfig{
 		Backend: backend, BackendUsername: "root", BackendCredential: "registry-private", TLSRoots: x509.NewCertPool(),
 	}, testGatewayAuthorizer(func(_ context.Context, user, credential string) (Grant, error) {
+		if authorityError != nil {
+			return Grant{}, authorityError
+		}
 		if user != "job-12" || credential != "job-credential" {
 			return Grant{}, nil
 		}
@@ -120,6 +126,20 @@ func TestGatewayAuthenticatesEachScopedDistributionRequest(t *testing.T) {
 	if output := request(http.MethodPut, base+"/manifests/latest", true); output.Code != http.StatusForbidden {
 		t.Fatal("pull-only grant permitted a write")
 	}
+	authorityError = errs.New(errs.KindRequestUnavailable, "private provider diagnostic")
+	if output := request(http.MethodGet, base+"/manifests/latest", true); output.Code != http.StatusServiceUnavailable ||
+		output.Header().Get("WWW-Authenticate") != "" ||
+		strings.Contains(output.Body.String(), "private provider diagnostic") {
+		t.Fatal("temporary authorization failure exposed private data or challenged the credentials")
+	}
+	authorityError = errs.New(errs.KindRequestForbidden, "private denial diagnostic")
+	if output := request(http.MethodGet, base+"/manifests/latest", true); output.Code != http.StatusUnauthorized ||
+		output.Header().
+			Get("WWW-Authenticate") ==
+			"" || strings.Contains(output.Body.String(), "private denial diagnostic") {
+		t.Fatal("authorization denial did not challenge the credentials safely")
+	}
+	authorityError = nil
 	granted = 0
 	if output := request(http.MethodGet, base+"/manifests/latest", true); output.Code != http.StatusUnauthorized {
 		t.Fatal("revoked grant permitted another request")
