@@ -214,7 +214,7 @@ func (source *OriginAuthority) captureGitRefreshCandidateRoute(
 			"Git edge refresh origin proof does not belong to its selected Route and Agent",
 		)
 	}
-	observation, err := source.authority.routeObservationCondition(ctx, route, revision)
+	observation, err := source.authority.routeObservationConditions(ctx, route, revision)
 	if err != nil {
 		return empty, nil, err
 	}
@@ -250,5 +250,5 @@ func (source *OriginAuthority) captureGitRefreshCandidateRoute(
 			Capture: candidate, RouteKey: old.Binding.RouteKey, Origin: acknowledged,
 			Endpoint: applied.OriginAddress, OriginName: applied.OriginName, OriginSPKI: applied.OriginSPKI,
 		},
-	}, append(guards, observation, keyvalue.Condition{Key: privateorigin.WorkPlanKey(workID), ModRevision: plan.Revision}), nil
+	}, append(append(guards, observation...), keyvalue.Condition{Key: privateorigin.WorkPlanKey(workID), ModRevision: plan.Revision}), nil
 }

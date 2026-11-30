@@ -21,6 +21,7 @@ type componentWorkRender struct {
 	Artifact   *agentpb.ComposeArtifact
 	Projection composerender.EnvironmentComponentComposeProjection
 	Entries    []entryrecord.Record
+	Routes     []projectionrecord.EnvironmentRouteProjection
 }
 
 // renderComponentWork keeps authored Services as routing context only. They are
@@ -121,5 +122,10 @@ func (service *Service) renderComponentWork(
 	if err != nil {
 		return componentWorkRender{}, err
 	}
-	return componentWorkRender{Artifact: artifact, Projection: projected, Entries: entries}, nil
+	return componentWorkRender{
+		Artifact:   artifact,
+		Projection: projected,
+		Entries:    entries,
+		Routes:     routeProjection,
+	}, nil
 }

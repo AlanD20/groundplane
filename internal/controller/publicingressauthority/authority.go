@@ -274,7 +274,7 @@ func (authority *Authority) captureForHost(
 			})
 			continue
 		}
-		condition, err := authority.routeObservationCondition(ctx, route, revision)
+		observationGuards, err := authority.routeObservationConditions(ctx, route, revision)
 		if err != nil {
 			return publicingress.Capture{}, err
 		}
@@ -305,7 +305,7 @@ func (authority *Authority) captureForHost(
 		if err != nil {
 			return publicingress.Capture{}, err
 		}
-		capture.Guards = append(capture.Guards, condition)
+		capture.Guards = append(capture.Guards, observationGuards...)
 		capture.Guards = append(capture.Guards, guards...)
 		capture.Input.Routes = append(capture.Input.Routes, edge.Route{
 			Source: route.Desired, EnvironmentID: route.EnvironmentID, Endpoint: endpoint,
@@ -403,50 +403,22 @@ func (authority *Authority) scanEnvironments(
 	return nil, conflict("public ingress Environment inventory exceeds its review limit")
 }
 
-func (authority *Authority) routeObservationCondition(
+func (authority *Authority) routeObservationConditions(
 	ctx context.Context,
 	route environmentprojection.EnvironmentRouteProjection,
 	revision int64,
-) (keyvalue.Condition, error) {
-	observation, condition, err := authority.readRouteObservation(ctx, route, revision)
+) ([]keyvalue.Condition, error) {
+	selected, err := routes.ReadSelectedObservation(ctx, authority.store, route.EnvironmentID,
+		route.Desired, route.DesiredGeneration, revision)
 	if err != nil {
-		return keyvalue.Condition{}, err
+		return nil, err
 	}
-	if condition.ModRevision > 0 && observation.Status != routes.ObservedUnserved {
-		return keyvalue.Condition{}, conflict("the Route still has an Environment ingress provider")
-	}
-	return condition, nil
-}
-
-func (authority *Authority) readRouteObservation(
-	ctx context.Context,
-	route environmentprojection.EnvironmentRouteProjection,
-	revision int64,
-) (routes.Observation, keyvalue.Condition, error) {
-	key := routes.ObservationKey(route.Desired.ID)
-	read, err := authority.store.GetMany(ctx, keyvalue.GetManyRequest{Keys: []string{key}, Revision: revision})
-	if err != nil {
-		return routes.Observation{}, keyvalue.Condition{}, err
-	}
-	if read == nil || read.ReadRevision != revision || len(read.Values) != 1 {
-		return routes.Observation{}, keyvalue.Condition{}, incomplete("public ingress Route observation is incomplete")
-	}
-	defer keyvalue.ClearValues(read.Values)
-	condition := keyvalue.Condition{Key: key}
-	entry := read.Values[0]
-	if entry == nil {
-		return routes.Observation{}, condition, nil
-	}
-	value, err := routes.DecodeObservation(entry.Value)
-	if err != nil || value.EnvironmentID != route.EnvironmentID || value.RouteID != route.Desired.ID ||
-		value.DesiredGeneration != route.DesiredGeneration || entry.Key != key ||
-		entry.ModRevision <= 0 || entry.ModRevision > revision {
-		return routes.Observation{}, keyvalue.Condition{}, incomplete(
-			"public ingress Route observation identity is invalid",
+	if selected.DefinitionChanged || selected.Observation.Status != routes.ObservedUnserved {
+		return nil, conflict(
+			"the Route still has an Environment ingress provider or its acknowledged definition changed",
 		)
 	}
-	condition.ModRevision = entry.ModRevision
-	return value.Observation, condition, nil
+	return []keyvalue.Condition{selected.Direct, selected.Router}, nil
 }
 
 func (authority *Authority) PublicIngressRoutes(

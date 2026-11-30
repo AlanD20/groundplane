@@ -29,7 +29,7 @@ func (repository *RouteRepository) captureEdgeCheckRuntime(
 	source *EdgeCheckSource,
 	desiredConnector components.Record,
 	route environmentprojection.EnvironmentRouteProjection,
-	observation routes.ObservationRecord,
+	selection routes.ObservationSelection,
 ) error {
 	if err := repository.captureEdgeCheckConnector(ctx, source, desiredConnector); err != nil {
 		return err
@@ -45,7 +45,8 @@ func (repository *RouteRepository) captureEdgeCheckRuntime(
 	kind := router.Record.Component.Desired.Kind
 	if !found || !kind.IsEnvironmentProxy() ||
 		!edgeCheckComponent(router.Record.Component, environmentID, routerID, kind) ||
-		router.Record.RenderGeneration != observation.Observation.Provider.InputGeneration {
+		router.Record.RenderGeneration != selection.Observation.Provider.InputGeneration ||
+		selection.ConfigurationSHA256 != "" && router.Revision != selection.Router.ModRevision {
 		return errs.New(errs.KindStateConflict, "Route router does not match its acknowledged serving configuration")
 	}
 	routerComponent, err := components.ProjectRecord(router.Record.Component)

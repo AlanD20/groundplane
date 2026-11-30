@@ -7,6 +7,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/componentplanning"
 	componentrecord "github.com/AlanD20/groundplane/internal/infra/etcd/components"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/routes"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/runtimeconfiguration"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	zonerecord "github.com/AlanD20/groundplane/internal/infra/etcd/zones"
@@ -18,6 +19,7 @@ import (
 // retained with the wire input so admission and recovery do not reread intent.
 type Capture struct {
 	Route           *RouteSettlement                         `json:"route,omitempty"`
+	Router          *routes.RouterObservation                `json:"-"` // Hydrated from the exact published input sidecar.
 	Removal         bool                                     `json:"removal"`
 	Current         componentrecord.Record                   `json:"current"`
 	CurrentRevision int64                                    `json:"current_revision"`
@@ -63,6 +65,9 @@ func (capture Capture) matches(view workqueue.View, input *agentpb.ComponentWork
 		}
 	} else if task.Action != workexecution.ActionApply {
 		return conflict("Component work requires a Blueprint or captured Route action")
+	}
+	if err := capture.matchRouter(input); err != nil {
+		return err
 	}
 	destinations := make([]string, len(input.Files))
 	for index, file := range input.Files {

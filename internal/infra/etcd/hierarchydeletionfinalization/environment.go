@@ -9,6 +9,7 @@ import (
 	hierarchydeletion "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchydeletion"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	groupstore "github.com/AlanD20/groundplane/internal/infra/etcd/releasegroups"
+	routerecord "github.com/AlanD20/groundplane/internal/infra/etcd/routes"
 	scriptrecord "github.com/AlanD20/groundplane/internal/infra/etcd/scripts"
 
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -64,11 +65,12 @@ func (repository *Preparer) prepareHierarchyDeletionEnvironmentFinalizer(
 			record.ID,
 		), projectionrecord.EnvironmentComposeProjectionStorageKey(record.ID),
 		groupstore.ReleaseGroupCollectionEpochKey(record.ID),
+		routerecord.RouterObservationKey(record.ID),
 	}})
 	if err != nil {
 		return Effects{}, err
 	}
-	if indexes == nil || len(indexes.Values) != 5 || indexes.Values[0] == nil || indexes.Values[1] == nil ||
+	if indexes == nil || len(indexes.Values) != 6 || indexes.Values[0] == nil || indexes.Values[1] == nil ||
 		string(indexes.Values[0].Value) != record.ID || string(indexes.Values[1].Value) != record.ID {
 		if indexes != nil {
 			etcdstore.ClearValues(indexes.Values)
@@ -115,6 +117,7 @@ func (repository *Preparer) prepareHierarchyDeletionEnvironmentFinalizer(
 			Key:         groupstore.ReleaseGroupCollectionEpochKey(record.ID),
 			ModRevision: etcdstore.RevisionOf(indexes.Values[4]),
 		},
+		{Key: routerecord.RouterObservationKey(record.ID), ModRevision: etcdstore.RevisionOf(indexes.Values[5])},
 	}
 	conditions = append(conditions, metadata.conditions...)
 	conditions = append(conditions, credentials.Conditions...)
@@ -122,6 +125,7 @@ func (repository *Preparer) prepareHierarchyDeletionEnvironmentFinalizer(
 		{Type: etcdstore.MutationDelete, Key: blueprints.EnvironmentBlueprintHeadKey(record.ID)},
 		{Type: etcdstore.MutationDelete, Key: projectionrecord.EnvironmentComposeProjectionStorageKey(record.ID)},
 		{Type: etcdstore.MutationDelete, Key: groupstore.ReleaseGroupCollectionEpochKey(record.ID)},
+		{Type: etcdstore.MutationDelete, Key: routerecord.RouterObservationKey(record.ID)},
 		{Type: etcdstore.MutationDelete, Key: hierarchyrecord.EnvironmentNameKey(record.ProjectID, record.Name)},
 		{Type: etcdstore.MutationDelete, Key: hierarchyrecord.EnvironmentOwnerKey(record.ProjectID, record.ID)},
 		{Type: etcdstore.MutationDelete, Key: hierarchyrecord.EnvironmentKey(record.ID)},

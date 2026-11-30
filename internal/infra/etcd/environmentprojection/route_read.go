@@ -22,8 +22,8 @@ func ReadRoute(
 	if desired.EnvironmentID != environmentID {
 		return etcdstore.Versioned[routerecord.Record]{}, recordcodec.CorruptRecord()
 	}
-	observation, err := routerecord.ReadObservationAtRevision(
-		ctx, store, desired.EnvironmentID, desired.Desired.ID,
+	selected, err := routerecord.ReadSelectedObservation(
+		ctx, store, desired.EnvironmentID, desired.Desired,
 		desired.DesiredGeneration, readRevision,
 	)
 	if err != nil {
@@ -31,7 +31,7 @@ func ReadRoute(
 	}
 	record := routerecord.Record{
 		EnvironmentID: desired.EnvironmentID, Desired: desired.Desired,
-		DesiredGeneration: desired.DesiredGeneration, Observed: observation,
+		DesiredGeneration: desired.DesiredGeneration, Observed: selected.Observation,
 	}
 	if err := routerecord.ValidateRecord(record); err != nil {
 		return etcdstore.Versioned[routerecord.Record]{}, recordcodec.CorruptRecord()

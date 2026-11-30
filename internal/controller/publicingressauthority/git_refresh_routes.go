@@ -63,7 +63,7 @@ func (source *OriginAuthority) captureGitRefreshRoute(
 	}) {
 		return empty, nil, conflict("Git Service Route does not own its applied public hostname")
 	}
-	observation, err := source.authority.routeObservationCondition(ctx, route, request.ReadRevision)
+	observation, err := source.authority.routeObservationConditions(ctx, route, request.ReadRevision)
 	if err != nil {
 		return empty, nil, err
 	}
@@ -117,7 +117,7 @@ func (source *OriginAuthority) captureGitRefreshRoute(
 			Binding: binding,
 		}, append(
 			guards,
-			observation,
+			observation...,
 		), nil
 }
 

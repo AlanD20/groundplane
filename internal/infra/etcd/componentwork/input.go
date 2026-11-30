@@ -12,6 +12,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/jcs"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/routes"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
@@ -219,6 +220,18 @@ func (repository *InputRepository) stageCaptured(ctx context.Context, view workq
 		return workexecution.Input{}, workqueue.Change{}, err
 	}
 	publication.Mutations = []keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: InputKey(workID), Value: canonical}}
+	if capture.Router != nil {
+		value, err := routes.EncodeRouterObservation(*capture.Router)
+		if err != nil {
+			return workexecution.Input{}, workqueue.Change{}, err
+		}
+		sidecar := routerCaptureKey(workID)
+		publication.Conditions = append(publication.Conditions, keyvalue.Condition{Key: sidecar})
+		publication.Mutations = append(
+			publication.Mutations,
+			keyvalue.Mutation{Type: keyvalue.MutationPut, Key: sidecar, Value: value},
+		)
+	}
 	return reference, publication, nil
 }
 
@@ -290,6 +303,14 @@ func (repository *InputRepository) Load(
 	if reference != manifest.Input || !bytes.Equal(stored.Wire, canonical) ||
 		owned.ComponentId != item.TargetID || owned.EnvironmentId != view.Task.Task.Scope.EnvironmentID {
 		return nil, Capture{}, nil, conflict("Component captured input does not match its sealed digest")
+	}
+	if stored.Capture.Candidate.Desired.Kind.IsEnvironmentProxy() {
+		router, guard, err := repository.loadRouterCapture(ctx, view, read.Values[0].ModRevision)
+		if err != nil {
+			return nil, Capture{}, nil, err
+		}
+		stored.Capture.Router = router
+		conditions = append(conditions, guard)
 	}
 	if err := stored.Capture.matches(view, owned); err != nil {
 		return nil, Capture{}, nil, err

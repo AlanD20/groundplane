@@ -90,7 +90,8 @@ func (repository *EnvironmentBlueprintRepository) PrepareBlueprintRouteSettlemen
 	if err != nil {
 		return workqueue.Change{}, err
 	}
-	if !found || !ownedFound || desired.Revision != read.Values[2].ModRevision || desired.ReadRevision != snapshot.ReadRevision ||
+	if !found || !ownedFound ||
+		desired.Revision != read.Values[2].ModRevision || desired.ReadRevision != snapshot.ReadRevision ||
 		owned.Revision != read.Values[3].ModRevision || owned.ReadRevision != snapshot.ReadRevision ||
 		desired.Record.EnvironmentID != parent.Scope.EnvironmentID ||
 		desired.Record.RevisionID != parent.ID ||

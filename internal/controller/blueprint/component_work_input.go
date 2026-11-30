@@ -84,6 +84,12 @@ func (service *Service) prepareComponentWork(ctx context.Context, work workqueue
 		Current: placement.Selection.Current.Component.Record, CurrentRevision: placement.Selection.Current.Component.Revision,
 		Candidate: placement.Candidate, RuntimeRevision: placement.Selection.Current.Runtime.Revision, Configuration: configuration,
 	}
+	capture.Router, err = componentwork.CaptureRouterObservation(
+		placement.Candidate, input, configuration.ReadRevision, rendered.Routes,
+	)
+	if err != nil {
+		return result, err
+	}
 	if placement.Selection.Current.RuntimePresent {
 		prior, captureErr := componentwork.CaptureRuntimePredecessor(placement.Selection.Current.Runtime.Record)
 		if captureErr != nil {

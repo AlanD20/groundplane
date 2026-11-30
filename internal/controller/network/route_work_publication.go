@@ -168,6 +168,12 @@ func (publisher *RouteWorkPublisher) prepare(
 				InputRevision: request.Provider.InputRevision, InputGeneration: request.Provider.InputGeneration},
 		},
 	}
+	capture.Router, err = componentwork.CaptureRouterObservation(
+		component.Record, input, request.Provider.InputRevision, request.Candidate.DesiredRoutes,
+	)
+	if err != nil {
+		return taskdependencies.Prepared{}, err
+	}
 	if present {
 		predecessor, err := componentwork.CaptureRuntimePredecessor(runtime.Record)
 		if err != nil {

@@ -43,6 +43,13 @@ func (repository *InputRepository) PrepareAppliedState(ctx context.Context, view
 	}
 	proof.Conditions = append(proof.Conditions, route.Conditions...)
 	proof.Mutations = append(proof.Mutations, route.Mutations...)
+	router, err := repository.settleRouter(ctx, view.Work, capture.Router)
+	if err != nil {
+		keyvalue.ClearMutationValues(proof.Mutations)
+		return Capture{}, workqueue.Change{}, err
+	}
+	proof.Conditions = append(proof.Conditions, router.Conditions...)
+	proof.Mutations = append(proof.Mutations, router.Mutations...)
 	addresses, err := repository.settleAddresses(ctx, view.Work, capture, runtime.Component)
 	if err != nil {
 		keyvalue.ClearMutationValues(proof.Mutations)

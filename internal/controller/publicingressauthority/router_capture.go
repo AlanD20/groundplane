@@ -2,6 +2,7 @@ package publicingressauthority
 
 import (
 	"context"
+	"encoding/hex"
 	"slices"
 
 	"github.com/AlanD20/groundplane/internal/common/ingressexecution"
@@ -67,14 +68,17 @@ func (authority *Authority) captureAppliedRouterRuntimeAt(
 		{Key: componentplanning.RuntimeKey(upstream.ComponentID), ModRevision: runtime.Revision},
 	}
 	for _, route := range selected {
-		observation, guard, err := authority.readRouteObservation(ctx, route, revision)
+		observation, err := routes.ReadSelectedObservation(ctx, authority.store, route.EnvironmentID,
+			route.Desired, route.DesiredGeneration, revision)
 		if err != nil {
 			return empty, "", nil, err
 		}
-		if !matchesRouterObservation(observation, projected, applied.Record.RenderGeneration, revision) {
+		if !matchesRouterObservation(observation.Observation, projected, applied.Record.RenderGeneration, revision) ||
+			observation.ConfigurationSHA256 != "" &&
+				observation.ConfigurationSHA256 != hex.EncodeToString(projected.ConfigurationSHA256[:]) {
 			return empty, "", nil, conflict("a public Route has no matching acknowledged Environment router")
 		}
-		guards = append(guards, guard)
+		guards = append(guards, observation.Direct, observation.Router)
 	}
 	artifact := &agentpb.ComposeArtifact{}
 	if err := proto.Unmarshal(runtime.Record.Artifact, artifact); err != nil {

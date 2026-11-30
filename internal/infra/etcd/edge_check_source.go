@@ -79,7 +79,18 @@ func (repository *RouteRepository) LoadEdgeCheckSource(ctx context.Context, envi
 	if selected.Desired.Exposure != "public" {
 		return EdgeCheckSource{}, errs.New(errs.KindValidationFailed, "public access checks require a public Route")
 	}
-	keys := []string{routes.ObservationKey(routeID), components.RecordKey(connectorID),
+	selection, err := routes.ReadSelectedObservation(ctx, repository.store, environmentID,
+		selected.Desired, selected.DesiredGeneration, source.fence.ReadRevision())
+	if err != nil {
+		return EdgeCheckSource{}, err
+	}
+	if selection.Observation.Status != routes.ObservedServed {
+		return EdgeCheckSource{}, errs.New(
+			errs.KindStateConflict,
+			"Route has no acknowledged serving configuration; apply it before checking public access",
+		)
+	}
+	keys := []string{components.RecordKey(connectorID),
 		components.EnvironmentCapabilityKey(environmentID, core.ComponentCapabilityEdgeTunnel),
 		localagents.LocalAgentSingletonKey, edgechecks.LatestKey(routeID)}
 	observed, err := repository.edgeCheckRead(ctx, keys, source.fence.ReadRevision())
@@ -87,7 +98,7 @@ func (repository *RouteRepository) LoadEdgeCheckSource(ctx context.Context, envi
 		return EdgeCheckSource{}, err
 	}
 	defer keyvalue.ClearValues(observed.Values)
-	for index := 0; index < 4; index++ {
+	for index := 0; index < 3; index++ {
 		if observed.Values[index] == nil {
 			return EdgeCheckSource{}, errs.New(
 				errs.KindStateConflict,
@@ -95,43 +106,34 @@ func (repository *RouteRepository) LoadEdgeCheckSource(ctx context.Context, envi
 			)
 		}
 	}
-	observation, err := routes.DecodeObservation(observed.Values[0].Value)
-	if err != nil {
-		return EdgeCheckSource{}, err
-	}
-	if observation.EnvironmentID != environmentID || observation.RouteID != routeID ||
-		observation.DesiredGeneration != selected.DesiredGeneration || observation.Observation.Status != routes.ObservedServed {
-		return EdgeCheckSource{}, errs.New(
-			errs.KindStateConflict,
-			"Route has no acknowledged serving configuration; apply it before checking public access",
-		)
-	}
-	connector, err := components.DecodeRecord(observed.Values[1].Value)
+	connector, err := components.DecodeRecord(observed.Values[0].Value)
 	if err != nil {
 		return EdgeCheckSource{}, err
 	}
 	if !edgeCheckComponent(connector, environmentID, connectorID, core.ComponentKindEdgeCloudflare) ||
-		string(observed.Values[2].Value) != connectorID {
+		string(observed.Values[1].Value) != connectorID {
 		return EdgeCheckSource{}, errs.New(
 			errs.KindValidationFailed,
 			"select the enabled Tunnel belonging to this Environment",
 		)
 	}
-	routerID := observation.Observation.Provider.ComponentID
-	agentID, err := localagents.DecodeLocalAgentReference(observed.Values[3].Value)
+	routerID := selection.Observation.Provider.ComponentID
+	agentID, err := localagents.DecodeLocalAgentReference(observed.Values[2].Value)
 	if err != nil {
 		return EdgeCheckSource{}, err
 	}
 	source.configuration = edgechecks.Source{EnvironmentRevision: source.environment.Revision,
-		BlueprintRevision: projection.Revision, RouteRevision: projection.Revision, RouteObservationRevision: observed.Values[0].ModRevision,
-		ComponentRevision: observed.Values[1].ModRevision, RouterComponentID: routerID,
-		AgentID: agentID, AgentSingletonRevision: observed.Values[3].ModRevision}
+		BlueprintRevision: projection.Revision, RouteRevision: projection.Revision,
+		RouteObservationRevision: max(selection.Direct.ModRevision, selection.Router.ModRevision),
+		ComponentRevision:        observed.Values[0].ModRevision, RouterComponentID: routerID,
+		AgentID: agentID, AgentSingletonRevision: observed.Values[2].ModRevision}
 	source.conditions = append(
 		source.conditions,
 		keyvalue.Condition{
 			Key:         blueprints.EnvironmentBlueprintHeadKey(environmentID),
 			ModRevision: projection.Revision,
 		},
+		selection.Direct, selection.Router,
 	)
 	for index, key := range keys {
 		source.conditions = append(
@@ -139,7 +141,7 @@ func (repository *RouteRepository) LoadEdgeCheckSource(ctx context.Context, envi
 			keyvalue.Condition{Key: key, ModRevision: keyvalue.RevisionOf(observed.Values[index])},
 		)
 	}
-	if err := repository.captureEdgeCheckRuntime(ctx, &source, connector, *selected, observation); err != nil {
+	if err := repository.captureEdgeCheckRuntime(ctx, &source, connector, *selected, selection); err != nil {
 		return EdgeCheckSource{}, err
 	}
 	return source, nil

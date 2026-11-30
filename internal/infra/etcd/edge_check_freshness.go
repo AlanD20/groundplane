@@ -42,13 +42,13 @@ func (repository *RouteRepository) EdgeCheckSourcesChanged(
 	if request.RouteID != "" {
 		keys = append(
 			keys,
-			routes.ObservationKey(request.RouteID),
 			components.RecordKey(source.RouterComponentID),
 			componentplanning.RuntimeKey(source.RouterComponentID),
+			routes.ObservationKey(request.RouteID),
+			routes.RouterObservationKey(request.EnvironmentID),
 		)
 		revisions = append(
 			revisions,
-			source.RouteObservationRevision,
 			source.RouterRevision,
 			source.RouterAppliedRevision,
 		)
@@ -61,6 +61,10 @@ func (repository *RouteRepository) EdgeCheckSourcesChanged(
 		return false, err
 	}
 	defer keyvalue.ClearValues(read.Values)
+	if request.RouteID != "" && max(keyvalue.RevisionOf(read.Values[len(revisions)]),
+		keyvalue.RevisionOf(read.Values[len(revisions)+1])) != source.RouteObservationRevision {
+		return true, nil
+	}
 	for index, revision := range revisions {
 		if keyvalue.RevisionOf(read.Values[index]) != revision {
 			return true, nil
