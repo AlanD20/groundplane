@@ -102,6 +102,9 @@ func (operations *localOperations) replaceRegisteredContainer(ctx context.Contex
 		return result.Container.ID, nil
 	}
 	if err == nil {
+		if err := operations.checkScopedEgress(ctx, next); err != nil {
+			return "", err
+		}
 		if err := operations.drainLegacyRunner(ctx, engine, result.Container, legacy, expected); err != nil {
 			return "", err
 		}

@@ -64,7 +64,6 @@ type nftMatch struct {
 type nftSelector struct {
 	Meta    *nftMeta    `json:"meta"`
 	Payload *nftPayload `json:"payload"`
-	Fib     *nftFib     `json:"fib"`
 }
 
 type nftMeta struct {
@@ -74,11 +73,6 @@ type nftMeta struct {
 type nftPayload struct {
 	Protocol string `json:"protocol"`
 	Field    string `json:"field"`
-}
-
-type nftFib struct {
-	Result string          `json:"result"`
-	Flags  json.RawMessage `json:"flags"`
 }
 
 func matchesScopedFirewall(inventory nftInventory, plan corerunner.Plan) bool {
@@ -181,25 +175,12 @@ func (match nftMatch) normalized() string {
 	}
 	left := match.Left
 	switch {
-	case left.Meta != nil && left.Payload == nil && left.Fib == nil:
+	case left.Meta != nil && left.Payload == nil:
 		return match.meta()
-	case left.Payload != nil && left.Meta == nil && left.Fib == nil:
+	case left.Payload != nil && left.Meta == nil:
 		return match.payload()
-	case left.Fib != nil && left.Meta == nil && left.Payload == nil:
-		if left.Fib.Result == "type" && left.Fib.destinationOnly() &&
-			(nftString(match.Right) == "local" || nftUint(match.Right) == "2") {
-			return "fib daddr type local"
-		}
 	}
 	return ""
-}
-
-func (fib nftFib) destinationOnly() bool {
-	if nftString(fib.Flags) == "daddr" {
-		return true
-	}
-	var flags []string
-	return json.Unmarshal(fib.Flags, &flags) == nil && len(flags) == 1 && flags[0] == "daddr"
 }
 
 func (match nftMatch) meta() string {
@@ -208,9 +189,9 @@ func (match nftMatch) meta() string {
 		if number := nftUint(match.Right); number != "" {
 			return "meta skuid " + number
 		}
-	case "iifname":
+	case "iifname", "oifname":
 		if value := nftString(match.Right); value != "" {
-			return "meta iifname " + value
+			return "meta " + match.Left.Meta.Key + " " + value
 		}
 	case "nfproto":
 		if nftString(match.Right) == "ipv4" || nftUint(match.Right) == "2" {

@@ -48,12 +48,7 @@ func (operations *localOperations) EnsureEgress(ctx context.Context, plan coreru
 				return err
 			}
 		}
-		source = scopedFirewall(plan)
-		if state == egressLegacy || state == egressRegistration {
-			// nft applies the whole batch atomically. A failed cutover retains
-			// the preceding table and leaves no unfiltered intermediate state.
-			source = "delete table inet " + nftTable(plan) + "\n" + source
-		}
+		source = scopedFirewallBatch(plan, state)
 	case egressLegacy:
 		if state != egressAbsent {
 			return errs.New(errs.KindStateConflict, "Legacy Runner cannot replace a restricted firewall")
@@ -64,6 +59,30 @@ func (operations *localOperations) EnsureEgress(ctx context.Context, plan coreru
 	}
 	_, err = operations.ObserveEgress(ctx, plan)
 	return err
+}
+
+func (operations *localOperations) checkScopedEgress(ctx context.Context, plan corerunner.Plan) error {
+	state, err := operations.egressState(ctx, plan)
+	if err != nil {
+		return err
+	}
+	if state != egressLegacy && state != egressRegistration {
+		return errs.New(errs.KindStateConflict, "Runner firewall predecessor is unavailable")
+	}
+	source := scopedFirewallBatch(plan, state)
+	if _, err := operations.runInput(ctx, []byte(source), "nft", "--check", "-f", "-"); err != nil {
+		return errs.New(errs.KindStateConflict, "Host nftables could not validate the scoped Runner firewall before replacing the listener")
+	}
+	return nil
+}
+
+func scopedFirewallBatch(plan corerunner.Plan, state egressState) string {
+	source := scopedFirewall(plan)
+	if state == egressLegacy || state == egressRegistration {
+		// Replace the preceding table atomically.
+		source = "delete table inet " + nftTable(plan) + "\n" + source
+	}
+	return source
 }
 
 func (operations *localOperations) ObserveEgress(
@@ -220,29 +239,29 @@ func scopedFirewallChains(plan corerunner.Plan) []firewallChain {
 	if plan.Egress.ScopedRegistry.IsValid() {
 		rules = append(rules, allowScopedEndpoint(plan.Egress.ScopedRegistry))
 	}
-	// Match both traffic emitted on the host by rootless networking and
-	// packets on the Runner bridge. Refuse alternate local listeners even if
-	// their addresses are not advertised by the deployment.
-	rules = append(rules, "meta nfproto ipv6 drop", "fib daddr type local drop")
+	rules = append(rules, "meta nfproto ipv6 drop")
 	for _, prefix := range scopedDeniedNetworks(plan) {
 		rules = append(rules, "ip daddr "+addressOrPrefix(prefix)+" drop")
 	}
+	// After the explicit exemptions, input catches packets routed to this
+	// host from the Runner bridge. Rootless traffic to local listeners is
+	// routed through loopback in output.
+	uid := fmt.Sprintf("meta skuid %d", plan.Egress.SourceUID)
+	bridge := "meta iifname " + plan.Network.BridgeName
+	output := []string{uid + " jump outbound", uid + " meta oifname lo drop"}
+	forward := []string{bridge + " jump outbound"}
 	if plan.Egress.RegistrationOnly {
-		rules = append(rules, "tcp dport 443 accept", "meta nfproto ipv4 drop")
+		output = append(output, uid+" tcp dport 443 accept", uid+" drop")
+		forward = append(forward, bridge+" tcp dport 443 accept", bridge+" drop")
 	}
 	return []firewallChain{
 		{name: "outbound", rules: rules},
+		{name: "output", hook: "output", rules: output},
 		{
-			name:  "output",
-			hook:  "output",
-			rules: []string{fmt.Sprintf("meta skuid %d jump outbound", plan.Egress.SourceUID)},
+			name: "input", hook: "input",
+			rules: []string{bridge + " jump outbound", bridge + " drop"},
 		},
-		{name: "input", hook: "input", rules: []string{"meta iifname " + plan.Network.BridgeName + " jump outbound"}},
-		{
-			name:  "forward",
-			hook:  "forward",
-			rules: []string{"meta iifname " + plan.Network.BridgeName + " jump outbound"},
-		},
+		{name: "forward", hook: "forward", rules: forward},
 	}
 }
 
