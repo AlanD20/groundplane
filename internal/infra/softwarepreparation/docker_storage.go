@@ -59,7 +59,7 @@ func (operation *dockerOperation) inspectBuilderVolume(
 	ctx context.Context,
 ) (volumeInspection, bool, error) {
 	result, err := operation.run(ctx, cleanupTimeout,
-		"volume", "ls", "--quiet", "--no-trunc", "--filter", "name="+operation.builderVolume)
+		"volume", "ls", "--quiet", "--filter", "name="+operation.builderVolume)
 	if err != nil {
 		return volumeInspection{}, false, err
 	}
