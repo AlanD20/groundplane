@@ -70,8 +70,8 @@ func TestBuilderVolumeVerifiesBuildxMount(t *testing.T) {
 	}
 }
 
-// Buildx removes its container/configuration but must retain the state volume
-// until the updater has revalidated and explicitly removed the owned volume.
+// Recovery can remove the exact owned builder without launching Buildx again.
+// Removing the builder must leave its volume available for a separate check.
 func TestBuilderCleanupKeepsStateForOwnedRemoval(t *testing.T) {
 	commands := &builderVolumeRunner{}
 	workspace := t.TempDir()
@@ -83,24 +83,28 @@ func TestBuilderCleanupKeepsStateForOwnedRemoval(t *testing.T) {
 	if err := operation.ensureBuilder(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	commands.mountName = "foreign-state"
+	if err := operation.cleanupBuilder(t.Context()); err == nil || !commands.builderExists || commands.removed {
+		t.Fatalf("cleanup accepted a foreign mount: %v", err)
+	}
+	commands.mountName = operation.builderVolume
 	if err := operation.cleanupBuilder(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if !commands.keepState || !commands.removed || !commands.volumePresentAtBuildxRemoval {
-		t.Fatalf("cleanup keep-state=%t removed=%t volume-at-buildx-rm=%t",
-			commands.keepState, commands.removed, commands.volumePresentAtBuildxRemoval)
+	if commands.builderExists || !commands.removed || !commands.volumePresentAtBuilderRemoval {
+		t.Fatalf("cleanup builder-exists=%t removed=%t volume-at-container-rm=%t",
+			commands.builderExists, commands.removed, commands.volumePresentAtBuilderRemoval)
 	}
 }
 
 type builderVolumeRunner struct {
-	volume                       volumeInspection
-	removed                      bool
-	failBuilderCreate            bool
-	mountName                    string
-	builderName                  string
-	builderExists                bool
-	keepState                    bool
-	volumePresentAtBuildxRemoval bool
+	volume                        volumeInspection
+	removed                       bool
+	failBuilderCreate             bool
+	mountName                     string
+	builderName                   string
+	builderExists                 bool
+	volumePresentAtBuilderRemoval bool
 }
 
 func (commands *builderVolumeRunner) Run(_ context.Context, opts runner.RunCmdOpts) (runner.Result, error) {
@@ -130,9 +134,9 @@ func (commands *builderVolumeRunner) Run(_ context.Context, opts runner.RunCmdOp
 			return runner.Result{Stderr: []byte("builder setup failed"), ExitCode: 102}, nil
 		}
 		commands.builderName = argumentAfter(args, "--name")
-		commands.builderExists = true
 		return runner.Result{}, nil
 	case slices.Equal(args[:min(len(args), 2)], []string{"buildx", "inspect"}):
+		commands.builderExists = true
 		return runner.Result{}, nil
 	case len(opts.Args) >= 2 && slices.Equal(opts.Args[:2], []string{"container", "inspect"}):
 		encoded, err := json.Marshal([]containerMountInspection{{
@@ -151,15 +155,12 @@ func (commands *builderVolumeRunner) Run(_ context.Context, opts runner.RunCmdOp
 		commands.removed = true
 		return runner.Result{}, nil
 	case len(opts.Args) >= 2 && slices.Equal(opts.Args[:2], []string{"container", "ls"}):
-		return runner.Result{}, nil
-	case slices.Equal(args[:min(len(args), 2)], []string{"buildx", "ls"}):
-		if commands.builderExists {
-			return runner.Result{Stdout: []byte(commands.builderName + "\n")}, nil
+		if commands.builderExists && slices.Contains(opts.Args, "name=^/buildx_buildkit_"+commands.builderName+"0$") {
+			return runner.Result{Stdout: []byte(strings.Repeat("a", 64) + "\n")}, nil
 		}
 		return runner.Result{}, nil
-	case slices.Equal(args[:min(len(args), 2)], []string{"buildx", "rm"}):
-		commands.keepState = slices.Contains(args, "--keep-state")
-		commands.volumePresentAtBuildxRemoval = !commands.removed
+	case slices.Equal(opts.Args, []string{"container", "rm", "--force", strings.Repeat("a", 64)}):
+		commands.volumePresentAtBuilderRemoval = !commands.removed
 		commands.builderExists = false
 		return runner.Result{}, nil
 	default:

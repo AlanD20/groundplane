@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,8 +25,10 @@ type containerMountInspection struct {
 }
 
 func preparationBuilderVolume(builder string) string {
-	return "buildx_buildkit_" + builder + "0_state"
+	return preparationBuilderNode(builder) + "_state"
 }
+
+func preparationBuilderNode(builder string) string { return "buildx_buildkit_" + builder + "0" }
 
 func (operation *dockerOperation) ensureBuilderVolume(ctx context.Context) error {
 	stateDirectory := filepath.Join(operation.directory, "buildkit-state")
@@ -97,7 +98,10 @@ func (operation *dockerOperation) ownsBuilderVolume(inspection volumeInspection)
 }
 
 func (operation *dockerOperation) verifyBuilderVolume(ctx context.Context) error {
-	node := "buildx_buildkit_" + operation.builder + "0"
+	return operation.verifyBuilderStateMount(ctx, preparationBuilderNode(operation.builder))
+}
+
+func (operation *dockerOperation) verifyBuilderStateMount(ctx context.Context, node string) error {
 	result, err := operation.run(ctx, cleanupTimeout,
 		"container", "inspect", "--format", "{{json .Mounts}}", node)
 	if err != nil {
@@ -124,16 +128,35 @@ func (operation *dockerOperation) verifyBuilderVolume(ctx context.Context) error
 }
 
 func (operation *dockerOperation) cleanupBuilder(ctx context.Context) error {
-	var cleanupErr error
-	builderExists, err := operation.builderExists(ctx)
+	node := preparationBuilderNode(operation.builder)
+	result, err := operation.run(ctx, cleanupTimeout, "container", "ls", "--all", "--quiet", "--no-trunc",
+		"--filter", "name=^/"+node+"$")
 	if err != nil {
-		cleanupErr = errors.Join(cleanupErr, err)
-	} else if builderExists {
-		_, err := operation.run(ctx, cleanupTimeout,
-			"buildx", "rm", "--force", "--keep-state", operation.builder)
-		cleanupErr = errors.Join(cleanupErr, err)
+		return err
 	}
-	return errors.Join(cleanupErr, operation.removeBuilderVolume(ctx))
+	identity := strings.TrimSpace(string(result.Stdout))
+	if identity == "" {
+		return operation.removeBuilderVolume(ctx)
+	}
+	if !digestPattern.MatchString("sha256:" + identity) {
+		return errs.New(errs.KindStateConflict, "software builder container identity is invalid")
+	}
+	volume, found, err := operation.inspectBuilderVolume(ctx)
+	if err != nil {
+		return err
+	}
+	if !found || !operation.ownsBuilderVolume(volume) {
+		return errs.New(errs.KindStateConflict, "software build state ownership is invalid")
+	}
+	if err := operation.verifyBuilderStateMount(ctx, identity); err != nil {
+		return err
+	}
+	if _, err := operation.run(ctx, cleanupTimeout, "container", "rm", "--force", identity); err != nil {
+		return err
+	}
+	// The builder's client configuration lives in the workspace. The caller
+	// removes it along with source files after all owned Docker state is gone.
+	return operation.removeBuilderVolume(ctx)
 }
 
 func (operation *dockerOperation) removeBuilderVolume(ctx context.Context) error {

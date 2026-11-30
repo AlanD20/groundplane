@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -438,19 +440,6 @@ func (operation *dockerOperation) removeBuildClient(ctx context.Context) error {
 	return err
 }
 
-func (operation *dockerOperation) builderExists(ctx context.Context) (bool, error) {
-	result, err := operation.run(ctx, cleanupTimeout, "buildx", "ls", "--format", "{{.Name}}")
-	if err != nil {
-		return false, err
-	}
-	for _, name := range strings.Split(string(result.Stdout), "\n") {
-		if strings.TrimSpace(name) == operation.builder {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
 func (operation *dockerOperation) run(
 	ctx context.Context,
 	timeout time.Duration,
@@ -465,12 +454,17 @@ func (operation *dockerOperation) runIn(
 	directory string,
 	args ...string,
 ) (commandrunner.Result, error) {
-	if len(args) > 0 && args[0] == "buildx" {
+	buildx := len(args) > 0 && args[0] == "buildx"
+	var stage string
+	if buildx {
+		stage = buildxStage(args)
 		workingDirectory := directory
 		if workingDirectory == "" {
 			workingDirectory = operation.directory
 		}
-		client := []string{"run", "--rm", "--name", operation.builder + "-client", "--network", "host",
+		// Leave the client in Docker until its exit is observed. With --rm,
+		// docker run waits for removal even when the Buildx command has exited.
+		client := []string{"run", "--name", operation.builder + "-client", "--network", "host",
 			"--label", "com.groundplane.managed=true", "--label", "com.groundplane.kind=software-build-client",
 			"--label", "com.groundplane.software-operation=" + operation.operationID,
 			"--mount", "type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock",
@@ -490,6 +484,11 @@ func (operation *dockerOperation) runIn(
 		},
 		ReplaceEnv: true, Timeout: timeout, CaptureLimitBytes: maximumOutput,
 	})
+	var exitError *exec.ExitError
+	if stage != "" && result.ExitCode > 0 && (err == nil || errors.As(err, &exitError)) &&
+		!errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		return result, buildxFailure(stage, result.ExitCode)
+	}
 	if err != nil {
 		return result, errs.Wrap(errs.KindInternal, err)
 	}
@@ -500,5 +499,41 @@ func (operation *dockerOperation) runIn(
 			result.ExitCode,
 		)
 	}
+	if buildx {
+		if err := operation.removeBuildClient(ctx); err != nil {
+			return result, err
+		}
+	}
 	return result, nil
+}
+
+func buildxStage(args []string) string {
+	if len(args) < 2 {
+		return ""
+	}
+	switch args[1] {
+	case "create":
+		return "create builder"
+	case "inspect":
+		if slices.Contains(args[2:], "--bootstrap") {
+			return "start builder"
+		}
+		return "inspect builder"
+	case "build":
+		return "build artifact"
+	default:
+		return ""
+	}
+}
+
+func buildxFailure(stage string, code int) error {
+	// The pinned client runs in Docker. The outer run exit status is reliable
+	// even when startup fails. Never retain the client's command or raw output
+	// in Task diagnostics. Build arguments and provider errors can contain secrets.
+	return errs.Newf(
+		errs.KindRequestUnavailable,
+		"Software preparation could not %s (Docker build client exited with status %d).",
+		stage,
+		code,
+	)
 }

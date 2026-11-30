@@ -1,6 +1,7 @@
 package softwarepreparation
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -34,6 +35,7 @@ func (preparer *Preparer) Reconcile(ctx context.Context, input Input, checkpoint
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Reconciliation{}, errs.Wrap(errs.KindInternal, err)
 	}
+	operation := staleDockerOperation(preparer, workspace, input.OperationID, input.Source)
 	if err == nil {
 		status, ok := info.Sys().(*syscall.Stat_t)
 		if !info.IsDir() || info.Mode().Perm() != 0o700 || !ok || status.Uid != uint32(os.Geteuid()) {
@@ -42,12 +44,14 @@ func (preparer *Preparer) Reconcile(ctx context.Context, input Input, checkpoint
 				"software preparation cleanup workspace ownership is unsafe",
 			)
 		}
-		if err := staleDockerOperation(preparer, workspace, input.OperationID, input.Source).cleanup(ctx); err != nil {
+		if err := operation.cleanup(ctx); err != nil {
 			return Reconciliation{}, err
 		}
 		if err := os.RemoveAll(workspace); err != nil {
 			return Reconciliation{}, errs.Wrap(errs.KindInternal, err)
 		}
+	} else if err := operation.verifyAbsentBuildResources(ctx); err != nil {
+		return Reconciliation{}, err
 	}
 	result := Reconciliation{Cleaned: true}
 	if ValidateResult(checkpoint, input.Source, false) != nil {
@@ -58,4 +62,44 @@ func (preparer *Preparer) Reconcile(ctx context.Context, input Input, checkpoint
 	}
 	result.Verified = true
 	return result, nil
+}
+
+// A missing pathname can mean that its filesystem is unavailable. Before
+// accepting cleanup, prove that Docker does not retain any exact names owned by
+// this operation. Do not start a client mounted against a missing workspace.
+func (operation *dockerOperation) verifyAbsentBuildResources(ctx context.Context) error {
+	_, found, err := operation.inspectBuilderVolume(ctx)
+	if err != nil {
+		return err
+	}
+	if found {
+		return workspaceMissingWithBuildResources()
+	}
+	for _, name := range []string{operation.builder + "-client", preparationBuilderNode(operation.builder)} {
+		result, err := operation.run(ctx, cleanupTimeout, "container", "ls", "--all", "--quiet", "--no-trunc",
+			"--filter", "name=^/"+name+"$")
+		if err != nil {
+			return err
+		}
+		if len(bytes.TrimSpace(result.Stdout)) != 0 {
+			return workspaceMissingWithBuildResources()
+		}
+	}
+	for _, tag := range operation.ownedTags {
+		result, err := operation.run(ctx, cleanupTimeout, "image", "ls", "--quiet", "--no-trunc", tag)
+		if err != nil {
+			return err
+		}
+		if len(bytes.TrimSpace(result.Stdout)) != 0 {
+			return workspaceMissingWithBuildResources()
+		}
+	}
+	return nil
+}
+
+func workspaceMissingWithBuildResources() error {
+	return errs.New(
+		errs.KindStateConflict,
+		"Software preparation workspace is unavailable while Docker still has build resources. Restore the workspace before retrying cleanup.",
+	)
 }
