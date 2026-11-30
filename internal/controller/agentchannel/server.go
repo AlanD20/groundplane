@@ -1,8 +1,9 @@
 package agentchannel
 
 import (
-	"github.com/AlanD20/groundplane/proto/agentpb"
 	"time"
+
+	"github.com/AlanD20/groundplane/proto/agentpb"
 )
 
 // Server terminates the authenticated Controller side of AgentChannel.Connect.
@@ -37,6 +38,7 @@ type Server struct {
 	removalRecoveryReports RemovalRecoveryReporter
 	scriptCompletion       ScriptWorkCompleter
 	now                    func() time.Time
+	maintenance            bool
 }
 
 // New creates the native channel. Every executable operation is configured

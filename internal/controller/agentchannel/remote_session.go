@@ -120,8 +120,8 @@ func (server *Server) RemoteChannel(
 	authority *remotehost.Service,
 	backend RemoteWorkIdentityResolver,
 ) (agentpb.AgentChannelServer, error) {
-	if server == nil || authority == nil || backend == nil || server.workStarts == nil || server.workDispatch == nil ||
-		server.workIdentities == nil || server.sessions == nil {
+	if server == nil || server.maintenance || authority == nil || backend == nil || server.workStarts == nil ||
+		server.workDispatch == nil || server.workIdentities == nil || server.sessions == nil {
 		return nil, errs.New(errs.KindInternal, "Remote Agent channel is not configured")
 	}
 	return &remoteChannel{server: server, authority: authority, backend: backend}, nil

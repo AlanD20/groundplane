@@ -156,13 +156,20 @@ func nextConnectEvent(
 	}
 }
 
-func receiveAgentMessages(
+func (server *Server) receiveAgentMessages(
 	stream agentpb.AgentChannel_ConnectServer,
 	session *Session,
 	received chan<- agentReceiveResult,
 ) {
 	for {
 		message, recvErr := stream.Recv()
+		if server.maintenance && recvErr == nil && message != nil && message.GetAuthenticate() == nil {
+			deferInventory, err := maintenanceMessage(message)
+			if deferInventory {
+				continue
+			}
+			recvErr = err
+		}
 		select {
 		case received <- agentReceiveResult{message: message, err: recvErr}:
 		case <-session.Done():

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -31,6 +32,7 @@ type Store struct {
 	binaries *os.Root
 	bootID   string
 	uid      uint32
+	now      func() time.Time
 }
 
 // Open requires bootstrap to have installed the private root-owned directory.
@@ -76,7 +78,7 @@ func openStore(ctx context.Context, path string, uid uint32) (*Store, error) {
 		_ = root.Close()
 		return nil, err
 	} // Close the private root after failed kernel identity validation.
-	return &Store{root: root, uid: uid, bootID: bootID}, nil
+	return &Store{root: root, uid: uid, bootID: bootID, now: time.Now}, nil
 }
 
 func openAbsoluteRoot(ctx context.Context, path string, uid uint32) (*os.Root, error) {

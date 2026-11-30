@@ -56,6 +56,9 @@ func (store *Store) Prepare(ctx context.Context, journal upgrade.Journal) error 
 		return err
 	}
 	defer unlock()
+	if err := store.requireNoMaintenance(ctx); err != nil {
+		return err
+	}
 	current, found, err := store.Current(ctx)
 	if err != nil {
 		return err
@@ -152,6 +155,9 @@ func (store *Store) Guard(ctx context.Context, now time.Time) error {
 		return err
 	}
 	defer unlock()
+	if err := store.requireNoMaintenance(ctx); err != nil {
+		return err
+	}
 	journal, found, err := store.Current(ctx)
 	if err != nil || !found {
 		return err

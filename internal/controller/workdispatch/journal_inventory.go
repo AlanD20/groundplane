@@ -6,6 +6,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/agentregistration"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 )
@@ -19,11 +20,22 @@ func (delivery *AgentDeliveries) AccountJournal(
 	attemptID string,
 	expected *agentpb.WorkAttemptIdentity,
 ) error {
+	return AccountAgentJournal(ctx, delivery.queue, authorization, attemptID, expected)
+}
+
+// AccountAgentJournal accounts for a single already-authorized journal entry.
+func AccountAgentJournal(
+	ctx context.Context,
+	queue *workqueue.Repository,
+	authorization agentregistration.WorkAuthorization,
+	attemptID string,
+	expected *agentpb.WorkAttemptIdentity,
+) error {
 	guards, err := authorization.Conditions()
 	if err != nil {
 		return err
 	}
-	stored, err := delivery.queue.ReadJournalAttempt(ctx, attemptID)
+	stored, err := queue.ReadJournalAttempt(ctx, attemptID)
 	if err != nil {
 		return err
 	}
@@ -42,12 +54,12 @@ func (delivery *AgentDeliveries) AccountJournal(
 			)
 		}
 	}
-	view, err := retained.ReadResult(ctx, delivery.queue, attempt.TaskID, attempt.WorkItemID, attempt.ID)
+	view, err := retained.ReadResult(ctx, queue, attempt.TaskID, attempt.WorkItemID, attempt.ID)
 	if err != nil {
 		return err
 	}
 	if !workexecution.SameAssignment(view.Attempt.Attempt, attempt) {
 		return errs.New(errs.KindStateConflict, "journal attempt changed during startup accounting")
 	}
-	return delivery.queue.ConfirmJournalOwnership(ctx, view, authorization.Identity(), guards)
+	return queue.ConfirmJournalOwnership(ctx, view, authorization.Identity(), guards)
 }

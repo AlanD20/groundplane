@@ -12,6 +12,8 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/workreceipt"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -58,6 +60,10 @@ func (server *Server) replayWorkJournal(
 	message := new(agentpb.AgentMessage)
 	if err := proto.Unmarshal(request.Report, message); err != nil {
 		return nil, errs.New(errs.KindValidationFailed, "startup result report cannot be decoded")
+	}
+	if server.maintenance && (message.GetEnvironmentProvisionResultRequest() == nil ||
+		executionplan.RejectUnknown(message) != nil) {
+		return nil, status.Error(codes.PermissionDenied, "startup result report is outside the maintenance operation")
 	}
 	identity, _, supported, err := workreceipt.Describe(message)
 	if err != nil {

@@ -7,6 +7,8 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/workdispatch"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func (server *Server) dispatchWork(
@@ -34,6 +36,9 @@ func (server *Server) dispatchWork(
 	authorization, err := server.authenticatedWorkIdentity(stream.Context(), session, generation)
 	if err != nil {
 		return err
+	}
+	if server.maintenance {
+		readiness = workdispatch.AgentReadiness{}
 	}
 	readinessIssues, err := server.workDispatch.Ready(
 		stream.Context(),
@@ -70,6 +75,10 @@ func (server *Server) dispatchWork(
 		capacity,
 		delivered,
 		func(message *agentpb.ControllerMessage) (bool, error) {
+			if server.maintenance && message.GetEnvironmentProvisionAssignment().GetAttempt().GetDirection() !=
+				agentpb.WorkDirection_WORK_DIRECTION_RECOVERY {
+				return false, status.Error(codes.PermissionDenied, "assignment is outside the maintenance operation")
+			}
 			cancel := func() {}
 			if assignment := message.GetBackupWorkAssignment(); assignment != nil {
 				var err error

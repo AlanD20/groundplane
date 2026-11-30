@@ -95,12 +95,18 @@ func (control *ControllerUpgrade) run(
 	name string,
 	args []string,
 ) (runner.Result, error) {
+	return control.runBounded(ctx, name, args, 30*time.Second)
+}
+
+func (control *ControllerUpgrade) runBounded(ctx context.Context, name string, args []string,
+	timeout time.Duration,
+) (runner.Result, error) {
 	if err := ctx.Err(); err != nil {
 		return runner.Result{}, err
 	}
 	result, err := control.commands.Run(ctx, runner.RunCmdOpts{Name: name, Args: args,
 		Env: []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C", "LC_ALL=C"}, ReplaceEnv: true,
-		Timeout: 30 * time.Second, CaptureLimitBytes: 8192})
+		Timeout: timeout, CaptureLimitBytes: 8192})
 	if err != nil {
 		return runner.Result{}, err
 	}

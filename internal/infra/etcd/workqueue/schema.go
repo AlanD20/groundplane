@@ -30,6 +30,16 @@ var retiredExecutionRoots = []string{
 // Existing installations require explicit offline reconciliation or an approved
 // disposable reset; this method does neither and has no legacy decoder.
 func (repository *Repository) EnsureSchema(ctx context.Context) error {
+	return repository.checkSchema(ctx, true)
+}
+
+// RequireInstalledSchema verifies the native execution store without creating
+// schema markers. Recovery must never initialize an empty or misdirected store.
+func (repository *Repository) RequireInstalledSchema(ctx context.Context) error {
+	return repository.checkSchema(ctx, false)
+}
+
+func (repository *Repository) checkSchema(ctx context.Context, initialize bool) error {
 	if err := keyvalue.ValidateContext(ctx); err != nil {
 		return err
 	}
@@ -60,6 +70,9 @@ func (repository *Repository) EnsureSchema(ctx context.Context) error {
 			errs.KindStateConflict,
 			"execution cutover requires an empty execution store; preserve existing data and reconcile the previous installation offline",
 		)
+	}
+	if current == nil && !initialize {
+		return errs.New(errs.KindStateConflict, "maintenance requires an existing native execution schema")
 	}
 	conditions := []keyvalue.Condition{{Key: root, Prefix: true}, {Key: retiredJournalSchemaKey}}
 	for _, prefix := range retiredExecutionRoots {

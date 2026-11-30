@@ -116,10 +116,20 @@ func (store *Store) writeJournal(ctx context.Context, journal upgrade.Journal) e
 // startup guard and watchdog processes. It is never held across systemctl or
 // readiness waits, which may need another process to read/advance the journal.
 func (store *Store) lock(ctx context.Context) (func(), error) {
+	return store.lockFile(ctx, "journal.lock")
+}
+
+// LockMaintenanceSupervisor serializes the host transition across independent
+// supervisor processes. It does not hold the native journal lock.
+func (store *Store) LockMaintenanceSupervisor(ctx context.Context) (func(), error) {
+	return store.lockFile(ctx, "maintenance-supervisor.lock")
+}
+
+func (store *Store) lockFile(ctx context.Context, leaf string) (func(), error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	file, err := openLeaf(ctx, store.root, "journal.lock", unix.O_RDWR|unix.O_CREAT, 0o600)
+	file, err := openLeaf(ctx, store.root, leaf, unix.O_RDWR|unix.O_CREAT, 0o600)
 	if err != nil {
 		return nil, err
 	}

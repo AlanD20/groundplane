@@ -95,7 +95,7 @@ func (s *Server) connect(stream agentpb.AgentChannel_ConnectServer, remote *remo
 	payloads := newAssignmentPayloadDelivery(session.ctx, int32(agentConcurrency(authorization.Config).Capacity()))
 	defer payloads.close()
 	received := make(chan agentReceiveResult, 1)
-	go receiveAgentMessages(stream, session, received)
+	go s.receiveAgentMessages(stream, session, received)
 	observations := &observationExchange{}
 	monitoring := &monitoringExchange{}
 	backingAccess := &backingAccessExchange{}
