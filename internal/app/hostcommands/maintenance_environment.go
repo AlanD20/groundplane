@@ -127,7 +127,11 @@ func openMaintenanceStorage(ctx context.Context, cfg config.ControllerConfig) (_
 }
 
 func materializeMaintenanceAgent(ctx context.Context, cfg config.ControllerConfig, record localagents.LocalAgentRecord) error {
-	cipher, err := agentruntime.NewCredentialCipher(&age.ControllerKey{Path: cfg.AgeKeyPath})
+	controllerKey := &age.ControllerKey{Path: cfg.AgeKeyPath}
+	if err := controllerKey.Load(ctx); err != nil {
+		return err
+	}
+	cipher, err := agentruntime.NewCredentialCipher(controllerKey)
 	if err != nil {
 		return err
 	}
