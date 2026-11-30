@@ -52,7 +52,6 @@ func PrepareEntryDefinitions(ctx context.Context, store Store, environmentID str
 	}
 	authored := make(map[string]core.EntrySpec, len(records))
 	identities := make([]environmentprojection.OwnedIdentity, 0, len(records))
-	var newborn []blueprintunits.ResourceKey
 	services := make(map[string]bool, len(snapshot.owned.Services))
 	for _, service := range snapshot.owned.Services {
 		services[service.Name] = true
@@ -86,7 +85,8 @@ func PrepareEntryDefinitions(ctx context.Context, store Store, environmentID str
 		identity, exists := byID[value.ID]
 		if !exists {
 			identity = environmentprojection.OwnedIdentity{ID: value.ID, BirthRevisionID: marker.TaskID}
-			newborn = append(newborn, blueprintunits.ResourceKey{Kind: ids.KindEnvEntry, ID: value.ID})
+			snapshot.initialTargets = append(snapshot.initialTargets,
+				blueprintunits.ResourceKey{Kind: ids.KindEnvEntry, ID: value.ID})
 		}
 		identity.Name, identity.ValueGenerationID = key, record.CurrentValueGenerationID
 		identities = append(identities, identity)
@@ -109,15 +109,5 @@ func PrepareEntryDefinitions(ctx context.Context, store Store, environmentID str
 	if err := environmentprojection.ValidateEnvironmentDesiredInput(snapshot.input); err != nil {
 		return Publication{}, err
 	}
-	result, err := snapshot.stage(ctx, store, marker)
-	if err != nil {
-		return Publication{}, err
-	}
-	birth, err := blueprintunits.PrepareInitialAbsencePublication(environmentID, marker.TaskID, newborn)
-	if err != nil {
-		return Publication{}, err
-	}
-	result.Conditions = append(result.Conditions, birth.Conditions()...)
-	result.Mutations = append(result.Mutations, birth.Mutations()...)
-	return result, nil
+	return snapshot.stage(ctx, store, marker)
 }

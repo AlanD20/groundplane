@@ -11,6 +11,8 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/core"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprints"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprintunits"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/componentplanning"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
@@ -64,6 +66,7 @@ type metadataSnapshot struct {
 	dependencyDigest    [sha256.Size]byte
 	runtimeCondition    *keyvalue.Condition
 	initialConditions   []keyvalue.Condition
+	initialTargets      []blueprintunits.ResourceKey
 }
 
 func loadSnapshot(ctx context.Context, store Store, environmentID string) (metadataSnapshot, error) {
@@ -109,6 +112,7 @@ func loadSnapshot(ctx context.Context, store Store, environmentID string) (metad
 	var dependencyDigest [sha256.Size]byte
 	var runtimeCondition *keyvalue.Condition
 	var initialConditions []keyvalue.Condition
+	var initialTargets []blueprintunits.ResourceKey
 	if found {
 		if state.Values[1] == nil {
 			return metadataSnapshot{}, errs.New(errs.KindInternal, "Desired authoring seal is unavailable")
@@ -167,6 +171,18 @@ func loadSnapshot(ctx context.Context, store Store, environmentID string) (metad
 		}
 		empty.Components = components
 		initialConditions = conditions
+		for _, component := range components {
+			componentID := component.Desired.ID
+			_, present, err := componentplanning.ReadRuntime(ctx, store, componentID, current.ReadRevision)
+			if err != nil {
+				return metadataSnapshot{}, err
+			}
+			if present {
+				return metadataSnapshot{}, invalidInitialComponent()
+			}
+			initialConditions = append(initialConditions, keyvalue.Condition{Key: componentplanning.RuntimeKey(componentID)})
+			initialTargets = append(initialTargets, blueprintunits.ResourceKey{Kind: ids.KindComponent, ID: componentID})
+		}
 		projection = &empty
 		owned, err = environmentprojection.OwnedIdentitiesFromProjection(empty)
 		if err != nil {
@@ -189,6 +205,7 @@ func loadSnapshot(ctx context.Context, store Store, environmentID string) (metad
 		baseRevisionID: baseRevisionID, headRevision: current.Revision,
 		environmentRevision: state.Values[0].ModRevision, readRevision: current.ReadRevision,
 		dependencyDigest: dependencyDigest, runtimeCondition: runtimeCondition, initialConditions: initialConditions,
+		initialTargets: initialTargets,
 	}, nil
 }
 
@@ -198,6 +215,14 @@ func (snapshot metadataSnapshot) stage(
 	marker idempotency.IdempotencyMarker,
 	guards ...keyvalue.Condition,
 ) (Publication, error) {
+	if snapshot.headRevision == 0 && len(snapshot.owned.Components) > 0 {
+		snapshot.owned = environmentprojection.CloneEnvironmentOwnedIdentities(snapshot.owned)
+		for index := range snapshot.owned.Components {
+			// A direct Entry can replace the provisional revision ID with its
+			// own Task ID before this first authored head becomes visible.
+			snapshot.owned.Components[index].BirthRevisionID = snapshot.input.RevisionID
+		}
+	}
 	digest := snapshot.dependencyDigest
 	if snapshot.projection != nil {
 		var err error
@@ -219,14 +244,24 @@ func (snapshot metadataSnapshot) stage(
 	if err != nil {
 		return Publication{}, err
 	}
+	birth, err := blueprintunits.PrepareInitialAbsencePublication(
+		snapshot.input.EnvironmentID, snapshot.input.RevisionID, snapshot.initialTargets,
+	)
+	if err != nil {
+		keyvalue.ClearMutationValues(publication.Mutations)
+		return Publication{}, err
+	}
 	staged, err := stage(ctx, store, publication, guards...)
 	if err != nil {
+		birth.Clear()
 		return Publication{}, err
 	}
 	if snapshot.runtimeCondition != nil {
 		staged.Conditions = append(staged.Conditions, *snapshot.runtimeCondition)
 	}
 	staged.Conditions = append(staged.Conditions, snapshot.initialConditions...)
+	staged.Conditions = append(staged.Conditions, birth.Conditions()...)
+	staged.Mutations = append(staged.Mutations, birth.Mutations()...)
 	return staged, nil
 }
 

@@ -4,17 +4,82 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/core"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprints"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprintunits"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/components"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/desiredauthoring"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
+
+func TestInitialDesiredHeadRecordsProvisionedComponentAbsence(t *testing.T) {
+	ctx := t.Context()
+	_, store, environment, _ := componentRepositoryTestHierarchy(t)
+	hierarchy, err := newHierarchyRepository(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var targets []blueprintunits.ResourceKey
+	var mutations []keyvalue.Mutation
+	for _, kind := range []core.ComponentKind{core.ComponentKindIngressCaddy, core.ComponentKindEdgeCloudflare} {
+		record, err := components.NewRecord(core.Component{
+			ID: ids.New(ids.KindComponent), Owner: core.ComponentOwnerEnvironment,
+			OwnerID: environment.Record.ID, Kind: kind,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		value, err := components.EncodeRecord(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := record.Desired.ID
+		targets = append(targets, blueprintunits.ResourceKey{Kind: ids.KindComponent, ID: id})
+		mutations = append(
+			mutations,
+			keyvalue.Mutation{Type: keyvalue.MutationPut, Key: components.RecordKey(id), Value: value},
+			keyvalue.Mutation{
+				Type:  keyvalue.MutationPut,
+				Key:   components.EnvironmentSingletonKey(record.Desired),
+				Value: []byte(id),
+			},
+		)
+	}
+	if result, err := store.Transact(ctx, nil, mutations); err != nil || !result.Succeeded {
+		t.Fatalf("seed provisioned Component slots: %v", err)
+	}
+	marker := backupPolicyReplacementMarker(environment.Record.ID, "initial-component-absence-0001")
+	if err := hierarchy.InitializeEnvironmentDesiredState(ctx, environment.Record.ID, marker.Locator, marker.Intent, marker.CreatedAt); err != nil {
+		t.Fatal(err)
+	}
+	owned, found, err := blueprints.ReadCurrentOwnedIdentities(ctx, store, environment.Record.ID, 0)
+	if err != nil || !found {
+		t.Fatalf("initial owned identities = %t, %v", found, err)
+	}
+	ledger, err := blueprintunits.NewRepository(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := ledger.LoadAtRevision(ctx, environment.Record.ID, owned.ReadRevision)
+	if err != nil || len(snapshot.Applied) != len(targets) {
+		t.Fatalf("initial snapshot has %d Component states: %v", len(snapshot.Applied), err)
+	}
+	for _, target := range targets {
+		if !slices.ContainsFunc(snapshot.Applied, func(state keyvalue.Versioned[blueprintunits.AppliedRecord]) bool {
+			return state.Record.Target == target && state.Record.State == blueprintunits.Absent && state.Revision == 0
+		}) {
+			t.Fatalf("initial head did not prove exact Component absence for %s", target.ID)
+		}
+	}
+}
 
 func TestGuardedInitialDesiredHeadCannotPublishAfterRetirement(t *testing.T) {
 	ctx := t.Context()

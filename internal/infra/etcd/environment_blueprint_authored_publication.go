@@ -158,6 +158,21 @@ func (repository *EnvironmentBlueprintRepository) PrepareEnvironmentBlueprintAut
 			return BlueprintAuthoredCapture{}, err
 		}
 	}
+	newborn := newbornBlueprintUnitTargets(input.OwnedIdentities, claim.RevisionID)
+	authorizedTargets := make(map[blueprintunits.ResourceKey]bool, len(input.Baseline.Applied)+len(newborn))
+	for _, prior := range input.Baseline.Applied {
+		authorizedTargets[prior.Record.Target] = true
+	}
+	for _, target := range newborn {
+		authorizedTargets[target] = true
+	}
+	for _, unit := range input.DesiredPlan.Units {
+		if !authorizedTargets[unit.Target] {
+			return BlueprintAuthoredCapture{}, errs.New(
+				errs.KindStateConflict, "Blueprint target has no acknowledged state or proven initial absence",
+			)
+		}
+	}
 	ownedIdentityValue, err := projectionrecord.EncodeEnvironmentOwnedIdentities(input.OwnedIdentities)
 	if err != nil {
 		return BlueprintAuthoredCapture{}, err
@@ -166,7 +181,7 @@ func (repository *EnvironmentBlueprintRepository) PrepareEnvironmentBlueprintAut
 	initialAbsence, err := blueprintunits.PrepareInitialAbsencePublication(
 		claim.EnvironmentID,
 		claim.RevisionID,
-		newbornBlueprintUnitTargets(input.OwnedIdentities, claim.RevisionID),
+		newborn,
 	)
 	if err != nil {
 		return BlueprintAuthoredCapture{}, err

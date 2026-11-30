@@ -95,6 +95,10 @@ func PrepareDNS(ctx context.Context, store Store, environmentID string, marker i
 			keyvalue.ClearMutationValues(result.Mutations)
 		}
 	}()
+	if request.Action == DNSCreate {
+		snapshot.initialTargets = append(snapshot.initialTargets,
+			blueprintunits.ResourceKey{Kind: ids.KindDNSRecord, ID: request.RecordID})
+	}
 	result, err = snapshot.stage(ctx, store, marker)
 	if err != nil {
 		return result, err
@@ -110,15 +114,6 @@ func PrepareDNS(ctx context.Context, store Store, environmentID string, marker i
 	result.Conditions = append(result.Conditions, names...)
 	result.Mutations = append(result.Mutations, nameWrites...)
 	result.Mutations = append(result.Mutations, epoch)
-	if request.Action == DNSCreate {
-		birth, err := blueprintunits.PrepareInitialAbsencePublication(environmentID, snapshot.input.RevisionID,
-			[]blueprintunits.ResourceKey{{Kind: ids.KindDNSRecord, ID: request.RecordID}})
-		if err != nil {
-			return result, err
-		}
-		result.Conditions = append(result.Conditions, birth.Conditions()...)
-		result.Mutations = append(result.Mutations, birth.Mutations()...)
-	}
 	return result, nil
 }
 
