@@ -22,6 +22,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releases"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/services"
 	"github.com/AlanD20/groundplane/internal/infra/serviceruntimerecord"
+	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/protobuf/proto"
 )
@@ -130,7 +131,8 @@ func TestEnvironmentRemovalCapturesAcknowledgedProxyAndSingleton(t *testing.T) {
 			}},
 		},
 	}
-	result, err := NewPlanner(store).captureEnvironmentRemovalArtifact(t.Context(), revision, projection)
+	planner := NewPlanner(store)
+	result, err := planner.captureEnvironmentRemovalArtifact(t.Context(), revision, identity.HostID, projection)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,6 +151,11 @@ func TestEnvironmentRemovalCapturesAcknowledgedProxyAndSingleton(t *testing.T) {
 	if len(got.Networks) != 1 || !proto.Equal(got.Networks[0], base.Networks[0]) ||
 		len(got.Volumes) != 1 || !proto.Equal(got.Volumes[0], base.Volumes[0]) {
 		t.Fatal("removal inventory changed the captured Zone or Volume")
+	}
+	otherHostID := ids.NewAt(ids.KindHost, stamp, 18)
+	result, err = planner.captureEnvironmentRemovalArtifact(t.Context(), revision, otherHostID, projection)
+	if kind, ok := errs.KindOf(err); !ok || kind != errs.KindResourceInUse || result != nil {
+		t.Fatalf("removal must reject acknowledged runtime on another Host, got %d bytes and %v", len(result), err)
 	}
 }
 

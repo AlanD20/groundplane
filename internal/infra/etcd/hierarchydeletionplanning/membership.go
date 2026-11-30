@@ -69,6 +69,7 @@ type hierarchyDeletionIndexedResource struct {
 func (repository *Planner) FreezeCapturedMembership(
 	ctx context.Context,
 	current hierarchydeletion.HierarchyDeletionTombstone,
+	hostID string,
 ) (HierarchyDeletionFrozenMembership, error) {
 	if captured, found, err := repository.loadMembership(ctx, current); err != nil || found {
 		return captured, err
@@ -106,18 +107,18 @@ func (repository *Planner) FreezeCapturedMembership(
 	switch current.TargetKind {
 	case hierarchydeletion.HierarchyDeletionTargetEnvironment:
 		frozen.Nodes, err = repository.freezeEnvironmentMembership(
-			ctx, current, current.TargetID, current.TargetRevision, rootDigest,
+			ctx, current, hostID, current.TargetID, current.TargetRevision, rootDigest,
 		)
 	case hierarchydeletion.HierarchyDeletionTargetProject:
 		frozen.Nodes, err = repository.freezeProjectMembership(
-			ctx, current, current.TargetID, true,
+			ctx, current, hostID, current.TargetID, true,
 		)
 	case hierarchydeletion.HierarchyDeletionTargetBacking:
 		frozen.Nodes, err = repository.freezeProjectMembership(
-			ctx, current, current.TargetID, true,
+			ctx, current, hostID, current.TargetID, true,
 		)
 	case hierarchydeletion.HierarchyDeletionTargetTenant:
-		frozen.Nodes, err = repository.freezeTenantMembership(ctx, current)
+		frozen.Nodes, err = repository.freezeTenantMembership(ctx, current, hostID)
 	default:
 		err = hierarchydeletion.CorruptHierarchyDeletion()
 	}

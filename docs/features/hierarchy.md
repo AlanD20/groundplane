@@ -46,6 +46,10 @@ shortcut around active child operations. A descendant already being deleted,
 including one awaiting Retry, blocks a competing parent deletion with
 `resource.in_use`. Resolve that existing operation first.
 
+Aggregate host cleanup runs on the local Agent's host. If a Service's
+acknowledged runtime belongs to another host, planning rejects the deletion
+before cleanup starts.
+
 Partial failure leaves the hierarchy visible and fenced against new writes.
 Retry continues the original operation; descendants already removed stay removed.
 Labels remain reserved until successful completion and IDs are never reused.

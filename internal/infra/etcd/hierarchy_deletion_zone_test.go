@@ -60,7 +60,7 @@ func TestEnvironmentHierarchyDeletionFreezesProjectionZonesAndReleasesPool(t *te
 	}
 	operation := created.Operation
 	frozen, err := testhierarchydeletionplanning.NewPlanner(fixture.store).
-		FreezeCapturedMembership(ctx, operation.Tombstone)
+		FreezeCapturedMembership(ctx, operation.Tombstone, operation.TaskHostID)
 	if err != nil {
 		t.Fatalf("FreezeCapturedMembership() error = %v", err)
 	}

@@ -13,6 +13,7 @@ import (
 func (repository *Planner) freezeTenantMembership(
 	ctx context.Context,
 	operation hierarchydeletion.HierarchyDeletionTombstone,
+	hostID string,
 ) ([]HierarchyDeletionMembershipNode, error) {
 	projects, err := repository.hierarchyDeletionIndexedTargets(
 		ctx, operation.SnapshotRevision, hierarchyrecord.ProjectTenantOwnerPrefix(operation.TargetID),
@@ -30,7 +31,7 @@ func (repository *Planner) freezeTenantMembership(
 	}
 	nodes := make([]HierarchyDeletionMembershipNode, 0)
 	for _, project := range projects {
-		children, freezeErr := repository.freezeProjectMembership(ctx, operation, project.id, false)
+		children, freezeErr := repository.freezeProjectMembership(ctx, operation, hostID, project.id, false)
 		if freezeErr != nil {
 			return nil, freezeErr
 		}
@@ -59,6 +60,7 @@ func (repository *Planner) freezeTenantMembership(
 func (repository *Planner) freezeProjectMembership(
 	ctx context.Context,
 	operation hierarchydeletion.HierarchyDeletionTombstone,
+	hostID string,
 	projectID string,
 	root bool,
 ) ([]HierarchyDeletionMembershipNode, error) {
@@ -85,6 +87,7 @@ func (repository *Planner) freezeProjectMembership(
 		children, freezeErr := repository.freezeEnvironmentMembership(
 			ctx,
 			operation,
+			hostID,
 			environment.id,
 			environment.revision,
 			environment.digest,

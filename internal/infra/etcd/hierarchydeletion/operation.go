@@ -13,6 +13,7 @@ type HierarchyDeletionOperation struct {
 	Tombstone         HierarchyDeletionTombstone
 	RootTaskID        string
 	TaskCreatedAt     time.Time `json:"-"`
+	TaskHostID        string    `json:"-"`
 	MarkerLocator     idempotencyrecord.IdempotencyLocator
 	Scope             workexecution.Scope
 	TombstoneRevision int64

@@ -10,6 +10,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releases"
 	"github.com/AlanD20/groundplane/internal/infra/serviceruntimerecord"
+	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/protobuf/proto"
 )
@@ -21,6 +22,7 @@ import (
 func (repository *Planner) captureEnvironmentRemovalArtifact(
 	ctx context.Context,
 	revision int64,
+	hostID string,
 	projection keyvalue.Versioned[environmentprojection.EnvironmentComposeProjection],
 ) ([]byte, error) {
 	record := projection.Record
@@ -38,7 +40,7 @@ func (repository *Planner) captureEnvironmentRemovalArtifact(
 		if err != nil {
 			return nil, err
 		}
-		runtimes, err := capturedRemovalRuntimes(read, keys, revision, record.EnvironmentID)
+		runtimes, err := capturedRemovalRuntimes(read, keys, revision, record.EnvironmentID, hostID)
 		if read != nil {
 			keyvalue.ClearValues(read.Values)
 		}
@@ -75,7 +77,7 @@ func capturedRemovalRuntimes(
 	read *keyvalue.GetManyResult,
 	keys []string,
 	revision int64,
-	environmentID string,
+	environmentID, hostID string,
 ) ([]*agentpb.ComposeArtifact, error) {
 	if read == nil || read.ReadRevision != revision || len(read.Values) != len(keys) {
 		return nil, hierarchydeletion.CorruptHierarchyDeletion()
@@ -94,6 +96,12 @@ func capturedRemovalRuntimes(
 				source.Runtime.ServiceID,
 			) != keys[i] || serviceruntimerecord.Validate(source) != nil {
 			return nil, hierarchydeletion.CorruptHierarchyDeletion()
+		}
+		if source.Source.Executor.HostID != hostID {
+			return nil, errs.New(
+				errs.KindResourceInUse,
+				"Environment has an acknowledged Service runtime on another Host",
+			)
 		}
 		for _, raw := range [][]byte{source.Runtime.CurrentArtifact, source.Runtime.RetainedPriorArtifact} {
 			if len(raw) == 0 {

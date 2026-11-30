@@ -21,6 +21,7 @@ import (
 func (repository *Planner) freezeEnvironmentMembership(
 	ctx context.Context,
 	operation hierarchydeletion.HierarchyDeletionTombstone,
+	hostID string,
 	environmentID string,
 	environmentRevision int64,
 	environmentDigest string,
@@ -108,7 +109,12 @@ func (repository *Planner) freezeEnvironmentMembership(
 		hierarchydeletion.HierarchyDeletionEnvironmentAgentCleanup, environmentRevision,
 		terminalHierarchyDeletionNodes(backupNodes), operation.OperationID,
 	)
-	removalArtifact, err := repository.captureEnvironmentRemovalArtifact(ctx, operation.SnapshotRevision, projection)
+	removalArtifact, err := repository.captureEnvironmentRemovalArtifact(
+		ctx,
+		operation.SnapshotRevision,
+		hostID,
+		projection,
+	)
 	if err != nil {
 		return nil, err
 	}

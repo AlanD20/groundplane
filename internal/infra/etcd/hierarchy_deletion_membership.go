@@ -29,5 +29,6 @@ func (repository *HierarchyDeletionRepository) FreezeMembership(
 			"hierarchy deletion membership is not freezable",
 		)
 	}
-	return hierarchydeletionplanning.NewPlanner(repository.store).FreezeCapturedMembership(ctx, current.Tombstone)
+	return hierarchydeletionplanning.NewPlanner(repository.store).
+		FreezeCapturedMembership(ctx, current.Tombstone, current.TaskHostID)
 }

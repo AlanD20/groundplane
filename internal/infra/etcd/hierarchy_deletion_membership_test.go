@@ -64,7 +64,7 @@ func TestBackingDeletionFreezesProjectSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	frozen, err := testhierarchydeletionplanning.NewPlanner(store).
-		FreezeCapturedMembership(ctx, created.Operation.Tombstone)
+		FreezeCapturedMembership(ctx, created.Operation.Tombstone, created.Operation.TaskHostID)
 	if err != nil {
 		t.Fatalf("FreezeCapturedMembership() error = %v", err)
 	}
@@ -93,7 +93,7 @@ func TestEnvironmentDeletionFreezesAndFinalizesReleaseGroups(t *testing.T) {
 	}
 	operation := created.Operation
 	frozen, err := testhierarchydeletionplanning.NewPlanner(fixture.store).
-		FreezeCapturedMembership(ctx, operation.Tombstone)
+		FreezeCapturedMembership(ctx, operation.Tombstone, operation.TaskHostID)
 	if err != nil {
 		t.Fatalf("FreezeCapturedMembership() error = %v", err)
 	}
