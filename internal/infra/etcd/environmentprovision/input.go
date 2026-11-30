@@ -27,6 +27,8 @@ type Input struct {
 	CreatedAt   time.Time                   `json:"created_at"`
 }
 
+const WorkTimeout = 120 * time.Second
+
 func InputKey(workID string) string { return "/v1/execution/environment-provision/inputs/" + workID }
 
 func (input Input) Validate() error {
@@ -101,7 +103,7 @@ func (input Input) Work() (workexecution.Task, workexecution.Item, error) {
 	if err != nil {
 		return workexecution.Task{}, workexecution.Item{}, err
 	}
-	deadline := input.CreatedAt.Add(120 * time.Second)
+	deadline := input.CreatedAt.Add(WorkTimeout)
 	task := workexecution.Task{ID: input.TaskID, Actor: workexecution.OperatorActor, Scope: input.Scope,
 		Action: workexecution.ActionCreate, TargetID: input.Environment.ID, TargetName: input.Environment.Name,
 		Intent: reference, ExpectedItems: 1, CreatedAt: input.CreatedAt, UpdatedAt: input.CreatedAt, Deadline: deadline}
@@ -117,10 +119,12 @@ func (input Input) Match(task workexecution.Task, item workexecution.Item) error
 	if err != nil {
 		return err
 	}
+	// A native Retry changes the Work deadline and update time, while the
+	// captured directory, host and input identity remain fixed.
 	if task.ID != input.TaskID || task.Action != expectedTask.Action || task.Actor != expectedTask.Actor ||
 		task.Scope != input.Scope || task.TargetID != expectedTask.TargetID || task.TargetName != expectedTask.TargetName ||
 		task.Intent != expectedTask.Intent || task.ExpectedItems != 1 || task.CreatedAt.After(input.CreatedAt) ||
-		task.Deadline.Before(item.Deadline) || item.Deadline.After(input.CreatedAt.Add(120*time.Second)) ||
+		task.Deadline.Before(item.Deadline) || item.Deadline.After(item.UpdatedAt.Add(WorkTimeout)) ||
 		item.ID != input.WorkItemID || item.TaskID != input.TaskID || item.Operation != expectedItem.Operation || item.TargetID != input.Environment.ID ||
 		item.Placement != expectedItem.Placement || item.Input == nil || *item.Input != expectedTask.Intent ||
 		len(

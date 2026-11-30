@@ -13,6 +13,7 @@ import (
 
 type EnvironmentDeliveryOwner interface {
 	LoadWorkAssignment(context.Context, workqueue.ResumeView) (*agentpb.EnvironmentProvisionAssignment, error)
+	ExpireUnstarted(context.Context, workqueue.ResumeView, agentregistration.WorkAuthorization, time.Time) error
 	ReconcileInterrupted(context.Context, workqueue.ResumeView, agentregistration.WorkAuthorization) error
 }
 

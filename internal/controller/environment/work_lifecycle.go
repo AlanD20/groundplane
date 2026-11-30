@@ -45,7 +45,7 @@ func (owner *Work) PrepareWorkRetry(ctx context.Context, task workqueue.TaskSnap
 			return workqueue.Change{}, err
 		}
 		retry, err = workqueue.PrepareRetry(task, item, previous, workexecution.RetryDecision{
-			Direction: workexecution.Recovery, Result: *previous.Attempt.Result, NotBefore: at, Deadline: at.Add(120 * time.Second)}, at)
+			Direction: workexecution.Recovery, Result: *previous.Attempt.Result, NotBefore: at, Deadline: at.Add(environmentprovision.WorkTimeout)}, at)
 	} else {
 		if task.Task.Stop != nil || item.Item.ForwardRevoked || item.Item.Phase != workexecution.Settled || item.Item.Outcome != workexecution.Failed {
 			return workqueue.Change{}, errs.New(errs.KindTaskNotRetryable, "environment Retry requires failed provisioning with settled effects")
@@ -64,10 +64,10 @@ func (owner *Work) PrepareWorkRetry(ctx context.Context, task workqueue.TaskSnap
 			return workqueue.Change{}, err
 		}
 		if item.Item.AttemptNumber == 0 {
-			retry, err = workqueue.PrepareUnstartedRetry(task, item, at.Add(120*time.Second), at)
+			retry, err = workqueue.PrepareUnstartedRetry(task, item, at.Add(environmentprovision.WorkTimeout), at)
 		} else {
 			retry, err = workqueue.PrepareRetry(task, item, previous, workexecution.RetryDecision{
-				Direction: workexecution.Forward, Result: *previous.Attempt.Result, NotBefore: at, Deadline: at.Add(120 * time.Second)}, at)
+				Direction: workexecution.Forward, Result: *previous.Attempt.Result, NotBefore: at, Deadline: at.Add(environmentprovision.WorkTimeout)}, at)
 		}
 	}
 	if err != nil {

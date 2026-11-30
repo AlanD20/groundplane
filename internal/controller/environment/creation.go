@@ -364,7 +364,7 @@ func (service *environmentCreationService) prepareAcceptedCreation(ctx context.C
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
-	deadline := acceptedaction.ExecutionDeadline(task, at, 120*time.Second)
+	deadline := acceptedaction.ExecutionDeadline(task, at, environmentprovision.WorkTimeout)
 	item.Deadline = deadline
 	task.Intent = *item.Input
 	task.ExpectedItems = 1

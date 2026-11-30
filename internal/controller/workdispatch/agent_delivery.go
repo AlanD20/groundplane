@@ -204,12 +204,14 @@ func (delivery *AgentDeliveries) Dispatch(
 		}
 	}
 	// An assignment without a durable Start grant cannot have run host effects.
-	// Settle expired Network assignments even when all Agent slots are occupied;
-	// repeatedly delivering an already expired attempt cannot obtain Start.
+	// Settle expired Network and Environment assignments even when all Agent
+	// slots are occupied; repeatedly delivering an already expired attempt cannot
+	// obtain Start.
 	for _, assignment := range assignments {
 		attempt := assignment.Attempt.Attempt
 		at := time.Now().UTC()
-		if assignment.Item.Item.Operation != workexecution.Network || attempt.StartedAt != nil ||
+		operation := assignment.Item.Item.Operation
+		if operation != workexecution.Network && operation != workexecution.Environment || attempt.StartedAt != nil ||
 			at.Before(attempt.Deadline) {
 			continue
 		}
@@ -226,10 +228,17 @@ func (delivery *AgentDeliveries) Dispatch(
 		if !view.ActiveAttempt || view.Attempt.Attempt.StartedAt != nil {
 			continue
 		}
-		if err := delivery.networks.ExpireUnstarted(ctx, view, authorization, at); err != nil {
+		var expireErr error
+		switch operation {
+		case workexecution.Network:
+			expireErr = delivery.networks.ExpireUnstarted(ctx, view, authorization, at)
+		case workexecution.Environment:
+			expireErr = delivery.environments.ExpireUnstarted(ctx, view, authorization, at)
+		}
+		if expireErr != nil {
 			issues = append(
 				issues,
-				Issue{TaskID: attempt.TaskID, WorkID: attempt.WorkItemID, Err: err},
+				Issue{TaskID: attempt.TaskID, WorkID: attempt.WorkItemID, Err: expireErr},
 			)
 		}
 	}
