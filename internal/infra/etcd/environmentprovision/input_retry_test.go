@@ -29,7 +29,14 @@ func TestCapturedEnvironmentMatchesNativeRecoveryRetry(t *testing.T) {
 	}
 	identity := workexecution.Identity{Executor: workexecution.Agent, HostID: input.HostID,
 		AgentID: ids.New(ids.KindAgent), Generation: 1}
-	item, attempt, err := workexecution.Assign(item, identity, ids.New(ids.KindAttempt), workexecution.Forward, at, item.Deadline)
+	item, attempt, err := workexecution.Assign(
+		item,
+		identity,
+		ids.New(ids.KindAttempt),
+		workexecution.Forward,
+		at,
+		item.Deadline,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

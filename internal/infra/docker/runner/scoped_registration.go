@@ -53,7 +53,8 @@ func (control *HostControl) VerifyLegacyGitHubRegistration(
 	const maximumRegistration = 64 << 10
 	value, err := io.ReadAll(io.LimitReader(file, maximumRegistration+1))
 	defer clear(value)
-	if err != nil || len(value) > maximumRegistration || !matchesGitHubRegistration(value, githubID, plan.Container.RunnerName) {
+	if err != nil || len(value) > maximumRegistration ||
+		!matchesGitHubRegistration(value, githubID, plan.Container.RunnerName) {
 		return errs.New(
 			errs.KindStateConflict,
 			"Installed Runner registration differs from the verified GitHub identity",
