@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -52,18 +53,23 @@ func (control *HostControl) VerifyLegacyGitHubRegistration(
 	const maximumRegistration = 64 << 10
 	value, err := io.ReadAll(io.LimitReader(file, maximumRegistration+1))
 	defer clear(value)
-	var registration struct {
-		ID   int64  `json:"agentId"`
-		Name string `json:"agentName"`
-	}
-	if err != nil || len(value) > maximumRegistration || json.Unmarshal(value, &registration) != nil ||
-		registration.ID != githubID || registration.Name != plan.Container.RunnerName {
+	if err != nil || len(value) > maximumRegistration || !matchesGitHubRegistration(value, githubID, plan.Container.RunnerName) {
 		return errs.New(
 			errs.KindStateConflict,
 			"Installed Runner registration differs from the verified GitHub identity",
 		)
 	}
 	return nil
+}
+
+func matchesGitHubRegistration(value []byte, id int64, name string) bool {
+	var registration struct {
+		ID   int64  `json:"agentId"`
+		Name string `json:"agentName"`
+	}
+	// GitHub's Runner can write the registration with a UTF-8 byte order mark.
+	value = bytes.TrimPrefix(value, []byte("\xef\xbb\xbf"))
+	return json.Unmarshal(value, &registration) == nil && registration.ID == id && registration.Name == name
 }
 
 func (control *HostControl) WaitLegacyIdle(
