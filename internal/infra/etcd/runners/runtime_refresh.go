@@ -2,9 +2,9 @@ package runners
 
 import (
 	"context"
-	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 
 	deletionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -31,22 +31,30 @@ func (repository *Repository) RefreshRuntime(
 		prior.Record.RuntimeEpoch != updated.RuntimeEpoch || observation.RunnerID != updated.RunnerID || !observation.Online {
 		return errs.New(errs.KindStateConflict, "Runner runtime refresh lost its ready ownership")
 	}
-	ownershipValue, err := EncodeRunnerRuntimeOwnership(updated)
-	if err != nil {
-		return err
-	}
-	defer clear(ownershipValue)
 	observationValue, err := EncodeRunnerObservation(observation)
 	if err != nil {
 		return err
 	}
 	defer clear(observationValue)
-	mutations, err := gitgroupauthority.AppendMutations([]etcdstore.Mutation{
-		{Type: etcdstore.MutationPut, Key: RunnerRuntimeOwnershipKey(updated.RunnerID), Value: ownershipValue},
-		{Type: etcdstore.MutationPut, Key: RunnerObservationKey(updated.RunnerID), Value: observationValue},
-	}, gitgroupauthority.Tenant(current.Record.Desired.TenantID))
-	if err != nil {
-		return err
+	observe := etcdstore.Mutation{
+		Type: etcdstore.MutationPut, Key: RunnerObservationKey(updated.RunnerID), Value: observationValue,
+	}
+	mutations := []etcdstore.Mutation{observe}
+	// An observation alone leaves the ownership revision used by registry
+	// requests and Git Group admission unchanged.
+	if updated != prior.Record {
+		ownershipValue, err := EncodeRunnerRuntimeOwnership(updated)
+		if err != nil {
+			return err
+		}
+		defer clear(ownershipValue)
+		mutations, err = gitgroupauthority.AppendMutations([]etcdstore.Mutation{
+			{Type: etcdstore.MutationPut, Key: RunnerRuntimeOwnershipKey(updated.RunnerID), Value: ownershipValue},
+			observe,
+		}, gitgroupauthority.Tenant(current.Record.Desired.TenantID))
+		if err != nil {
+			return err
+		}
 	}
 	result, err := repository.store.Transact(ctx, []etcdstore.Condition{
 		{Key: RunnerKey(updated.RunnerID), ModRevision: current.Revision},
