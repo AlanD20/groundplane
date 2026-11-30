@@ -108,12 +108,16 @@ func (repository *Planner) freezeEnvironmentMembership(
 		hierarchydeletion.HierarchyDeletionEnvironmentAgentCleanup, environmentRevision,
 		terminalHierarchyDeletionNodes(backupNodes), operation.OperationID,
 	)
+	removalArtifact, err := repository.captureEnvironmentRemovalArtifact(ctx, operation.SnapshotRevision, projection)
+	if err != nil {
+		return nil, err
+	}
 	cleanupDigest, err := repository.captureEnvironmentInput(
 		ctx,
 		operation,
 		environmentID,
 		environmentRevision,
-		projection.Record.ComposeArtifact,
+		removalArtifact,
 	)
 	if err != nil {
 		return nil, err
