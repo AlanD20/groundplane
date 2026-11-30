@@ -73,8 +73,10 @@ func (journal MaintenanceJournal) Validate() error {
 }
 
 func (journal MaintenanceJournal) SameOperation(other MaintenanceJournal) bool {
-	return journal.Schema == other.Schema && journal.OperationID == other.OperationID && journal.BootID == other.BootID &&
-		journal.StartedAt.Equal(other.StartedAt) && journal.Deadline.Equal(other.Deadline) &&
+	return journal.Schema == other.Schema && journal.OperationID == other.OperationID &&
+		journal.BootID == other.BootID &&
+		journal.StartedAt.Equal(other.StartedAt) &&
+		journal.Deadline.Equal(other.Deadline) &&
 		journal.Predecessor == other.Predecessor &&
 		journal.NativeJournal == other.NativeJournal &&
 		journal.RepairRelease == other.RepairRelease &&

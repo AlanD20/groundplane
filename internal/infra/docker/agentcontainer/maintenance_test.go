@@ -64,7 +64,11 @@ func TestMaintenanceExistingLifecyclePinsImmutableContainer(t *testing.T) {
 	}
 	if !reflect.DeepEqual(engine.stopCalls, []string{maintenanceContainerID}) ||
 		len(engine.stopOptions) != 1 || engine.stopOptions[0].Timeout == nil || *engine.stopOptions[0].Timeout != 10 {
-		t.Fatalf("stop calls/options = %v/%#v, want exact id and ten-second timeout", engine.stopCalls, engine.stopOptions)
+		t.Fatalf(
+			"stop calls/options = %v/%#v, want exact id and ten-second timeout",
+			engine.stopCalls,
+			engine.stopOptions,
+		)
 	}
 	if engine.imageInspectCalls != 1 {
 		t.Fatalf("image inspect calls = %d, want one local identity proof", engine.imageInspectCalls)
@@ -163,7 +167,10 @@ func TestMaintenanceStopRecordedRejectsReceiptAndContainerMismatch(t *testing.T)
 			if test.mutate != nil {
 				test.mutate(&receipt)
 			}
-			if err := maintenance.StopRecorded(t.Context(), receipt); !errors.Is(err, errs.New(errs.KindStateConflict, "")) {
+			if err := maintenance.StopRecorded(t.Context(), receipt); !errors.Is(
+				err,
+				errs.New(errs.KindStateConflict, ""),
+			) {
 				t.Fatalf("StopRecorded() error = %v, want state.conflict", err)
 			}
 			if len(engine.stopCalls) != 0 {
@@ -345,7 +352,11 @@ func TestMaintenanceStopRequiresPositiveStoppedReadback(t *testing.T) {
 	}
 	if !reflect.DeepEqual(engine.stopCalls, []string{maintenanceContainerID}) ||
 		len(engine.inspectCalls) != 4 {
-		t.Fatalf("stop/inspect calls = %v/%v, want exact stop plus post-stop readback", engine.stopCalls, engine.inspectCalls)
+		t.Fatalf(
+			"stop/inspect calls = %v/%v, want exact stop plus post-stop readback",
+			engine.stopCalls,
+			engine.inspectCalls,
+		)
 	}
 	assertMaintenanceHasNoMutationOrTagEffects(t, engine)
 }

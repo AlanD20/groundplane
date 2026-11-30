@@ -87,7 +87,13 @@ type maintenanceStorage struct {
 }
 
 func openMaintenanceStorage(ctx context.Context, cfg config.ControllerConfig) (_ maintenanceStorage, result error) {
-	store, err := etcd.New(ctx, etcdcontainer.Endpoints(), cfg.Etcd.KeyPrefix, cfg.Maintenance, etcdcontainer.DataDirectory)
+	store, err := etcd.New(
+		ctx,
+		etcdcontainer.Endpoints(),
+		cfg.Etcd.KeyPrefix,
+		cfg.Maintenance,
+		etcdcontainer.DataDirectory,
+	)
 	if err != nil {
 		return maintenanceStorage{}, err
 	}
@@ -126,7 +132,11 @@ func openMaintenanceStorage(ctx context.Context, cfg config.ControllerConfig) (_
 	return maintenanceStorage{work: work, queue: queue, agents: agents, close: store.Close}, nil
 }
 
-func materializeMaintenanceAgent(ctx context.Context, cfg config.ControllerConfig, record localagents.LocalAgentRecord) error {
+func materializeMaintenanceAgent(
+	ctx context.Context,
+	cfg config.ControllerConfig,
+	record localagents.LocalAgentRecord,
+) error {
 	controllerKey := &age.ControllerKey{Path: cfg.AgeKeyPath}
 	if err := controllerKey.Load(ctx); err != nil {
 		return err

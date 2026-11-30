@@ -75,7 +75,10 @@ func RunControllerRecovery(ctx context.Context, args []string) error {
 				return err
 			}
 			if manifest.ControllerSHA256 != executing {
-				return errs.New(errs.KindStateConflict, "maintenance supervisor requires the selected repair executable")
+				return errs.New(
+					errs.KindStateConflict,
+					"maintenance supervisor requires the selected repair executable",
+				)
 			}
 			return supervisor.Run(ctx, plan)
 		}

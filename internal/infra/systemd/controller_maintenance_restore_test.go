@@ -76,7 +76,9 @@ func TestRunningPredecessorProofRejectsReplacedInvocation(t *testing.T) {
 					if readbacks > 1 && scenario == "replaced invocation" {
 						id = strings.Repeat("a", 32)
 					}
-					return runner.Result{Stdout: []byte("ActiveState=active\nMainPID=42\nInvocationID=" + id + "\n")}, nil
+					return runner.Result{
+						Stdout: []byte("ActiveState=active\nMainPID=42\nInvocationID=" + id + "\n"),
+					}, nil
 				case "/usr/bin/sha256sum":
 					reported := digest
 					if scenario == "wrong executable" {

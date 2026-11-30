@@ -92,7 +92,10 @@ func (channel *MaintenanceChannel) Ready(
 	}
 	identity := authorization.Identity()
 	queue := channel.owner.queue
-	current, err := queue.ReadExecutor(ctx, workexecution.Placement{Executor: identity.Executor, HostID: identity.HostID})
+	current, err := queue.ReadExecutor(
+		ctx,
+		workexecution.Placement{Executor: identity.Executor, HostID: identity.HostID},
+	)
 	if err != nil {
 		return nil, err
 	}

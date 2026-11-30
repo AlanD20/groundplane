@@ -49,7 +49,9 @@ func (store *Store) RecordMaintenanceAgent(
 	if !found || selected.Manifest.AgentImage != agent.Image || !store.liveMaintenance(plan) {
 		return phaseConflict()
 	}
-	raw, err := json.Marshal(maintenanceAgentReceipt{OperationID: operationID, RepairRelease: plan.RepairRelease, Agent: agent})
+	raw, err := json.Marshal(
+		maintenanceAgentReceipt{OperationID: operationID, RepairRelease: plan.RepairRelease, Agent: agent},
+	)
 	if err != nil {
 		return fileError(err)
 	}
@@ -89,7 +91,10 @@ func (store *Store) RecordMaintenanceAgent(
 
 // LoadMaintenanceAgent reads the operation's immutable Agent receipt after
 // proving the repair worker has stopped. It remains valid after a reboot.
-func (store *Store) LoadMaintenanceAgent(ctx context.Context, operationID string) (upgrade.MaintenanceAgent, bool, error) {
+func (store *Store) LoadMaintenanceAgent(
+	ctx context.Context,
+	operationID string,
+) (upgrade.MaintenanceAgent, bool, error) {
 	plan, err := store.LoadMaintenancePlan(ctx, operationID)
 	if err != nil {
 		return upgrade.MaintenanceAgent{}, false, err

@@ -28,7 +28,10 @@ func (repository *Repository) RequireSoleMaintenanceSlot(
 	}
 	defer keyvalue.ClearRangeValues(read.Values)
 	if read.More || len(read.Values) != 1 {
-		return errs.New(errs.KindResourceInUse, "maintenance requires the pinned assignment as the only Host reservation")
+		return errs.New(
+			errs.KindResourceInUse,
+			"maintenance requires the pinned assignment as the only Host reservation",
+		)
 	}
 	slot, err := recordcodec.Decode[Slot](read.Values[0].Value, "execution_slot")
 	if err != nil {

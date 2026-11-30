@@ -252,7 +252,11 @@ func (maintenance *Maintenance) inspectExact(
 		return container.InspectResponse{}, State{}, existingChanged("the inspected local Agent no longer exists")
 	}
 	if err != nil {
-		return container.InspectResponse{}, State{}, operationError(ctx, "reinspect existing maintenance container", err)
+		return container.InspectResponse{}, State{}, operationError(
+			ctx,
+			"reinspect existing maintenance container",
+			err,
+		)
 	}
 	state, err := maintenance.requireExact(
 		result.Container,
