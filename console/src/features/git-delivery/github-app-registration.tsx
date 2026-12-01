@@ -195,6 +195,10 @@ export function GitHubAppRegistration({
           );
           return;
         }
+        const theme = document.documentElement.classList.contains("dark")
+          ? "dark"
+          : "light";
+        browserURL.hash += `.${theme}`;
         window.location.assign(browserURL.href);
       },
       consoleOrigin,

@@ -49,6 +49,22 @@ func (operator *RegistrationOperator) BrowserReturn(w http.ResponseWriter, reque
 func (operator *RegistrationOperator) registrationSettingsURL(
 	ctx context.Context, identity githubconnection.RegistrationIdentity,
 ) (string, error) {
+	return operator.registrationWorkspaceURL(ctx, identity, url.Values{"githubRegistration": {identity.ID}})
+}
+
+func (operator *RegistrationOperator) registrationBackURL(
+	ctx context.Context, identity githubconnection.RegistrationIdentity,
+) string {
+	path, err := operator.registrationWorkspaceURL(ctx, identity, url.Values{})
+	if err != nil {
+		return "/"
+	}
+	return path
+}
+
+func (operator *RegistrationOperator) registrationWorkspaceURL(
+	ctx context.Context, identity githubconnection.RegistrationIdentity, query url.Values,
+) (string, error) {
 	owner, _, err := operator.delivery.resolveOwner(ctx, identity.Scope)
 	if err != nil {
 		return "", err
@@ -66,7 +82,6 @@ func (operator *RegistrationOperator) registrationSettingsURL(
 		}
 		parts = append(parts, url.PathEscape(project.Record.Slug))
 	}
-	query := url.Values{"githubRegistration": {identity.ID}}
 	if owner.EnvironmentID == "" {
 		parts = append(parts, "settings")
 	} else {
@@ -77,7 +92,11 @@ func (operator *RegistrationOperator) registrationSettingsURL(
 		parts = append(parts, url.PathEscape(environment.Record.Name))
 		query.Set("view", "integrations")
 	}
-	return strings.Join(parts, "/") + "?" + query.Encode(), nil
+	path := strings.Join(parts, "/")
+	if len(query) != 0 {
+		path += "?" + query.Encode()
+	}
+	return path, nil
 }
 
 func (operator *RegistrationOperator) exchangeBrowserReturn(

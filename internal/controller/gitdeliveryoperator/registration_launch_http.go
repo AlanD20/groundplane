@@ -47,7 +47,13 @@ func (operator *RegistrationOperator) BrowserLaunch(w http.ResponseWriter, reque
 		// A no-referrer form navigation serializes the Origin header as null.
 		// Keep the referrer on the same origin for the protected local POST.
 		w.Header().Set("Referrer-Policy", "same-origin")
-		writeRegistrationPage(w, launchPage, struct{ Action, Nonce string }{
+		writeRegistrationPage(w, launchPage, struct {
+			registrationPageContext
+			Action, Nonce string
+		}{
+			registrationPageContext: registrationPageContext{
+				Title: "Create GitHub App", Back: operator.registrationBackURL(request.Context(), identity),
+			},
 			Action: RegistrationLaunchPath + "?" + request.URL.Query().Encode(), Nonce: nonce,
 		})
 		return
@@ -60,14 +66,18 @@ func (operator *RegistrationOperator) BrowserLaunch(w http.ResponseWriter, reque
 	}
 	mediaType, _, err := mime.ParseMediaType(request.Header.Get("Content-Type"))
 	request.Body = http.MaxBytesReader(w, request.Body, 1024)
-	if err != nil || mediaType != "application/x-www-form-urlencoded" || request.ParseForm() != nil ||
-		len(
-			request.PostForm,
-		) != 1 || len(request.PostForm["token"]) != 1 || !validRegistrationChallenge(request.PostForm.Get("token")) {
+	if err != nil || mediaType != "application/x-www-form-urlencoded" || request.ParseForm() != nil {
 		http.Error(w, "This GitHub App setup link is invalid.", http.StatusBadRequest)
 		return
 	}
-	operator.openLaunch(w, request, identity, origin, sha256.Sum256([]byte(request.PostForm.Get("token"))))
+	token, theme := request.PostForm.Get("token"), request.PostForm.Get("theme")
+	themes := request.PostForm["theme"]
+	if len(request.PostForm["token"]) != 1 || !validRegistrationChallenge(token) ||
+		(len(request.PostForm) != 1 && (len(request.PostForm) != 2 || len(themes) != 1 || (theme != "light" && theme != "dark"))) {
+		http.Error(w, "This GitHub App setup link is invalid.", http.StatusBadRequest)
+		return
+	}
+	operator.openLaunch(w, request, identity, origin, theme, sha256.Sum256([]byte(token)))
 }
 
 func registrationLaunchIdentity(endpoint *url.URL) (githubconnection.RegistrationIdentity, bool) {
@@ -93,7 +103,7 @@ func (operator *RegistrationOperator) openLaunch(
 	w http.ResponseWriter,
 	request *http.Request,
 	identity githubconnection.RegistrationIdentity,
-	origin string,
+	origin, theme string,
 	digest [sha256.Size]byte,
 ) {
 	ctx := request.Context()
@@ -134,9 +144,15 @@ func (operator *RegistrationOperator) openLaunch(
 	w.Header().
 		Set("Content-Security-Policy", "default-src 'none'; form-action https://github.com 'self'; frame-ancestors 'none'; base-uri 'none'")
 	writeRegistrationPage(w, approvalPage, struct {
+		registrationPageContext
 		Name, Action, Manifest string
 		Previews               bool
-	}{Name: record.Name, Action: challenge.formAction(form), Manifest: form.ManifestJSON, Previews: record.Previews})
+	}{
+		registrationPageContext: registrationPageContext{
+			Title: "Approve GitHub App creation", Theme: theme, Back: operator.registrationBackURL(ctx, identity),
+		},
+		Name: record.Name, Action: challenge.formAction(form), Manifest: form.ManifestJSON, Previews: record.Previews,
+	})
 }
 
 // The reviewed manifest commits to the origin in both the App and callback URLs.

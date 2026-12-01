@@ -175,15 +175,20 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 	}
 	get := httptest.NewRecorder()
 	handler.ServeHTTP(get, httptest.NewRequest(http.MethodGet, launch.String(), nil))
+	const backLink = `href="/t/volume-check/volume-check/qa?view=integrations"`
 	if get.Code != http.StatusOK || get.Header().Get("Referrer-Policy") != "same-origin" ||
-		strings.Contains(get.Body.String(), token) {
+		strings.Contains(get.Body.String(), token) || !strings.Contains(get.Body.String(), backLink) {
 		t.Fatal("private browser handoff leaked its fragment or lost its same-origin policy")
+	}
+	theme := "light"
+	if strings.HasPrefix(browserOrigin, "https://") {
+		theme = "dark"
 	}
 	post := func(requestOrigin, fetchSite string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(
 			http.MethodPost,
 			launch.String(),
-			strings.NewReader(url.Values{"token": {token}}.Encode()),
+			strings.NewReader(url.Values{"token": {token}, "theme": {theme}}.Encode()),
 		)
 		request.Header.Set("Origin", requestOrigin)
 		request.Header.Set("Sec-Fetch-Site", fetchSite)
@@ -202,7 +207,9 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 	cookies := approved.Result().Cookies()
 	if approved.Code != http.StatusOK || len(cookies) != 1 || !cookies[0].HttpOnly ||
 		cookies[0].SameSite != http.SameSiteLaxMode || cookies[0].Secure != strings.HasPrefix(browserOrigin, "https://") ||
-		!strings.Contains(approved.Body.String(), "https://github.com/settings/apps/new?state=") {
+		!strings.Contains(approved.Body.String(), "https://github.com/settings/apps/new?state=") ||
+		!strings.Contains(approved.Body.String(), `data-theme="`+theme+`"`) ||
+		!strings.Contains(approved.Body.String(), backLink) {
 		t.Fatalf("registration did not produce a browser-bound GitHub form (status %d)", approved.Code)
 	}
 	if repeated := post(browserOrigin, "same-origin"); repeated.Code != http.StatusConflict {

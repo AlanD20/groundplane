@@ -10,27 +10,17 @@ import (
 
 const registrationPageStyles = `
 :root {
-  color-scheme: light;
-  --background: #f8f5fc;
-  --foreground: #261c32;
-  --card: #ffffff;
-  --muted: #71617e;
-  --border: #e0d5ea;
-  --primary: #7441b6;
-  --primary-text: #ffffff;
+  color-scheme: light dark;
+  --background: light-dark(#f8f5fc, #1d1728);
+  --foreground: light-dark(#261c32, #f7f3fc);
+  --card: light-dark(#ffffff, #282033);
+  --muted: light-dark(#71617e, #c1b3cf);
+  --border: light-dark(#e0d5ea, #493b58);
+  --primary: light-dark(#7441b6, #c4a3ff);
+  --primary-text: light-dark(#ffffff, #100d17);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --background: #1d1728;
-    --foreground: #f7f3fc;
-    --card: #282033;
-    --muted: #c1b3cf;
-    --border: #493b58;
-    --primary: #c4a3ff;
-    --primary-text: #100d17;
-  }
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
 body {
   margin: 0;
@@ -64,11 +54,15 @@ strong { color: var(--foreground); }
 ul { margin: .375rem 0; padding-inline-start: 1.25rem; }
 form {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
   border-top: 1px solid var(--border);
   margin-top: 1.5rem;
   padding-top: 1rem;
 }
+.back { color: var(--primary); font-weight: 600; }
 button {
   background: var(--primary);
   color: var(--primary-text);
@@ -80,7 +74,7 @@ button {
   font-weight: 600;
   cursor: pointer;
 }
-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+:is(button, a):focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 button:disabled { opacity: .55; cursor: default; }
 `
 
@@ -90,42 +84,59 @@ var registrationPageStylePolicy = func() string {
 }()
 
 const registrationPageHead = `<!doctype html>
-<html lang="en">
+<html lang="en"{{if .Theme}} data-theme="{{.Theme}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>` + registrationPageStyles + `</style>
-<title>{{.}} · Groundplane</title>
+<title>{{.Title}} · Groundplane</title>
 </head>
 <body><main><p class="brand">Groundplane</p>
-<h1>{{.}}</h1>
+<h1>{{.Title}}</h1>
 `
+
+type registrationPageContext struct {
+	Title, Theme, Back string
+}
 
 var launchPage = template.Must(template.New("githubRegistration").Parse(
 	`{{define "head"}}` + registrationPageHead + `{{end}}
-{{template "head" "Create GitHub App"}}
+{{template "head" .}}
 <p>Review the App permissions before continuing to GitHub.</p>
 <form method="post" action="{{.Action}}"><input id="token" name="token" type="hidden">
+<input id="theme" name="theme" type="hidden" disabled>
+<a class="back" href="{{.Back}}">Back to Console</a>
 <button id="continue" disabled>Review permissions</button></form>
 <noscript><p>Enable JavaScript to open this one-time setup link.</p></noscript>
 <script nonce="{{.Nonce}}">
-const token = location.hash.slice(1);
+const handoff = /^#([A-Za-z0-9_-]{43})(?:\.(light|dark))?$/.exec(location.hash);
 history.replaceState(null, "", location.pathname + location.search);
-if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
-  document.getElementById("token").value = token;
+let theme = handoff?.[2];
+if (!theme) {
+  try { theme = localStorage.getItem("groundplane-theme"); } catch {}
+}
+if (theme === "light" || theme === "dark") {
+  document.documentElement.dataset.theme = theme;
+  const field = document.getElementById("theme");
+  field.value = theme;
+  field.disabled = false;
+}
+if (handoff) {
+  document.getElementById("token").value = handoff[1];
   document.getElementById("continue").disabled = false;
 }
 </script></main></body></html>`))
 
 var approvalPage = template.Must(template.New("githubRegistrationReview").Parse(
 	`{{define "head"}}` + registrationPageHead + `{{end}}
-{{template "head" "Approve GitHub App creation"}}
+{{template "head" .}}
 <p>Register <strong>{{.Name}}</strong> as a private GitHub App. After approval, choose which repositories it can access.</p>
 <h2>Repository permissions</h2>
 <ul><li>Start and track deployment workflows</li><li>Read source code</li>
 <li>Find repository runners</li><li>Read repository metadata</li>
 {{if .Previews}}<li>Read pull requests for previews</li>{{end}}</ul>
 <form method="post" action="{{.Action}}"><input name="manifest" type="hidden" value="{{.Manifest}}">
+<a class="back" href="{{.Back}}">Back to Console</a>
 <button>Continue to GitHub</button></form></main></body></html>`))
 
 func writeRegistrationPage(w http.ResponseWriter, page *template.Template, data any) {
