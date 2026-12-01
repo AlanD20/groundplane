@@ -24,8 +24,22 @@ ARG SOURCE_COMMIT
 ARG RUNNER_SHA256_AMD64=70920811a4f8ad4328818682bca5c6469c1c942fab52448868071d0063816613
 ARG RUNNER_SHA256_ARM64=9b1dc70626422526e3c94767cf024896beb15da5342a3f4819bf2feac13e0393
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl git \
+COPY --from=dockercli /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+RUN retries=2 \
+    && sed -i 's|^URIs: http://|URIs: https://|' /etc/apt/sources.list.d/ubuntu.sources \
+    && if [ "$(dpkg --print-architecture)" = amd64 ]; then \
+        retries=0; \
+        printf '%s\t%s\n' \
+            https://azure.archive.ubuntu.com/ubuntu/ priority:1 \
+            https://mirrors.edge.kernel.org/ubuntu/ priority:2 \
+            https://archive.ubuntu.com/ubuntu/ priority:3 > /etc/apt/groundplane-ubuntu-mirrors.list; \
+        sed -i 's|^URIs: .*|URIs: mirror+file:/etc/apt/groundplane-ubuntu-mirrors.list|' \
+            /etc/apt/sources.list.d/ubuntu.sources; \
+    fi \
+    && printf '%s\n' "Acquire::Retries \"$retries\";" 'Acquire::https::Timeout "15";' \
+        'APT::Update::Error-Mode "any";' > /etc/apt/apt.conf.d/99groundplane-build \
+    && timeout -k 5s 120s apt-get update \
+    && timeout -k 5s 180s apt-get install -y --no-install-recommends ca-certificates curl git \
     && rm -rf /var/lib/apt/lists/*
 RUN set -eu; \
     architecture="$(dpkg --print-architecture)"; \
@@ -40,8 +54,9 @@ RUN set -eu; \
     install -d -m 0755 /opt/actions-runner /runner; \
     tar -xzf "/tmp/${artifact}" -C /opt/actions-runner; \
     rm -f "/tmp/${artifact}"; \
-    /opt/actions-runner/bin/installdependencies.sh; \
+    timeout -k 5s 300s /opt/actions-runner/bin/installdependencies.sh; \
     rm -rf /var/lib/apt/lists/*; \
+    rm /etc/apt/apt.conf.d/99groundplane-build; \
     printf '%s\n' "$RUNNER_VERSION" > /opt/actions-runner/.groundplane-runner-version; \
     chown -R 1000:1000 /opt/actions-runner /runner
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker

@@ -52,7 +52,7 @@ agent-image-smoke: agent-image
 	@set -eu; \
 		image="$(AGENT_IMAGE)"; \
 		test "$$($(DOCKER) image inspect "$$image" --format '{{json .Config.Entrypoint}}')" = '["/usr/local/bin/groundplane-agent"]'; \
-		test "$$($(DOCKER) image inspect "$$image" --format '{{json .Config.Cmd}}')" = 'null'; \
+		test "$$($(DOCKER) image inspect "$$image" --format '{{json (index .Config "Cmd")}}')" = 'null'; \
 		test "$$($(DOCKER) image inspect "$$image" --format '{{.Config.User}}')" = '0:0'; \
 		docker_version="$$($(DOCKER) run --rm --entrypoint docker "$$image" --version | awk '{gsub(/,/, "", $$3); print $$3}')"; \
 		compose_version="$$($(DOCKER) run --rm --entrypoint docker "$$image" compose version --short)"; \
@@ -66,7 +66,7 @@ runner-image-smoke: runner-image
 	@set -eu; \
 		image="$(RUNNER_IMAGE)"; \
 		test "$$($(DOCKER) image inspect "$$image" --format '{{json .Config.Entrypoint}}')" = '["/usr/local/bin/groundplane-runner"]'; \
-		test "$$($(DOCKER) image inspect "$$image" --format '{{json .Config.Cmd}}')" = 'null'; \
+		test "$$($(DOCKER) image inspect "$$image" --format '{{json (index .Config "Cmd")}}')" = 'null'; \
 		test "$$($(DOCKER) image inspect "$$image" --format '{{.Config.User}}')" = '1000:1000'; \
 		docker_version="$$($(DOCKER) run --rm --entrypoint docker "$$image" --version | awk '{gsub(/,/, "", $$3); print $$3}')"; \
 		compose_version="$$($(DOCKER) run --rm --entrypoint docker "$$image" compose version --short)"; \
