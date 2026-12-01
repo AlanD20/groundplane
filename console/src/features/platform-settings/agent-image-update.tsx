@@ -15,7 +15,7 @@ export function AgentImageUpdate({ agent }: { agent: PlatformAgent }) {
   const [image, setImage] = useState("");
   return (
     <ResourcePanel
-      title={`Agent image · ${agent.host}`}
+      title={`Advanced Agent image override · ${agent.host}`}
       actions={
         <Button
           size="sm"

@@ -11,7 +11,7 @@ import { AgentImageUpdate } from "./agent-image-update";
 type ConsoleIdentity =
   { version: string } | { sourceBuild: true; sourceCommit: string };
 
-export function SoftwareUpdates() {
+export function SoftwareUpdates({ agentRelease }: { agentRelease?: boolean }) {
   const { host, platform } = useStore();
   const [consoleIdentity, setConsoleIdentity] =
     useState<ConsoleIdentity | null>();
@@ -85,7 +85,11 @@ export function SoftwareUpdates() {
           />
         </SummaryItem>
       </SummaryStrip>
-      <SoftwarePreparationPanel active />
+      <SoftwarePreparationPanel
+        key={agentRelease ? "agent-release" : "software"}
+        active
+        agentRelease={agentRelease}
+      />
       <ControllerUpdateCard />
       {platform.agents.map((agent) => (
         <AgentImageUpdate key={agent.id} agent={agent} />

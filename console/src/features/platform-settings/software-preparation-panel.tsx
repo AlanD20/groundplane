@@ -14,13 +14,21 @@ import { SoftwarePreparationHistory } from "./software-preparation-history";
 import { TaskRunAfterSelector } from "@/features/task/task-run-after-selector";
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 
-export function SoftwarePreparationPanel({ active }: { active: boolean }) {
+export function SoftwarePreparationPanel({
+  active,
+  agentRelease = false,
+}: {
+  active: boolean;
+  agentRelease?: boolean;
+}) {
   const work = useSoftwarePreparations(active);
-  const [selection, setSelection] =
-    useState<SoftwareRequest["selection"]>("both");
-  const [source, setSource] =
-    useState<SoftwareRequest["source_kind"]>("source_ref");
-  const [ref, setRef] = useState("main");
+  const [selection, setSelection] = useState<SoftwareRequest["selection"]>(
+    agentRelease ? "agent" : "both",
+  );
+  const [source, setSource] = useState<SoftwareRequest["source_kind"]>(
+    agentRelease ? "release" : "source_ref",
+  );
+  const [ref, setRef] = useState(agentRelease ? "" : "main");
   const [releases, setReleases] = useState<SoftwareReleaseCatalog["items"]>([]);
   const [releaseError, setReleaseError] = useState<string | null>(null);
   const [loadingReleases, setLoadingReleases] = useState(true);
@@ -183,11 +191,12 @@ export function SoftwarePreparationPanel({ active }: { active: boolean }) {
               )}
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">
-            These updates target this Controller, its local Agent, and its
-            Console. To apply an existing digest to the local Agent, use its
-            Agent image card below.
-          </p>
+          {selection === "agent" && (
+            <p className="text-xs text-muted-foreground">
+              Applies to the local Agent. Download a published Agent release,
+              then use Review &amp; apply to install it.
+            </p>
+          )}
           {selection === "console" && (
             <p className="text-xs text-muted-foreground">
               Console-only updates use verified published component releases.

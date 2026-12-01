@@ -264,7 +264,9 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 	resumed := replayReturn(cookies[0])
 	destination, err := url.Parse(resumed.Header().Get("Location"))
 	if err != nil || resumed.Code != http.StatusSeeOther || destination.Path != "/t/volume-check/volume-check/qa" ||
-		destination.Query().Get("githubRegistration") != identity.ID || destination.Query().Get("view") != "integrations" ||
+		destination.Query().
+			Get("githubRegistration") !=
+			identity.ID || destination.Query().Get("view") != "integrations" ||
 		len(destination.Query()) != 2 || resumed.Header().Get("Set-Cookie") != "" {
 		t.Fatalf("spent callback did not return to scoped setup: %d %v", resumed.Code, err)
 	}

@@ -61,6 +61,10 @@ Agent-only updates must match the running Controller's channel format. Select
 Both when the channel format changes. Persistent-format changes still require
 a separate supported cutover; selecting Both does not bypass storage checks.
 
+On the local Agent detail page, use **Update from release** to open the
+Agent-only release picker. Select a published tag such as `agent/v0.0.2`, download
+it, then choose **Review & apply** when preparation verifies it.
+
 Use `groundplane software prepare --component controller|agent|both|console|all
 --source source_ref|release --ref REF`, follow its Task, then
 `groundplane software apply PREPARATION_TASK`. Preparation and activation have

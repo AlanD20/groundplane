@@ -6,7 +6,7 @@ import { settingsDestination } from "@/features/platform-settings/workspace-navi
 export default function PlatformSettingsPage() {
   const [search] = useSearchParams();
   return settingsDestination(search) === "updates" ? (
-    <SoftwareUpdates />
+    <SoftwareUpdates agentRelease={search.get("component") === "agent"} />
   ) : (
     <SettingsContent workspace="platform" />
   );
