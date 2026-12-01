@@ -8,12 +8,10 @@ import {
 } from "react";
 import { InlineEditorRegion } from "@/components/common/inline-editor-region";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { ControllerRequestError } from "@/lib/controller-request-errors";
 import { formatTimestamp } from "@/lib/format-timestamp";
 import type { Scope } from "./api-runtime";
+import { GitHubAppRegistrationForm } from "./github-app-registration-form";
 import {
   canConnectGitHubInstallation,
   githubInstallationURL,
@@ -61,9 +59,6 @@ export function GitHubAppRegistration({
   const [busy, setBusy] = useState<Operation>();
   const [error, setError] = useState("");
   const [consoleURL, setConsoleURL] = useState<URL>();
-  const [account, setAccount] =
-    useState<GitHubAppRegistrationInput["account"]>("personal");
-  const [previews, setPreviews] = useState(false);
   const [installations, setInstallations] =
     useState<readonly GitHubAppInstallation[]>();
   const [selectedId, setSelectedId] = useState<number>();
@@ -107,7 +102,9 @@ export function GitHubAppRegistration({
                 ? destination
                   ? `Continue setup from ${requestedOrigin}.`
                   : "The Controller could not verify this browser’s Console address."
-                : `The Controller has not approved ${requestedOrigin} for GitHub App setup.`,
+                : destination
+                  ? "Continue setup in the Controller’s Console."
+                  : "Open the Controller’s configured Console address to set up a GitHub App.",
             );
           } else {
             setError(failure[operation]);
@@ -148,7 +145,11 @@ export function GitHubAppRegistration({
     };
   }, [continuationId, onBusyChange, readStatus]);
 
-  function start(event: FormEvent<HTMLFormElement>) {
+  function start(
+    event: FormEvent<HTMLFormElement>,
+    account: GitHubAppRegistrationInput["account"],
+    previews: boolean,
+  ) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     const name = String(fields.get("name") ?? "").trim();
@@ -263,119 +264,15 @@ export function GitHubAppRegistration({
           </p>
         )}
         {!registrationId ? (
-          <form className="space-y-4" onSubmit={start}>
-            <fieldset className="space-y-4" disabled={Boolean(busy)}>
-              <div className="space-y-2">
-                <Label htmlFor={`${field}-name`}>GitHub App name</Label>
-                <Input
-                  id={`${field}-name`}
-                  name="name"
-                  maxLength={34}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor={`${field}-console-origin`}>
-                  Console address
-                </Label>
-                <Input
-                  id={`${field}-console-origin`}
-                  name="consoleOrigin"
-                  type="url"
-                  defaultValue={window.location.origin}
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  maxLength={256}
-                  aria-describedby={`${field}-console-origin-help`}
-                  onChange={() => {
-                    setError("");
-                    setConsoleURL(undefined);
-                  }}
-                  required
-                />
-                <p
-                  id={`${field}-console-origin-help`}
-                  className="text-xs text-muted-foreground"
-                >
-                  GitHub returns to this private address after approval. Include
-                  the port if needed.
-                </p>
-              </div>
-              <fieldset className="space-y-2">
-                <legend className="text-sm font-medium">GitHub owner</legend>
-                <div className="flex flex-wrap gap-x-5 gap-y-2">
-                  <Label>
-                    <input
-                      type="radio"
-                      name="account"
-                      checked={account === "personal"}
-                      onChange={() => setAccount("personal")}
-                    />{" "}
-                    Personal account
-                  </Label>
-                  <Label>
-                    <input
-                      type="radio"
-                      name="account"
-                      checked={account === "organization"}
-                      onChange={() => setAccount("organization")}
-                    />{" "}
-                    Organization
-                  </Label>
-                </div>
-              </fieldset>
-              {account === "organization" && (
-                <div className="space-y-2">
-                  <Label htmlFor={`${field}-organization`}>
-                    Organization login
-                  </Label>
-                  <Input
-                    id={`${field}-organization`}
-                    name="organization"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    maxLength={39}
-                    pattern="[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*"
-                    required
-                  />
-                </div>
-              )}
-              <Label>
-                <Checkbox
-                  checked={previews}
-                  onChange={(event) => setPreviews(event.currentTarget.checked)}
-                />
-                Allow pull request previews
-              </Label>
-            </fieldset>
-            <div className="space-y-2 border-t border-border pt-3">
-              <h4 className="text-sm font-medium">Repository permissions</h4>
-              <p className="text-sm text-muted-foreground">
-                The App is private. On GitHub, you’ll choose which repositories
-                Groundplane can use.
-              </p>
-              <ul className="grid gap-x-4 gap-y-1 text-sm text-muted-foreground sm:grid-cols-2">
-                <li>Actions · Read and write</li>
-                <li>Contents · Read</li>
-                <li>Administration · Read</li>
-                <li>Metadata · Read</li>
-                {previews && <li>Pull requests · Read</li>}
-              </ul>
-            </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={Boolean(busy)}
-                onClick={onClose}
-              >
-                Close
-              </Button>
-              <Button type="submit" disabled={Boolean(busy)}>
-                {busy === "begin" ? "Opening GitHub…" : "Continue to GitHub"}
-              </Button>
-            </div>
-          </form>
+          <GitHubAppRegistrationForm
+            busy={busy === "begin"}
+            onAddressChange={() => {
+              setError("");
+              setConsoleURL(undefined);
+            }}
+            onClose={onClose}
+            onSubmit={start}
+          />
         ) : (
           <>
             <p role="status" className="text-sm font-medium">
