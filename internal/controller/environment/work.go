@@ -283,7 +283,13 @@ func (owner *Work) ReconcileInterrupted(
 	if !report.HelpersAbsent {
 		report.CleanupFailure = "The original helper and directory need inspection on the captured host"
 	}
-	proof, result, err := owner.prepareResult(ctx, view, report, at)
+	var proof workqueue.Change
+	var result workexecution.Completion
+	if environmentprovision.IsRemoteReleaseAction(view.Work.Task.Task.Action) {
+		proof, result, err = owner.records.PrepareInterruptedRemoteResult(ctx, view, current, report, at)
+	} else {
+		proof, result, err = owner.records.PrepareResult(ctx, view, report, at)
+	}
 	if err != nil {
 		return err
 	}

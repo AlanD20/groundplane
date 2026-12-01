@@ -2,6 +2,7 @@ package environmentprovision
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -120,6 +121,99 @@ func TestRunningRemoteDirectoryCanSettleAfterEpochChanges(t *testing.T) {
 	receipt, err := fixture.repository.ReadResult(t.Context(), attempt, fixture.revision)
 	if err != nil || receipt.Record.Report != report || receipt.Record.Attempt.Outcome != workexecution.Superseded {
 		t.Fatalf("stale authorized effect lost its terminal evidence: %v", err)
+	}
+}
+
+func TestReplacementCanRecordRemoteDirectoryInterruptionWithoutReadiness(t *testing.T) {
+	fixture, input := newDirectoryFixture(t)
+	view, report := fixture.start(input, workexecution.ActionDeploy)
+	replacement := input
+	replacement.Executor.Generation++
+	replacement.ProcessGeneration = [16]byte{2}
+	fixture.register(replacement)
+	view.CurrentExecutor = false
+	view.ExecutorRevision, view.Work.ReadRevision = fixture.revision, fixture.revision
+
+	report.DirectoryReady, report.HelpersAbsent = false, false
+	report.Failure = "Agent execution was interrupted before the directory result was recorded"
+	report.CleanupFailure = "The original helper and directory need inspection on the captured host"
+	repository := fixture.repository
+	at := report.ObservedAt
+	if _, _, err := repository.PrepareRemoteResult(t.Context(), view, report, at); err == nil {
+		t.Fatal("ordinary Agent reporting accepted the replaced attempt")
+	}
+	otherHost := replacement.Executor
+	otherHost.HostID = ids.New(ids.KindHost)
+	for _, invalid := range []workexecution.Identity{otherHost, input.Executor} {
+		if _, _, err := repository.PrepareInterruptedRemoteResult(t.Context(), view, invalid, report, at); err == nil {
+			t.Fatal("interruption accepted an executor other than the registered same-Host replacement")
+		}
+	}
+	later := replacement.Executor
+	later.Generation++
+	if _, _, err := repository.PrepareInterruptedRemoteResult(t.Context(), view, later, report, at); err == nil {
+		t.Fatal("interruption accepted an unregistered replacement generation")
+	}
+	unproved := report
+	unproved.DirectoryReady, unproved.HelpersAbsent, unproved.CleanupFailure = true, true, ""
+	if _, _, err := repository.PrepareInterruptedRemoteResult(
+		t.Context(), view, replacement.Executor, unproved, at,
+	); err == nil {
+		t.Fatal("replacement interruption accepted unproved cleanup or directory readiness")
+	}
+
+	change, result, err := repository.PrepareInterruptedRemoteResult(
+		t.Context(),
+		view,
+		replacement.Executor,
+		report,
+		at,
+	)
+	if err != nil || result.Outcome != workexecution.Failed || result.EffectsSettled {
+		t.Fatalf("interruption failed to retain unknown effects: %+v, %v", result, err)
+	}
+	executorGuard := keyvalue.Condition{
+		Key:         workqueue.ExecutorKey(replacement.Executor),
+		ModRevision: view.ExecutorRevision,
+	}
+	if !slices.Contains(change.Conditions, executorGuard) {
+		t.Fatal("interruption does not compare the authenticated replacement executor")
+	}
+	fixture.apply(change)
+	if _, exists := fixture.values[RemoteAppliedKey(input.Executor.HostID, input.Scope.EnvironmentID)]; exists {
+		t.Fatal("interruption granted forward directory readiness")
+	}
+	attention, terminal, err := workexecution.Finish(view.Work.Item.Item, view.Attempt.Attempt, result, at)
+	if err != nil || attention.Phase != workexecution.Attention || attention.Result == nil {
+		t.Fatalf("retained interruption did not require explicit cleanup: %+v, %v", attention, err)
+	}
+	receipt, err := repository.ReadResult(t.Context(), terminal, fixture.revision)
+	if err != nil || receipt.Record.Report != report || receipt.Record.Attempt.Executor != input.Executor {
+		t.Fatalf("receipt did not preserve the interrupted attempt and unknown effects: %v", err)
+	}
+	cleanupView := view.Work
+	cleanupView.Item.Item, cleanupView.ReadRevision = attention, fixture.revision
+	source, err := repository.PrepareCleanupSource(
+		t.Context(),
+		cleanupView,
+		workqueue.AttemptSnapshot{Attempt: terminal},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture.apply(source)
+	cleanupView.ReadRevision = fixture.revision
+	captured, _, err := repository.LoadRecovery(t.Context(), cleanupView)
+	if err != nil || !workexecution.SameAssignment(captured, terminal) || captured.Result == nil ||
+		*captured.Result != result.Evidence {
+		t.Fatalf("cleanup did not bind the exact original interruption: %v", err)
+	}
+
+	replacement.Executor.Generation++
+	replacement.ProcessGeneration = [16]byte{3}
+	fixture.register(replacement)
+	if fixture.matches([]keyvalue.Condition{executorGuard}) {
+		t.Fatal("interruption authority remained valid after another Agent replaced the executor")
 	}
 }
 

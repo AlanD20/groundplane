@@ -19,8 +19,9 @@ import (
 )
 
 const (
-	certificateLifetime = 24 * time.Hour
-	maximumCSRBytes     = 16 * 1024
+	certificateLifetime   = 24 * time.Hour
+	maximumClientClockLag = 30 * time.Second
+	maximumCSRBytes       = 16 * 1024
 )
 
 // Authority signs client-only Agent certificates with the installation's
@@ -91,10 +92,16 @@ func (authority *Authority) issue(
 	request *x509.CertificateRequest,
 	now time.Time,
 ) ([]byte, time.Time, error) {
-	start := now.UTC().Truncate(time.Second)
-	expires := minTime(start.Add(certificateLifetime), authority.issuer.NotAfter)
-	if start.Before(authority.issuer.NotBefore) || !expires.After(start) || !identity.Valid() {
+	issued := now.UTC().Truncate(time.Second)
+	expires := minTime(issued.Add(certificateLifetime), authority.issuer.NotAfter)
+	if issued.Before(authority.issuer.NotBefore) || !expires.After(issued) || !identity.Valid() {
 		return nil, time.Time{}, invalidAuthority()
+	}
+	// The Agent validates the leaf immediately using its own clock. Allow a
+	// small lag without starting before the issuer or extending expiry.
+	start := issued.Add(-maximumClientClockLag)
+	if start.Before(authority.issuer.NotBefore) {
+		start = authority.issuer.NotBefore
 	}
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if err != nil {

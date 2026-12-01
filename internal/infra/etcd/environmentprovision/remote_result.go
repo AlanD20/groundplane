@@ -88,6 +88,60 @@ func (repository *Repository) PrepareRemoteResult(ctx context.Context, view work
 	return change, completion, nil
 }
 
+// PrepareInterruptedRemoteResult records the Controller's interruption of a
+// replaced Agent. The caller must commit it with the authenticated current
+// Agent and retained completion ownership comparisons.
+func (repository *Repository) PrepareInterruptedRemoteResult(ctx context.Context, view workqueue.ResumeView,
+	replacement workexecution.Identity, report environmentexecution.Result, at time.Time,
+) (workqueue.Change, workexecution.Completion, error) {
+	input, capture, err := repository.LoadRemote(ctx, view.Work)
+	if err != nil {
+		return workqueue.Change{}, workexecution.Completion{}, err
+	}
+	task, item, attempt := view.Work.Task.Task, view.Work.Item.Item, view.Attempt.Attempt
+	unstartedForward := attempt.Direction == workexecution.Forward && attempt.StartedAt == nil
+	if view.CanSettleResult() || view.ExecutorRevision <= 0 || !task.PublicationComplete || task.FinishedAt != nil ||
+		task.CollectionStartedAt != nil || workexecution.ValidateDelivery(item, attempt) != nil ||
+		replacement.Validate() != nil || replacement.Executor != workexecution.Agent ||
+		replacement.HostID != input.Executor.HostID || replacement.Generation <= attempt.Executor.Generation ||
+		attempt.Direction == workexecution.Forward && attempt.Executor != input.Executor ||
+		report.DirectoryReady || report.Failure == "" || report.HelpersAbsent != unstartedForward {
+		return workqueue.Change{}, workexecution.Completion{}, remoteDirectoryConflict(
+			"remote directory interruption has no retained attempt on the replacement Agent's host",
+		)
+	}
+	executorKey := workqueue.ExecutorKey(replacement)
+	read, err := repository.readRemoteSnapshot(ctx, []string{executorKey}, view.Work.ReadRevision)
+	if err != nil {
+		return workqueue.Change{}, workexecution.Completion{}, err
+	}
+	defer keyvalue.ClearValues(read.Values)
+	current := read.Values[0]
+	if current == nil || current.ModRevision != view.ExecutorRevision {
+		return workqueue.Change{}, workexecution.Completion{}, remoteDirectoryConflict(
+			"remote directory replacement Agent registration changed",
+		)
+	}
+	executor, err := workqueue.DecodeExecutor(current.Value)
+	if err != nil {
+		return workqueue.Change{}, workexecution.Completion{}, err
+	}
+	if executor.Identity != replacement {
+		return workqueue.Change{}, workexecution.Completion{}, remoteDirectoryConflict(
+			"remote directory replacement Agent does not own the registered executor",
+		)
+	}
+	change, completion, err := repository.prepareResult(ctx, view, report, at, input.Executor.HostID, capture, false)
+	if err != nil {
+		return workqueue.Change{}, workexecution.Completion{}, err
+	}
+	change.Conditions = append(
+		change.Conditions,
+		keyvalue.Condition{Key: executorKey, ModRevision: current.ModRevision},
+	)
+	return change, completion, nil
+}
+
 func (repository *Repository) prepareRemoteApplied(ctx context.Context, next RemoteApplied,
 	guards []keyvalue.Condition, revision int64,
 ) (workqueue.Change, error) {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"sync"
+	"time"
 
 	"github.com/AlanD20/groundplane/internal/agent/backupconfiguration"
 	"github.com/AlanD20/groundplane/internal/agent/backupsecrettransfer"
@@ -21,6 +22,8 @@ import (
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/protobuf/proto"
 )
+
+const maximumNativeStartLead = 30 * time.Second
 
 type nativeExchangeKey struct{ attempt, kind string }
 type nativeResponse struct {
@@ -50,6 +53,7 @@ type nativeExchange struct {
 	done                      chan struct{}
 	closed                    bool
 	identity                  workexecution.Identity
+	remote                    bool
 	ingressFailureDiagnostics bool
 }
 
@@ -425,6 +429,23 @@ func (exchange *nativeExchange) Start(
 	ctx context.Context,
 	request *agentpb.WorkStartRequest,
 ) (*agentpb.WorkStartAck, error) {
+	var attempt workexecution.Attempt
+	if exchange.remote {
+		if ctx == nil {
+			return nil, errs.New(errs.KindValidationFailed, "native work start context is required")
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		var err error
+		attempt, err = exchange.decodeStartAttempt(request)
+		if err != nil {
+			return nil, err
+		}
+		if time.Until(attempt.AssignedAt) > maximumNativeStartLead {
+			return nil, nativeStartTimeUnavailable()
+		}
+	}
 	response, err := exchange.request(
 		ctx,
 		&agentpb.AgentMessage{Payload: &agentpb.AgentMessage_WorkStartRequest{WorkStartRequest: request}},
@@ -435,7 +456,67 @@ func (exchange *nativeExchange) Start(
 	if err != nil {
 		return nil, err
 	}
-	return response.GetWorkStartAck(), nil
+	ack := response.GetWorkStartAck()
+	if exchange.remote {
+		started, _, err := workexecution.DecodeAgentStartAck(ack, attempt)
+		if err != nil {
+			return nil, err
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		// Once local time has reached the receipt, existing operation-specific
+		// deadline and reconciliation rules govern the authenticated attempt.
+		if time.Until(started) > 0 {
+			if err := waitForNativeStart(ctx, attempt.Deadline, started); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return ack, nil
+}
+
+func (exchange *nativeExchange) decodeStartAttempt(request *agentpb.WorkStartRequest) (workexecution.Attempt, error) {
+	if request == nil || executionplan.RejectUnknown(request) != nil {
+		return workexecution.Attempt{}, errs.New(errs.KindValidationFailed, "native work start request is invalid")
+	}
+	exchange.mu.Lock()
+	identity := exchange.identity
+	exchange.mu.Unlock()
+	return workexecution.DecodeAgentAttempt(request.Attempt, identity)
+}
+
+func nativeStartTimeUnavailable() error {
+	return errs.New(errs.KindRequestUnavailable, "native work start timestamp is too far ahead of Agent time")
+}
+
+func waitForNativeStart(ctx context.Context, deadline, started time.Time) error {
+	wait, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	for {
+		if err := wait.Err(); err != nil {
+			return err
+		}
+		delay := time.Until(started)
+		if delay <= 0 {
+			if err := wait.Err(); err != nil {
+				return err
+			}
+			return nil
+		}
+		if delay > maximumNativeStartLead {
+			return nativeStartTimeUnavailable()
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-timer.C:
+			// Controller timestamps do not carry a monotonic reading. Recheck
+			// wall time so a backward adjustment cannot release host effects.
+		case <-wait.Done():
+			timer.Stop()
+			return wait.Err()
+		}
+	}
 }
 
 func (exchange *nativeExchange) Script(attempt workexecution.Attempt) (checkpointdelivery.ScriptExchange, error) {

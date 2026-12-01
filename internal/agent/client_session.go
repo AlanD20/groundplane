@@ -35,6 +35,7 @@ func (c *Client) runSession(
 		return false, errs.New(errs.KindInternal, "native work journal is not configured")
 	}
 	native := newNativeExchange(streamCtx, c.workJournal)
+	native.remote = c.remoteHostID != ""
 	defer native.close()
 	stream, connection, err := c.connect(streamCtx, c.socketPath)
 	if err != nil {
