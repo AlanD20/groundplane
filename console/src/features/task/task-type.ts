@@ -20,6 +20,7 @@ const taskTypes = new Set<TaskType>([
   "destroy",
   "rotate",
   "fetch",
+  "build",
   "prepare",
   "apply",
   "activate",

@@ -30,6 +30,7 @@ const (
 	ActionDestroy     Action = "destroy"
 	ActionRotate      Action = "rotate"
 	ActionFetch       Action = "fetch"
+	ActionBuild       Action = "build"
 	ActionPrepare     Action = "prepare"
 	ActionApply       Action = "apply"
 	ActionActivate    Action = "activate"
@@ -122,7 +123,7 @@ func ValidAction(action Action) bool {
 	case ActionDeploy, ActionMove, ActionRollback, ActionBackup, ActionBackupPrune, ActionRestore,
 		ActionAttach, ActionDetach, ActionRun, ActionScript, ActionProvision,
 		ActionCreate, ActionUpdate, ActionRemove, ActionStart, ActionStop,
-		ActionDestroy, ActionRotate, ActionFetch, ActionPrepare, ActionApply, ActionActivate, ActionCheck:
+		ActionDestroy, ActionRotate, ActionFetch, ActionBuild, ActionPrepare, ActionApply, ActionActivate, ActionCheck:
 		return true
 	default:
 		return false

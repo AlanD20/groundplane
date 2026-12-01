@@ -2,11 +2,13 @@ package gitdeliveryoperator
 
 import (
 	"context"
+	"io"
 	"slices"
 	"strings"
 
 	"github.com/AlanD20/groundplane/internal/controller/gitdelivery"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/githubconnection"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/githubapp"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -60,6 +62,32 @@ func (operator *Operator) withRepositoryClient(
 
 func (operator *Operator) ResolveSource(ctx context.Context, binding gitdelivery.Binding) (string, error) {
 	return operator.resolveBranch(ctx, binding, binding.Branch)
+}
+
+func (operator *Operator) ConfigureManagedBuilds(builder gitdelivery.ManagedBuilds) {
+	operator.delivery.ConfigureManagedBuilds(builder)
+}
+
+func (operator *Operator) AuthorizeManagedBuild(
+	ctx context.Context,
+	input gitdelivery.ManagedBuildInput,
+	taskID string,
+) ([]keyvalue.Condition, error) {
+	return operator.delivery.AuthorizeManagedBuild(ctx, input, taskID)
+}
+
+func (operator *Operator) WriteManagedBuildSource(
+	ctx context.Context,
+	input gitdelivery.ManagedBuildInput,
+	taskID string,
+	destination io.Writer,
+) error {
+	if _, err := operator.AuthorizeManagedBuild(ctx, input, taskID); err != nil {
+		return err
+	}
+	return operator.withRepository(ctx, input.Binding, func(client *githubapp.Client, scope githubapp.Scope) error {
+		return client.WriteSourceArchive(ctx, scope, input.SourceCommit, destination)
+	})
 }
 
 func (operator *Operator) resolveBranch(

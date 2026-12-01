@@ -26,6 +26,7 @@ const operationLabels: Record<string, string> = {
   controller_software: "Activate Controller",
   agent_software: "Update Agent",
   software_preparation: "Prepare Groundplane software",
+  repository_build: "Build repository image",
   software_staging: "Stage Groundplane artifacts",
   connector_check: "Check storage connection",
   connector_removal: "Delete Connector",

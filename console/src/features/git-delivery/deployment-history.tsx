@@ -34,6 +34,14 @@ const issueLabels: Record<string, string> = {
     "Groundplane could not verify the GitHub build result.",
   build_result_mismatch:
     "The GitHub build result did not match the deployment request.",
+  managed_builder_unavailable:
+    "Managed builds are unavailable on this Controller.",
+  build_admission_blocked:
+    "Groundplane could not start or confirm the build task.",
+  build_recovery_required: "The build task needs attention.",
+  source_changed: "The source branch advanced before this build could deploy.",
+  source_unverifiable:
+    "Groundplane could not verify the current source revision.",
   fetch_admission_blocked:
     "Groundplane could not confirm a task to fetch the image.",
   deploy_admission_blocked:
@@ -48,6 +56,16 @@ const issueLabels: Record<string, string> = {
   deploy_task_needs_attention: "The deploy task needs attention.",
   fetch_failed: "The fetch task failed. Open the task for details.",
   deploy_failed: "The deploy task failed. Open the task for details.",
+};
+
+const managedIssueLabels: Record<string, string> = {
+  authorization_changed:
+    "Access to the repository or Service changed during deployment.",
+  build_failed: "The managed build failed. Open the build task for details.",
+  build_result_unverifiable:
+    "Groundplane could not verify the managed build result.",
+  build_result_mismatch:
+    "The managed build result did not match this deployment request.",
 };
 
 const phaseDisplay: Record<
@@ -87,6 +105,7 @@ function DeploymentRow({
   ];
   const runUrl = gitHubUrl(deployment.githubRunUrl);
   const [expanded, setExpanded] = useState<boolean>();
+  const managed = deployment.buildMode === "managed";
   return (
     <Disclosure
       className={workspaceSectionClassName(false)}
@@ -107,9 +126,19 @@ function DeploymentRow({
             </span>
             <span className="text-xs text-muted-foreground">
               {formatTimestamp(deployment.createdAt, "Time unavailable")}
+              {deployment.trigger === "automatic" && " · Source update"}
+              {deployment.trigger === "manual" && " · Manual"}
             </span>
           </span>
-          <StatusBadge status={status} label={label} className="shrink-0" />
+          <StatusBadge
+            status={status}
+            label={
+              managed && deployment.phase === "dispatching"
+                ? "Starting build"
+                : label
+            }
+            className="shrink-0"
+          />
         </>
       }
     >
@@ -125,6 +154,9 @@ function DeploymentRow({
               Build on GitHub
               <ArrowUpRight aria-hidden className="size-3.5" />
             </a>
+          )}
+          {deployment.buildTaskId && (
+            <TaskLink taskId={deployment.buildTaskId}>Build task</TaskLink>
           )}
           {deployment.fetchTaskId && (
             <TaskLink taskId={deployment.fetchTaskId}>Fetch task</TaskLink>
@@ -169,7 +201,8 @@ function DeploymentRow({
         </div>
         {deployment.issue && (
           <p className="text-sm text-destructive" title={deployment.issue}>
-            {issueLabels[deployment.issue] ??
+            {(managed ? managedIssueLabels[deployment.issue] : undefined) ??
+              issueLabels[deployment.issue] ??
               "Groundplane reported a deployment issue."}
           </p>
         )}
@@ -203,7 +236,11 @@ export function DeploymentHistory({
   loadingOlder?: boolean;
   onLoadOlder?: () => void;
 }) {
-  const { tenant, project, env } = useRequiredParams("tenant", "project", "env");
+  const { tenant, project, env } = useRequiredParams(
+    "tenant",
+    "project",
+    "env",
+  );
   const [search] = useSearchParams();
   const service = search.get("service");
   const releaseBase = `/t/${encodeURIComponent(tenant)}/${encodeURIComponent(project)}/${encodeURIComponent(env)}/releases`;

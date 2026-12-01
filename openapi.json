@@ -4802,6 +4802,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "build_task_id": {
+            "type": "string"
+          },
           "commit": {
             "type": "string"
           },
@@ -4859,6 +4862,13 @@
           "release_id": {
             "type": "string"
           },
+          "trigger": {
+            "enum": [
+              "manual",
+              "automatic"
+            ],
+            "type": "string"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -4886,9 +4896,25 @@
             "minLength": 1,
             "type": "string"
           },
+          "build_args": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "build_context": {
             "maxLength": 250,
             "minLength": 1,
+            "type": "string"
+          },
+          "build_mode": {
+            "enum": [
+              "managed"
+            ],
+            "type": "string"
+          },
+          "build_target": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$",
             "type": "string"
           },
           "connection_id": {
@@ -4960,8 +4986,6 @@
           "tenant_id",
           "connection_id",
           "repository_id",
-          "workflow_id",
-          "workflow_ref",
           "branch",
           "dockerfile",
           "build_context",
@@ -4984,6 +5008,9 @@
           },
           "binding": {
             "$ref": "#/components/schemas/GitDeploymentBinding"
+          },
+          "build_platform": {
+            "type": "string"
           },
           "revision": {
             "format": "int64",
@@ -5016,9 +5043,25 @@
             "minLength": 1,
             "type": "string"
           },
+          "build_args": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "build_context": {
             "maxLength": 250,
             "minLength": 1,
+            "type": "string"
+          },
+          "build_mode": {
+            "enum": [
+              "managed"
+            ],
+            "type": "string"
+          },
+          "build_target": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$",
             "type": "string"
           },
           "connection_id": {
@@ -5074,8 +5117,6 @@
         "required": [
           "connection_id",
           "repository_id",
-          "workflow_id",
-          "workflow_ref",
           "branch",
           "dockerfile",
           "build_context",

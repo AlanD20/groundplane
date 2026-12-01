@@ -170,6 +170,7 @@ export function TaskList({
                 "destroy",
                 "rotate",
                 "fetch",
+                "build",
                 "prepare",
                 "apply",
                 "activate",

@@ -229,6 +229,12 @@ Workload Deploy resolves an image already present in the host Docker daemon.
 GP neither pulls nor builds workload images during Deploy. Historical operations
 use the captured local image id, not a mutable tag resolved again. Managed GP
 images are installation/release assets with their own immutable selection.
+Service Git delivery prepares an immutable workload image through either a
+scoped GitHub Actions workflow or an opt-in Groundplane repository builder.
+The build is separate from native Fetch and Deploy. The repository builder uses
+the captured commit and excludes runtime credentials and the host Docker socket.
+See [GitHub delivery](features/runners.md#deploy-a-service-from-github).
+
 Software preparation builds Groundplane source refs in Docker on this host or
 imports verified component releases. Controller, Agent and Both selections retain
 digest-pinned native outputs in GP's registry; a separate Apply activates them.

@@ -80,7 +80,7 @@ func (service *Service) EnsurePreviewBinding(ctx context.Context, owner PreviewO
 			return err
 		}
 		if current != owner || generation != owner || held.ModRevision != guard.ModRevision ||
-			captured.Binding != binding {
+			!captured.Binding.Equal(binding) {
 			return previewDenied()
 		}
 		return nil

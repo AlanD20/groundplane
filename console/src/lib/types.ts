@@ -456,6 +456,7 @@ export type TaskType =
   | "update"
   | "rotate"
   | "fetch"
+  | "build"
   | "prepare"
   | "apply"
   | "activate"

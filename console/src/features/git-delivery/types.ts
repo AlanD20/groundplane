@@ -37,11 +37,14 @@ export type GitDeliveryBinding = {
   connectionId: string;
   repositoryId: string;
   branch: string;
+  buildMode: "managed" | "workflow";
   workflowId: string;
   workflowRef: string;
   workflowCommit?: string;
   dockerfile: string;
   buildContext: string;
+  buildTarget?: string;
+  buildArgs?: Readonly<Record<string, string>>;
   inheritRunnerDefault: boolean;
   runnerLabel: string;
   runnerGroup: string;
@@ -73,6 +76,9 @@ export type GitDeployment = {
   githubRunUrl?: string;
   runner?: string;
   githubRunnerId?: string;
+  buildMode: GitDeliveryBinding["buildMode"];
+  buildTaskId?: string;
+  trigger?: "manual" | "automatic";
   imageDigest?: string;
   fetchTaskId?: string;
   deployTaskId?: string;
@@ -83,6 +89,8 @@ export type GitDeployment = {
 export type GitDeliveryPanelProps = {
   serviceName: string;
   environmentName: string;
+  releaseStrategy?: string;
+  buildPlatform?: string;
   binding: GitDeliveryBinding | null;
   connections: readonly GitHubConnection[];
   repositories?: readonly GitHubRepository[];
@@ -90,7 +98,7 @@ export type GitDeliveryPanelProps = {
   deployments: readonly GitDeployment[];
   loading?: boolean;
   error?: string;
-  /** The server computes readiness for the saved binding. */
+  /** Readiness of the saved connection and any required GitHub Runner. */
   canDeploy?: boolean;
   effectiveRunner?: GitRunnerChoice;
   deployUnavailableReason?: string;

@@ -3,7 +3,6 @@ package gitdelivery
 import (
 	"context"
 	"log/slog"
-	"slices"
 	"sync/atomic"
 	"time"
 
@@ -169,6 +168,7 @@ type Service struct {
 	github                 GitHub
 	access                 Access
 	releases               Releases
+	managedBuilds          ManagedBuilds
 	now                    func() time.Time
 	groupWriter            atomic.Pointer[workexecution.Identity]
 	groupMutationAdmission GroupMutationAdmission
@@ -211,14 +211,8 @@ func (service *Service) Bind(
 			"choose inheritance or an explicit Runner selector",
 		)
 	}
-	effective, defaultGuards, err := service.resolveRunnerSelector(ctx, binding)
+	defaultGuards, err := service.validateBuildBinding(ctx, binding)
 	if err != nil {
-		return BindingSnapshot{}, err
-	}
-	if _, err := service.access.Capture(ctx, effective); err != nil {
-		return BindingSnapshot{}, err
-	}
-	if err := service.github.VerifyWorkflow(ctx, binding); err != nil {
 		return BindingSnapshot{}, err
 	}
 	guards, err := service.accessConditions(ctx, binding, 0)
@@ -315,19 +309,9 @@ func (service *Service) beginWithID(
 func (service *Service) beginWithSource(
 	ctx context.Context, captured admission, input StartInput, runID, verifiedSource string, effects []RunEffects,
 ) (Run, error) {
-	binding := captured.binding.Binding
-	binding, defaultGuards, err := service.resolveRunnerSelector(ctx, binding)
+	binding, authorized, defaultGuards, err := service.captureBuildInputs(ctx, captured.binding.Binding)
 	if err != nil {
 		return Run{}, err
-	}
-	authorized, err := service.access.Capture(ctx, binding)
-	if err != nil {
-		return Run{}, err
-	}
-	authorized = slices.Clone(authorized)
-	slices.Sort(authorized)
-	if !validRunners(authorized) {
-		return Run{}, errs.New(errs.KindStateConflict, "no compatible registered Runner matches the GitHub deployment")
 	}
 	commit := input.ExpectedCommit
 	if verifiedSource != "" {
@@ -364,7 +348,8 @@ func (service *Service) beginWithSource(
 	run := Run{
 		ID: runID, Binding: binding, BindingRevision: captured.binding.Revision,
 		Commit: commit, EligibleRunners: authorized, Policy: policy, Placement: placement,
-		Phase: Queued, CreatedAt: at, UpdatedAt: at,
+		Automatic: binding.BuildMode == BuildManaged && input.Automatic,
+		Phase:     Queued, CreatedAt: at, UpdatedAt: at,
 	}
 	if err := service.repository.createRun(ctx, captured, run, input, guards, effects); err != nil {
 		return Run{}, err

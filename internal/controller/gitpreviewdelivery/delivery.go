@@ -89,7 +89,7 @@ func (delivery *Delivery) EnsureRelease(ctx context.Context, operation gitprevie
 		}
 		return releasePending(), nil
 	}
-	if current.Source.Commit != operation.HeadSHA || current.Run.Binding != binding {
+	if current.Source.Commit != operation.HeadSHA || !current.Run.Binding.Equal(binding) {
 		return gitpreview.ReleaseReceipt{}, denied()
 	}
 	return delivery.releaseReceipt(ctx, current)

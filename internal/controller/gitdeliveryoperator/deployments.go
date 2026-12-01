@@ -32,7 +32,9 @@ func (operator *Operator) GitDeploymentBinding(
 	snapshot, err := operator.delivery.GetBinding(ctx, serviceID)
 	if err != nil {
 		if kind, _ := errs.KindOf(err); kind == errs.KindRequestNotFound {
-			return api.GitDeploymentBindingState{}, nil
+			return api.GitDeploymentBindingState{
+				BuildPlatform: operator.delivery.ManagedBuildPlatform(ctx, target),
+			}, nil
 		}
 		return api.GitDeploymentBindingState{}, err
 	}
@@ -43,7 +45,11 @@ func (operator *Operator) GitDeploymentBinding(
 		)
 	}
 	projected := publicBinding(snapshot.Binding)
-	return api.GitDeploymentBindingState{Binding: &projected, Revision: snapshot.Revision}, nil
+	state := api.GitDeploymentBindingState{Binding: &projected, Revision: snapshot.Revision}
+	if snapshot.Binding.BuildMode == gitdelivery.BuildManaged {
+		state.BuildPlatform = operator.delivery.ManagedBuildPlatform(ctx, target)
+	}
+	return state, nil
 }
 
 func (operator *Operator) PutGitDeploymentBinding(
@@ -70,22 +76,30 @@ func (operator *Operator) PutGitDeploymentBinding(
 		binding := gitdelivery.Binding{
 			Target: target, ConnectionID: connection.ID, ConnectionGeneration: int64(connection.Generation),
 			ConnectionScopeKind: connection.Scope.Kind, ConnectionScopeID: connection.Scope.ID,
-			InstallationID: connection.InstallationID, RepositoryID: input.RepositoryID, WorkflowID: input.WorkflowID,
+			InstallationID: connection.InstallationID, RepositoryID: input.RepositoryID,
+			BuildMode: gitdelivery.BuildMode(input.BuildMode), WorkflowID: input.WorkflowID,
 			WorkflowRef: input.WorkflowRef, WorkflowCommit: input.WorkflowCommit, Branch: input.Branch,
 			Dockerfile: input.Dockerfile, BuildContext: input.BuildContext, RunnerLabel: input.RunnerLabel, InheritRunnerDefault: input.InheritRunnerDefault,
+			BuildTarget: input.BuildTarget, BuildArgs: input.BuildArgs,
 			RunnerGroup: input.RunnerGroup, RunnerGroupID: input.RunnerGroupID, Automatic: input.Automatic, RequireApproval: input.RequireApproval,
 		}
-		if binding.Automatic && binding.Branch == binding.WorkflowRef {
-			return 0, errs.New(
-				errs.KindValidationFailed,
-				"automatic deployment requires a separate protected branch for the approved GitHub workflow",
-			)
-		}
-		if binding.WorkflowCommit == "" {
-			binding.WorkflowCommit, err = operator.resolveBranch(ctx, binding, binding.WorkflowRef)
-			if err != nil {
-				return 0, err
+		if binding.BuildMode == "" {
+			if binding.Automatic && binding.Branch == binding.WorkflowRef {
+				return 0, errs.New(
+					errs.KindValidationFailed,
+					"automatic deployment requires a separate protected branch for the approved GitHub workflow",
+				)
 			}
+			if binding.WorkflowCommit == "" {
+				binding.WorkflowCommit, err = operator.resolveBranch(ctx, binding, binding.WorkflowRef)
+				if err != nil {
+					return 0, err
+				}
+			}
+		}
+		var platform string
+		if binding.BuildMode == gitdelivery.BuildManaged {
+			platform = operator.delivery.ManagedBuildPlatform(ctx, target)
 		}
 		snapshot, err := operator.delivery.Bind(
 			ctx,
@@ -93,7 +107,7 @@ func (operator *Operator) PutGitDeploymentBinding(
 			revision,
 			func(binding gitdelivery.Binding) ([]keyvalue.Condition, []keyvalue.Mutation, error) {
 				projected := publicBinding(binding)
-				return publish(api.GitDeploymentBindingState{Binding: &projected})
+				return publish(api.GitDeploymentBindingState{Binding: &projected, BuildPlatform: platform})
 			},
 		)
 		return snapshot.Revision, err
@@ -255,21 +269,31 @@ func publicBinding(binding gitdelivery.Binding) api.GitDeploymentBinding {
 	return api.GitDeploymentBinding{
 		ServiceID: binding.ServiceID, EnvironmentID: binding.EnvironmentID, ProjectID: binding.ProjectID, TenantID: binding.TenantID,
 		GitDeploymentBindingWrite: api.GitDeploymentBindingWrite{
-			ConnectionID: binding.ConnectionID, RepositoryID: binding.RepositoryID, WorkflowID: binding.WorkflowID,
-			WorkflowRef: binding.WorkflowRef, WorkflowCommit: binding.WorkflowCommit, Branch: binding.Branch,
-			Dockerfile: binding.Dockerfile, BuildContext: binding.BuildContext, RunnerLabel: binding.RunnerLabel, InheritRunnerDefault: binding.InheritRunnerDefault,
-			RunnerGroup: binding.RunnerGroup, RunnerGroupID: binding.RunnerGroupID, Automatic: binding.Automatic, RequireApproval: binding.RequireApproval,
+			ConnectionID: binding.ConnectionID, RepositoryID: binding.RepositoryID, BuildMode: string(binding.BuildMode),
+			WorkflowID: binding.WorkflowID, WorkflowRef: binding.WorkflowRef, WorkflowCommit: binding.WorkflowCommit,
+			Branch: binding.Branch, Dockerfile: binding.Dockerfile, BuildContext: binding.BuildContext,
+			BuildTarget: binding.BuildTarget, BuildArgs: binding.BuildArgs,
+			InheritRunnerDefault: binding.InheritRunnerDefault, RunnerLabel: binding.RunnerLabel,
+			RunnerGroup: binding.RunnerGroup, RunnerGroupID: binding.RunnerGroupID,
+			Automatic: binding.Automatic, RequireApproval: binding.RequireApproval,
 		},
 	}
 }
 
 func publicRun(run gitdelivery.Run) api.GitDeployment {
+	var trigger string
+	if run.Binding.BuildMode == gitdelivery.BuildManaged {
+		trigger = "manual"
+		if run.Automatic {
+			trigger = "automatic"
+		}
+	}
 	return api.GitDeployment{
-		ID: run.ID, Binding: publicBinding(run.Binding), BindingRevision: run.BindingRevision, Commit: run.Commit,
-		Phase: string(
-			run.Phase,
-		), GitHubRunID: run.GitHubRunID, GitHubRunAttempt: run.GitHubRunAttempt, GitHubURL: run.GitHubURL,
-		GitHubRunnerID: run.GitHubRunnerID, ImageDigest: run.ImageDigest, FetchTaskID: run.FetchTaskID, DeployTaskID: run.DeployTaskID,
+		ID: run.ID, Binding: publicBinding(run.Binding), BindingRevision: run.BindingRevision,
+		Commit: run.Commit, Phase: string(run.Phase), Trigger: trigger,
+		GitHubRunID: run.GitHubRunID, GitHubRunAttempt: run.GitHubRunAttempt, GitHubURL: run.GitHubURL,
+		GitHubRunnerID: run.GitHubRunnerID, BuildTaskID: run.BuildTaskID,
+		ImageDigest: run.ImageDigest, FetchTaskID: run.FetchTaskID, DeployTaskID: run.DeployTaskID,
 		ReleaseID: run.ReleaseID, ErrorCode: run.ErrorCode, CreatedAt: run.CreatedAt, UpdatedAt: run.UpdatedAt,
 	}
 }

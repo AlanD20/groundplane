@@ -34,7 +34,7 @@ building and deploying a small application with Caddy and Cloudflare Tunnel.
 | How do I follow work, retry, abort or read logs? | [Tasks and logs](features/tasks-and-logs.md) |
 | How do I inspect health and resource utilization? | [Monitoring](features/monitoring.md) |
 | How do I run backups, select Recovery Points and restore data? | [Backups](features/backups.md) |
-| How are GitHub Runners isolated? | [Runners](features/runners.md) |
+| How do I deploy from GitHub and manage Runners? | [GitHub delivery and Runners](features/runners.md) |
 | How do I build and retire a GitHub pull request preview? | [Pull request previews](features/pr-previews.md) |
 | What must an update preserve? | [Update safety](features/upgrade-safety.md) |
 

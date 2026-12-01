@@ -21,7 +21,7 @@ type ManagedFetchAuthority struct {
 
 // AuthorizeManagedFetch checks the verified build, approval, current binding
 // and connection against the same MVCC snapshot as native Fetch Work. The
-// GitHub job and Runner were verified before the run entered FetchPending.
+// source build was verified before the run entered FetchPending.
 func (service *Service) AuthorizeManagedFetch(
 	ctx context.Context, input ManagedFetchAuthority, at int64,
 ) ([]keyvalue.Condition, error) {
@@ -69,9 +69,7 @@ func (service *Service) managedFetchView(ctx context.Context, requestID string, 
 	}
 	run := view.run
 	if !view.isLatest || view.head <= 0 || view.placementRevision <= 0 || !run.Placement.Remote ||
-		(run.Phase != FetchPending && run.Phase != Fetching) || run.GitHubRunID <= 0 || run.GitHubRunAttempt <= 0 ||
-		run.GitHubRunnerID <= 0 || !slices.Contains(run.EligibleRunners, run.GitHubRunnerID) ||
-		!validDigest(run.ImageDigest) {
+		(run.Phase != FetchPending && run.Phase != Fetching) || !run.hasVerifiedBuild() {
 		return runView{}, managedFetchDenied()
 	}
 	return view, nil

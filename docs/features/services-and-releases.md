@@ -76,6 +76,10 @@ Redeploying the same tag can apply configuration changes. If that local tag has
 been moved to different bytes, a new Deploy can select those bytes; an existing
 Release never changes with the tag. Retry retains its original image and inputs.
 
+To build a new image from a repository before deploying, configure
+[GitHub delivery](runners.md#deploy-a-service-from-github) on the Service.
+The deployment uses its saved runtime settings and release strategy.
+
 ### Deploy to an enrolled Host
 
 This workflow describes the unreleased implementation. Isolated QA verified
@@ -263,11 +267,12 @@ decision. Neither policy undoes a migration or other Script side effect.
 
 ### Deploy a Release Group from Git
 
-Each Service needs a configured GitHub deployment binding and an eligible
-scoped Runner. Open the Release Group and choose **Deploy from Git**. Select
-**Review commits** to resolve each Service's source in release order. Check the
-commits before starting the run. Groundplane rejects a stale review if the
-group, desired configuration, source binding or selected branch has changed.
+Each Service needs a configured GitHub deployment binding. Services using
+GitHub Actions also need an eligible scoped Runner. Open the Release Group and
+choose **Deploy from Git**. Select **Review commits** to resolve each Service's
+source in release order. Check the commits before starting the run. Groundplane
+rejects a stale review if the group, desired configuration, source binding or
+selected branch has changed.
 
 The run shows each build and image Fetch. Groundplane submits the native Group
 Task once every reviewed image is ready. The Task uses the Group's existing

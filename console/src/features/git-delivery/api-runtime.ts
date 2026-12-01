@@ -361,11 +361,14 @@ export function bindingView(state: BindingState): GitDeliveryBinding | null {
     connectionId: item.connection_id,
     repositoryId: String(item.repository_id),
     branch: item.branch,
-    workflowId: String(item.workflow_id),
-    workflowRef: item.workflow_ref,
+    buildMode: item.build_mode === "managed" ? "managed" : "workflow",
+    workflowId: item.workflow_id ? String(item.workflow_id) : "",
+    workflowRef: item.workflow_ref ?? "",
     workflowCommit: item.workflow_commit ?? "",
     dockerfile: item.dockerfile,
     buildContext: item.build_context,
+    buildTarget: item.build_target,
+    buildArgs: item.build_args,
     inheritRunnerDefault: item.inherit_runner_default ?? false,
     runnerLabel: item.runner_label ?? "",
     runnerGroup: item.runner_group ?? "",
@@ -384,6 +387,20 @@ export function positiveInteger(value: string, label: string) {
 }
 
 export function bindingWrite(item: GitDeliveryBinding): BindingWrite {
+  if (item.buildMode === "managed") {
+    return {
+      connection_id: item.connectionId,
+      repository_id: positiveInteger(item.repositoryId, "Repository ID"),
+      build_mode: "managed",
+      branch: item.branch,
+      dockerfile: item.dockerfile,
+      build_context: item.buildContext,
+      build_target: item.buildTarget || undefined,
+      build_args: item.buildArgs,
+      automatic: item.automatic,
+      require_approval: item.requireApproval,
+    };
+  }
   return {
     connection_id: item.connectionId,
     repository_id: positiveInteger(item.repositoryId, "Repository ID"),
@@ -422,6 +439,9 @@ export function deploymentView(item: Deployment): GitDeployment {
     githubRunnerId: item.github_runner_id
       ? String(item.github_runner_id)
       : undefined,
+    buildMode: item.binding.build_mode === "managed" ? "managed" : "workflow",
+    buildTaskId: item.build_task_id,
+    trigger: item.trigger,
     imageDigest: item.image_digest,
     fetchTaskId: item.fetch_task_id,
     deployTaskId: item.deploy_task_id,

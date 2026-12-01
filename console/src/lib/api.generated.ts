@@ -3991,6 +3991,7 @@ export interface components {
             binding: components["schemas"]["GitDeploymentBinding"];
             /** Format: int64 */
             binding_revision: number;
+            build_task_id?: string;
             commit: string;
             /** Format: date-time */
             created_at: string;
@@ -4009,13 +4010,21 @@ export interface components {
             /** @enum {string} */
             phase: "queued" | "dispatching" | "building" | "awaiting_approval" | "fetch_pending" | "fetching" | "deploy_pending" | "deploying" | "succeeded" | "failed" | "superseded" | "attention_required";
             release_id?: string;
+            /** @enum {string} */
+            trigger?: "manual" | "automatic";
             /** Format: date-time */
             updated_at: string;
         };
         GitDeploymentBinding: {
             automatic: boolean;
             branch: string;
+            build_args?: {
+                [key: string]: string;
+            };
             build_context: string;
+            /** @enum {string} */
+            build_mode?: "managed";
+            build_target?: string;
             connection_id: string;
             dockerfile: string;
             environment_id: string;
@@ -4032,8 +4041,8 @@ export interface components {
             tenant_id: string;
             workflow_commit?: string;
             /** Format: int64 */
-            workflow_id: number;
-            workflow_ref: string;
+            workflow_id?: number;
+            workflow_ref?: string;
         };
         GitDeploymentBindingState: {
             /**
@@ -4043,6 +4052,7 @@ export interface components {
              */
             readonly $schema?: string;
             binding?: components["schemas"]["GitDeploymentBinding"];
+            build_platform?: string;
             /** Format: int64 */
             revision: number;
         };
@@ -4055,7 +4065,13 @@ export interface components {
             readonly $schema?: string;
             automatic: boolean;
             branch: string;
+            build_args?: {
+                [key: string]: string;
+            };
             build_context: string;
+            /** @enum {string} */
+            build_mode?: "managed";
+            build_target?: string;
             connection_id: string;
             dockerfile: string;
             inherit_runner_default?: boolean;
@@ -4068,8 +4084,8 @@ export interface components {
             runner_label?: string;
             workflow_commit?: string;
             /** Format: int64 */
-            workflow_id: number;
-            workflow_ref: string;
+            workflow_id?: number;
+            workflow_ref?: string;
         };
         GitDeploymentStartRequest: {
             /**

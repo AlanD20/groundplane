@@ -35,6 +35,7 @@ const (
 	AgentSoftware         Operation = "agent_software"
 	ConsoleSoftware       Operation = "console_software"
 	SoftwarePreparation   Operation = "software_preparation"
+	RepositoryBuild       Operation = "repository_build"
 	SoftwareStaging       Operation = "software_staging"
 	ConnectorCheck        Operation = "connector_check"
 	ConnectorRemoval      Operation = "connector_removal"

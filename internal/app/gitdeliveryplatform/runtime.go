@@ -20,6 +20,7 @@ import (
 	requestidempotency "github.com/AlanD20/groundplane/internal/controller/idempotency"
 	"github.com/AlanD20/groundplane/internal/controller/imagedelivery"
 	"github.com/AlanD20/groundplane/internal/controller/releaseoperation"
+	"github.com/AlanD20/groundplane/internal/controller/repositorybuild"
 	"github.com/AlanD20/groundplane/internal/controller/runner"
 	"github.com/AlanD20/groundplane/internal/controller/runneridentity"
 	"github.com/AlanD20/groundplane/internal/controller/runnermigrationoperator"
@@ -60,6 +61,7 @@ type Runtime struct {
 	Migration           handlers.RunnerScopedMigrationOperator
 	CLIGrants           handlers.RunnerCLIGrantOperator
 	RunnerMigrationWork *runnermigrationoperator.Work
+	RepositoryBuild     *repositorybuild.Service
 	RunnerAPI           *handlers.RunnerListener
 	Registry            *handlers.RunnerListener
 	Webhooks            *handlers.RunnerListener
@@ -100,6 +102,9 @@ func NewRuntime(ctx context.Context, dependencies RuntimeDependencies) (*Runtime
 		return nil, err
 	}
 	runtime.Operator = operator
+	if err := runtime.configureRepositoryBuild(dependencies); err != nil {
+		return nil, err
+	}
 	origin := dependencies.Config.GitHubAppRegistrationOrigin
 	additionalOrigins := dependencies.Config.GitHubAppRegistrationAdditionalOrigins
 	if origin != "" || len(additionalOrigins) > 0 {

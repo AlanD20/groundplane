@@ -1081,6 +1081,54 @@ func (e GitDeploymentPhase) Valid() bool {
 	}
 }
 
+// Defines values for GitDeploymentTrigger.
+const (
+	Automatic GitDeploymentTrigger = "automatic"
+	Manual    GitDeploymentTrigger = "manual"
+)
+
+// Valid indicates whether the value is a known member of the GitDeploymentTrigger enum.
+func (e GitDeploymentTrigger) Valid() bool {
+	switch e {
+	case Automatic:
+		return true
+	case Manual:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GitDeploymentBindingBuildMode.
+const (
+	GitDeploymentBindingBuildModeManaged GitDeploymentBindingBuildMode = "managed"
+)
+
+// Valid indicates whether the value is a known member of the GitDeploymentBindingBuildMode enum.
+func (e GitDeploymentBindingBuildMode) Valid() bool {
+	switch e {
+	case GitDeploymentBindingBuildModeManaged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GitDeploymentBindingWriteBuildMode.
+const (
+	GitDeploymentBindingWriteBuildModeManaged GitDeploymentBindingWriteBuildMode = "managed"
+)
+
+// Valid indicates whether the value is a known member of the GitDeploymentBindingWriteBuildMode enum.
+func (e GitDeploymentBindingWriteBuildMode) Valid() bool {
+	switch e {
+	case GitDeploymentBindingWriteBuildModeManaged:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GitGroupRunStatusPhase.
 const (
 	GitGroupRunStatusPhaseBuilding  GitGroupRunStatusPhase = "building"
@@ -4794,58 +4842,70 @@ type GitDeployment struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: /api/v1/GitDeployment.json
-	Schema           *string              `json:"$schema,omitempty"`
-	Binding          GitDeploymentBinding `json:"binding"`
-	BindingRevision  int64                `json:"binding_revision"`
-	Commit           string               `json:"commit"`
-	CreatedAt        time.Time            `json:"created_at"`
-	DeployTaskId     *string              `json:"deploy_task_id,omitempty"`
-	ErrorCode        *string              `json:"error_code,omitempty"`
-	FetchTaskId      *string              `json:"fetch_task_id,omitempty"`
-	GithubRunAttempt *int64               `json:"github_run_attempt,omitempty"`
-	GithubRunId      *int64               `json:"github_run_id,omitempty"`
-	GithubRunnerId   *int64               `json:"github_runner_id,omitempty"`
-	GithubUrl        *string              `json:"github_url,omitempty"`
-	Id               string               `json:"id"`
-	ImageDigest      *string              `json:"image_digest,omitempty"`
-	Phase            GitDeploymentPhase   `json:"phase"`
-	ReleaseId        *string              `json:"release_id,omitempty"`
-	UpdatedAt        time.Time            `json:"updated_at"`
+	Schema           *string               `json:"$schema,omitempty"`
+	Binding          GitDeploymentBinding  `json:"binding"`
+	BindingRevision  int64                 `json:"binding_revision"`
+	BuildTaskId      *string               `json:"build_task_id,omitempty"`
+	Commit           string                `json:"commit"`
+	CreatedAt        time.Time             `json:"created_at"`
+	DeployTaskId     *string               `json:"deploy_task_id,omitempty"`
+	ErrorCode        *string               `json:"error_code,omitempty"`
+	FetchTaskId      *string               `json:"fetch_task_id,omitempty"`
+	GithubRunAttempt *int64                `json:"github_run_attempt,omitempty"`
+	GithubRunId      *int64                `json:"github_run_id,omitempty"`
+	GithubRunnerId   *int64                `json:"github_runner_id,omitempty"`
+	GithubUrl        *string               `json:"github_url,omitempty"`
+	Id               string                `json:"id"`
+	ImageDigest      *string               `json:"image_digest,omitempty"`
+	Phase            GitDeploymentPhase    `json:"phase"`
+	ReleaseId        *string               `json:"release_id,omitempty"`
+	Trigger          *GitDeploymentTrigger `json:"trigger,omitempty"`
+	UpdatedAt        time.Time             `json:"updated_at"`
 }
 
 // GitDeploymentPhase defines model for GitDeployment.Phase.
 type GitDeploymentPhase string
 
+// GitDeploymentTrigger defines model for GitDeployment.Trigger.
+type GitDeploymentTrigger string
+
 // GitDeploymentBinding defines model for GitDeploymentBinding.
 type GitDeploymentBinding struct {
-	Automatic            bool    `json:"automatic"`
-	Branch               string  `json:"branch"`
-	BuildContext         string  `json:"build_context"`
-	ConnectionId         string  `json:"connection_id"`
-	Dockerfile           string  `json:"dockerfile"`
-	EnvironmentId        string  `json:"environment_id"`
-	InheritRunnerDefault *bool   `json:"inherit_runner_default,omitempty"`
-	ProjectId            string  `json:"project_id"`
-	RepositoryId         int64   `json:"repository_id"`
-	RequireApproval      bool    `json:"require_approval"`
-	RunnerGroup          *string `json:"runner_group,omitempty"`
-	RunnerGroupId        *int64  `json:"runner_group_id,omitempty"`
-	RunnerLabel          *string `json:"runner_label,omitempty"`
-	ServiceId            string  `json:"service_id"`
-	TenantId             string  `json:"tenant_id"`
-	WorkflowCommit       *string `json:"workflow_commit,omitempty"`
-	WorkflowId           int64   `json:"workflow_id"`
-	WorkflowRef          string  `json:"workflow_ref"`
+	Automatic            bool                           `json:"automatic"`
+	Branch               string                         `json:"branch"`
+	BuildArgs            *map[string]string             `json:"build_args,omitempty"`
+	BuildContext         string                         `json:"build_context"`
+	BuildMode            *GitDeploymentBindingBuildMode `json:"build_mode,omitempty"`
+	BuildTarget          *string                        `json:"build_target,omitempty"`
+	ConnectionId         string                         `json:"connection_id"`
+	Dockerfile           string                         `json:"dockerfile"`
+	EnvironmentId        string                         `json:"environment_id"`
+	InheritRunnerDefault *bool                          `json:"inherit_runner_default,omitempty"`
+	ProjectId            string                         `json:"project_id"`
+	RepositoryId         int64                          `json:"repository_id"`
+	RequireApproval      bool                           `json:"require_approval"`
+	RunnerGroup          *string                        `json:"runner_group,omitempty"`
+	RunnerGroupId        *int64                         `json:"runner_group_id,omitempty"`
+	RunnerLabel          *string                        `json:"runner_label,omitempty"`
+	ServiceId            string                         `json:"service_id"`
+	TenantId             string                         `json:"tenant_id"`
+	WorkflowCommit       *string                        `json:"workflow_commit,omitempty"`
+	WorkflowId           *int64                         `json:"workflow_id,omitempty"`
+	WorkflowRef          *string                        `json:"workflow_ref,omitempty"`
 }
+
+// GitDeploymentBindingBuildMode defines model for GitDeploymentBinding.BuildMode.
+type GitDeploymentBindingBuildMode string
 
 // GitDeploymentBindingState defines model for GitDeploymentBindingState.
 type GitDeploymentBindingState struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: /api/v1/GitDeploymentBindingState.json
-	Schema   *string               `json:"$schema,omitempty"`
-	Binding  *GitDeploymentBinding `json:"binding,omitempty"`
-	Revision int64                 `json:"revision"`
+	Schema        *string               `json:"$schema,omitempty"`
+	Binding       *GitDeploymentBinding `json:"binding,omitempty"`
+	BuildPlatform *string               `json:"build_platform,omitempty"`
+	Revision      int64                 `json:"revision"`
 }
 
 // GitDeploymentBindingWrite defines model for GitDeploymentBindingWrite.
@@ -4853,22 +4913,28 @@ type GitDeploymentBindingWrite struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: /api/v1/GitDeploymentBindingWrite.json
-	Schema               *string `json:"$schema,omitempty"`
-	Automatic            bool    `json:"automatic"`
-	Branch               string  `json:"branch"`
-	BuildContext         string  `json:"build_context"`
-	ConnectionId         string  `json:"connection_id"`
-	Dockerfile           string  `json:"dockerfile"`
-	InheritRunnerDefault *bool   `json:"inherit_runner_default,omitempty"`
-	RepositoryId         int64   `json:"repository_id"`
-	RequireApproval      bool    `json:"require_approval"`
-	RunnerGroup          *string `json:"runner_group,omitempty"`
-	RunnerGroupId        *int64  `json:"runner_group_id,omitempty"`
-	RunnerLabel          *string `json:"runner_label,omitempty"`
-	WorkflowCommit       *string `json:"workflow_commit,omitempty"`
-	WorkflowId           int64   `json:"workflow_id"`
-	WorkflowRef          string  `json:"workflow_ref"`
+	Schema               *string                             `json:"$schema,omitempty"`
+	Automatic            bool                                `json:"automatic"`
+	Branch               string                              `json:"branch"`
+	BuildArgs            *map[string]string                  `json:"build_args,omitempty"`
+	BuildContext         string                              `json:"build_context"`
+	BuildMode            *GitDeploymentBindingWriteBuildMode `json:"build_mode,omitempty"`
+	BuildTarget          *string                             `json:"build_target,omitempty"`
+	ConnectionId         string                              `json:"connection_id"`
+	Dockerfile           string                              `json:"dockerfile"`
+	InheritRunnerDefault *bool                               `json:"inherit_runner_default,omitempty"`
+	RepositoryId         int64                               `json:"repository_id"`
+	RequireApproval      bool                                `json:"require_approval"`
+	RunnerGroup          *string                             `json:"runner_group,omitempty"`
+	RunnerGroupId        *int64                              `json:"runner_group_id,omitempty"`
+	RunnerLabel          *string                             `json:"runner_label,omitempty"`
+	WorkflowCommit       *string                             `json:"workflow_commit,omitempty"`
+	WorkflowId           *int64                              `json:"workflow_id,omitempty"`
+	WorkflowRef          *string                             `json:"workflow_ref,omitempty"`
 }
+
+// GitDeploymentBindingWriteBuildMode defines model for GitDeploymentBindingWrite.BuildMode.
+type GitDeploymentBindingWriteBuildMode string
 
 // GitDeploymentStartRequest defines model for GitDeploymentStartRequest.
 type GitDeploymentStartRequest struct {

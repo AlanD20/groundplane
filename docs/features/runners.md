@@ -10,6 +10,9 @@ A Runner is a persistent GitHub Actions self-hosted runner owned by a Tenant,
 Project or Environment. It is not a Project or an ordinary Agent workload. The native Controller
 owns its local lifecycle and registration.
 
+For workflow-free GitHub delivery, use the
+[Groundplane-managed build](#build-a-dockerfile-on-groundplane).
+
 The [GitHub build workflow example](../../examples/github-actions/groundplane-build.yml)
 shows the workflow contract for a GitHub-connected Service. It requires a scoped
 Runner and the private job credential endpoint. Review it on the repository's
@@ -153,17 +156,15 @@ registry addresses. No public listener or API relay is created automatically.
 
 The API remains private; Runner access does not require public exposure.
 
-### Scoped Runner migration and GitHub deployments
+## Deploy a Service from GitHub
 
-This opt-in path requires installed upgrade and live GitHub qualification before
-production use. The Controller reads the dedicated Runner API and registry
-addresses and pinned scoped-capable Runner image from the local
-`<controller-config>.github-delivery.yaml` companion. These listeners use
-separate ports on the private internal address. The scoped registry requires
-its TLS certificate and key in `/etc/groundplane/scoped-runner-registry`,
-with the listener IPv4 address in the certificate's subject alternative name.
+Connect a scoped GitHub App installation, then choose a build method under
+**Repository deployment** on the Service. Groundplane can build the repository's
+Dockerfile or dispatch a reviewed GitHub Actions workflow. Both methods deliver
+an immutable image through the Service's normal Fetch, Deploy and Release
+controls.
 
-#### Create a GitHub App from Groundplane
+### Create a GitHub App from Groundplane
 
 Add `console_origin` to the local
 `<controller-config>.github-app-registration.yaml` companion, then restart the
@@ -207,6 +208,64 @@ GitHub App** to import an existing installation. Cancelling setup removes
 pending material in Groundplane. GitHub Apps and installations are managed on
 GitHub.
 
+### Build a Dockerfile on Groundplane
+
+On an installation with the [repository builder configured](../deployment.md#repository-build-host),
+select **Configure deployment** for the Service and choose **Groundplane managed
+build**. Select the repository and tracked branch. A managed build uses the
+connected GitHub App to read the selected commit. It requires no GitHub Actions
+workflow or Runner registration.
+
+Enter the Dockerfile and build context as paths relative to the repository
+root. The defaults are `Dockerfile` and `.`. For example, enter
+`apps/api/Dockerfile` and `apps/api` to build one application from a monorepo.
+Select `.` as the context if that Dockerfile needs to copy shared files from
+elsewhere in the repository. Under **Advanced build settings**, an empty
+**Dockerfile stage** builds the final stage. Enter a named stage to build that
+stage instead.
+
+Use the Dockerfile to pin the language version and install dependencies from
+the repository's lockfiles. The same build method works for Node, Python, Go,
+Rust and PHP. Keep language-specific build and packaging commands in the
+Dockerfile. Use **Non-secret build arguments** for settings such as the build
+variant. Build arguments can appear in image metadata and history. Supply
+application secrets through the Service's runtime configuration.
+
+Set the application's command and arguments, listening port, readiness check,
+Environment variables, secrets and volumes using the
+[existing Service settings](services-and-releases.md). The Service's deployment
+strategy controls how the new image takes over traffic.
+
+Choose **Deploy from repository** to start a manual run. Enable **Deploy on
+pushes to the source branch** for later commits. Private installations can use
+branch polling. A configured signed GitHub webhook can report the same source
+change. With **Require approval after a successful build** enabled, an operator
+approves the verified image before it proceeds to deployment.
+
+Deployment history links the captured commit and the Build, Fetch and Deploy
+Tasks. A failed Build leaves the current Release serving. For automatic
+delivery, Groundplane rechecks the tracked commit and prevents a superseded
+build from promoting its old image. Review the linked Task when a run fails
+and use the Service's usual Release rollback controls after a completed switch.
+
+The CLI uses `groundplane git-deployment bind <service> --build-mode managed`
+with the connection, repository and branch flags. Use `--dockerfile`,
+`--build-context`, `--build-target` and repeated `--build-arg NAME=value`
+for build settings. Use `git-deployment run` to start the run and
+`git-deployment approve` when approval is required. The same Service binding
+API accepts `build_mode: "managed"`. See [the API conventions](../api-cli.md).
+
+### Scoped Runner migration and GitHub deployments
+
+Choose **GitHub Actions workflow** to use an existing reviewed workflow and a
+scoped Runner. This opt-in path requires installed upgrade and live GitHub
+qualification before production use. The Controller reads the dedicated Runner
+API and registry addresses and pinned scoped-capable Runner image from the local
+`<controller-config>.github-delivery.yaml` companion. These listeners use
+separate ports on the private internal address. The scoped registry requires
+its TLS certificate and key in `/etc/groundplane/scoped-runner-registry`,
+with the listener IPv4 address in the certificate's subject alternative name.
+
 Register the Runner once at Tenant, Project or Environment scope. With the
 scoped registry configured, new Runners use Groundplane DNS and public IPv4
 HTTPS until verification. To grant scoped Groundplane API and registry access,
@@ -216,7 +275,7 @@ the registration. The migration Task waits for active work, then enables scoped
 access while preserving the Runner identity and workspace. Check the Task
 before using the Runner for a GitHub deployment.
 
-In the Service's **GitHub deployment** page, select the repository, reviewed
+Under the Service's **Repository deployment**, select the repository, reviewed
 workflow and source branch. Inherit a Runner selector from the repository
 settings or choose an eligible label and optional group for this Service.
 The build captures the source commit and publishes a digest to a dedicated

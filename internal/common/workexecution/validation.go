@@ -43,6 +43,7 @@ func ValidOperation(operation Operation) bool {
 		AgentSoftware,
 		ConsoleSoftware,
 		SoftwarePreparation,
+		RepositoryBuild,
 		SoftwareStaging,
 		ConnectorCheck,
 		ConnectorRemoval,

@@ -84,6 +84,22 @@ func DeploymentWork(
 			Action: workexecution.ActionDeploy, Operation: workexecution.PublicIngress, Owner: ingress.GitRefreshInput,
 		})
 	}
+	if owner := git.RepositoryBuild; owner != nil {
+		const operation = workexecution.RepositoryBuild
+		preparations = append(preparations, owner.Accepted())
+		work.Admission = append(work.Admission, workdispatch.Registration{
+			Operation: operation, Executor: workexecution.Controller, Owner: owner,
+		})
+		work.Controller = append(
+			work.Controller,
+			workdispatch.ControllerRegistration{Operation: operation, Owner: owner},
+		)
+		work.Retry = append(work.Retry, workdispatch.RetryRegistration{Operation: operation, Owner: owner})
+		work.Completion = append(work.Completion, workdispatch.CompletionRegistration{
+			Action: workexecution.ActionBuild, Operation: operation, Owner: owner,
+		})
+		work.Retention = append(work.Retention, operationretention.WorkRegistration{Operation: operation, Owner: owner})
+	}
 	if owner := git.RunnerMigrationWork; owner != nil {
 		operation := workexecution.RunnerScopedMigration
 		preparations = append(preparations, owner.AcceptedPreparation())

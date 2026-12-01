@@ -263,6 +263,37 @@ leaves application volume paths and native activation staging in their original
 locations. Allow separate capacity for Docker build layers and retained release
 artifacts.
 
+## Repository build host
+
+Groundplane-managed repository builds are an opt-in capability on the
+Controller host. From the matching Groundplane source release, run
+`sudo /usr/bin/python3 scripts/install_repository_builder.py`. On Ubuntu and
+Debian, install `python3-yaml` and `libcap2-bin` if needed. The provisioner
+verifies the pinned builder tools, prepares a dedicated account and writes
+`<controller-config>.repository-build.yaml`. Restart the Controller to load
+the companion. The [companion fields](../internal/common/config/repository_build.go)
+select a dedicated non-root user, private state and staging directories, trusted
+host tools and a DNS resolver reachable from the builder. Keep the staging
+directory at mode `0700` and use a builder account without supplemental groups.
+Set CPU, memory, temporary storage and output limits for the host's available
+capacity.
+
+The host needs Linux with systemd, cgroup v2, working cgroup IP filtering,
+rootless BuildKit, RootlessKit, slirp4netns and subordinate UID/GID mappings.
+Groundplane verifies the builder process, limits and filtering before
+transferring the build context. Builds use the Controller host's native Linux
+architecture, amd64 or arm64. An enrolled destination must report that same
+architecture and satisfy the existing Git deployment placement constraints.
+
+Keep required base images and dependency endpoints reachable from the builder.
+Private networks and host addresses are blocked. The builder receives the
+captured source files and non-secret arguments. GitHub credentials, application
+runtime secrets and the host Docker socket stay outside the build environment.
+
+See [managed repository deployments](features/runners.md#build-a-dockerfile-on-groundplane)
+for the Service setup and [capability status](capabilities.md) for the current
+host qualification limits.
+
 ## Updates, staging and repeat runs
 
 On an existing guarded installation, the installer stages and follows normal

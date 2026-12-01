@@ -49,8 +49,9 @@ type LogConfig struct {
 // hold (this file + the controller age key) are exported with the DR
 // bundle. See mvp.md, "Everything is etcd (locked)".
 type ControllerConfig struct {
-	GitHubAppRegistrationOrigin            string   `yaml:"-"`
-	GitHubAppRegistrationAdditionalOrigins []string `yaml:"-"`
+	GitHubAppRegistrationOrigin            string                 `yaml:"-"`
+	GitHubAppRegistrationAdditionalOrigins []string               `yaml:"-"`
+	RepositoryBuild                        *RepositoryBuildConfig `yaml:"-"`
 
 	EnvironmentPool         string `yaml:"environment_pool"`
 	SystemPool              string `yaml:"system_pool"`
@@ -500,6 +501,9 @@ func LoadControllerDocument(
 		return ControllerConfig{}, nil, err
 	}
 	if err := cfg.loadGitHubAppRegistrationCompanion(ctx, path); err != nil {
+		return ControllerConfig{}, nil, err
+	}
+	if err := cfg.loadRepositoryBuildCompanion(ctx, path); err != nil {
 		return ControllerConfig{}, nil, err
 	}
 	return cfg, content, nil

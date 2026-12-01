@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { FormActions } from "@/components/common/form-actions";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -10,6 +10,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { ChoiceError, Field } from "./binding-fields";
+import {
+  BuildFields,
+  readBuildArguments,
+  type BuildArgumentDraft,
+} from "./build-fields";
 import { runnerPoolCanQueue } from "./runner-readiness";
 import { WorkflowFields } from "./workflow-fields";
 import type {
@@ -73,6 +78,7 @@ function newBinding(connectionId: string): GitDeliveryBinding {
     connectionId,
     repositoryId: "",
     branch: "",
+    buildMode: "managed",
     workflowId: "",
     workflowRef: "",
     dockerfile: "Dockerfile",
@@ -92,6 +98,8 @@ export function BindingEditor({
   repositories,
   runnerSelectors,
   runnerRegistrationHref,
+  releaseStrategy,
+  buildPlatform,
   onLoadRepositories,
   onLoadRunnerSelectors,
   onLoadWorkflows,
@@ -105,6 +113,8 @@ export function BindingEditor({
   | "repositories"
   | "runnerSelectors"
   | "runnerRegistrationHref"
+  | "releaseStrategy"
+  | "buildPlatform"
   | "onLoadRepositories"
   | "onLoadRunnerSelectors"
   | "onLoadWorkflows"
@@ -119,8 +129,18 @@ export function BindingEditor({
     () => binding ?? newBinding(available.length === 1 ? available[0].id : ""),
   );
   const [draft, setDraft] = useState(initial);
+  const [initialArguments] = useState(() =>
+    Object.entries(initial.buildArgs ?? {}).map(([name, value], id) => ({
+      id,
+      name,
+      value,
+    })),
+  );
+  const [buildArguments, setBuildArguments] = useState(initialArguments);
+  const nextArgumentId = useRef(initialArguments.length);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const managed = draft.buildMode === "managed";
   const repositoryChoices = useChoices(
     draft.connectionId,
     onLoadRepositories
@@ -131,7 +151,8 @@ export function BindingEditor({
     connectionId: draft.connectionId,
     repositoryId: draft.repositoryId,
   };
-  const selectionKey = draft.repositoryId ? JSON.stringify(selection) : "";
+  const selectionKey =
+    !managed && draft.repositoryId ? JSON.stringify(selection) : "";
   const workflows = useChoices(
     selectionKey,
     onLoadWorkflows
@@ -184,33 +205,53 @@ export function BindingEditor({
     resolvedRunner && runnerPoolCanQueue(resolvedRunner.status),
   );
   const automaticRefConflict =
+    !managed &&
     draft.automatic &&
     draft.branch.trim() !== "" &&
     draft.branch.trim().replace(/^refs\/heads\//, "") ===
       draft.workflowRef.trim().replace(/^refs\/heads\//, "");
-  const complete =
-    available.some((connection) => connection.id === draft.connectionId) &&
-    Boolean(repo && runnerIsEligible) &&
-    !repositoryChoices.loading &&
+  const workflowComplete =
+    runnerIsEligible &&
     !runnerChoices.loading &&
-    !repositoryChoices.error &&
     !runnerChoices.error &&
     (!draft.inheritRunnerDefault || (!defaults.loading && !defaults.error)) &&
     !workflows.loading &&
     !automaticRefConflict &&
     /^[1-9]\d*$/.test(draft.workflowId.trim()) &&
+    draft.workflowRef.trim() !== "" &&
     (!draft.workflowCommit?.trim() ||
-      /^[a-f0-9]{40}$/i.test(draft.workflowCommit.trim())) &&
-    [
-      draft.branch,
-      draft.workflowRef,
-      draft.dockerfile,
-      draft.buildContext,
-    ].every((value) => value.trim() !== "");
-  const dirty = JSON.stringify(initial) !== JSON.stringify(draft);
+      /^[a-f0-9]{40}$/i.test(draft.workflowCommit.trim()));
+  const argumentsInput = managed
+    ? readBuildArguments(buildArguments)
+    : undefined;
+  const target = draft.buildTarget?.trim();
+  const targetError =
+    managed && target && !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(target)
+      ? "Use up to 63 letters, digits, underscores, dots, or hyphens. Start with a letter or digit."
+      : undefined;
+  const complete =
+    available.some((connection) => connection.id === draft.connectionId) &&
+    Boolean(repo) &&
+    !repositoryChoices.loading &&
+    !repositoryChoices.error &&
+    [draft.branch, draft.dockerfile, draft.buildContext].every(
+      (value) => value.trim() !== "",
+    ) &&
+    (managed ? !argumentsInput?.error && !targetError : workflowComplete);
+  const dirty =
+    JSON.stringify(initial) !== JSON.stringify(draft) ||
+    (managed &&
+      JSON.stringify(buildArguments) !== JSON.stringify(initialArguments));
 
   function change(changes: Partial<GitDeliveryBinding>) {
     setDraft((current) => ({ ...current, ...changes }));
+    setSaveError("");
+  }
+
+  function changeArguments(
+    update: (current: BuildArgumentDraft[]) => BuildArgumentDraft[],
+  ) {
+    setBuildArguments(update);
     setSaveError("");
   }
 
@@ -227,12 +268,17 @@ export function BindingEditor({
         branch: draft.branch.trim(),
         dockerfile: draft.dockerfile.trim(),
         buildContext: draft.buildContext.trim(),
+        buildTarget: managed ? target || undefined : undefined,
+        buildArgs:
+          managed && Object.keys(argumentsInput?.values ?? {}).length
+            ? argumentsInput?.values
+            : undefined,
       });
     } catch (error) {
       setSaveError(
         error instanceof Error
           ? error.message
-          : "Could not save GitHub deployment.",
+          : "Could not save deployment setup.",
       );
     } finally {
       setSaving(false);
@@ -325,136 +371,167 @@ export function BindingEditor({
               onChange={(event) => change({ branch: event.target.value })}
             />
           </Field>
-          <WorkflowFields
-            id={id}
-            draft={draft}
-            repo={repo}
-            workflows={workflows}
-            automaticRefConflict={automaticRefConflict}
-            change={change}
-          />
         </FormSection>
         <FormSection title="Build">
-          <Field id={`${id}-dockerfile`} label="Dockerfile">
-            <Input
-              id={`${id}-dockerfile`}
-              required
-              value={draft.dockerfile}
-              onChange={(event) => change({ dockerfile: event.target.value })}
+          <BuildFields
+            id={id}
+            draft={draft}
+            buildArguments={buildArguments}
+            argumentError={argumentsInput?.error}
+            targetError={targetError}
+            onArgumentAdd={() => {
+              const id = nextArgumentId.current++;
+              changeArguments((current) => [
+                ...current,
+                { id, name: "", value: "" },
+              ]);
+            }}
+            onArgumentChange={(id, patch) =>
+              changeArguments((current) =>
+                current.map((item) =>
+                  item.id === id ? { ...item, ...patch } : item,
+                ),
+              )
+            }
+            onArgumentRemove={(id) =>
+              changeArguments((current) =>
+                current.filter((item) => item.id !== id),
+              )
+            }
+            change={change}
+          />
+          {!managed && (
+            <WorkflowFields
+              id={id}
+              draft={draft}
+              repo={repo}
+              workflows={workflows}
+              automaticRefConflict={automaticRefConflict}
+              change={change}
             />
-          </Field>
-          <Field id={`${id}-context`} label="Build context">
-            <Input
-              id={`${id}-context`}
-              required
-              value={draft.buildContext}
-              onChange={(event) => change({ buildContext: event.target.value })}
-            />
-          </Field>
-          <Field
-            id={`${id}-runner`}
-            label="Runner label and group"
-            description="A label shared by several eligible Runners selects that pool."
-          >
-            <Select
+          )}
+          {!managed && (
+            <Field
               id={`${id}-runner`}
-              value={selectedKey}
-              disabled={!repo || runnerChoices.loading}
-              placeholder={
-                runnerChoices.loading
-                  ? "Checking Runner eligibility…"
-                  : "Select a Runner pool"
-              }
-              options={[
-                ...(defaultRunner || draft.inheritRunnerDefault
-                  ? [
-                      {
-                        value: "default",
-                        label: defaultRunner
-                          ? `Repository default · ${defaultRunner.label}`
-                          : "Repository default",
-                      },
-                    ]
-                  : []),
-                ...runners.map((item) => ({
-                  value: runnerKey(item),
-                  label: item.group
-                    ? `${item.label} · ${item.group}`
-                    : item.label,
-                })),
-              ]}
-              onValueChange={(key) => {
-                const runner = runners.find((item) => runnerKey(item) === key);
-                change({
-                  inheritRunnerDefault: key === "default",
-                  runnerLabel: runner?.label ?? "",
-                  runnerGroup: runner?.group ?? "",
-                  runnerGroupId: runner?.groupId ?? "",
-                });
-              }}
-            />
-            <ChoiceError
-              error={runnerChoices.error}
-              onRetry={runnerChoices.retry}
-            />
-            <ChoiceError error={defaults.error} onRetry={defaults.retry} />
-            {defaultRunner && (
-              <p className="text-xs text-muted-foreground">
-                The closest scope with a saved default is{" "}
-                {defaultRunner.scopeKind}. Select a Runner pool to override it
-                for this Service.
-              </p>
-            )}
-            {draft.inheritRunnerDefault &&
-              !defaultRunner &&
-              !defaults.loading &&
-              !defaults.error && (
+              label="Runner label and group"
+              description="A label shared by several eligible Runners selects that pool."
+            >
+              <Select
+                id={`${id}-runner`}
+                value={selectedKey}
+                disabled={!repo || runnerChoices.loading}
+                placeholder={
+                  runnerChoices.loading
+                    ? "Checking Runner eligibility…"
+                    : "Select a Runner pool"
+                }
+                options={[
+                  ...(defaultRunner || draft.inheritRunnerDefault
+                    ? [
+                        {
+                          value: "default",
+                          label: defaultRunner
+                            ? `Repository default · ${defaultRunner.label}`
+                            : "Repository default",
+                        },
+                      ]
+                    : []),
+                  ...runners.map((item) => ({
+                    value: runnerKey(item),
+                    label: item.group
+                      ? `${item.label} · ${item.group}`
+                      : item.label,
+                  })),
+                ]}
+                onValueChange={(key) => {
+                  const runner = runners.find(
+                    (item) => runnerKey(item) === key,
+                  );
+                  change({
+                    inheritRunnerDefault: key === "default",
+                    runnerLabel: runner?.label ?? "",
+                    runnerGroup: runner?.group ?? "",
+                    runnerGroupId: runner?.groupId ?? "",
+                  });
+                }}
+              />
+              <ChoiceError
+                error={runnerChoices.error}
+                onRetry={runnerChoices.retry}
+              />
+              <ChoiceError error={defaults.error} onRetry={defaults.retry} />
+              {defaultRunner && (
                 <p className="text-xs text-muted-foreground">
-                  Set a repository Runner default in Settings or choose a
-                  Service override.
+                  The closest scope with a saved default is{" "}
+                  {defaultRunner.scopeKind}. Select a Runner pool to override it
+                  for this Service.
                 </p>
               )}
-            {resolvedRunner ? (
-              <div className="space-y-1 text-xs">
-                <StatusBadge
-                  status={
-                    resolvedRunner.status === "busy"
-                      ? "queued"
-                      : resolvedRunner.status
-                  }
-                  label={
-                    {
-                      ready: "Eligible",
-                      busy: "Busy · builds queue",
-                      offline: "Offline",
-                      ineligible: "Ineligible",
-                    }[resolvedRunner.status]
-                  }
-                />
-                {resolvedRunner.detail && (
-                  <p className="text-muted-foreground">
-                    {resolvedRunner.detail}
+              {draft.inheritRunnerDefault &&
+                !defaultRunner &&
+                !defaults.loading &&
+                !defaults.error && (
+                  <p className="text-xs text-muted-foreground">
+                    Set a repository Runner default in Settings or choose a
+                    Service override.
                   </p>
                 )}
-              </div>
-            ) : repo && !runnerChoices.loading && !runnerChoices.error ? (
-              <p className="text-xs text-muted-foreground">
-                {runners.length
-                  ? "Choose a Runner pool the repository can use."
-                  : "No eligible Runners are registered for this repository."}
-              </p>
-            ) : null}
-            {runnerRegistrationHref && !runnerIsEligible && (
-              <Link
-                to={runnerRegistrationHref}
-                className="text-xs text-primary underline underline-offset-4"
-              >
-                Manage Runners
-              </Link>
-            )}
-          </Field>
+              {resolvedRunner ? (
+                <div className="space-y-1 text-xs">
+                  <StatusBadge
+                    status={
+                      resolvedRunner.status === "busy"
+                        ? "queued"
+                        : resolvedRunner.status
+                    }
+                    label={
+                      {
+                        ready: "Eligible",
+                        busy: "Busy · builds queue",
+                        offline: "Offline",
+                        ineligible: "Ineligible",
+                      }[resolvedRunner.status]
+                    }
+                  />
+                  {resolvedRunner.detail && (
+                    <p className="text-muted-foreground">
+                      {resolvedRunner.detail}
+                    </p>
+                  )}
+                </div>
+              ) : repo && !runnerChoices.loading && !runnerChoices.error ? (
+                <p className="text-xs text-muted-foreground">
+                  {runners.length
+                    ? "Choose a Runner pool the repository can use."
+                    : "No eligible Runners are registered for this repository."}
+                </p>
+              ) : null}
+              {runnerRegistrationHref && !runnerIsEligible && (
+                <Link
+                  to={runnerRegistrationHref}
+                  className="text-xs text-primary underline underline-offset-4"
+                >
+                  Manage Runners
+                </Link>
+              )}
+            </Field>
+          )}
         </FormSection>
         <FormSection title="Release policy">
+          {draft.buildMode === "managed" && buildPlatform && (
+            <p className="text-sm sm:col-span-2">
+              <span className="text-muted-foreground">Build platform </span>
+              {buildPlatform}
+            </p>
+          )}
+          {releaseStrategy && (
+            <p className="text-sm sm:col-span-2">
+              <span className="text-muted-foreground">
+                Service release strategy{" "}
+              </span>
+              {releaseStrategy}
+            </p>
+          )}
           <div className="flex items-start gap-2">
             <Checkbox
               id={`${id}-automatic`}
@@ -501,7 +578,7 @@ export function BindingEditor({
           type="submit"
           disabled={!complete || saving || Boolean(binding && !dirty)}
         >
-          {saving ? "Saving…" : "Save GitHub deployment"}
+          {saving ? "Saving…" : "Save setup"}
         </Button>
       </FormActions>
     </form>

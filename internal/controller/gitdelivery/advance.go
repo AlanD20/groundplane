@@ -60,10 +60,16 @@ func (service *Service) Advance(ctx context.Context, id string) (Run, error) {
 	}
 	switch run.Phase {
 	case Queued:
+		if run.Binding.BuildMode == BuildManaged {
+			return service.startManagedBuild(ctx, view)
+		}
 		return service.dispatch(ctx, view)
 	case Dispatching:
 		return service.findDispatch(ctx, view)
 	case Building:
+		if run.Binding.BuildMode == BuildManaged {
+			return service.observeManagedBuild(ctx, view)
+		}
 		return service.inspectBuild(ctx, view)
 	case FetchPending:
 		return service.fetch(ctx, view)
@@ -279,6 +285,15 @@ func (service *Service) deploy(ctx context.Context, view runView) (Run, error) {
 		FetchTaskID: run.FetchTaskID, RequestID: run.ID, Policy: run.Policy,
 		Fence: condition(lockKey(run.Binding.ServiceID), view.lock),
 	}
+	if run.Automatic {
+		current, err := service.resolveObservedSource(ctx, run.Binding, "")
+		if err != nil {
+			return service.reconcileDeploy(ctx, view, input, "source_unverifiable", false, err)
+		}
+		if current != run.Commit {
+			return service.reconcileDeploy(ctx, view, input, "source_changed", true, nil)
+		}
+	}
 	authority, err := service.nativeAuthority(ctx, view)
 	if err != nil {
 		return service.reconcileDeploy(ctx, view, input, "authorization_changed", authorityRejected(err), err)
@@ -327,6 +342,9 @@ func (service *Service) reconcileDeploy(
 	}
 	run := view.run
 	run.Phase = Failed
+	if code == "source_changed" {
+		run.Phase = Superseded
+	}
 	run.ErrorCode = code
 	run.UpdatedAt = maxTime(run.UpdatedAt, service.now().UTC())
 	// Native admission compares the activation claim. Releasing the claim

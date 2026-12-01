@@ -18,31 +18,53 @@ function BindingSummary({
   binding,
   repositoryName,
   effectiveRunner,
+  releaseStrategy,
+  buildPlatform,
 }: {
   binding: GitDeliveryBinding;
   repositoryName?: string;
   effectiveRunner?: GitRunnerChoice;
+  releaseStrategy?: string;
+  buildPlatform?: string;
 }) {
+  const managed = binding.buildMode === "managed";
+  const argumentCount = Object.keys(binding.buildArgs ?? {}).length;
   const values = [
     ["Repository", repositoryName ?? binding.repositoryId],
     ["Source branch", binding.branch],
-    ["Workflow", `${binding.workflowId} · ${binding.workflowRef}`],
+    [
+      "Build method",
+      managed ? "Groundplane managed build" : "GitHub Actions workflow",
+    ],
     ["Dockerfile", binding.dockerfile],
     ["Build context", binding.buildContext],
-    [
-      "Runner",
-      binding.inheritRunnerDefault
-        ? effectiveRunner
-          ? `${effectiveRunner.label} · ${effectiveRunner.scopeKind} repository default`
-          : "Repository default"
-        : binding.runnerLabel,
-    ],
+    ...(managed && buildPlatform ? [["Build platform", buildPlatform]] : []),
+    ...(!managed
+      ? [
+          ["Workflow", `${binding.workflowId} · ${binding.workflowRef}`],
+          [
+            "Runner",
+            binding.inheritRunnerDefault
+              ? effectiveRunner
+                ? `${effectiveRunner.label} · ${effectiveRunner.scopeKind} repository default`
+                : "Repository default"
+              : binding.runnerLabel,
+          ],
+        ]
+      : []),
+    ...(managed && binding.buildTarget
+      ? [["Dockerfile stage", binding.buildTarget]]
+      : []),
+    ...(managed && argumentCount > 0
+      ? [["Build arguments", String(argumentCount)]]
+      : []),
     ["Trigger", binding.automatic ? "Push to source branch" : "Manual deploy"],
+    ...(releaseStrategy ? [["Service release strategy", releaseStrategy]] : []),
     [
       "Approval",
       binding.requireApproval ? "Required after build" : "Deploy after build",
     ],
-    ...(effectiveRunner?.group || binding.runnerGroup
+    ...(!managed && (effectiveRunner?.group || binding.runnerGroup)
       ? [["Runner group", effectiveRunner?.group || binding.runnerGroup]]
       : []),
   ];
@@ -144,7 +166,7 @@ export function GitDeliveryPanel(props: GitDeliveryPanelProps) {
   return (
     <div className="space-y-4">
       <ResourcePanel
-        title="GitHub deployment"
+        title="Repository deployment"
         actions={
           <>
             {refresh && (
@@ -203,7 +225,7 @@ export function GitDeliveryPanel(props: GitDeliveryPanelProps) {
                 >
                   {pending?.kind === "deploy"
                     ? "Starting…"
-                    : "Deploy from GitHub"}
+                    : "Deploy from repository"}
                 </Button>
               </>
             )}
@@ -244,6 +266,8 @@ export function GitDeliveryPanel(props: GitDeliveryPanelProps) {
               binding={binding}
               repositoryName={repository?.name}
               effectiveRunner={props.effectiveRunner}
+              releaseStrategy={props.releaseStrategy}
+              buildPlatform={props.buildPlatform}
             />
             {savedConnection?.status !== "connected" ? (
               <p role="status" className="text-sm text-muted-foreground">
@@ -264,10 +288,10 @@ export function GitDeliveryPanel(props: GitDeliveryPanelProps) {
           <EmptyState
             embedded
             icon={<GitBranch aria-hidden />}
-            title="Set up GitHub deployment"
+            title="Deploy from repository"
             description={
               connected
-                ? "Choose a repository, branch, and Runner for this Service."
+                ? "Choose a repository and branch for this Service."
                 : "Install a GitHub App with access to the repository you want to deploy."
             }
             action={

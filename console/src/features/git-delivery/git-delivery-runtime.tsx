@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ControllerRequestError } from "@/lib/controller-request-errors";
+import type { ServiceStrategy } from "@/lib/types";
 import { useGitDeliveryReplay } from "./replay-runtime";
 import {
   approveDeployment,
@@ -32,6 +33,7 @@ import type {
 type Props = {
   serviceId: string;
   serviceName: string;
+  releaseStrategy?: ServiceStrategy;
   environmentId: string;
   environmentName: string;
   projectId: string;
@@ -46,6 +48,12 @@ const settledPhases = new Set<GitDeployment["phase"]>([
   "superseded",
   "attention_required",
 ]);
+
+const releaseStrategyLabel: Record<ServiceStrategy, string> = {
+  "blue-green": "Blue-green",
+  recreate: "Recreate",
+  rolling: "Rolling",
+};
 
 function errorText(cause: unknown, fallback: string) {
   return cause instanceof Error ? cause.message : fallback;
@@ -67,6 +75,9 @@ function observation(current: GitDeployment, next: GitDeployment) {
     next.githubRunUrl === current.githubRunUrl &&
     next.runner === current.runner &&
     next.githubRunnerId === current.githubRunnerId &&
+    next.buildMode === current.buildMode &&
+    next.buildTaskId === current.buildTaskId &&
+    next.trigger === current.trigger &&
     next.imageDigest === current.imageDigest &&
     next.fetchTaskId === current.fetchTaskId &&
     next.deployTaskId === current.deployTaskId &&
@@ -102,6 +113,7 @@ export function GitDeliveryRuntime(props: Props) {
 function ServiceGitDelivery({
   serviceId,
   serviceName,
+  releaseStrategy,
   environmentId,
   environmentName,
   projectId,
@@ -172,7 +184,10 @@ function ServiceGitDelivery({
       ]);
       signal.throwIfAborted();
       setBinding((current) =>
-        current && current.revision >= nextBinding.revision
+        current &&
+        (current.revision > nextBinding.revision ||
+          (current.revision === nextBinding.revision &&
+            current.build_platform === nextBinding.build_platform))
           ? current
           : nextBinding,
       );
@@ -247,12 +262,13 @@ function ServiceGitDelivery({
     (item) => item.id === saved?.connection_id,
   );
   const eligible = knownConnection && !knownConnection.revoked_at;
+  const managed = saved?.build_mode === "managed";
   const readinessKey = `${binding?.revision ?? 0}/${knownConnection?.generation ?? 0}`;
   const currentReadiness =
     readiness?.key === readinessKey ? readiness : undefined;
-  const canDeploy = currentReadiness?.canDeploy;
+  const canDeploy = managed ? Boolean(eligible) : currentReadiness?.canDeploy;
   useEffect(() => {
-    if (!saved || !eligible || !knownConnection) return;
+    if (!saved || !eligible || !knownConnection || managed) return;
     const controller = new AbortController();
     const { signal } = controller;
     const repositoryId = String(saved.repository_id);
@@ -311,6 +327,7 @@ function ServiceGitDelivery({
   }, [
     eligible,
     knownConnection,
+    managed,
     readinessKey,
     saved,
     scopes,
@@ -443,6 +460,8 @@ function ServiceGitDelivery({
   return (
     <GitDeliveryPanel
       serviceName={serviceName}
+      releaseStrategy={releaseStrategy && releaseStrategyLabel[releaseStrategy]}
+      buildPlatform={binding?.build_platform}
       environmentName={environmentName}
       binding={binding ? bindingView(binding) : null}
       connections={connections.map(connectionView)}
@@ -451,13 +470,17 @@ function ServiceGitDelivery({
       loading={loading}
       error={setupError || historyError || undefined}
       canDeploy={canDeploy}
-      busyRunnerDetail={currentReadiness?.busyRunnerDetail}
-      effectiveRunner={currentReadiness?.effectiveRunner}
+      busyRunnerDetail={
+        managed ? undefined : currentReadiness?.busyRunnerDetail
+      }
+      effectiveRunner={managed ? undefined : currentReadiness?.effectiveRunner}
       deployUnavailableReason={
-        currentReadiness?.error ||
-        (canDeploy === false
-          ? "No eligible registered Runner matches the saved label and group."
-          : "Checking the saved Runner pool.")
+        managed
+          ? undefined
+          : currentReadiness?.error ||
+            (canDeploy === false
+              ? "No eligible registered Runner matches the saved label and group."
+              : "Checking the saved Runner pool.")
       }
       runnerRegistrationHref={runnerRegistrationHref}
       onConnect={onConnect}

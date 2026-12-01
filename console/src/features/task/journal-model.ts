@@ -118,6 +118,7 @@ function taskTitle(
     update: "Update",
     rotate: "Rotate",
     fetch: "Fetch image",
+    build: "Build image",
     prepare: "Prepare software",
     apply:
       resourceKind === "environment"

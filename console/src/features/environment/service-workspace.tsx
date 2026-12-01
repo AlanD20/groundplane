@@ -409,9 +409,15 @@ export function ServiceWorkspace({
               environmentName={env.name}
               projectId={env.projectId}
               tenantId={tenantId}
+              releaseStrategy={service.strategy}
               runnerRegistrationHref="?view=operations&panel=runners"
               onConnect={() =>
-                setSearch(new URLSearchParams({ view: "settings", panel: "settings" }))
+                setSearch(
+                  new URLSearchParams({
+                    view: "integrations",
+                    panel: "github",
+                  }),
+                )
               }
             />
           )}
