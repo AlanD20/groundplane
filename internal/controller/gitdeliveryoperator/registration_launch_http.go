@@ -1,9 +1,7 @@
 package gitdeliveryoperator
 
 import (
-	"bytes"
 	"crypto/sha256"
-	"html/template"
 	"mime"
 	"net/http"
 	"net/url"
@@ -15,32 +13,6 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/githubapp"
 	api "github.com/AlanD20/groundplane/pkg/api"
 )
-
-var launchPage = template.Must(template.New("githubRegistration").Parse(`<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Create GitHub App</title><main><h1>Create GitHub App</h1>
-<p>Continue to review the App settings before opening GitHub.</p>
-<form method="post" action="{{.Action}}"><input id="token" name="token" type="hidden">
-<button id="continue" disabled>Continue</button></form>
-<noscript>Enable JavaScript to open this one-time setup link.</noscript>
-<script nonce="{{.Nonce}}">
-const token = location.hash.slice(1);
-history.replaceState(null, "", location.pathname + location.search);
-if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
-  document.getElementById("token").value = token;
-  document.getElementById("continue").disabled = false;
-}
-</script></main></html>`))
-
-var approvalPage = template.Must(template.New("githubRegistrationReview").Parse(`<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Approve GitHub App creation</title><main><h1>Approve GitHub App creation</h1>
-<p>Register <strong>{{.Name}}</strong> as a private GitHub App. After approval, return to Groundplane and select an installation with access limited to specific repositories.</p>
-<ul><li>Actions write to start and track deployment workflows</li><li>Contents read to fetch source</li>
-<li>Administration read to find repository runners</li><li>Metadata read to identify repositories</li>
-{{if .Previews}}<li>Pull requests read for previews</li>{{end}}</ul>
-<form method="post" action="{{.Action}}"><input name="manifest" type="hidden" value="{{.Manifest}}">
-<button>Continue to GitHub</button></form></main></html>`))
 
 func (operator *RegistrationOperator) BrowserLaunch(w http.ResponseWriter, request *http.Request) {
 	setRegistrationReturnHeaders(w.Header())
@@ -177,15 +149,4 @@ func reviewedRegistrationForm(record githubconnection.Registration, origin strin
 		AppName: record.Name, ConsoleOrigin: origin, Account: account, Organization: record.Account.Organization, Previews: record.Previews,
 	})
 	return form, err == nil && sha256.Sum256([]byte(form.ManifestJSON)) == record.ManifestDigest
-}
-
-func writeRegistrationPage(w http.ResponseWriter, page *template.Template, data any) {
-	var output bytes.Buffer
-	if err := page.Execute(&output, data); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	_, _ = w.Write(output.Bytes())
 }
