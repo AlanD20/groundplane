@@ -184,8 +184,8 @@ func (server *Server) registerWorkProcess(
 	if err != nil {
 		return nil, err
 	}
-	if identity.Validate() != nil || identity.Executor != workexecution.Agent || identity.AgentID != session.agentID {
-		return nil, errs.New(errs.KindInternal, "Agent registration returned an invalid executor identity")
+	if err := session.recordWorkExecutor(identity, process.ProcessGeneration); err != nil {
+		return nil, err
 	}
 	return &agentpb.WorkExecutorRegistration{
 		HostId:             identity.HostID,

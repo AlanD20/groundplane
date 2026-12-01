@@ -148,11 +148,26 @@ func (ledger *ReleaseLedger) DirectReleaseRemoteConditions(
 	source *DirectReleaseRemoteSource,
 	revision int64,
 ) ([]keyvalue.Condition, error) {
+	return ledger.directReleaseRemoteConditions(ctx, source, revision, false)
+}
+
+func (ledger *ReleaseLedger) directReleaseRemoteConditions(
+	ctx context.Context,
+	source *DirectReleaseRemoteSource,
+	revision int64,
+	retry bool,
+) ([]keyvalue.Condition, error) {
 	current, conditions, err := ledger.matchRemoteReleaseSource(ctx, source, revision)
 	if err != nil {
 		return nil, err
 	}
 	if !current {
+		if retry {
+			return nil, errs.New(
+				errs.KindTaskNotRetryable,
+				"The captured remote placement is no longer current. Submit a new deployment for the current placement.",
+			)
+		}
 		return nil, errs.New(errs.KindStateConflict, "remote Release authority changed after preparation")
 	}
 	return conditions, nil

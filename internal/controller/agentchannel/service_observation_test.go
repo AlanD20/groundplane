@@ -7,7 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AlanD20/groundplane/internal/common/agentprotocol"
+	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/common/remotehost"
+	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/protobuf/proto"
@@ -76,35 +80,79 @@ func TestServiceObservationRequiresSelectedProcess(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	registry := NewRegistry()
-	agentID, generation, process := "agent", uint64(3), [16]byte{1}
-	session, err := registry.Open(ctx, agentID, generation)
+	const enrollmentGeneration, executorGeneration = 1, 6
+	agentID, hostID, process := ids.New(ids.KindAgent), ids.New(ids.KindHost), [16]byte{1}
+	session, err := registry.Open(ctx, agentID, enrollmentGeneration)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer session.Close()
-	registry.mu.Lock()
-	session.state.processAuthentication.ProcessGeneration = process
-	registry.mu.Unlock()
-	if _, err := registry.ObserveServicesForProcess(ctx, agentID, generation-1, process, servingTargets()); !errors.Is(
-		err,
-		observationUnavailable(),
-	) {
-		t.Fatalf("obsolete Agent generation could observe the selected Host: %v", err)
+	session.remote = &remoteSession{initial: remotehost.Authorization{
+		Identity:     remotehost.Identity{HostID: hostID, AgentID: agentID, Generation: enrollmentGeneration},
+		HostRevision: 3,
+	}}
+	if err := session.RecordProcessAuthentication(&agentpb.Authenticate{
+		AgentId: agentID, ProcessGeneration: process[:], ChannelSchema: agentprotocol.SchemaVersion,
+		ExecutionPlanSchema: executionplan.SchemaVersion,
+	}); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := registry.ObserveServicesForProcess(ctx, agentID, generation, [16]byte{2}, servingTargets()); !errors.Is(
+	executor := workexecution.Identity{
+		Executor: workexecution.Agent, HostID: hostID, AgentID: agentID, Generation: executorGeneration,
+	}
+	wrongHost := executor
+	wrongHost.HostID = ids.New(ids.KindHost)
+	if err := session.recordWorkExecutor(wrongHost, process); err == nil {
+		t.Fatal("remote session bound a different Host executor")
+	}
+	if err := session.recordWorkExecutor(executor, process); err != nil {
+		t.Fatal(err)
+	}
+	for _, stale := range []uint64{enrollmentGeneration, executorGeneration - 1} {
+		if _, err := registry.ObserveServicesForProcess(ctx, agentID, stale, process, servingTargets()); !errors.Is(
+			err, observationUnavailable(),
+		) {
+			t.Fatalf("wrong durable generation %d could observe the selected Host: %v", stale, err)
+		}
+	}
+	if _, err := registry.ObserveServicesForProcess(
+		ctx,
+		agentID,
+		executorGeneration,
+		[16]byte{2},
+		servingTargets(),
+	); !errors.Is(
 		err,
 		observationUnavailable(),
 	) {
 		t.Fatalf("obsolete Agent process could observe the selected Host: %v", err)
 	}
-	done := make(chan observationReply, 1)
-	go func() {
-		result, err := registry.ObserveServicesForProcess(ctx, agentID, generation, process, servingTargets())
-		done <- observationReply{result: result, err: err}
-	}()
+	begin := func() <-chan observationReply {
+		done := make(chan observationReply, 1)
+		go func() {
+			result, err := registry.ObserveServicesForProcess(
+				ctx,
+				agentID,
+				executorGeneration,
+				process,
+				servingTargets(),
+			)
+			done <- observationReply{result: result, err: err}
+		}()
+		return done
+	}
+	done := begin()
 	command := nextServiceCommand(t, ctx, session)
 	session.acceptObservationResult(ctx, servingResult(command.request))
 	assertServingReply(t, awaitServiceRead(t, ctx, done), command.request.RequestId)
+
+	done = begin()
+	command = nextServiceCommand(t, ctx, session)
+	session.Close()
+	session.acceptObservationResult(ctx, servingResult(command.request))
+	if reply := awaitServiceRead(t, ctx, done); reply.result != nil || !errors.Is(reply.err, observationUnavailable()) {
+		t.Fatalf("closed connection accepted its old reply: %+v", reply)
+	}
 }
 
 // QA: OBS-01/03/04; local exchange isolation, five-second deadline and typed result, not live health.
@@ -281,7 +329,11 @@ func TestServiceObservationThroughControllerStream(t *testing.T) {
 	if reply := awaitServiceRead(t, ctx, done); !errors.Is(reply.err, context.Canceled) || reply.result != nil {
 		t.Fatalf("cancel=%v", reply)
 	}
-	if cancelled := nextServiceWire(t, ctx, stream).GetCancelServiceObservation(); cancelled.GetRequestId() != request.RequestId {
+	if cancelled := nextServiceWire(
+		t,
+		ctx,
+		stream,
+	).GetCancelServiceObservation(); cancelled.GetRequestId() != request.RequestId {
 		t.Fatal("missing correlated cancellation")
 	}
 	stream.received <- servingResult(request)

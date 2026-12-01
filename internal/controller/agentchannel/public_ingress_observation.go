@@ -31,7 +31,7 @@ func (r *Registry) VerifyRemotePublicIngress(
 	if err != nil {
 		return nil, err
 	}
-	result, err := r.observeServices(ctx, enrolled.AgentID, enrolled.Generation, process, nil, query)
+	result, err := r.observeServices(ctx, enrolled.AgentID, 0, process, nil, query)
 	if err != nil {
 		return nil, err
 	}

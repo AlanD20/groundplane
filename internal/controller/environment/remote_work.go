@@ -39,6 +39,12 @@ func (owner *Work) readyForHost(ctx context.Context, view workqueue.View,
 	if err != nil {
 		return workqueue.Change{}, err
 	}
+	return owner.readyRemoteDirectoryForHost(ctx, view, executor, guards)
+}
+
+func (owner *Work) readyRemoteDirectoryForHost(ctx context.Context, view workqueue.View,
+	executor workexecution.Identity, guards []keyvalue.Condition,
+) (workqueue.Change, error) {
 	_, change, err := owner.records.ReadyRemoteForHost(ctx, view, executor)
 	if err != nil {
 		return workqueue.Change{}, err
@@ -58,7 +64,11 @@ func (owner *Work) prepareResourceRetry(
 	if err != nil {
 		return workqueue.Change{}, err
 	}
-	return owner.readyForHost(ctx, view, input.Executor)
+	guards, err := owner.releases.DirectReleaseDirectoryRetryConditions(ctx, view, input.Executor)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	return owner.readyRemoteDirectoryForHost(ctx, view, input.Executor, guards)
 }
 
 func (owner *Work) prepareResult(ctx context.Context, view workqueue.ResumeView,

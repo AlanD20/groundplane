@@ -7,11 +7,13 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	buildversion "github.com/AlanD20/groundplane/internal/common/version"
+	"github.com/AlanD20/groundplane/internal/common/workexecution"
 )
 
 type sessionState struct {
 	remotePeer            *remoteSession
 	processAuthentication ProcessAuthentication
+	workExecutor          workexecution.Identity
 	generation            uint64
 	fence                 uint64
 	online                bool

@@ -1,6 +1,7 @@
 package etcd
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -70,6 +71,10 @@ func TestRemoteReleaseAuthorityFencesForwardEffects(t *testing.T) {
 			if err != nil {
 				t.Fatalf("same executor after capacity change: %v", err)
 			}
+			retryGuards, err := ledger.directReleaseRemoteConditions(t.Context(), source, store.currentRevision(), true)
+			if err != nil || !slices.Equal(retryGuards, guards) {
+				t.Fatalf("current retry must retain the exact forward fences: %v", err)
+			}
 			switch change {
 			case "agent replacement":
 				executor.Identity.Generation++
@@ -99,6 +104,10 @@ func TestRemoteReleaseAuthorityFencesForwardEffects(t *testing.T) {
 				t.Fatal("changed source was accepted after reread")
 			} else if kind, _ := errs.KindOf(err); kind != errs.KindStateConflict {
 				t.Fatalf("changed source returned %v, want state conflict", err)
+			}
+			retryGuards, err = ledger.directReleaseRemoteConditions(t.Context(), source, store.currentRevision(), true)
+			if kind, _ := errs.KindOf(err); kind != errs.KindTaskNotRetryable || len(retryGuards) != 0 {
+				t.Fatalf("stale placement was not denied as a forward Retry: %v", err)
 			}
 			current, guards, err := ledger.matchRemoteReleaseSource(t.Context(), source, store.currentRevision())
 			if err != nil || current {

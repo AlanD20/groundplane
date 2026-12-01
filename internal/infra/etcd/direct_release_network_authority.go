@@ -92,6 +92,25 @@ func (ledger *ReleaseLedger) DirectReleaseDirectoryConditions(
 	work workqueue.View,
 	executor workexecution.Identity,
 ) ([]keyvalue.Condition, error) {
+	return ledger.directReleaseDirectoryConditions(ctx, work, executor, false)
+}
+
+// DirectReleaseDirectoryRetryConditions uses the unchanged forward authority
+// checks. A proven superseded placement cannot be retried under this capture.
+func (ledger *ReleaseLedger) DirectReleaseDirectoryRetryConditions(
+	ctx context.Context,
+	work workqueue.View,
+	executor workexecution.Identity,
+) ([]keyvalue.Condition, error) {
+	return ledger.directReleaseDirectoryConditions(ctx, work, executor, true)
+}
+
+func (ledger *ReleaseLedger) directReleaseDirectoryConditions(
+	ctx context.Context,
+	work workqueue.View,
+	executor workexecution.Identity,
+	retry bool,
+) ([]keyvalue.Condition, error) {
 	request, preparation, err := ledger.ReadDirectReleaseTaskPreparation(
 		ctx,
 		work.Task,
@@ -108,7 +127,7 @@ func (ledger *ReleaseLedger) DirectReleaseDirectoryConditions(
 			"Directory work differs from its captured remote Release prerequisite",
 		)
 	}
-	remote, err := ledger.DirectReleaseRemoteConditions(ctx, request.Remote, work.ReadRevision)
+	remote, err := ledger.directReleaseRemoteConditions(ctx, request.Remote, work.ReadRevision, retry)
 	if err != nil {
 		return nil, err
 	}

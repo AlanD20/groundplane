@@ -11,10 +11,12 @@ import (
 )
 
 type observationCommand struct {
-	request  *agentpb.ObserveServices
-	ctx      context.Context
-	result   chan observationReply
-	released chan struct{}
+	executorGeneration uint64
+	process            [16]byte
+	request            *agentpb.ObserveServices
+	ctx                context.Context
+	result             chan observationReply
+	released           chan struct{}
 }
 
 type observationReply struct {
@@ -34,17 +36,17 @@ func (r *Registry) ObserveServices(
 // ObserveServicesForProcess requires the same authenticated Agent process
 // selected alongside the authoritative Host and Release records.
 func (r *Registry) ObserveServicesForProcess(
-	ctx context.Context, agentID string, generation uint64, process [16]byte,
+	ctx context.Context, agentID string, executorGeneration uint64, process [16]byte,
 	targets []*agentpb.ServiceObservationTarget,
 ) (*agentpb.ServiceObservationResult, error) {
-	if generation == 0 || process == [16]byte{} {
+	if executorGeneration == 0 || process == [16]byte{} {
 		return nil, errs.New(errs.KindValidationFailed, "service observation requires a captured Agent process")
 	}
-	return r.observeServices(ctx, agentID, generation, process, targets, nil)
+	return r.observeServices(ctx, agentID, executorGeneration, process, targets, nil)
 }
 
 func (r *Registry) observeServices(
-	ctx context.Context, agentID string, generation uint64, process [16]byte,
+	ctx context.Context, agentID string, executorGeneration uint64, process [16]byte,
 	targets []*agentpb.ServiceObservationTarget, ingress *agentpb.ObservePublicIngress,
 ) (*agentpb.ServiceObservationResult, error) {
 	if ctx == nil || r == nil {
@@ -66,10 +68,8 @@ func (r *Registry) observeServices(
 			r.mu.Unlock()
 			return nil, err
 		}
-		if state == nil || r.agents[agentID] != state || !state.online || state.revoked || closed(state.done) ||
-			generation != 0 &&
-				(state.generation != generation || state.processAuthentication.ProcessGeneration != process) ||
-			!state.remotePeer.matchesIngressPeer(ingress) || ingress != nil && !state.readyReported {
+		if !r.observationSessionCurrentLocked(agentID, state) ||
+			!state.matchesObservation(agentID, executorGeneration, process, ingress) {
 			r.mu.Unlock()
 			return nil, observationUnavailable()
 		}
@@ -95,7 +95,7 @@ func (r *Registry) observeServices(
 	}
 	remote := state.remotePeer
 	command := &observationCommand{
-		ctx: ctx, request: proto.CloneOf(request),
+		ctx: ctx, request: proto.CloneOf(request), executorGeneration: executorGeneration, process: process,
 		result: make(chan observationReply, 1), released: make(chan struct{}),
 	}
 	state.activeObservation = command
@@ -124,7 +124,7 @@ func (r *Registry) observeServices(
 	select {
 	case reply := <-command.result:
 		r.mu.Lock()
-		current := r.agents[agentID] == state && state.online && !state.revoked && !closed(state.done)
+		current := r.observationCurrentLocked(agentID, state, command)
 		r.mu.Unlock()
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -137,8 +137,7 @@ func (r *Registry) observeServices(
 				return nil, observationUnavailable()
 			}
 			r.mu.Lock()
-			current = r.agents[agentID] == state && state.online && state.readyReported && !state.revoked &&
-				!closed(state.done) && r.auxiliaryAllowedLocked(agentID, state)
+			current = r.observationCurrentLocked(agentID, state, command) && r.auxiliaryAllowedLocked(agentID, state)
 			r.mu.Unlock()
 			if err := ctx.Err(); err != nil {
 				return nil, err
@@ -162,8 +161,7 @@ func observationUnavailable() error {
 func (s *Session) observationCommandCurrent(ctx context.Context, command *observationCommand) bool {
 	s.registry.mu.Lock()
 	defer s.registry.mu.Unlock()
-	return ctx.Err() == nil && s.registry.agents[s.agentID] == s.state && s.state.online && !s.state.revoked &&
-		!closed(s.state.done) && s.state.activeObservation == command && command.ctx.Err() == nil
+	return ctx.Err() == nil && s.registry.observationCurrentLocked(s.agentID, s.state, command)
 }
 
 func (s *Session) acceptObservationResult(ctx context.Context, message *agentpb.AgentMessage) {
@@ -171,8 +169,7 @@ func (s *Session) acceptObservationResult(ctx context.Context, message *agentpb.
 	defer s.registry.mu.Unlock()
 	active := s.state.activeObservation
 	result := message.GetServiceObservationResult()
-	if ctx.Err() != nil || s.registry.agents[s.agentID] != s.state || !s.state.online || s.state.revoked ||
-		closed(s.state.done) || active == nil || active.ctx.Err() != nil || result == nil ||
+	if ctx.Err() != nil || !s.registry.observationCurrentLocked(s.agentID, s.state, active) || result == nil ||
 		result.RequestId != active.request.RequestId {
 		return
 	}
