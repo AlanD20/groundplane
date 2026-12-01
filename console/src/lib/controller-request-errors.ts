@@ -23,7 +23,7 @@ export class ControllerRequestError extends Error {
     readonly status: number,
     readonly code?: string,
     readonly requestReference?: string,
-    readonly consoleOrigin?: string,
+    readonly consoleOrigins?: string,
   ) {
     super(
       requestReference
@@ -73,6 +73,6 @@ export async function controllerResponseError(
     response.status,
     code,
     requestReference,
-    response.headers.get("X-GP-Console-Origin") ?? undefined,
+    response.headers.get("X-GP-Console-Origins") ?? undefined,
   );
 }

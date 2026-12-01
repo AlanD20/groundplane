@@ -3,6 +3,8 @@ package handlers
 import (
 	"context"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	api "github.com/AlanD20/groundplane/pkg/api"
@@ -12,7 +14,7 @@ import (
 
 type GitHubAppRegistrationOperator interface {
 	AllowsBrowserRequest(origin, host, fetchSite string) bool
-	BrowserOrigin() string
+	BrowserOrigins() []string
 	Begin(
 		context.Context,
 		api.GitHubAppRegistrationBeginRequest,
@@ -147,10 +149,29 @@ func (routes githubAppRegistrationRoutes) admit(ctx huma.Context, next func(huma
 		return
 	}
 	origin, fetchSite := ctx.Header("Origin"), ctx.Header("Sec-Fetch-Site")
-	if (origin != "" || fetchSite != "") && !routes.operator.AllowsBrowserRequest(origin, ctx.Host(), fetchSite) {
-		if fetchSite == "same-origin" {
-			ctx.SetHeader("X-GP-Console-Origin", routes.operator.BrowserOrigin())
+	browserRejected := (origin != "" || fetchSite != "") &&
+		!routes.operator.AllowsBrowserRequest(origin, ctx.Host(), fetchSite)
+	if origin == "" && fetchSite != "" && !browserRejected {
+		for _, approved := range routes.operator.BrowserOrigins() {
+			parsed, err := url.Parse(approved)
+			if err == nil && parsed.Host == ctx.Host() {
+				origin = approved
+				break
+			}
 		}
+	}
+	// This browser-only header requests a Console address. Only the authenticated
+	// browser origin may authorize Begin. A different approved address requires
+	// navigation before any registration or idempotency state can be written.
+	requested := ""
+	if ctx.Operation().OperationID == "github-app-registration.begin" {
+		requested = ctx.Header("X-GP-Console-Origin")
+	}
+	if browserRejected || (requested != "" && requested != origin) {
+		if fetchSite == "same-origin" {
+			ctx.SetHeader("X-GP-Console-Origins", strings.Join(routes.operator.BrowserOrigins(), ","))
+		}
+		ctx.SetHeader("Cache-Control", "no-store")
 		_ = huma.WriteErr(
 			routes.server.API,
 			ctx,

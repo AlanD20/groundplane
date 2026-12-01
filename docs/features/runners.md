@@ -168,13 +168,25 @@ with the listener IPv4 address in the certificate's subject alternative name.
 Add `console_origin` to the local
 `<controller-config>.github-app-registration.yaml` companion, then restart the
 Controller. Use the exact private Console origin your browser opens, including
-its port when applicable. The origin can use localhost or a private or
-Tailscale IPv4 address. Keep the Console and callback on that private origin.
+its port when applicable. If operators use multiple addresses, list the rest in
+`additional_console_origins` in the
+`<controller-config>.github-app-registration-origins.yaml` companion.
+The CLI starts at the primary `console_origin`. Each approved origin can use
+localhost or a private or Tailscale IPv4 address. Use distinct host and port
+combinations.
+
+```yaml
+additional_console_origins:
+  - http://127.0.0.1:5189
+```
 
 1. Open **GitHub connections** in Tenant or Project settings, or open
    **Integrations → GitHub** in the Environment. Select **Create GitHub App**.
-   Choose the App name, personal or organization
-   ownership, and whether it needs pull request access for previews.
+   The **Console URL** starts with the address you opened. If you enter a
+   different approved address, continue setup at that address. The Controller
+   uses the selected origin for the entire browser return. Choose the App name,
+   personal or organization ownership, and whether it needs pull request access
+   for previews.
 2. Review the permissions and approve registration on GitHub. When Groundplane
    resumes setup, choose **Install on GitHub** and grant access to the specific
    repositories you intend to deploy.

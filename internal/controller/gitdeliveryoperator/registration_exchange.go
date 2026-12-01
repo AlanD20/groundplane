@@ -18,8 +18,8 @@ import (
 // redirects without GitHub's code, state or request metadata in the destination.
 func (operator *RegistrationOperator) BrowserReturn(w http.ResponseWriter, request *http.Request) {
 	setRegistrationReturnHeaders(w.Header())
-	origin, err := url.Parse(operator.origin)
-	if err != nil || request.Host != origin.Host {
+	origin := operator.originByHost[request.Host]
+	if origin == "" {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
@@ -31,7 +31,7 @@ func (operator *RegistrationOperator) BrowserReturn(w http.ResponseWriter, reque
 		)
 		return
 	}
-	input, err := readRegistrationBrowserReturn(request)
+	input, err := readRegistrationBrowserReturn(request, origin)
 	if err != nil {
 		http.Redirect(w, request, githubapp.RegistrationCallbackPath, http.StatusSeeOther)
 		return

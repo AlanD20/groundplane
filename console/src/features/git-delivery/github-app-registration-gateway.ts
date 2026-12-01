@@ -3,6 +3,7 @@ import type { Scope } from "./api-runtime";
 export type GitHubAppRegistrationInput = {
   name: string;
   previews: boolean;
+  consoleOrigin: string;
 } & (
   { account: "personal" } | { account: "organization"; organization: string }
 );
@@ -82,22 +83,55 @@ const githubOrigin = "https://github.com";
 const registrationLaunchPath = "/github/app-registration/launch";
 export const registrationContinuationKey = "githubRegistration";
 
-export function configuredConsoleURL(
-  origin: string | undefined,
-  current: URL,
-): URL | undefined {
-  if (!origin || origin === current.origin) return;
-  try {
-    const url = new URL(origin);
-    if (!["http:", "https:"].includes(url.protocol) || url.origin !== origin)
-      return;
-    url.pathname = current.pathname;
-    if (current.searchParams.get("view") === "integrations")
-      url.searchParams.set("view", "integrations");
-    return url;
-  } catch {
-    return;
+export function githubRegistrationConsoleOrigin(value: string) {
+  const raw = value.trim();
+  const match =
+    /^https?:\/\/(localhost|(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3})(?::([1-9]\d{0,4}))?\/?$/.exec(
+      raw,
+    );
+  if (!match || Number(match[2]) > 65535) return undefined;
+  const host = match[1];
+  if (host !== "localhost") {
+    const address = host.split(".").map(Number);
+    const [first, second] = address;
+    if (
+      address.some((octet) => octet > 255) ||
+      !(
+        first === 10 ||
+        first === 127 ||
+        (first === 172 && second >= 16 && second <= 31) ||
+        (first === 192 && second === 168) ||
+        (first === 100 && second >= 64 && second <= 127)
+      )
+    )
+      return undefined;
   }
+  return new URL(raw).origin;
+}
+
+export function githubRegistrationOriginRecovery(
+  requested: string,
+  current: URL,
+  approvedOrigins: string | undefined,
+) {
+  const origins =
+    approvedOrigins?.split(",").map((value) => value.trim()) ?? [];
+  const allowed = origins.filter(
+    (origin) => githubRegistrationConsoleOrigin(origin) === origin,
+  );
+  const approved = allowed.includes(requested);
+  const primary = origins[0];
+  const target = approved
+    ? requested
+    : allowed.includes(primary)
+      ? primary
+      : undefined;
+  if (!target || target === current.origin) return { approved };
+  const destination = new URL(target);
+  destination.pathname = current.pathname;
+  if (current.searchParams.get("view") === "integrations")
+    destination.searchParams.set("view", "integrations");
+  return { approved, destination };
 }
 
 export function isGitHubRegistrationID(value: string) {

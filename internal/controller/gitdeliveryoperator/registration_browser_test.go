@@ -26,16 +26,21 @@ func TestRegistrationBrowserReturnRequiresItsOwnChallenge(t *testing.T) {
 		t.Fatal("GitHub form did not carry the issued challenge")
 	}
 	const code = "example-GitHub-conversion-code"
-	base := "https://100.64.0.1" + githubapp.RegistrationCallbackPath
+	const origin = "https://100.64.0.1"
+	base := origin + githubapp.RegistrationCallbackPath
 	query := "?state=" + first.state + "&code=" + code
 	deadline := time.Now().Add(time.Minute).UTC().Truncate(time.Second)
 	request := httptest.NewRequest(http.MethodGet, base+query, nil)
 	request.AddCookie(first.cookie(true, deadline))
 	request.AddCookie(second.cookie(true, deadline))
-	proof, err := readRegistrationBrowserReturn(request)
+	proof, err := readRegistrationBrowserReturn(request, origin)
 	if err != nil || proof.code != code || proof.stateHash != sha256.Sum256([]byte(first.state)) ||
-		proof.browserHash != sha256.Sum256([]byte(first.browser)) {
+		proof.browserHash != sha256.Sum256([]byte(origin+"\x00"+first.browser)) {
 		t.Fatal("The return did not match the exact state and browser challenge")
+	}
+	other, err := readRegistrationBrowserReturn(request, origin+":8443")
+	if err != nil || other.stateHash != proof.stateHash || other.browserHash == proof.browserHash {
+		t.Fatal("The same browser cookie must prove a different binding on a different origin")
 	}
 	for _, input := range []struct {
 		name   string
@@ -50,7 +55,7 @@ func TestRegistrationBrowserReturnRequiresItsOwnChallenge(t *testing.T) {
 		t.Run(input.name, func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodGet, base+input.query, nil)
 			request.AddCookie(input.cookie)
-			if _, err := readRegistrationBrowserReturn(request); err == nil {
+			if _, err := readRegistrationBrowserReturn(request, origin); err == nil {
 				t.Fatal("Ambiguous or foreign return reached the GitHub exchange boundary")
 			}
 		})

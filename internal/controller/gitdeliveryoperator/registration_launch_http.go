@@ -44,8 +44,8 @@ var approvalPage = template.Must(template.New("githubRegistrationReview").Parse(
 
 func (operator *RegistrationOperator) BrowserLaunch(w http.ResponseWriter, request *http.Request) {
 	setRegistrationReturnHeaders(w.Header())
-	origin, err := url.Parse(operator.origin)
-	if err != nil || request.Host != origin.Host || request.URL.EscapedPath() != RegistrationLaunchPath {
+	origin := operator.originByHost[request.Host]
+	if origin == "" || request.URL.EscapedPath() != RegistrationLaunchPath {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
@@ -55,6 +55,16 @@ func (operator *RegistrationOperator) BrowserLaunch(w http.ResponseWriter, reque
 		return
 	}
 	if request.Method == http.MethodGet {
+		current, err := operator.delivery.connections.GetRegistration(request.Context(), identity)
+		available := false
+		if err == nil && current.Record.Launch != nil && time.Now().Before(current.Record.ExpiresAt) {
+			_, available = reviewedRegistrationForm(current.Record, origin)
+		}
+		wipeRegistration(current.Record)
+		if !available {
+			http.Error(w, "This GitHub App setup link is invalid or expired.", http.StatusNotFound)
+			return
+		}
 		nonce, err := newRegistrationToken()
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
@@ -85,7 +95,7 @@ func (operator *RegistrationOperator) BrowserLaunch(w http.ResponseWriter, reque
 		http.Error(w, "This GitHub App setup link is invalid.", http.StatusBadRequest)
 		return
 	}
-	operator.openLaunch(w, request, identity, sha256.Sum256([]byte(request.PostForm.Get("token"))))
+	operator.openLaunch(w, request, identity, origin, sha256.Sum256([]byte(request.PostForm.Get("token"))))
 }
 
 func registrationLaunchIdentity(endpoint *url.URL) (githubconnection.RegistrationIdentity, bool) {
@@ -111,6 +121,7 @@ func (operator *RegistrationOperator) openLaunch(
 	w http.ResponseWriter,
 	request *http.Request,
 	identity githubconnection.RegistrationIdentity,
+	origin string,
 	digest [sha256.Size]byte,
 ) {
 	ctx := request.Context()
@@ -122,15 +133,9 @@ func (operator *RegistrationOperator) openLaunch(
 	}
 	record := current.Record
 	defer wipeRegistration(record)
-	account := githubapp.PersonalRegistration
-	if record.Account.Kind == githubconnection.GitHubOrganization {
-		account = githubapp.OrganizationRegistration
-	}
-	form, err := githubapp.BuildRegistrationForm(githubapp.RegistrationFormInput{
-		AppName: record.Name, ConsoleOrigin: operator.origin, Account: account, Organization: record.Account.Organization, Previews: record.Previews,
-	})
-	if err != nil || sha256.Sum256([]byte(form.ManifestJSON)) != record.ManifestDigest {
-		http.Error(w, "The reviewed GitHub App settings have changed. Start a new setup.", http.StatusConflict)
+	form, matches := reviewedRegistrationForm(record, origin)
+	if !matches {
+		http.Error(w, "This GitHub App setup link is invalid or expired.", http.StatusNotFound)
 		return
 	}
 	challenge, err := newRegistrationBrowserChallenge()
@@ -144,7 +149,7 @@ func (operator *RegistrationOperator) openLaunch(
 		current.Revision,
 		digest,
 		githubconnection.RegistrationProof{
-			State: sha256.Sum256([]byte(challenge.state)), Browser: sha256.Sum256([]byte(challenge.browser)),
+			State: sha256.Sum256([]byte(challenge.state)), Browser: registrationBrowserProof(origin, challenge.browser),
 		},
 		time.Now().UTC(),
 	)
@@ -153,13 +158,25 @@ func (operator *RegistrationOperator) openLaunch(
 		return
 	}
 	defer wipeRegistration(next.Record)
-	http.SetCookie(w, challenge.cookie(strings.HasPrefix(operator.origin, "https://"), record.ExpiresAt))
+	http.SetCookie(w, challenge.cookie(strings.HasPrefix(origin, "https://"), record.ExpiresAt))
 	w.Header().
 		Set("Content-Security-Policy", "default-src 'none'; form-action https://github.com 'self'; frame-ancestors 'none'; base-uri 'none'")
 	writeRegistrationPage(w, approvalPage, struct {
 		Name, Action, Manifest string
 		Previews               bool
 	}{Name: record.Name, Action: challenge.formAction(form), Manifest: form.ManifestJSON, Previews: record.Previews})
+}
+
+// The reviewed manifest commits to the origin in both the App and callback URLs.
+func reviewedRegistrationForm(record githubconnection.Registration, origin string) (githubapp.RegistrationForm, bool) {
+	account := githubapp.PersonalRegistration
+	if record.Account.Kind == githubconnection.GitHubOrganization {
+		account = githubapp.OrganizationRegistration
+	}
+	form, err := githubapp.BuildRegistrationForm(githubapp.RegistrationFormInput{
+		AppName: record.Name, ConsoleOrigin: origin, Account: account, Organization: record.Account.Organization, Previews: record.Previews,
+	})
+	return form, err == nil && sha256.Sum256([]byte(form.ManifestJSON)) == record.ManifestDigest
 }
 
 func writeRegistrationPage(w http.ResponseWriter, page *template.Template, data any) {

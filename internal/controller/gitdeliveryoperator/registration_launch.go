@@ -21,14 +21,18 @@ const registrationRoute = "/github-app-registrations"
 const RegistrationLaunchPath = "/github/app-registration/launch"
 
 type registrationLaunchEnvelope struct {
-	Identity githubconnection.RegistrationIdentity `json:"identity"`
-	Token    string                                `json:"token"`
+	Identity      githubconnection.RegistrationIdentity `json:"identity"`
+	ConsoleOrigin string                                `json:"console_origin"`
+	Token         string                                `json:"token"`
 }
 
 func (operator *RegistrationOperator) Begin(
 	ctx context.Context, input api.GitHubAppRegistrationBeginRequest, origin, key string,
 ) (api.GitHubAppRegistrationLaunch, error) {
-	if origin != "" && origin != operator.origin {
+	if origin == "" {
+		origin = operator.origins[0]
+	}
+	if !operator.configuredOrigin(origin) {
 		return api.GitHubAppRegistrationLaunch{}, errs.New(
 			errs.KindRequestForbidden,
 			"Open the configured private Console URL to create a GitHub App",
@@ -39,12 +43,16 @@ func (operator *RegistrationOperator) Begin(
 	if err != nil {
 		return api.GitHubAppRegistrationLaunch{}, err
 	}
+	body, err := json.Marshal(struct {
+		api.GitHubAppRegistrationBeginRequest
+		ConsoleOrigin string `json:"console_origin"`
+	}{GitHubAppRegistrationBeginRequest: input, ConsoleOrigin: origin})
 	request := mutation{
 		scope: input.Scope.Kind, scopeID: input.Scope.ID, method: http.MethodPost, route: registrationRoute,
-		key: key, body: encodeMutationBody(input), status: http.StatusCreated,
+		key: key, body: canonicalMutationBody{json: body, err: err}, status: http.StatusCreated,
 	}
 	response, err := operator.delivery.mutate(ctx, request, func(publish publish) (int64, error) {
-		return operator.createLaunch(ctx, owner, guards, input, publish)
+		return operator.createLaunch(ctx, owner, guards, input, origin, publish)
 	}, nil)
 	if err != nil {
 		return api.GitHubAppRegistrationLaunch{}, err
@@ -56,15 +64,15 @@ func (operator *RegistrationOperator) Begin(
 			"GitHub App registration receipt is invalid",
 		)
 	}
-	return operator.readLaunch(ctx, githubconnection.RegistrationIdentity{ID: registration.ID, Scope: owner})
+	return operator.readLaunch(ctx, githubconnection.RegistrationIdentity{ID: registration.ID, Scope: owner}, origin)
 }
 
 func (operator *RegistrationOperator) createLaunch(
 	ctx context.Context, owner githubconnection.Scope, guards []keyvalue.Condition,
-	input api.GitHubAppRegistrationBeginRequest, publish publish,
+	input api.GitHubAppRegistrationBeginRequest, origin string, publish publish,
 ) (int64, error) {
 	form, err := githubapp.BuildRegistrationForm(githubapp.RegistrationFormInput{
-		AppName: input.Name, ConsoleOrigin: operator.origin, Account: githubapp.RegistrationAccount(input.Account),
+		AppName: input.Name, ConsoleOrigin: origin, Account: githubapp.RegistrationAccount(input.Account),
 		Organization: input.Organization, Previews: input.Previews,
 	})
 	if err != nil {
@@ -75,7 +83,7 @@ func (operator *RegistrationOperator) createLaunch(
 		return 0, err
 	}
 	identity := githubconnection.RegistrationIdentity{ID: ids.New(githubconnection.RegistrationIDKind), Scope: owner}
-	protected, err := operator.sealLaunch(ctx, identity, token)
+	protected, err := operator.sealLaunch(ctx, identity, origin, token)
 	if err != nil {
 		return 0, err
 	}
@@ -102,6 +110,7 @@ func (operator *RegistrationOperator) createLaunch(
 func (operator *RegistrationOperator) readLaunch(
 	ctx context.Context,
 	identity githubconnection.RegistrationIdentity,
+	origin string,
 ) (api.GitHubAppRegistrationLaunch, error) {
 	current, err := operator.delivery.connections.GetRegistration(ctx, identity)
 	if err != nil {
@@ -120,7 +129,9 @@ func (operator *RegistrationOperator) readLaunch(
 	}
 	var envelope registrationLaunchEnvelope
 	if json.Unmarshal(plaintext, &envelope) != nil || envelope.Identity != identity ||
-		!validRegistrationChallenge(envelope.Token) || sha256.Sum256([]byte(envelope.Token)) != record.Launch.Digest {
+		envelope.ConsoleOrigin != origin ||
+		!validRegistrationChallenge(envelope.Token) ||
+		sha256.Sum256([]byte(envelope.Token)) != record.Launch.Digest {
 		return api.GitHubAppRegistrationLaunch{}, errs.New(errs.KindInternal, "GitHub App browser launch is invalid")
 	}
 	query := url.Values{
@@ -128,16 +139,16 @@ func (operator *RegistrationOperator) readLaunch(
 		"scope_kind": {result.Registration.Scope.Kind},
 		"scope_id":   {identity.Scope.ID},
 	}
-	result.BrowserURL = operator.origin + RegistrationLaunchPath + "?" + query.Encode() + "#" + envelope.Token
+	result.BrowserURL = envelope.ConsoleOrigin + RegistrationLaunchPath + "?" + query.Encode() + "#" + envelope.Token
 	return result, nil
 }
 
 func (operator *RegistrationOperator) sealLaunch(
 	ctx context.Context,
 	identity githubconnection.RegistrationIdentity,
-	token string,
+	origin, token string,
 ) (githubconnection.RegistrationLaunchProof, error) {
-	plaintext, err := json.Marshal(registrationLaunchEnvelope{Identity: identity, Token: token})
+	plaintext, err := json.Marshal(registrationLaunchEnvelope{Identity: identity, ConsoleOrigin: origin, Token: token})
 	defer clear(plaintext)
 	if err != nil {
 		return githubconnection.RegistrationLaunchProof{}, errs.New(

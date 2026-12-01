@@ -16,9 +16,10 @@ import { formatTimestamp } from "@/lib/format-timestamp";
 import type { Scope } from "./api-runtime";
 import {
   canConnectGitHubInstallation,
-  configuredConsoleURL,
   githubInstallationURL,
+  githubRegistrationConsoleOrigin,
   githubRegistrationLaunchURL,
+  githubRegistrationOriginRecovery,
   type GitHubAppInstallation,
   type GitHubAppRegistrationEntry,
   type GitHubAppRegistrationInput,
@@ -74,6 +75,7 @@ export function GitHubAppRegistration({
       operation: Operation,
       perform: (signal: AbortSignal) => Promise<T>,
       receive: (value: T) => void,
+      requestedOrigin?: string,
     ) => {
       if (request.current) return;
       const controller = new AbortController();
@@ -88,16 +90,24 @@ export function GitHubAppRegistration({
       } catch (cause) {
         if (!controller.signal.aborted) {
           if (
-            operation === "begin" &&
+            requestedOrigin &&
             cause instanceof ControllerRequestError &&
             cause.status === 403 &&
             cause.detail ===
               "GitHub App setup requires the private Console origin"
           ) {
-            const current = new URL(window.location.href);
-            setConsoleURL(configuredConsoleURL(cause.consoleOrigin, current));
+            const { approved, destination } = githubRegistrationOriginRecovery(
+              requestedOrigin,
+              new URL(window.location.href),
+              cause.consoleOrigins,
+            );
+            setConsoleURL(destination);
             setError(
-              `You’re using ${current.origin}. GitHub App setup requires the Controller’s configured Console address.`,
+              approved
+                ? destination
+                  ? `Continue setup from ${requestedOrigin}.`
+                  : "The Controller could not verify this browser’s Console address."
+                : `The Controller has not approved ${requestedOrigin} for GitHub App setup.`,
             );
           } else {
             setError(failure[operation]);
@@ -142,19 +152,30 @@ export function GitHubAppRegistration({
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     const name = String(fields.get("name") ?? "").trim();
-    const input: GitHubAppRegistrationInput =
-      account === "personal"
-        ? { name, account, previews }
-        : {
-            name,
-            account,
-            previews,
-            organization: String(fields.get("organization") ?? "").trim(),
-          };
+    const consoleOrigin = githubRegistrationConsoleOrigin(
+      String(fields.get("consoleOrigin") ?? ""),
+    );
+    setConsoleURL(undefined);
     if (!name) {
       setError("Enter a GitHub App name.");
       return;
     }
+    if (!consoleOrigin) {
+      setError(
+        "Enter a private HTTP or HTTPS Console address with no path or query.",
+      );
+      return;
+    }
+    const input: GitHubAppRegistrationInput =
+      account === "personal"
+        ? { name, account, previews, consoleOrigin }
+        : {
+            name,
+            account,
+            previews,
+            consoleOrigin,
+            organization: String(fields.get("organization") ?? "").trim(),
+          };
     void run(
       "begin",
       (signal) => gateway.begin(scope, input, signal),
@@ -167,7 +188,7 @@ export function GitHubAppRegistration({
           scope,
           launch.id,
         );
-        if (!browserURL) {
+        if (!browserURL || consoleOrigin !== window.location.origin) {
           setError(
             "The Controller returned an invalid browser link for GitHub setup.",
           );
@@ -175,6 +196,7 @@ export function GitHubAppRegistration({
         }
         window.location.assign(browserURL.href);
       },
+      consoleOrigin,
     );
   }
 
@@ -251,6 +273,33 @@ export function GitHubAppRegistration({
                   maxLength={34}
                   required
                 />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor={`${field}-console-origin`}>
+                  Console address
+                </Label>
+                <Input
+                  id={`${field}-console-origin`}
+                  name="consoleOrigin"
+                  type="url"
+                  defaultValue={window.location.origin}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={256}
+                  aria-describedby={`${field}-console-origin-help`}
+                  onChange={() => {
+                    setError("");
+                    setConsoleURL(undefined);
+                  }}
+                  required
+                />
+                <p
+                  id={`${field}-console-origin-help`}
+                  className="text-xs text-muted-foreground"
+                >
+                  GitHub returns to this private address after approval. Include
+                  the port if needed.
+                </p>
               </div>
               <fieldset className="space-y-2">
                 <legend className="text-sm font-medium">GitHub owner</legend>

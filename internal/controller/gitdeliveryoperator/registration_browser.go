@@ -68,7 +68,7 @@ type registrationBrowserReturn struct {
 	browserHash [sha256.Size]byte
 }
 
-func readRegistrationBrowserReturn(request *http.Request) (registrationBrowserReturn, error) {
+func readRegistrationBrowserReturn(request *http.Request, origin string) (registrationBrowserReturn, error) {
 	invalid := errs.New(
 		errs.KindValidationFailed,
 		"GitHub registration return is invalid or missing its browser challenge",
@@ -92,8 +92,13 @@ func readRegistrationBrowserReturn(request *http.Request) (registrationBrowserRe
 	}
 	return registrationBrowserReturn{
 		code: code, stateHash: sha256.Sum256([]byte(state)),
-		browserHash: sha256.Sum256([]byte(cookies[0].Value)),
+		browserHash: registrationBrowserProof(origin, cookies[0].Value),
 	}, nil
+}
+
+// Bind the host-only cookie proof to the exact origin, including its port.
+func registrationBrowserProof(origin, cookie string) [sha256.Size]byte {
+	return sha256.Sum256([]byte(origin + "\x00" + cookie))
 }
 
 func validRegistrationChallenge(value string) bool {

@@ -100,8 +100,12 @@ func NewRuntime(ctx context.Context, dependencies RuntimeDependencies) (*Runtime
 		return nil, err
 	}
 	runtime.Operator = operator
-	if origin := dependencies.Config.GitHubAppRegistrationOrigin; origin != "" {
-		runtime.Registration, err = gitdeliveryoperator.NewRegistrationOperator(operator, dependencies.Cipher, origin)
+	origin := dependencies.Config.GitHubAppRegistrationOrigin
+	additionalOrigins := dependencies.Config.GitHubAppRegistrationAdditionalOrigins
+	if origin != "" || len(additionalOrigins) > 0 {
+		runtime.Registration, err = gitdeliveryoperator.NewRegistrationOperator(
+			operator, dependencies.Cipher, origin, additionalOrigins...,
+		)
 		if err != nil {
 			return nil, err
 		}

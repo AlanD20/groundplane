@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	requestidempotency "github.com/AlanD20/groundplane/internal/controller/idempotency"
@@ -15,39 +16,63 @@ import (
 )
 
 type RegistrationOperator struct {
-	delivery *Operator
-	cipher   githubconnection.Cipher
-	origin   string
+	delivery     *Operator
+	cipher       githubconnection.Cipher
+	origins      []string
+	originByHost map[string]string
 }
+
+const maximumRegistrationOrigins = 8
 
 func NewRegistrationOperator(
 	delivery *Operator,
 	cipher githubconnection.Cipher,
-	origin string,
+	primary string,
+	additional ...string,
 ) (*RegistrationOperator, error) {
 	if delivery == nil || cipher == nil {
 		return nil, errs.New(errs.KindInternal, "GitHub App registration dependencies are incomplete")
 	}
-	configuredOrigin, err := githubapp.RegistrationOrigin(origin)
-	if err != nil {
-		return nil, err
+	if len(additional) >= maximumRegistrationOrigins {
+		return nil, errs.New(errs.KindValidationFailed, "Configure at most eight private Console origins")
 	}
-	return &RegistrationOperator{delivery: delivery, cipher: cipher, origin: configuredOrigin}, nil
+	operator := &RegistrationOperator{
+		delivery: delivery, cipher: cipher,
+		origins: make([]string, 0, len(additional)+1), originByHost: make(map[string]string, len(additional)+1),
+	}
+	for _, configured := range slices.Concat([]string{primary}, additional) {
+		origin, err := githubapp.RegistrationOrigin(configured)
+		if err != nil {
+			return nil, err
+		}
+		// RegistrationOrigin returns an HTTP(S) scheme followed by a canonical authority.
+		endpoint, err := url.Parse(origin)
+		if err != nil || endpoint.Host == "" {
+			return nil, errs.New(errs.KindValidationFailed, "Private Console origin is invalid")
+		}
+		if operator.originByHost[endpoint.Host] != "" {
+			return nil, errs.New(errs.KindValidationFailed, "Private Console origins must use distinct hosts and ports")
+		}
+		operator.origins = append(operator.origins, origin)
+		operator.originByHost[endpoint.Host] = origin
+	}
+	return operator, nil
 }
 
 // AllowsBrowserRequest matches the explicitly configured browser origin even
 // when a private HTTPS frontend sends plain HTTP to the Controller. The
 // frontend must preserve Host. Forwarded headers carry no authority.
 func (operator *RegistrationOperator) AllowsBrowserRequest(origin, host, fetchSite string) bool {
-	if fetchSite != "" && fetchSite != "same-origin" || origin != "" && origin != operator.origin {
-		return false
-	}
-	configured, err := url.Parse(operator.origin)
-	return err == nil && host == configured.Host
+	configured := operator.originByHost[host]
+	return configured != "" && (origin == "" || origin == configured) && (fetchSite == "" || fetchSite == "same-origin")
 }
 
-func (operator *RegistrationOperator) BrowserOrigin() string {
-	return operator.origin
+func (operator *RegistrationOperator) BrowserOrigins() []string {
+	return slices.Clone(operator.origins)
+}
+
+func (operator *RegistrationOperator) configuredOrigin(origin string) bool {
+	return origin != "" && slices.Contains(operator.origins, origin)
 }
 
 func publicRegistration(record githubconnection.Registration) api.GitHubAppRegistration {

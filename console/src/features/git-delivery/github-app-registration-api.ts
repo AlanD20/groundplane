@@ -124,16 +124,26 @@ export function createGitHubAppRegistrationGateway(
 ): GitHubAppRegistrationGateway {
   return {
     async begin(scope, input, signal) {
+      const { consoleOrigin, ...registrationInput } = input;
       const body: Schemas["GitHubAppRegistrationBeginRequest"] = {
         scope,
-        ...input,
+        ...registrationInput,
       };
-      const response = await write("begin", JSON.stringify(body), (key) =>
-        controllerRequest<Schemas["GitHubAppRegistrationLaunch"]>(
-          registrations,
-          201,
-          { method: "POST", body, signal, idempotencyKey: key },
-        ),
+      const response = await write(
+        "begin",
+        JSON.stringify([body, consoleOrigin]),
+        (key) =>
+          controllerRequest<Schemas["GitHubAppRegistrationLaunch"]>(
+            registrations,
+            201,
+            {
+              method: "POST",
+              body,
+              signal,
+              idempotencyKey: key,
+              consoleOrigin,
+            },
+          ),
       );
       const { registration, browser_url: browserURL } = response;
       if (!isGitHubRegistrationID(registration.id) || !browserURL)

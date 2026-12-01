@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   canConnectGitHubInstallation,
-  configuredConsoleURL,
   githubInstallationURL,
+  githubRegistrationConsoleOrigin,
   githubRegistrationContinuation,
   githubRegistrationLaunchURL,
+  githubRegistrationOriginRecovery,
 } from "../features/git-delivery/github-app-registration-gateway.ts";
 
 const scope = { kind: "project", id: "project-1" };
@@ -13,20 +14,59 @@ const id = "ghr_01M8NX4QWR6HN8A45Y0RK8JKGV";
 const origin = "https://100.70.0.1:7443";
 const token = "A".repeat(43);
 
-test("wrong-origin recovery keeps the workspace but drops callback state", () => {
+test("the address field accepts private origins and rejects unsafe URL forms", () => {
+  for (const [entered, expected] of [
+    [" https://localhost:7443/ ", "https://localhost:7443"],
+    ["http://127.0.0.1:80", "http://127.0.0.1"],
+    ["http://172.30.246.4:8080", "http://172.30.246.4:8080"],
+    [origin, origin],
+  ]) {
+    assert.equal(githubRegistrationConsoleOrigin(entered), expected);
+  }
+  for (const entered of [
+    "https://localhost:7443/workspace",
+    "https://localhost:7443/?view=integrations",
+    "https://localhost:7443/#callback",
+    "https://user:password@localhost",
+    "https://example.com",
+    "https://100.128.0.1",
+    "https://172.32.0.1",
+    "http://127.1",
+    "http://127.000.0.1",
+    "http://127.0.0.256",
+    "http://localhost:65536",
+    "http://localhost:0",
+    "javascript:alert(1)",
+  ]) {
+    assert.equal(githubRegistrationConsoleOrigin(entered), undefined);
+  }
+});
+
+test("only a Controller-approved alternate keeps the workspace and drops callback state", () => {
   const current = new URL(
-    "http://172.30.246.4:8080/t/demo/site/staging?view=integrations&githubRegistration=temporary#unused",
+    "http://172.30.246.4:8080/t/demo/site/staging?view=integrations&githubRegistration=temporary&code=temporary&state=temporary#unused",
   );
+  const primary = "https://localhost:7443";
+  const recover = (requested, approved = `${primary}, ${origin}`) =>
+    githubRegistrationOriginRecovery(requested, current, approved);
+  const requested = recover(origin);
+  assert.equal(requested.approved, true);
   assert.equal(
-    configuredConsoleURL(origin, current)?.href,
+    requested.destination?.href,
     origin + "/t/demo/site/staging?view=integrations",
   );
-  assert.equal(configuredConsoleURL(current.origin, current), undefined);
+  const rejected = recover("https://127.0.0.1:65535");
+  assert.equal(rejected.approved, false);
   assert.equal(
-    configuredConsoleURL("https://user@example.com", current),
-    undefined,
+    rejected.destination?.href,
+    primary + "/t/demo/site/staging?view=integrations",
   );
-  assert.equal(configuredConsoleURL("javascript:alert(1)", current), undefined);
+  assert.deepEqual(recover(current.origin, current.origin), { approved: true });
+  assert.deepEqual(recover(origin, ""), { approved: false });
+  assert.deepEqual(
+    recover(origin, "https://example.com, https://user@localhost"),
+    { approved: false },
+  );
 });
 
 test("launch navigation preserves the fragment and exact same-origin registration", () => {

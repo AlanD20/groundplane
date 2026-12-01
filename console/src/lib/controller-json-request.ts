@@ -16,16 +16,20 @@ export async function controllerRequest<Response>(
     idempotencyKey?: string;
     ifMatch?: string;
     readOnlyPost?: boolean;
+    consoleOrigin?: string;
     onResponseHeaders?: (headers: Headers) => void;
   } = {},
 ): Promise<Response> {
   const method = init.method ?? "GET";
-  const mutating = method !== "GET" && !(method === "POST" && init.readOnlyPost);
+  const mutating =
+    method !== "GET" && !(method === "POST" && init.readOnlyPost);
   const headers = new Headers({ Accept: "application/json" });
   if (init.body !== undefined) headers.set("Content-Type", "application/json");
   if (mutating)
     headers.set("Idempotency-Key", init.idempotencyKey ?? newULID());
   if (init.ifMatch) headers.set("If-Match", init.ifMatch);
+  if (init.consoleOrigin)
+    headers.set("X-GP-Console-Origin", init.consoleOrigin);
   const requestBody =
     init.body === undefined ? undefined : JSON.stringify(init.body);
   let response: globalThis.Response;
@@ -35,6 +39,7 @@ export async function controllerRequest<Response>(
       headers,
       body: requestBody,
       signal: init.signal,
+      redirect: init.consoleOrigin ? "error" : undefined,
     });
   } catch (error) {
     const detail =

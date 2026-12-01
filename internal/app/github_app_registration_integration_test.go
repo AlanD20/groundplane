@@ -38,6 +38,8 @@ func TestGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T) {
 
 func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrigin, browserOrigin string) {
 	t.Helper()
+	const alternate = "http://127.0.0.3:9877"
+	const primaryKey = "qa-registration-private-begin"
 	// The transport to the Controller is HTTP, with the original Host. The
 	// value of Origin is the browser's canonical view of the frontend.
 	backendOrigin := "http://" + strings.TrimPrefix(strings.TrimPrefix(browserOrigin, "https://"), "http://")
@@ -64,7 +66,7 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 	if err != nil {
 		t.Fatal(err)
 	}
-	registration, err := gitdeliveryoperator.NewRegistrationOperator(delivery, cipher, configuredOrigin)
+	registration, err := gitdeliveryoperator.NewRegistrationOperator(delivery, cipher, configuredOrigin, alternate)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +79,7 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 	if err != nil {
 		t.Fatal(err)
 	}
-	beginRequest := func(requestHost, requestOrigin, fetchSite string) *httptest.ResponseRecorder {
+	beginRequestAt := func(requestHost, requestOrigin, fetchSite, requested, key string) *httptest.ResponseRecorder {
 		t.Helper()
 		request := httptest.NewRequest(
 			http.MethodPost,
@@ -95,11 +97,17 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 		if fetchSite != "" {
 			request.Header.Set("Sec-Fetch-Site", fetchSite)
 		}
+		if requested != "" {
+			request.Header.Set("X-GP-Console-Origin", requested)
+		}
 		request.Header.Set("Content-Type", "application/json")
-		request.Header.Set("Idempotency-Key", "qa-registration-private-begin")
+		request.Header.Set("Idempotency-Key", key)
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, request)
 		return response
+	}
+	beginRequest := func(requestHost, requestOrigin, fetchSite string) *httptest.ResponseRecorder {
+		return beginRequestAt(requestHost, requestOrigin, fetchSite, "", primaryKey)
 	}
 	for _, invalid := range []struct{ name, host, origin, fetchSite string }{
 		{name: "wrong Host even with forwarded headers", host: "127.0.0.2", origin: browserOrigin, fetchSite: "same-origin"},
@@ -113,10 +121,17 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 		}
 		expected := ""
 		if invalid.fetchSite == "same-origin" {
-			expected = browserOrigin
+			expected = browserOrigin + "," + alternate
 		}
-		if got := response.Header().Get("X-GP-Console-Origin"); got != expected {
+		if got := response.Header().Get("X-GP-Console-Origins"); got != expected {
 			t.Fatalf("%s returned Console origin %q, want %q", invalid.name, got, expected)
+		}
+	}
+	for _, selection := range []string{alternate, "http://127.0.0.9:8080"} {
+		response := beginRequestAt("", browserOrigin, "same-origin", selection, primaryKey)
+		if response.Code != http.StatusForbidden ||
+			response.Header().Get("X-GP-Console-Origins") != browserOrigin+","+alternate {
+			t.Fatalf("switching to %q did not require a separate navigation: %d", selection, response.Code)
 		}
 	}
 	begin := func(requestOrigin, fetchSite string) api.GitHubAppRegistrationLaunch {
@@ -133,6 +148,18 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 	if replay := begin("", ""); accepted.BrowserURL == "" || replay != accepted {
 		t.Fatal("native CLI Begin replay did not restore the same private approval link")
 	}
+	alternateHost := strings.TrimPrefix(alternate, "http://")
+	otherKey := "qa-registration-alternate-begin"
+	other := beginRequestAt(alternateHost, alternate, "same-origin", alternate, otherKey)
+	var alternateLaunch api.GitHubAppRegistrationLaunch
+	if other.Code != http.StatusCreated || json.Unmarshal(other.Body.Bytes(), &alternateLaunch) != nil ||
+		!strings.HasPrefix(alternateLaunch.BrowserURL, alternate+"/") {
+		t.Fatal("an approved alternate Console did not receive an origin-bound browser launch")
+	}
+	reused := beginRequestAt(alternateHost, alternate, "same-origin", alternate, primaryKey)
+	if reused.Code != http.StatusBadRequest || !strings.Contains(reused.Body.String(), "idempotency.mismatch") {
+		t.Fatalf("cross-origin registration replay returned %d, want idempotency mismatch", reused.Code)
+	}
 	launch, err := url.Parse(accepted.BrowserURL)
 	if err != nil || !strings.HasPrefix(accepted.BrowserURL, browserOrigin+"/") ||
 		launch.Fragment == "" || launch.Path != "/github/app-registration/launch" {
@@ -141,6 +168,11 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 	token := launch.Fragment
 	launch.Fragment = ""
 	launch.Scheme = "http"
+	wrongLaunch := httptest.NewRecorder()
+	handler.ServeHTTP(wrongLaunch, httptest.NewRequest(http.MethodGet, alternate+launch.RequestURI(), nil))
+	if wrongLaunch.Code != http.StatusNotFound {
+		t.Fatal("an approved alternate Console could open the primary Console’s browser launch")
+	}
 	get := httptest.NewRecorder()
 	handler.ServeHTTP(get, httptest.NewRequest(http.MethodGet, launch.String(), nil))
 	if get.Code != http.StatusOK || get.Header().Get("Referrer-Policy") != "same-origin" ||
@@ -210,7 +242,8 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 	}
 	attempt := ids.New(ids.KindOperation)
 	proof := githubconnection.RegistrationProof{
-		State: sha256.Sum256([]byte(state[1])), Browser: sha256.Sum256([]byte(cookies[0].Value)),
+		State:   sha256.Sum256([]byte(state[1])),
+		Browser: sha256.Sum256([]byte(browserOrigin + "\x00" + cookies[0].Value)),
 	}
 	claimed, err := repository.ClaimRegistrationExchange(
 		t.Context(),
@@ -238,7 +271,7 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 	if err != nil {
 		t.Fatal(err)
 	}
-	restarted, err := gitdeliveryoperator.NewRegistrationOperator(delivery, cipher, configuredOrigin)
+	restarted, err := gitdeliveryoperator.NewRegistrationOperator(delivery, cipher, configuredOrigin, alternate)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,9 +280,9 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 	http.DefaultTransport = rejectRegistrationExchange{t}
 	t.Cleanup(func() { http.DefaultTransport = originalTransport })
 
-	replayReturn := func(browserCookie *http.Cookie) *httptest.ResponseRecorder {
+	replayReturn := func(transportOrigin string, browserCookie *http.Cookie) *httptest.ResponseRecorder {
 		query := url.Values{"state": {state[1]}, "code": {"fixture-spent-code"}}
-		request := httptest.NewRequest(http.MethodGet, backendOrigin+callback+"?"+query.Encode(), nil)
+		request := httptest.NewRequest(http.MethodGet, transportOrigin+callback+"?"+query.Encode(), nil)
 		request.Header.Set("Sec-Fetch-Site", "cross-site")
 		request.AddCookie(browserCookie)
 		response := httptest.NewRecorder()
@@ -258,10 +291,13 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 	}
 	wrongCookie := *cookies[0]
 	wrongCookie.Value = strings.Repeat("A", 43)
-	if foreign := replayReturn(&wrongCookie); foreign.Header().Get("Location") != callback {
+	if foreign := replayReturn(backendOrigin, &wrongCookie); foreign.Header().Get("Location") != callback {
 		t.Fatal("incorrect browser proof exposed the registration continuation")
 	}
-	resumed := replayReturn(cookies[0])
+	if foreign := replayReturn(alternate, cookies[0]); foreign.Header().Get("Location") != callback {
+		t.Fatal("another approved Console exposed the registration continuation")
+	}
+	resumed := replayReturn(backendOrigin, cookies[0])
 	destination, err := url.Parse(resumed.Header().Get("Location"))
 	if err != nil || resumed.Code != http.StatusSeeOther || destination.Path != "/t/volume-check/volume-check/qa" ||
 		destination.Query().
