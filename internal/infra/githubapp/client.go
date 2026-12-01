@@ -1,4 +1,4 @@
-// Package githubapp reads GitHub App and Actions resources for one pinned repository.
+// Package githubapp integrates with GitHub Apps and reads Actions resources for a pinned repository.
 package githubapp
 
 import (
@@ -51,13 +51,17 @@ func New(appID int64, privateKeyPEM []byte) (*Client, error) {
 	return &Client{
 		appID: strconv.FormatInt(appID, 10),
 		key:   key,
-		http: &http.Client{
-			Timeout: requestTimeout,
-			CheckRedirect: func(*http.Request, []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
-		},
+		http:  newHTTPClient(),
 	}, nil
+}
+
+func newHTTPClient() *http.Client {
+	return &http.Client{
+		Timeout: requestTimeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 }
 
 // NewWithInstallationCache shares only scoped installation access. The App's
@@ -85,7 +89,9 @@ func (client *Client) request(
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+credential)
+	if credential != "" {
+		req.Header.Set("Authorization", "Bearer "+credential)
+	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", apiVersion)
 	if body != nil {
@@ -152,10 +158,10 @@ func (client *Client) forget(credential string) {
 
 func decodeBoundedJSON(reader io.Reader, limit int64, target any) error {
 	body, err := io.ReadAll(io.LimitReader(reader, limit+1))
+	defer clear(body)
 	if err != nil || int64(len(body)) > limit {
 		return errs.New(errs.KindRequestUnavailable, "GitHub response is unreadable or oversized")
 	}
-	defer clear(body)
 	if json.Unmarshal(body, target) != nil {
 		return errs.New(errs.KindStateConflict, "GitHub returned invalid deployment metadata")
 	}

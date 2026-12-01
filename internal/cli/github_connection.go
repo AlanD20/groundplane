@@ -15,6 +15,7 @@ func newGitHubConnectionCmd() *cobra.Command {
 		StringVar(&scopeKind, "scope", "", "tenant, project, or environment (defaults to the most specific configured scope)")
 	command.AddCommand(
 		newGitHubConnectionAddCmd(&scopeKind),
+		newGitHubAppRegistrationCmd(&scopeKind),
 		newGitHubConnectionListCmd(&scopeKind),
 		newGitHubConnectionShowCmd(&scopeKind),
 		newGitHubConnectionRevokeCmd(&scopeKind),

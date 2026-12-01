@@ -49,10 +49,11 @@ type LogConfig struct {
 // hold (this file + the controller age key) are exported with the DR
 // bundle. See mvp.md, "Everything is etcd (locked)".
 type ControllerConfig struct {
-	EnvironmentPool         string `yaml:"environment_pool"`
-	SystemPool              string `yaml:"system_pool"`
-	ReleaseExecutionTimeout string `yaml:"release_execution_timeout"`
-	Etcd                    struct {
+	GitHubAppRegistrationOrigin string `yaml:"-"`
+	EnvironmentPool             string `yaml:"environment_pool"`
+	SystemPool                  string `yaml:"system_pool"`
+	ReleaseExecutionTimeout     string `yaml:"release_execution_timeout"`
+	Etcd                        struct {
 		KeyPrefix string `yaml:"key_prefix"`
 	} `yaml:"etcd"`
 	Listen struct {
@@ -494,6 +495,9 @@ func LoadControllerDocument(
 		return ControllerConfig{}, nil, err
 	}
 	if err := cfg.loadSoftwarePreparationCompanion(ctx, path); err != nil {
+		return ControllerConfig{}, nil, err
+	}
+	if err := cfg.loadGitHubAppRegistrationCompanion(ctx, path); err != nil {
 		return ControllerConfig{}, nil, err
 	}
 	return cfg, content, nil

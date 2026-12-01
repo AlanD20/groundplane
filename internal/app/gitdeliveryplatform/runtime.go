@@ -13,6 +13,7 @@ import (
 	commandrunner "github.com/AlanD20/groundplane/internal/common/runner"
 	"github.com/AlanD20/groundplane/internal/controller/acceptedaction"
 	"github.com/AlanD20/groundplane/internal/controller/gitdelivery"
+	"github.com/AlanD20/groundplane/internal/controller/gitdeliveryoperator"
 	"github.com/AlanD20/groundplane/internal/controller/gitpreview"
 	"github.com/AlanD20/groundplane/internal/controller/gitreleasebridge"
 	"github.com/AlanD20/groundplane/internal/controller/handlers"
@@ -29,6 +30,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/runnerscoped"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/errs"
+	"golang.org/x/sync/errgroup"
 )
 
 type RuntimeDependencies struct {
@@ -50,6 +52,7 @@ type RuntimeDependencies struct {
 
 type Runtime struct {
 	Operator            *Operator
+	Registration        handlers.GitHubAppRegistrationOperator
 	bridge              *gitreleasebridge.Service
 	groupHTTP           handlers.GitGroupRunOperator
 	previewHTTP         *previewHTTP
@@ -97,6 +100,12 @@ func NewRuntime(ctx context.Context, dependencies RuntimeDependencies) (*Runtime
 		return nil, err
 	}
 	runtime.Operator = operator
+	if origin := dependencies.Config.GitHubAppRegistrationOrigin; origin != "" {
+		runtime.Registration, err = gitdeliveryoperator.NewRegistrationOperator(operator, dependencies.Cipher, origin)
+		if err != nil {
+			return nil, err
+		}
+	}
 	runtime.bridge = bridge
 	operator.ConfigureGitGroupMutationAdmission(dependencies.Admission)
 	if err := runtime.configureGitGroupHTTP(dependencies.Store, queue); err != nil {
@@ -201,7 +210,10 @@ func (runtime *Runtime) Run(ctx context.Context) error {
 		return nil
 	case <-runtime.start:
 	}
-	err := runtime.runDeliveryWorkers(ctx)
+	group, workers := errgroup.WithContext(ctx)
+	group.Go(func() error { return runtime.runDeliveryWorkers(workers) })
+	group.Go(func() error { return runtime.Operator.RunRegistrationExpiry(workers, runtime.logger) })
+	err := group.Wait()
 	if errors.Is(err, ctx.Err()) {
 		return nil
 	}

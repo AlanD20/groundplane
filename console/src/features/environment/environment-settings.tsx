@@ -34,7 +34,7 @@ import type { Environment } from "@/lib/types";
 import { TaskLink } from "@/components/common/task-link";
 import { useBackupRefresh } from "@/features/backup/use-backup-refresh";
 import { TaskAlertSettings } from "@/features/task-alerts/task-alert-settings";
-import { GitHubConnectionsRuntime } from "@/features/git-delivery/github-connections-runtime";
+import { GitHubConnectionSettings } from "@/features/git-delivery/github-connection-settings";
 import { TaskRunAfterSelector } from "@/features/task/task-run-after-selector";
 
 // ---- Shared-infra facts ----
@@ -78,7 +78,7 @@ export function SettingsCard({ env }: { env: Environment }) {
 
   return (
     <>
-      <GitHubConnectionsRuntime
+      <GitHubConnectionSettings
         scope={{ kind: "environment", id: env.id }}
         scopeName={env.name}
         ancestorScopes={[

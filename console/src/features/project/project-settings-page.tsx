@@ -4,7 +4,7 @@ import { SettingsDraft } from "@/components/common/settings-draft";
 
 import { useState } from "react";
 import { useDraftField } from "@/lib/use-draft-field";
-import { GitHubConnectionsRuntime } from "@/features/git-delivery/github-connections-runtime";
+import { GitHubConnectionSettings } from "@/features/git-delivery/github-connection-settings";
 import { useNavigate } from "react-router-dom";
 import {
   Boxes,
@@ -246,7 +246,7 @@ export default function ProjectSettingsPage() {
         </CardContent>
       </Card>
 
-      <GitHubConnectionsRuntime
+      <GitHubConnectionSettings
         scope={{ kind: "project", id: project.id }}
         scopeName={project.name}
         ancestorScopes={[{ kind: "tenant", id: tenant.id }]}

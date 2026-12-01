@@ -31,7 +31,8 @@ type canonicalMutationBody struct {
 
 type mutationBodyInput interface {
 	api.GitHubConnectionCreateRequest | api.GitHubConnectionCredentialsWrite |
-		api.GitDeploymentBindingWrite | api.GitDeploymentStartRequest | *gitselector.Selector
+		api.GitDeploymentBindingWrite | api.GitDeploymentStartRequest | api.GitHubAppRegistrationBeginRequest |
+		api.GitHubAppRegistrationConnectRequest | *gitselector.Selector
 }
 
 func encodeMutationBody[T mutationBodyInput](input T) canonicalMutationBody {

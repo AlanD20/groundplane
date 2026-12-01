@@ -22,7 +22,7 @@ import { Label } from "@/components/ui/label";
 import { MetaPill } from "@/components/common/meta-pill";
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 import { EmptyState } from "@/components/common/empty-state";
-import { GitHubConnectionsRuntime } from "@/features/git-delivery/github-connections-runtime";
+import { GitHubConnectionSettings } from "@/features/git-delivery/github-connection-settings";
 import { useStore } from "@/lib/store";
 
 export default function TenantSettingsPage() {
@@ -215,7 +215,7 @@ export default function TenantSettingsPage() {
         </CardContent>
       </Card>
 
-      <GitHubConnectionsRuntime
+      <GitHubConnectionSettings
         scope={{ kind: "tenant", id: tenant.id }}
         scopeName={tenant.name}
       />

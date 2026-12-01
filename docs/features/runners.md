@@ -163,6 +163,37 @@ separate ports on the private internal address. The scoped registry requires
 its TLS certificate and key in `/etc/groundplane/scoped-runner-registry`,
 with the listener IPv4 address in the certificate's subject alternative name.
 
+#### Create a GitHub App from Groundplane
+
+Add `console_origin` to the local
+`<controller-config>.github-app-registration.yaml` companion, then restart the
+Controller. Use the exact private Console origin your browser opens, including
+its port when applicable. The origin can use localhost or a private or
+Tailscale IPv4 address. Keep the Console and callback on that private origin.
+
+1. Open **GitHub connections** in Tenant, Project, or Environment settings and
+   select **Create GitHub App**. Choose the App name, personal or organization
+   ownership, and whether it needs pull request access for previews.
+2. Review the permissions and approve registration on GitHub. When Groundplane
+   resumes setup, choose **Install on GitHub** and grant access to the specific
+   repositories you intend to deploy.
+3. Return to Groundplane, check installations, and connect the matching
+   installation. Groundplane verifies its owner, permissions, and repository
+   access, then encrypts the App key at the selected Groundplane scope.
+
+If the browser loses the return response, reload the callback in the same
+browser before setup expires. Groundplane resumes the saved registration
+without exchanging the GitHub code again. If the exchange outcome is unknown,
+check GitHub for the App. Use **Connect GitHub App** with a new key if GitHub
+already created it.
+
+`groundplane github-connection registration begin` issues the same private
+approval link. Continue in a browser, then use the `show`, `installations`,
+and `connect` subcommands for the same registration and scope. Use **Connect
+GitHub App** to import an existing installation. Cancelling setup removes
+pending material in Groundplane. GitHub Apps and installations are managed on
+GitHub.
+
 Register the Runner once at Tenant, Project or Environment scope. With the
 scoped registry configured, new Runners use Groundplane DNS and public IPv4
 HTTPS until verification. To grant scoped Groundplane API and registry access,

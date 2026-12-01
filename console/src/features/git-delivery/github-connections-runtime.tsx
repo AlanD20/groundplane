@@ -28,6 +28,8 @@ import {
   type ConnectionWrite,
   type Scope,
 } from "./api-runtime";
+import { GitHubAppRegistration } from "./github-app-registration";
+import type { GitHubAppRegistrationEntry } from "./github-app-registration-gateway";
 import { useGitDeliveryReplay } from "./replay-runtime";
 import { RepositoryDefaultsRuntime } from "./repository-defaults-runtime";
 
@@ -35,6 +37,7 @@ type Props = {
   scope: Scope;
   scopeName: string;
   ancestorScopes?: readonly Scope[];
+  registration?: GitHubAppRegistrationEntry;
 };
 
 const noScopes: readonly Scope[] = [];
@@ -74,6 +77,7 @@ function ScopedGitHubConnections({
   scope,
   scopeName,
   ancestorScopes = noScopes,
+  registration,
 }: Props) {
   const { kind, id } = scope;
   const [items, setItems] = useState<Connection[]>();
@@ -81,9 +85,14 @@ function ScopedGitHubConnections({
   const [refreshing, setRefreshing] = useState(false);
   const [action, setAction] = useState<Action>();
   const [busy, setBusy] = useState(false);
+  const [registrationBusy, setRegistrationBusy] = useState(false);
+  const [registrationOpen, setRegistrationOpen] = useState<boolean>();
   const [notice, setNotice] = useState("");
   const request = useRef<AbortController | null>(null);
   const replay = useGitDeliveryReplay();
+  const showRegistration = Boolean(
+    registration && (registrationOpen ?? registration.continuationId),
+  );
   const refresh = useCallback(async () => {
     request.current?.abort();
     const controller = new AbortController();
@@ -130,6 +139,11 @@ function ScopedGitHubConnections({
     );
   }
 
+  function closeRegistration() {
+    setRegistrationOpen(false);
+    registration?.onContinuationConsumed?.();
+  }
+
   return (
     <>
       <ResourcePanel
@@ -148,10 +162,13 @@ function ScopedGitHubConnections({
             <Button
               type="button"
               size="sm"
-              variant={action?.kind === "create" ? "secondary" : "default"}
+              variant={
+                action?.kind === "create" ? "secondary" : registration ? "outline" : "default"
+              }
               aria-expanded={action?.kind === "create"}
               disabled={
                 busy ||
+                Boolean(showRegistration) ||
                 Boolean(action && action.kind !== "create") ||
                 replay.pending("create")
               }
@@ -159,6 +176,21 @@ function ScopedGitHubConnections({
             >
               Connect GitHub App
             </Button>
+            {registration && (
+              <Button
+                type="button"
+                size="sm"
+                variant={showRegistration ? "secondary" : "default"}
+                aria-expanded={Boolean(showRegistration)}
+                disabled={Boolean(action) || busy || registrationBusy}
+                onClick={() => {
+                  setNotice("");
+                  setRegistrationOpen(!showRegistration);
+                }}
+              >
+                Create GitHub App
+              </Button>
+            )}
           </>
         }
       >
@@ -186,10 +218,24 @@ function ScopedGitHubConnections({
             onDone={finished}
           />
         )}
+        {registration && showRegistration && (
+          <GitHubAppRegistration
+            key={registration.continuationId ?? "new"}
+            {...registration}
+            scope={scope}
+            scopeName={scopeName}
+            onBusyChange={setRegistrationBusy}
+            onClose={closeRegistration}
+            onConnected={() => {
+              closeRegistration();
+              finished("GitHub App connected.");
+            }}
+          />
+        )}
         {!items && !readError && (
           <EmptyState embedded loading title="Loading GitHub connections…" />
         )}
-        {items?.length === 0 && !action && (
+        {items?.length === 0 && !action && !showRegistration && (
           <EmptyState embedded title="No GitHub App connections" />
         )}
         {items && items.length > 0 && (
@@ -226,6 +272,7 @@ function ScopedGitHubConnections({
                           )}
                           disabled={
                             busy ||
+                            Boolean(showRegistration) ||
                             Boolean(
                               action && (!isOpen || action.kind !== "rotate"),
                             ) ||
@@ -246,6 +293,7 @@ function ScopedGitHubConnections({
                           )}
                           disabled={
                             busy ||
+                            Boolean(showRegistration) ||
                             Boolean(
                               action && (!isOpen || action.kind !== "revoke"),
                             ) ||

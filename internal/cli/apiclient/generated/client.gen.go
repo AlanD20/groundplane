@@ -1111,6 +1111,123 @@ func (e GitGroupRunStatusPhase) Valid() bool {
 	}
 }
 
+// Defines values for GitHubAppInstallationChoiceAccountType.
+const (
+	GitHubAppInstallationChoiceAccountTypeOrganization GitHubAppInstallationChoiceAccountType = "Organization"
+	GitHubAppInstallationChoiceAccountTypeUser         GitHubAppInstallationChoiceAccountType = "User"
+)
+
+// Valid indicates whether the value is a known member of the GitHubAppInstallationChoiceAccountType enum.
+func (e GitHubAppInstallationChoiceAccountType) Valid() bool {
+	switch e {
+	case GitHubAppInstallationChoiceAccountTypeOrganization:
+		return true
+	case GitHubAppInstallationChoiceAccountTypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GitHubAppInstallationChoiceEligibility.
+const (
+	AllRepositories    GitHubAppInstallationChoiceEligibility = "all_repositories"
+	Eligible           GitHubAppInstallationChoiceEligibility = "eligible"
+	NoRepositories     GitHubAppInstallationChoiceEligibility = "no_repositories"
+	PermissionsChanged GitHubAppInstallationChoiceEligibility = "permissions_changed"
+	Suspended          GitHubAppInstallationChoiceEligibility = "suspended"
+	WrongAccount       GitHubAppInstallationChoiceEligibility = "wrong_account"
+)
+
+// Valid indicates whether the value is a known member of the GitHubAppInstallationChoiceEligibility enum.
+func (e GitHubAppInstallationChoiceEligibility) Valid() bool {
+	switch e {
+	case AllRepositories:
+		return true
+	case Eligible:
+		return true
+	case NoRepositories:
+		return true
+	case PermissionsChanged:
+		return true
+	case Suspended:
+		return true
+	case WrongAccount:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GitHubAppInstallationChoiceRepositorySelection.
+const (
+	GitHubAppInstallationChoiceRepositorySelectionAll      GitHubAppInstallationChoiceRepositorySelection = "all"
+	GitHubAppInstallationChoiceRepositorySelectionSelected GitHubAppInstallationChoiceRepositorySelection = "selected"
+)
+
+// Valid indicates whether the value is a known member of the GitHubAppInstallationChoiceRepositorySelection enum.
+func (e GitHubAppInstallationChoiceRepositorySelection) Valid() bool {
+	switch e {
+	case GitHubAppInstallationChoiceRepositorySelectionAll:
+		return true
+	case GitHubAppInstallationChoiceRepositorySelectionSelected:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GitHubAppRegistrationPhase.
+const (
+	GitHubAppRegistrationPhaseAwaitingGithub       GitHubAppRegistrationPhase = "awaiting_github"
+	GitHubAppRegistrationPhaseAwaitingInstallation GitHubAppRegistrationPhase = "awaiting_installation"
+	GitHubAppRegistrationPhaseCancelled            GitHubAppRegistrationPhase = "cancelled"
+	GitHubAppRegistrationPhaseConnected            GitHubAppRegistrationPhase = "connected"
+	GitHubAppRegistrationPhaseExchangeUnknown      GitHubAppRegistrationPhase = "exchange_unknown"
+	GitHubAppRegistrationPhaseExchanging           GitHubAppRegistrationPhase = "exchanging"
+	GitHubAppRegistrationPhaseExpired              GitHubAppRegistrationPhase = "expired"
+)
+
+// Valid indicates whether the value is a known member of the GitHubAppRegistrationPhase enum.
+func (e GitHubAppRegistrationPhase) Valid() bool {
+	switch e {
+	case GitHubAppRegistrationPhaseAwaitingGithub:
+		return true
+	case GitHubAppRegistrationPhaseAwaitingInstallation:
+		return true
+	case GitHubAppRegistrationPhaseCancelled:
+		return true
+	case GitHubAppRegistrationPhaseConnected:
+		return true
+	case GitHubAppRegistrationPhaseExchangeUnknown:
+		return true
+	case GitHubAppRegistrationPhaseExchanging:
+		return true
+	case GitHubAppRegistrationPhaseExpired:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GitHubAppRegistrationBeginRequestAccount.
+const (
+	GitHubAppRegistrationBeginRequestAccountOrganization GitHubAppRegistrationBeginRequestAccount = "organization"
+	GitHubAppRegistrationBeginRequestAccountPersonal     GitHubAppRegistrationBeginRequestAccount = "personal"
+)
+
+// Valid indicates whether the value is a known member of the GitHubAppRegistrationBeginRequestAccount enum.
+func (e GitHubAppRegistrationBeginRequestAccount) Valid() bool {
+	switch e {
+	case GitHubAppRegistrationBeginRequestAccountOrganization:
+		return true
+	case GitHubAppRegistrationBeginRequestAccountPersonal:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GitHubConnectionScopeKind.
 const (
 	GitHubConnectionScopeKindEnvironment GitHubConnectionScopeKind = "environment"
@@ -2671,6 +2788,90 @@ func (e ZoneRemovalImpactMode) Valid() bool {
 	case BackingCascade:
 		return true
 	case Ordinary:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GithubAppRegistrationCancelParamsScopeKind.
+const (
+	GithubAppRegistrationCancelParamsScopeKindEnvironment GithubAppRegistrationCancelParamsScopeKind = "environment"
+	GithubAppRegistrationCancelParamsScopeKindProject     GithubAppRegistrationCancelParamsScopeKind = "project"
+	GithubAppRegistrationCancelParamsScopeKindTenant      GithubAppRegistrationCancelParamsScopeKind = "tenant"
+)
+
+// Valid indicates whether the value is a known member of the GithubAppRegistrationCancelParamsScopeKind enum.
+func (e GithubAppRegistrationCancelParamsScopeKind) Valid() bool {
+	switch e {
+	case GithubAppRegistrationCancelParamsScopeKindEnvironment:
+		return true
+	case GithubAppRegistrationCancelParamsScopeKindProject:
+		return true
+	case GithubAppRegistrationCancelParamsScopeKindTenant:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GithubAppRegistrationShowParamsScopeKind.
+const (
+	GithubAppRegistrationShowParamsScopeKindEnvironment GithubAppRegistrationShowParamsScopeKind = "environment"
+	GithubAppRegistrationShowParamsScopeKindProject     GithubAppRegistrationShowParamsScopeKind = "project"
+	GithubAppRegistrationShowParamsScopeKindTenant      GithubAppRegistrationShowParamsScopeKind = "tenant"
+)
+
+// Valid indicates whether the value is a known member of the GithubAppRegistrationShowParamsScopeKind enum.
+func (e GithubAppRegistrationShowParamsScopeKind) Valid() bool {
+	switch e {
+	case GithubAppRegistrationShowParamsScopeKindEnvironment:
+		return true
+	case GithubAppRegistrationShowParamsScopeKindProject:
+		return true
+	case GithubAppRegistrationShowParamsScopeKindTenant:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GithubAppRegistrationConnectParamsScopeKind.
+const (
+	GithubAppRegistrationConnectParamsScopeKindEnvironment GithubAppRegistrationConnectParamsScopeKind = "environment"
+	GithubAppRegistrationConnectParamsScopeKindProject     GithubAppRegistrationConnectParamsScopeKind = "project"
+	GithubAppRegistrationConnectParamsScopeKindTenant      GithubAppRegistrationConnectParamsScopeKind = "tenant"
+)
+
+// Valid indicates whether the value is a known member of the GithubAppRegistrationConnectParamsScopeKind enum.
+func (e GithubAppRegistrationConnectParamsScopeKind) Valid() bool {
+	switch e {
+	case GithubAppRegistrationConnectParamsScopeKindEnvironment:
+		return true
+	case GithubAppRegistrationConnectParamsScopeKindProject:
+		return true
+	case GithubAppRegistrationConnectParamsScopeKindTenant:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GithubAppRegistrationInstallationsParamsScopeKind.
+const (
+	GithubAppRegistrationInstallationsParamsScopeKindEnvironment GithubAppRegistrationInstallationsParamsScopeKind = "environment"
+	GithubAppRegistrationInstallationsParamsScopeKindProject     GithubAppRegistrationInstallationsParamsScopeKind = "project"
+	GithubAppRegistrationInstallationsParamsScopeKindTenant      GithubAppRegistrationInstallationsParamsScopeKind = "tenant"
+)
+
+// Valid indicates whether the value is a known member of the GithubAppRegistrationInstallationsParamsScopeKind enum.
+func (e GithubAppRegistrationInstallationsParamsScopeKind) Valid() bool {
+	switch e {
+	case GithubAppRegistrationInstallationsParamsScopeKindEnvironment:
+		return true
+	case GithubAppRegistrationInstallationsParamsScopeKindProject:
+		return true
+	case GithubAppRegistrationInstallationsParamsScopeKindTenant:
 		return true
 	default:
 		return false
@@ -4781,6 +4982,89 @@ type GitGroupRunStop struct {
 type GitGroupSourceSelection struct {
 	Commit    *string `json:"commit,omitempty"`
 	ServiceId string  `json:"service_id"`
+}
+
+// GitHubAppInstallationChoice defines model for GitHubAppInstallationChoice.
+type GitHubAppInstallationChoice struct {
+	Account             string                                         `json:"account"`
+	AccountType         GitHubAppInstallationChoiceAccountType         `json:"account_type"`
+	Eligibility         GitHubAppInstallationChoiceEligibility         `json:"eligibility"`
+	HasMoreRepositories *bool                                          `json:"has_more_repositories,omitempty"`
+	Id                  int64                                          `json:"id"`
+	Repositories        *[]GitHubRepository                            `json:"repositories,omitempty"`
+	RepositorySelection GitHubAppInstallationChoiceRepositorySelection `json:"repository_selection"`
+}
+
+// GitHubAppInstallationChoiceAccountType defines model for GitHubAppInstallationChoice.AccountType.
+type GitHubAppInstallationChoiceAccountType string
+
+// GitHubAppInstallationChoiceEligibility defines model for GitHubAppInstallationChoice.Eligibility.
+type GitHubAppInstallationChoiceEligibility string
+
+// GitHubAppInstallationChoiceRepositorySelection defines model for GitHubAppInstallationChoice.RepositorySelection.
+type GitHubAppInstallationChoiceRepositorySelection string
+
+// GitHubAppRegistration defines model for GitHubAppRegistration.
+type GitHubAppRegistration struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/GitHubAppRegistration.json
+	Schema       *string                    `json:"$schema,omitempty"`
+	AppSlug      *string                    `json:"app_slug,omitempty"`
+	ConnectionId *string                    `json:"connection_id,omitempty"`
+	ExpiresAt    time.Time                  `json:"expires_at"`
+	Id           string                     `json:"id"`
+	InstallUrl   *string                    `json:"install_url,omitempty"`
+	Phase        GitHubAppRegistrationPhase `json:"phase"`
+	Scope        GitHubConnectionScope      `json:"scope"`
+}
+
+// GitHubAppRegistrationPhase defines model for GitHubAppRegistration.Phase.
+type GitHubAppRegistrationPhase string
+
+// GitHubAppRegistrationBeginRequest defines model for GitHubAppRegistrationBeginRequest.
+type GitHubAppRegistrationBeginRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/GitHubAppRegistrationBeginRequest.json
+	Schema       *string                                  `json:"$schema,omitempty"`
+	Account      GitHubAppRegistrationBeginRequestAccount `json:"account"`
+	Name         string                                   `json:"name"`
+	Organization *string                                  `json:"organization,omitempty"`
+	Previews     bool                                     `json:"previews"`
+	Scope        GitHubConnectionScope                    `json:"scope"`
+}
+
+// GitHubAppRegistrationBeginRequestAccount defines model for GitHubAppRegistrationBeginRequest.Account.
+type GitHubAppRegistrationBeginRequestAccount string
+
+// GitHubAppRegistrationConnectRequest defines model for GitHubAppRegistrationConnectRequest.
+type GitHubAppRegistrationConnectRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/GitHubAppRegistrationConnectRequest.json
+	Schema         *string `json:"$schema,omitempty"`
+	InstallationId int64   `json:"installation_id"`
+}
+
+// GitHubAppRegistrationInstallations defines model for GitHubAppRegistrationInstallations.
+type GitHubAppRegistrationInstallations struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/GitHubAppRegistrationInstallations.json
+	Schema        *string                        `json:"$schema,omitempty"`
+	Installations *[]GitHubAppInstallationChoice `json:"installations"`
+	NextCursor    *string                        `json:"next_cursor,omitempty"`
+}
+
+// GitHubAppRegistrationLaunch defines model for GitHubAppRegistrationLaunch.
+type GitHubAppRegistrationLaunch struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/GitHubAppRegistrationLaunch.json
+	Schema       *string               `json:"$schema,omitempty"`
+	BrowserUrl   *string               `json:"browser_url,omitempty"`
+	Registration GitHubAppRegistration `json:"registration"`
 }
 
 // GitHubConnection defines model for GitHubConnection.
@@ -8068,6 +8352,51 @@ type EtcdConfigApplyParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// GithubAppRegistrationBeginParams defines parameters for GithubAppRegistrationBegin.
+type GithubAppRegistrationBeginParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
+// GithubAppRegistrationCancelParams defines parameters for GithubAppRegistrationCancel.
+type GithubAppRegistrationCancelParams struct {
+	ScopeKind      GithubAppRegistrationCancelParamsScopeKind `form:"scope_kind" json:"scope_kind"`
+	ScopeId        string                                     `form:"scope_id" json:"scope_id"`
+	IdempotencyKey string                                     `json:"Idempotency-Key"`
+}
+
+// GithubAppRegistrationCancelParamsScopeKind defines parameters for GithubAppRegistrationCancel.
+type GithubAppRegistrationCancelParamsScopeKind string
+
+// GithubAppRegistrationShowParams defines parameters for GithubAppRegistrationShow.
+type GithubAppRegistrationShowParams struct {
+	ScopeKind GithubAppRegistrationShowParamsScopeKind `form:"scope_kind" json:"scope_kind"`
+	ScopeId   string                                   `form:"scope_id" json:"scope_id"`
+}
+
+// GithubAppRegistrationShowParamsScopeKind defines parameters for GithubAppRegistrationShow.
+type GithubAppRegistrationShowParamsScopeKind string
+
+// GithubAppRegistrationConnectParams defines parameters for GithubAppRegistrationConnect.
+type GithubAppRegistrationConnectParams struct {
+	ScopeKind      GithubAppRegistrationConnectParamsScopeKind `form:"scope_kind" json:"scope_kind"`
+	ScopeId        string                                      `form:"scope_id" json:"scope_id"`
+	IdempotencyKey string                                      `json:"Idempotency-Key"`
+}
+
+// GithubAppRegistrationConnectParamsScopeKind defines parameters for GithubAppRegistrationConnect.
+type GithubAppRegistrationConnectParamsScopeKind string
+
+// GithubAppRegistrationInstallationsParams defines parameters for GithubAppRegistrationInstallations.
+type GithubAppRegistrationInstallationsParams struct {
+	ScopeKind GithubAppRegistrationInstallationsParamsScopeKind `form:"scope_kind" json:"scope_kind"`
+	ScopeId   string                                            `form:"scope_id" json:"scope_id"`
+	Limit     *int64                                            `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor    *string                                           `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// GithubAppRegistrationInstallationsParamsScopeKind defines parameters for GithubAppRegistrationInstallations.
+type GithubAppRegistrationInstallationsParamsScopeKind string
+
 // GithubConnectionListParams defines parameters for GithubConnectionList.
 type GithubConnectionListParams struct {
 	ScopeKind GithubConnectionListParamsScopeKind `form:"scope_kind" json:"scope_kind"`
@@ -8926,6 +9255,12 @@ type EtcdConfigSetJSONRequestBody = EtcdConfigReplacement
 
 // EtcdConfigApplyJSONRequestBody defines body for EtcdConfigApply for application/json ContentType.
 type EtcdConfigApplyJSONRequestBody = EtcdConfigApplyRequest
+
+// GithubAppRegistrationBeginJSONRequestBody defines body for GithubAppRegistrationBegin for application/json ContentType.
+type GithubAppRegistrationBeginJSONRequestBody = GitHubAppRegistrationBeginRequest
+
+// GithubAppRegistrationConnectJSONRequestBody defines body for GithubAppRegistrationConnect for application/json ContentType.
+type GithubAppRegistrationConnectJSONRequestBody = GitHubAppRegistrationConnectRequest
 
 // GithubConnectionCreateJSONRequestBody defines body for GithubConnectionCreate for application/json ContentType.
 type GithubConnectionCreateJSONRequestBody = GitHubConnectionCreateRequest
@@ -11344,6 +11679,49 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /etcd/config/apply (the `EtcdConfigApply` operationId).
 	EtcdConfigApply(ctx context.Context, params *EtcdConfigApplyParams, body EtcdConfigApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GithubAppRegistrationBeginWithBody Begin GitHub App registration
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /github-app-registrations (the `GithubAppRegistrationBegin` operationId).
+	GithubAppRegistrationBeginWithBody(ctx context.Context, params *GithubAppRegistrationBeginParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GithubAppRegistrationBegin Begin GitHub App registration
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /github-app-registrations (the `GithubAppRegistrationBegin` operationId).
+	GithubAppRegistrationBegin(ctx context.Context, params *GithubAppRegistrationBeginParams, body GithubAppRegistrationBeginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GithubAppRegistrationCancel Cancel local GitHub App setup
+	//
+	// Corresponds with DELETE /github-app-registrations/{id} (the `GithubAppRegistrationCancel` operationId).
+	GithubAppRegistrationCancel(ctx context.Context, id string, params *GithubAppRegistrationCancelParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GithubAppRegistrationShow Show a GitHub App registration
+	//
+	// Corresponds with GET /github-app-registrations/{id} (the `GithubAppRegistrationShow` operationId).
+	GithubAppRegistrationShow(ctx context.Context, id string, params *GithubAppRegistrationShowParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GithubAppRegistrationConnectWithBody Connect a verified GitHub App installation
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /github-app-registrations/{id}/connect (the `GithubAppRegistrationConnect` operationId).
+	GithubAppRegistrationConnectWithBody(ctx context.Context, id string, params *GithubAppRegistrationConnectParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GithubAppRegistrationConnect Connect a verified GitHub App installation
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /github-app-registrations/{id}/connect (the `GithubAppRegistrationConnect` operationId).
+	GithubAppRegistrationConnect(ctx context.Context, id string, params *GithubAppRegistrationConnectParams, body GithubAppRegistrationConnectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GithubAppRegistrationInstallations Check GitHub App installations
+	//
+	// Corresponds with GET /github-app-registrations/{id}/installations (the `GithubAppRegistrationInstallations` operationId).
+	GithubAppRegistrationInstallations(ctx context.Context, id string, params *GithubAppRegistrationInstallationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GithubConnectionList List GitHub App connections in a scope
 	//
@@ -14734,6 +15112,119 @@ func (c *Client) EtcdConfigApplyWithBody(ctx context.Context, params *EtcdConfig
 // Corresponds with POST /etcd/config/apply (the `EtcdConfigApply` operationId).
 func (c *Client) EtcdConfigApply(ctx context.Context, params *EtcdConfigApplyParams, body EtcdConfigApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewEtcdConfigApplyRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GithubAppRegistrationBeginWithBody Begin GitHub App registration
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /github-app-registrations (the `GithubAppRegistrationBegin` operationId).
+func (c *Client) GithubAppRegistrationBeginWithBody(ctx context.Context, params *GithubAppRegistrationBeginParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGithubAppRegistrationBeginRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GithubAppRegistrationBegin Begin GitHub App registration
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /github-app-registrations (the `GithubAppRegistrationBegin` operationId).
+func (c *Client) GithubAppRegistrationBegin(ctx context.Context, params *GithubAppRegistrationBeginParams, body GithubAppRegistrationBeginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGithubAppRegistrationBeginRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GithubAppRegistrationCancel Cancel local GitHub App setup
+//
+// Corresponds with DELETE /github-app-registrations/{id} (the `GithubAppRegistrationCancel` operationId).
+func (c *Client) GithubAppRegistrationCancel(ctx context.Context, id string, params *GithubAppRegistrationCancelParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGithubAppRegistrationCancelRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GithubAppRegistrationShow Show a GitHub App registration
+//
+// Corresponds with GET /github-app-registrations/{id} (the `GithubAppRegistrationShow` operationId).
+func (c *Client) GithubAppRegistrationShow(ctx context.Context, id string, params *GithubAppRegistrationShowParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGithubAppRegistrationShowRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GithubAppRegistrationConnectWithBody Connect a verified GitHub App installation
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /github-app-registrations/{id}/connect (the `GithubAppRegistrationConnect` operationId).
+func (c *Client) GithubAppRegistrationConnectWithBody(ctx context.Context, id string, params *GithubAppRegistrationConnectParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGithubAppRegistrationConnectRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GithubAppRegistrationConnect Connect a verified GitHub App installation
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /github-app-registrations/{id}/connect (the `GithubAppRegistrationConnect` operationId).
+func (c *Client) GithubAppRegistrationConnect(ctx context.Context, id string, params *GithubAppRegistrationConnectParams, body GithubAppRegistrationConnectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGithubAppRegistrationConnectRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GithubAppRegistrationInstallations Check GitHub App installations
+//
+// Corresponds with GET /github-app-registrations/{id}/installations (the `GithubAppRegistrationInstallations` operationId).
+func (c *Client) GithubAppRegistrationInstallations(ctx context.Context, id string, params *GithubAppRegistrationInstallationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGithubAppRegistrationInstallationsRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -22832,6 +23323,382 @@ func NewEtcdConfigApplyRequestWithBody(server string, params *EtcdConfigApplyPar
 
 		req.Header.Set("Idempotency-Key", headerParam0)
 
+	}
+
+	return req, nil
+}
+
+// NewGithubAppRegistrationBeginRequest calls the generic GithubAppRegistrationBegin builder with application/json body
+func NewGithubAppRegistrationBeginRequest(server string, params *GithubAppRegistrationBeginParams, body GithubAppRegistrationBeginJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewGithubAppRegistrationBeginRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewGithubAppRegistrationBeginRequestWithBody constructs an http.Request for the GithubAppRegistrationBegin method, with any body, and a specified content type
+func NewGithubAppRegistrationBeginRequestWithBody(server string, params *GithubAppRegistrationBeginParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/github-app-registrations")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGithubAppRegistrationCancelRequest constructs an http.Request for the GithubAppRegistrationCancel method
+func NewGithubAppRegistrationCancelRequest(server string, id string, params *GithubAppRegistrationCancelParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/github-app-registrations/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "scope_kind", params.ScopeKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "scope_id", params.ScopeId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGithubAppRegistrationShowRequest constructs an http.Request for the GithubAppRegistrationShow method
+func NewGithubAppRegistrationShowRequest(server string, id string, params *GithubAppRegistrationShowParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/github-app-registrations/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "scope_kind", params.ScopeKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "scope_id", params.ScopeId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGithubAppRegistrationConnectRequest calls the generic GithubAppRegistrationConnect builder with application/json body
+func NewGithubAppRegistrationConnectRequest(server string, id string, params *GithubAppRegistrationConnectParams, body GithubAppRegistrationConnectJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewGithubAppRegistrationConnectRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewGithubAppRegistrationConnectRequestWithBody constructs an http.Request for the GithubAppRegistrationConnect method, with any body, and a specified content type
+func NewGithubAppRegistrationConnectRequestWithBody(server string, id string, params *GithubAppRegistrationConnectParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/github-app-registrations/%s/connect", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "scope_kind", params.ScopeKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "scope_id", params.ScopeId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGithubAppRegistrationInstallationsRequest constructs an http.Request for the GithubAppRegistrationInstallations method
+func NewGithubAppRegistrationInstallationsRequest(server string, id string, params *GithubAppRegistrationInstallationsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/github-app-registrations/%s/installations", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "scope_kind", params.ScopeKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "scope_id", params.ScopeId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -32413,6 +33280,55 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /etcd/config/apply (the `EtcdConfigApply` operationId).
 	EtcdConfigApplyWithResponse(ctx context.Context, params *EtcdConfigApplyParams, body EtcdConfigApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*EtcdConfigApplyResponse, error)
 
+	// GithubAppRegistrationBeginWithBodyWithResponse Begin GitHub App registration
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /github-app-registrations (the `GithubAppRegistrationBegin` operationId).
+	GithubAppRegistrationBeginWithBodyWithResponse(ctx context.Context, params *GithubAppRegistrationBeginParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GithubAppRegistrationBeginResponse, error)
+
+	// GithubAppRegistrationBeginWithResponse Begin GitHub App registration
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /github-app-registrations (the `GithubAppRegistrationBegin` operationId).
+	GithubAppRegistrationBeginWithResponse(ctx context.Context, params *GithubAppRegistrationBeginParams, body GithubAppRegistrationBeginJSONRequestBody, reqEditors ...RequestEditorFn) (*GithubAppRegistrationBeginResponse, error)
+
+	// GithubAppRegistrationCancelWithResponse Cancel local GitHub App setup
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /github-app-registrations/{id} (the `GithubAppRegistrationCancel` operationId).
+	GithubAppRegistrationCancelWithResponse(ctx context.Context, id string, params *GithubAppRegistrationCancelParams, reqEditors ...RequestEditorFn) (*GithubAppRegistrationCancelResponse, error)
+
+	// GithubAppRegistrationShowWithResponse Show a GitHub App registration
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /github-app-registrations/{id} (the `GithubAppRegistrationShow` operationId).
+	GithubAppRegistrationShowWithResponse(ctx context.Context, id string, params *GithubAppRegistrationShowParams, reqEditors ...RequestEditorFn) (*GithubAppRegistrationShowResponse, error)
+
+	// GithubAppRegistrationConnectWithBodyWithResponse Connect a verified GitHub App installation
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /github-app-registrations/{id}/connect (the `GithubAppRegistrationConnect` operationId).
+	GithubAppRegistrationConnectWithBodyWithResponse(ctx context.Context, id string, params *GithubAppRegistrationConnectParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GithubAppRegistrationConnectResponse, error)
+
+	// GithubAppRegistrationConnectWithResponse Connect a verified GitHub App installation
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /github-app-registrations/{id}/connect (the `GithubAppRegistrationConnect` operationId).
+	GithubAppRegistrationConnectWithResponse(ctx context.Context, id string, params *GithubAppRegistrationConnectParams, body GithubAppRegistrationConnectJSONRequestBody, reqEditors ...RequestEditorFn) (*GithubAppRegistrationConnectResponse, error)
+
+	// GithubAppRegistrationInstallationsWithResponse Check GitHub App installations
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /github-app-registrations/{id}/installations (the `GithubAppRegistrationInstallations` operationId).
+	GithubAppRegistrationInstallationsWithResponse(ctx context.Context, id string, params *GithubAppRegistrationInstallationsParams, reqEditors ...RequestEditorFn) (*GithubAppRegistrationInstallationsResponse, error)
+
 	// GithubConnectionListWithResponse List GitHub App connections in a scope
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -38147,6 +39063,337 @@ func (r EtcdConfigApplyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r EtcdConfigApplyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GithubAppRegistrationBeginResponse201Headers the declared response headers of an HTTP 201 response for GithubAppRegistrationBegin
+type GithubAppRegistrationBeginResponse201Headers struct {
+	CacheControl *string
+}
+
+type GithubAppRegistrationBeginResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *GitHubAppRegistrationLaunch
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *GithubAppRegistrationBeginResponse201Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r GithubAppRegistrationBeginResponse) GetJSON201() *GitHubAppRegistrationLaunch {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GithubAppRegistrationBeginResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GithubAppRegistrationBeginResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GithubAppRegistrationBeginResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GithubAppRegistrationBeginResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GithubAppRegistrationBeginResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GithubAppRegistrationBeginResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GithubAppRegistrationBeginResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GithubAppRegistrationCancelResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GithubAppRegistrationCancelResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GithubAppRegistrationCancelResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GithubAppRegistrationCancelResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GithubAppRegistrationCancelResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GithubAppRegistrationCancelResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GithubAppRegistrationCancelResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GithubAppRegistrationCancelResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GithubAppRegistrationShowResponse200Headers the declared response headers of an HTTP 200 response for GithubAppRegistrationShow
+type GithubAppRegistrationShowResponse200Headers struct {
+	CacheControl *string
+}
+
+type GithubAppRegistrationShowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GitHubAppRegistration
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GithubAppRegistrationShowResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GithubAppRegistrationShowResponse) GetJSON200() *GitHubAppRegistration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GithubAppRegistrationShowResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GithubAppRegistrationShowResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GithubAppRegistrationShowResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GithubAppRegistrationShowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GithubAppRegistrationShowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GithubAppRegistrationShowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GithubAppRegistrationShowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GithubAppRegistrationConnectResponse201Headers the declared response headers of an HTTP 201 response for GithubAppRegistrationConnect
+type GithubAppRegistrationConnectResponse201Headers struct {
+	CacheControl *string
+}
+
+type GithubAppRegistrationConnectResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *GitHubConnection
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *GithubAppRegistrationConnectResponse201Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r GithubAppRegistrationConnectResponse) GetJSON201() *GitHubConnection {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GithubAppRegistrationConnectResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GithubAppRegistrationConnectResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GithubAppRegistrationConnectResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GithubAppRegistrationConnectResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GithubAppRegistrationConnectResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GithubAppRegistrationConnectResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GithubAppRegistrationConnectResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GithubAppRegistrationInstallationsResponse200Headers the declared response headers of an HTTP 200 response for GithubAppRegistrationInstallations
+type GithubAppRegistrationInstallationsResponse200Headers struct {
+	CacheControl *string
+}
+
+type GithubAppRegistrationInstallationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GitHubAppRegistrationInstallations
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GithubAppRegistrationInstallationsResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GithubAppRegistrationInstallationsResponse) GetJSON200() *GitHubAppRegistrationInstallations {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GithubAppRegistrationInstallationsResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GithubAppRegistrationInstallationsResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GithubAppRegistrationInstallationsResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GithubAppRegistrationInstallationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GithubAppRegistrationInstallationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GithubAppRegistrationInstallationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GithubAppRegistrationInstallationsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -47318,6 +48565,97 @@ func (c *ClientWithResponses) EtcdConfigApplyWithResponse(ctx context.Context, p
 	return ParseEtcdConfigApplyResponse(rsp)
 }
 
+// GithubAppRegistrationBeginWithBodyWithResponse Begin GitHub App registration
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /github-app-registrations (the `GithubAppRegistrationBegin` operationId).
+func (c *ClientWithResponses) GithubAppRegistrationBeginWithBodyWithResponse(ctx context.Context, params *GithubAppRegistrationBeginParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GithubAppRegistrationBeginResponse, error) {
+	rsp, err := c.GithubAppRegistrationBeginWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGithubAppRegistrationBeginResponse(rsp)
+}
+
+// GithubAppRegistrationBeginWithResponse Begin GitHub App registration
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /github-app-registrations (the `GithubAppRegistrationBegin` operationId).
+func (c *ClientWithResponses) GithubAppRegistrationBeginWithResponse(ctx context.Context, params *GithubAppRegistrationBeginParams, body GithubAppRegistrationBeginJSONRequestBody, reqEditors ...RequestEditorFn) (*GithubAppRegistrationBeginResponse, error) {
+	rsp, err := c.GithubAppRegistrationBegin(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGithubAppRegistrationBeginResponse(rsp)
+}
+
+// GithubAppRegistrationCancelWithResponse Cancel local GitHub App setup
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /github-app-registrations/{id} (the `GithubAppRegistrationCancel` operationId).
+func (c *ClientWithResponses) GithubAppRegistrationCancelWithResponse(ctx context.Context, id string, params *GithubAppRegistrationCancelParams, reqEditors ...RequestEditorFn) (*GithubAppRegistrationCancelResponse, error) {
+	rsp, err := c.GithubAppRegistrationCancel(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGithubAppRegistrationCancelResponse(rsp)
+}
+
+// GithubAppRegistrationShowWithResponse Show a GitHub App registration
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /github-app-registrations/{id} (the `GithubAppRegistrationShow` operationId).
+func (c *ClientWithResponses) GithubAppRegistrationShowWithResponse(ctx context.Context, id string, params *GithubAppRegistrationShowParams, reqEditors ...RequestEditorFn) (*GithubAppRegistrationShowResponse, error) {
+	rsp, err := c.GithubAppRegistrationShow(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGithubAppRegistrationShowResponse(rsp)
+}
+
+// GithubAppRegistrationConnectWithBodyWithResponse Connect a verified GitHub App installation
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /github-app-registrations/{id}/connect (the `GithubAppRegistrationConnect` operationId).
+func (c *ClientWithResponses) GithubAppRegistrationConnectWithBodyWithResponse(ctx context.Context, id string, params *GithubAppRegistrationConnectParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GithubAppRegistrationConnectResponse, error) {
+	rsp, err := c.GithubAppRegistrationConnectWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGithubAppRegistrationConnectResponse(rsp)
+}
+
+// GithubAppRegistrationConnectWithResponse Connect a verified GitHub App installation
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /github-app-registrations/{id}/connect (the `GithubAppRegistrationConnect` operationId).
+func (c *ClientWithResponses) GithubAppRegistrationConnectWithResponse(ctx context.Context, id string, params *GithubAppRegistrationConnectParams, body GithubAppRegistrationConnectJSONRequestBody, reqEditors ...RequestEditorFn) (*GithubAppRegistrationConnectResponse, error) {
+	rsp, err := c.GithubAppRegistrationConnect(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGithubAppRegistrationConnectResponse(rsp)
+}
+
+// GithubAppRegistrationInstallationsWithResponse Check GitHub App installations
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /github-app-registrations/{id}/installations (the `GithubAppRegistrationInstallations` operationId).
+func (c *ClientWithResponses) GithubAppRegistrationInstallationsWithResponse(ctx context.Context, id string, params *GithubAppRegistrationInstallationsParams, reqEditors ...RequestEditorFn) (*GithubAppRegistrationInstallationsResponse, error) {
+	rsp, err := c.GithubAppRegistrationInstallations(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGithubAppRegistrationInstallationsResponse(rsp)
+}
+
 // GithubConnectionListWithResponse List GitHub App connections in a scope
 //
 // Returns a wrapper object for the known response body format(s).
@@ -53343,6 +54681,289 @@ func ParseEtcdConfigApplyResponse(rsp *http.Response) (*EtcdConfigApplyResponse,
 			headers.ContentType = &value
 		}
 		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGithubAppRegistrationBeginResponse parses an HTTP response from a GithubAppRegistrationBeginWithResponse call
+func ParseGithubAppRegistrationBeginResponse(rsp *http.Response) (*GithubAppRegistrationBeginResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GithubAppRegistrationBeginResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest GitHubAppRegistrationLaunch
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers GithubAppRegistrationBeginResponse201Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGithubAppRegistrationCancelResponse parses an HTTP response from a GithubAppRegistrationCancelWithResponse call
+func ParseGithubAppRegistrationCancelResponse(rsp *http.Response) (*GithubAppRegistrationCancelResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GithubAppRegistrationCancelResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGithubAppRegistrationShowResponse parses an HTTP response from a GithubAppRegistrationShowWithResponse call
+func ParseGithubAppRegistrationShowResponse(rsp *http.Response) (*GithubAppRegistrationShowResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GithubAppRegistrationShowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GitHubAppRegistration
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GithubAppRegistrationShowResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGithubAppRegistrationConnectResponse parses an HTTP response from a GithubAppRegistrationConnectWithResponse call
+func ParseGithubAppRegistrationConnectResponse(rsp *http.Response) (*GithubAppRegistrationConnectResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GithubAppRegistrationConnectResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest GitHubConnection
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers GithubAppRegistrationConnectResponse201Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGithubAppRegistrationInstallationsResponse parses an HTTP response from a GithubAppRegistrationInstallationsWithResponse call
+func ParseGithubAppRegistrationInstallationsResponse(rsp *http.Response) (*GithubAppRegistrationInstallationsResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GithubAppRegistrationInstallationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GitHubAppRegistrationInstallations
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GithubAppRegistrationInstallationsResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil

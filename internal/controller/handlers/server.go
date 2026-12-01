@@ -220,6 +220,7 @@ type Options struct {
 	GitHubWebhookListener      *RunnerListener
 	HostIdentity               func(context.Context) (string, error)
 	GitDelivery                GitDeliveryOperator
+	GitHubAppRegistration      GitHubAppRegistrationOperator
 	GitGroupRuns               GitGroupRunOperator
 	ProjectPreview             ProjectPreviewOperator
 	PublicIngress              PublicIngressOperator
@@ -382,6 +383,7 @@ func New(store etcdstore.Store, logger *slog.Logger, options Options) *Server {
 	s.registerHostTerminal()
 	s.registerGitDelivery(options.GitDelivery)
 	s.registerGitDeliveryFeatures(options)
+	s.registerGitHubAppRegistration(options.GitHubAppRegistration)
 	s.registerPublicIngress(options.PublicIngress)
 	s.registerRemoteHosts(options.RemoteHosts)
 	s.registerRemoteImage(options.RemoteImages)

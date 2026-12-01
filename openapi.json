@@ -5456,6 +5456,236 @@
         ],
         "type": "object"
       },
+      "GitHubAppInstallationChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "account_type": {
+            "enum": [
+              "User",
+              "Organization"
+            ],
+            "type": "string"
+          },
+          "eligibility": {
+            "enum": [
+              "eligible",
+              "wrong_account",
+              "suspended",
+              "all_repositories",
+              "permissions_changed",
+              "no_repositories"
+            ],
+            "type": "string"
+          },
+          "has_more_repositories": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "repositories": {
+            "items": {
+              "$ref": "#/components/schemas/GitHubRepository"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "repository_selection": {
+            "enum": [
+              "selected",
+              "all"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "account",
+          "account_type",
+          "repository_selection",
+          "eligibility"
+        ],
+        "type": "object"
+      },
+      "GitHubAppRegistration": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/GitHubAppRegistration.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "app_slug": {
+            "type": "string"
+          },
+          "connection_id": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "install_url": {
+            "type": "string"
+          },
+          "phase": {
+            "enum": [
+              "awaiting_github",
+              "exchanging",
+              "awaiting_installation",
+              "exchange_unknown",
+              "connected",
+              "cancelled",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/GitHubConnectionScope"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "phase",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "GitHubAppRegistrationBeginRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/GitHubAppRegistrationBeginRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "account": {
+            "enum": [
+              "personal",
+              "organization"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 34,
+            "minLength": 1,
+            "type": "string"
+          },
+          "organization": {
+            "maxLength": 39,
+            "type": "string"
+          },
+          "previews": {
+            "type": "boolean"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/GitHubConnectionScope"
+          }
+        },
+        "required": [
+          "scope",
+          "name",
+          "account",
+          "previews"
+        ],
+        "type": "object"
+      },
+      "GitHubAppRegistrationConnectRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/GitHubAppRegistrationConnectRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "installation_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "installation_id"
+        ],
+        "type": "object"
+      },
+      "GitHubAppRegistrationInstallations": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/GitHubAppRegistrationInstallations.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "installations": {
+            "items": {
+              "$ref": "#/components/schemas/GitHubAppInstallationChoice"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "installations"
+        ],
+        "type": "object"
+      },
+      "GitHubAppRegistrationLaunch": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/GitHubAppRegistrationLaunch.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "browser_url": {
+            "type": "string"
+          },
+          "registration": {
+            "$ref": "#/components/schemas/GitHubAppRegistration"
+          }
+        },
+        "required": [
+          "registration"
+        ],
+        "type": "object"
+      },
       "GitHubConnection": {
         "additionalProperties": false,
         "properties": {
@@ -19705,6 +19935,495 @@
         "summary": "Apply saved etcd configuration through a native Task",
         "tags": [
           "Host"
+        ]
+      }
+    },
+    "/github-app-registrations": {
+      "post": {
+        "operationId": "github-app-registration.begin",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 16,
+              "pattern": "^[A-Za-z0-9._:-]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubAppRegistrationBeginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubAppRegistrationLaunch"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Begin GitHub App registration",
+        "tags": [
+          "Git Delivery"
+        ]
+      }
+    },
+    "/github-app-registrations/{id}": {
+      "delete": {
+        "operationId": "github-app-registration.cancel",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "scope_kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "tenant",
+                "project",
+                "environment"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "scope_id",
+            "required": true,
+            "schema": {
+              "pattern": "^(tnt|prj|env)_[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^ghr_[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 16,
+              "pattern": "^[A-Za-z0-9._:-]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Cancel local GitHub App setup",
+        "tags": [
+          "Git Delivery"
+        ]
+      },
+      "get": {
+        "operationId": "github-app-registration.show",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "scope_kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "tenant",
+                "project",
+                "environment"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "scope_id",
+            "required": true,
+            "schema": {
+              "pattern": "^(tnt|prj|env)_[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^ghr_[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubAppRegistration"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Show a GitHub App registration",
+        "tags": [
+          "Git Delivery"
+        ]
+      }
+    },
+    "/github-app-registrations/{id}/connect": {
+      "post": {
+        "operationId": "github-app-registration.connect",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "scope_kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "tenant",
+                "project",
+                "environment"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "scope_id",
+            "required": true,
+            "schema": {
+              "pattern": "^(tnt|prj|env)_[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^ghr_[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 16,
+              "pattern": "^[A-Za-z0-9._:-]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubAppRegistrationConnectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubConnection"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Connect a verified GitHub App installation",
+        "tags": [
+          "Git Delivery"
+        ]
+      }
+    },
+    "/github-app-registrations/{id}/installations": {
+      "get": {
+        "operationId": "github-app-registration.installations",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "scope_kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "tenant",
+                "project",
+                "environment"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "scope_id",
+            "required": true,
+            "schema": {
+              "pattern": "^(tnt|prj|env)_[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^ghr_[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 4096,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubAppRegistrationInstallations"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Check GitHub App installations",
+        "tags": [
+          "Git Delivery"
         ]
       }
     },

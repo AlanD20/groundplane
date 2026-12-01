@@ -982,6 +982,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/github-app-registrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Begin GitHub App registration */
+        post: operations["github-app-registration.begin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/github-app-registrations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show a GitHub App registration */
+        get: operations["github-app-registration.show"];
+        put?: never;
+        post?: never;
+        /** Cancel local GitHub App setup */
+        delete: operations["github-app-registration.cancel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/github-app-registrations/{id}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect a verified GitHub App installation */
+        post: operations["github-app-registration.connect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/github-app-registrations/{id}/installations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check GitHub App installations */
+        get: operations["github-app-registration.installations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/github-connections": {
         parameters: {
             query?: never;
@@ -4113,6 +4182,80 @@ export interface components {
         GitGroupSourceSelection: {
             commit?: string;
             service_id: string;
+        };
+        GitHubAppInstallationChoice: {
+            account: string;
+            /** @enum {string} */
+            account_type: "User" | "Organization";
+            /** @enum {string} */
+            eligibility: "eligible" | "wrong_account" | "suspended" | "all_repositories" | "permissions_changed" | "no_repositories";
+            has_more_repositories?: boolean;
+            /** Format: int64 */
+            id: number;
+            repositories?: components["schemas"]["GitHubRepository"][] | null;
+            /** @enum {string} */
+            repository_selection: "selected" | "all";
+        };
+        GitHubAppRegistration: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/GitHubAppRegistration.json
+             */
+            readonly $schema?: string;
+            app_slug?: string;
+            connection_id?: string;
+            /** Format: date-time */
+            expires_at: string;
+            id: string;
+            install_url?: string;
+            /** @enum {string} */
+            phase: "awaiting_github" | "exchanging" | "awaiting_installation" | "exchange_unknown" | "connected" | "cancelled" | "expired";
+            scope: components["schemas"]["GitHubConnectionScope"];
+        };
+        GitHubAppRegistrationBeginRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/GitHubAppRegistrationBeginRequest.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            account: "personal" | "organization";
+            name: string;
+            organization?: string;
+            previews: boolean;
+            scope: components["schemas"]["GitHubConnectionScope"];
+        };
+        GitHubAppRegistrationConnectRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/GitHubAppRegistrationConnectRequest.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            installation_id: number;
+        };
+        GitHubAppRegistrationInstallations: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/GitHubAppRegistrationInstallations.json
+             */
+            readonly $schema?: string;
+            installations: components["schemas"]["GitHubAppInstallationChoice"][] | null;
+            next_cursor?: string;
+        };
+        GitHubAppRegistrationLaunch: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/GitHubAppRegistrationLaunch.json
+             */
+            readonly $schema?: string;
+            browser_url?: string;
+            registration: components["schemas"]["GitHubAppRegistration"];
         };
         GitHubConnection: {
             /**
@@ -9926,6 +10069,279 @@ export interface operations {
             };
             /** @description Error */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "github-app-registration.begin": {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitHubAppRegistrationBeginRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubAppRegistrationLaunch"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "github-app-registration.show": {
+        parameters: {
+            query: {
+                scope_kind: "tenant" | "project" | "environment";
+                scope_id: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubAppRegistration"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "github-app-registration.cancel": {
+        parameters: {
+            query: {
+                scope_kind: "tenant" | "project" | "environment";
+                scope_id: string;
+            };
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "github-app-registration.connect": {
+        parameters: {
+            query: {
+                scope_kind: "tenant" | "project" | "environment";
+                scope_id: string;
+            };
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitHubAppRegistrationConnectRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubConnection"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "github-app-registration.installations": {
+        parameters: {
+            query: {
+                scope_kind: "tenant" | "project" | "environment";
+                scope_id: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubAppRegistrationInstallations"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

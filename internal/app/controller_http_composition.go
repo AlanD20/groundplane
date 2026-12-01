@@ -308,6 +308,7 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 	}
 	options := handlers.Options{
 		GitDelivery:           gitRuntime.HTTPGitDelivery(),
+		GitHubAppRegistration: gitRuntime.Registration,
 		PublicIngress:         publicIngress.Operator,
 		RunnerScopedMigration: gitRuntime.Migration,
 		RunnerCLIGrants:       gitRuntime.CLIGrants,

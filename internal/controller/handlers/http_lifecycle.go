@@ -81,6 +81,7 @@ const (
 	bodyless bodyClass = iota
 	jsonBody
 	blueprintBody
+	formBody
 )
 
 type routePolicy struct {
