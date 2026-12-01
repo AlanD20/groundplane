@@ -49,6 +49,7 @@ import {
 import { Link, useSearchParams } from "react-router-dom";
 import { EnvironmentDeletionFence } from "./deletion-fence";
 import { SettingsCard } from "./environment-settings";
+import { GitHubConnectionSettings } from "@/features/git-delivery/github-connection-settings";
 import { Topology } from "./network-topology";
 import { RouterCard } from "./router-card";
 import { RoutesCard } from "./routes-card";
@@ -61,6 +62,7 @@ export default function EnvironmentPage() {
   const store = useStore();
   const env = store.getEnvironment(params.tenant, params.project, params.env);
   const project = store.getProject(params.tenant, params.project);
+  const tenantId = store.getTenant(params.tenant)?.id;
   const [search, setSearch] = useSearchParams();
   const [releaseAction, setReleaseAction] = useState<
     "deploy" | "rollback" | null
@@ -199,6 +201,17 @@ export default function EnvironmentPage() {
     "release-groups": <ReleaseGroupsPanel env={env} />,
     backups: <BackupsCard env={env} />,
     connectors: <EnvironmentConnectorManager env={env} />,
+    github: (
+      <GitHubConnectionSettings
+        key={env.id}
+        scope={{ kind: "environment", id: env.id }}
+        scopeName={env.name}
+        ancestorScopes={[
+          { kind: "project", id: env.projectId },
+          ...(tenantId ? ([{ kind: "tenant", id: tenantId }] as const) : []),
+        ]}
+      />
+    ),
     settings: <SettingsCard env={env} />,
   };
   const selected = env.services.find((s) => s.id === search.get("service"));

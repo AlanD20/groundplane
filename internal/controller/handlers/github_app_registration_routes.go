@@ -12,6 +12,7 @@ import (
 
 type GitHubAppRegistrationOperator interface {
 	AllowsBrowserRequest(origin, host, fetchSite string) bool
+	BrowserOrigin() string
 	Begin(
 		context.Context,
 		api.GitHubAppRegistrationBeginRequest,
@@ -147,6 +148,9 @@ func (routes githubAppRegistrationRoutes) admit(ctx huma.Context, next func(huma
 	}
 	origin, fetchSite := ctx.Header("Origin"), ctx.Header("Sec-Fetch-Site")
 	if (origin != "" || fetchSite != "") && !routes.operator.AllowsBrowserRequest(origin, ctx.Host(), fetchSite) {
+		if fetchSite == "same-origin" {
+			ctx.SetHeader("X-GP-Console-Origin", routes.operator.BrowserOrigin())
+		}
 		_ = huma.WriteErr(
 			routes.server.API,
 			ctx,

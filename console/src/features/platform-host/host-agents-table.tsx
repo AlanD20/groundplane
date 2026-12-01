@@ -27,8 +27,10 @@ import { Link } from "react-router-dom";
 
 export function HostAgentsTable({
   onAddRemoteAgent,
+  remoteEnrollmentUnconfigured,
 }: {
   onAddRemoteAgent: () => void;
+  remoteEnrollmentUnconfigured: boolean;
 }) {
   const {
     platform,
@@ -45,7 +47,7 @@ export function HostAgentsTable({
     : agentError
       ? "Local Agent state is unavailable"
       : platform.agents.length > 0
-        ? "An Agent is already joined"
+        ? "The local Agent is already joined"
         : undefined;
   return (
     <>
@@ -69,21 +71,24 @@ export function HostAgentsTable({
                   setJoinOpen(true);
                 }}
               >
-                <span>This host</span>
+                <span>Current host</span>
                 <span className="text-xs text-muted-foreground">
                   {localUnavailable ?? "Join on the Controller host"}
                 </span>
               </DropdownMenuItem>
               <DropdownMenuItem
-                className="flex-col items-start gap-0"
+                className="flex-col items-start gap-0 data-[disabled]:opacity-60"
+                disabled={remoteEnrollmentUnconfigured}
                 onClick={() => {
                   openedSetup.current = true;
                   onAddRemoteAgent();
                 }}
               >
-                <span>Another host</span>
+                <span>Register Agent</span>
                 <span className="text-xs text-muted-foreground">
-                  Register an Agent on a remote Host
+                  {remoteEnrollmentUnconfigured
+                    ? "Remote enrollment is not configured"
+                    : "Enroll an Agent on a remote host"}
                 </span>
               </DropdownMenuItem>
             </DropdownMenuContent>

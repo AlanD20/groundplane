@@ -268,9 +268,9 @@ image and idle-work admission; it must not silently abort application work.
 
 ### Add an Agent
 
-Open **Platform → Host → Agents → Add Agent**. Choose **This host** to join
+Open **Platform → Host → Agents → Add Agent**. Choose **Current host** to join
 the Controller machine through the normal local Agent Task. Choose
-**Another host** to register a separate machine.
+**Register Agent** to enroll an Agent on a separate machine.
 
 Remote registration requires two private listeners. The installation operator
 configures the runtime mTLS endpoint in `controller.yaml.remote-agent.yaml`.

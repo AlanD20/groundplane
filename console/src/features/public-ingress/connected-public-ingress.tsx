@@ -37,11 +37,16 @@ export function ConnectedPublicIngress({ hostId }: { hostId?: string }) {
     hostId: string;
     data: IngressResponse;
   }>();
-  const [failure, setFailure] = useState<{ hostId: string; message: string }>();
+  const [failure, setFailure] = useState<{
+    hostId: string;
+    message?: string;
+    unconfigured?: boolean;
+  }>();
   const [retry, setRetry] = useState(0);
   const path = `/hosts/${encodeURIComponent(hostId ?? "")}/public-ingress`;
   const data = state?.hostId === hostId ? state?.data : undefined;
   const error = failure?.hostId === hostId ? failure?.message : undefined;
+  const unconfigured = failure?.hostId === hostId && failure?.unconfigured;
   const wire = data?.configuration;
   const configuration: PublicIngressPanelProps["configuration"] = wire
     ? {
@@ -66,7 +71,16 @@ export function ConnectedPublicIngress({ hostId }: { hostId?: string }) {
         setState({ hostId, data });
         setFailure(undefined);
       } catch (cause) {
-        if (!signal.aborted) setFailure({ hostId, message: showError(cause) });
+        if (signal.aborted) return;
+        if (
+          cause instanceof ControllerRequestError &&
+          cause.status === 503 &&
+          cause.detail === "Public ingress is unavailable"
+        ) {
+          setFailure({ hostId, unconfigured: true });
+        } else {
+          setFailure({ hostId, message: showError(cause) });
+        }
       }
     },
     { key: `${hostId ?? ""}:${retry}`, enabled: Boolean(hostId) },
@@ -77,7 +91,8 @@ export function ConnectedPublicIngress({ hostId }: { hostId?: string }) {
       key={hostId ?? "unavailable"}
       configuration={configuration}
       routes={data?.routes ?? []}
-      loading={Boolean(hostId) && !data && !error}
+      loading={Boolean(hostId) && !data && !error && !unconfigured}
+      unconfigured={unconfigured}
       loadError={
         hostId
           ? error

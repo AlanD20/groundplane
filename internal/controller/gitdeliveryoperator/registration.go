@@ -46,6 +46,10 @@ func (operator *RegistrationOperator) AllowsBrowserRequest(origin, host, fetchSi
 	return err == nil && host == configured.Host
 }
 
+func (operator *RegistrationOperator) BrowserOrigin() string {
+	return operator.origin
+}
+
 func publicRegistration(record githubconnection.Registration) api.GitHubAppRegistration {
 	view := api.GitHubAppRegistration{
 		ID: record.Identity.ID, Scope: publicScope(record.Identity.Scope),

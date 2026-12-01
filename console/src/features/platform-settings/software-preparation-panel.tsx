@@ -1,31 +1,16 @@
-import { formatTimestamp } from "@/lib/format-timestamp";
 import { FormActions } from "@/components/common/form-actions";
 import { editorFooterClassName } from "@/components/common/workspace-section";
 import { useEffect, useState } from "react";
 import { ResourcePanel } from "@/components/common/resource-panel";
-import { ResourceTable } from "@/components/common/resource-table";
 import { TaskLink } from "@/components/common/task-link";
-import { SoftwareIdentity } from "@/features/image-delivery/software-identity";
-import {
-  TablePagination,
-  TableSortHead,
-  useTableView,
-} from "@/components/common/table-controls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { controllerRequest } from "@/lib/controller-json-request";
 import type { SoftwareReleaseCatalog, SoftwareRequest } from "./software-api";
 import { useSoftwarePreparations } from "./use-software-preparations";
+import { SoftwarePreparationHistory } from "./software-preparation-history";
 import { TaskRunAfterSelector } from "@/features/task/task-run-after-selector";
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 
@@ -43,17 +28,6 @@ export function SoftwarePreparationPanel({ active }: { active: boolean }) {
   const [review, setReview] = useState<string | null>(null);
   const [after, setAfter] = useState<string[]>([]);
   const [afterLoading, setAfterLoading] = useState(false);
-  const table = useTableView(
-    work.items,
-    {
-      ref: (item) => item.ref,
-      created: (item) => item.created_at,
-      selection: (item) => item.selection,
-      phase: (item) => item.phase,
-    },
-    "created",
-    "desc",
-  );
   useEffect(() => {
     if (!active || source !== "release") return;
     const abort = new AbortController();
@@ -209,6 +183,11 @@ export function SoftwarePreparationPanel({ active }: { active: boolean }) {
               )}
             </div>
           </div>
+          <p className="text-xs text-muted-foreground">
+            These updates target this Controller, its local Agent, and its
+            Console. To apply an existing digest to the local Agent, use its
+            Agent image card below.
+          </p>
           {selection === "console" && (
             <p className="text-xs text-muted-foreground">
               Console-only updates use verified published component releases.
@@ -387,156 +366,11 @@ export function SoftwarePreparationPanel({ active }: { active: boolean }) {
             : Promise.reject(new Error("No preparation selected"))
         }
       />
-      <ResourcePanel
-        title="Preparations"
-        actions={
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={work.loading}
-            onClick={() => void work.refresh()}
-          >
-            Refresh
-          </Button>
-        }
-      >
-        {work.historyError && (
-          <p role="alert" className="text-sm text-destructive">
-            Could not refresh preparations. {work.historyError}
-          </p>
-        )}
-        {!work.loaded && work.loading ? (
-          <p className="text-sm text-muted-foreground">Loading preparations…</p>
-        ) : (
-          <>
-            <ResourceTable>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableSortHead sort={table} field="ref">
-                      Prepared candidates
-                    </TableSortHead>
-                    <TableSortHead sort={table} field="selection">
-                      Components
-                    </TableSortHead>
-                    <TableSortHead sort={table} field="created">
-                      Created
-                    </TableSortHead>
-                    <TableSortHead sort={table} field="phase">
-                      Status
-                    </TableSortHead>
-                    <TableHead>Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {table.rows.map((item) => (
-                    <TableRow key={item.task_id}>
-                      <TableCell>
-                        <div className="space-y-3">
-                          <p className="text-xs text-muted-foreground">
-                            {item.source_kind === "source_ref"
-                              ? `Requested source ${item.ref}`
-                              : `Published release ${item.ref}`}
-                          </p>
-                          {preparedComponents(item.selection).map(
-                            (component) => {
-                              const provenance = item.provenance.find(
-                                (source) => source.component === component,
-                              );
-                              const artifact = item.artifacts.find(
-                                (candidate) =>
-                                  candidate.component === component,
-                              );
-                              return (
-                                <div key={component} className="space-y-1">
-                                  <p className="text-xs font-semibold capitalize text-muted-foreground">
-                                    {component}
-                                  </p>
-                                  <SoftwareIdentity
-                                    version={
-                                      item.source_kind === "release"
-                                        ? item.ref
-                                        : undefined
-                                    }
-                                    sourceBuild={
-                                      item.source_kind === "source_ref"
-                                    }
-                                    sourceCommit={provenance?.commit}
-                                    artifactReference={artifact?.reference}
-                                    digest={artifact?.manifest_digest}
-                                    unavailable="Identity pending verification"
-                                  />
-                                </div>
-                              );
-                            },
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell>{selectionLabel(item.selection)}</TableCell>
-                      <TableCell>
-                        {formatTimestamp(item.created_at, "Not recorded", {
-                          seconds: true,
-                        })}
-                      </TableCell>
-                      <TableCell>
-                        <p>{item.phase.replaceAll("_", " ")}</p>
-                        {item.error_detail && (
-                          <p className="mt-1 max-w-sm text-xs text-destructive">
-                            {item.error_detail}
-                          </p>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-col items-start gap-2">
-                          <TaskLink taskId={item.task_id} />
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busy || item.phase === "failed"}
-                            onClick={() => setReview(item.task_id)}
-                          >
-                            Review & apply
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  {table.total === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={5} className="text-muted-foreground">
-                        No software prepared yet.
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </ResourceTable>
-            <TablePagination table={table} label="preparations" />
-          </>
-        )}
-        {work.nextCursor && (
-          <Button
-            className="mt-3"
-            variant="outline"
-            disabled={work.loading}
-            onClick={() => void work.loadOlder()}
-          >
-            Load older preparations
-          </Button>
-        )}
-      </ResourcePanel>
+      <SoftwarePreparationHistory
+        work={work}
+        busy={busy}
+        onReview={setReview}
+      />
     </div>
   );
-}
-
-function preparedComponents(selection: SoftwareRequest["selection"]) {
-  if (selection === "both") return ["controller", "agent"] as const;
-  if (selection === "all") return ["controller", "agent", "console"] as const;
-  return [selection] as const;
-}
-
-function selectionLabel(selection: SoftwareRequest["selection"]) {
-  if (selection === "both") return "Controller + Agent";
-  if (selection === "all") return "Controller + Agent + Console";
-  return `${selection[0].toUpperCase()}${selection.slice(1)} only`;
 }

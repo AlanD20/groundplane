@@ -72,6 +72,12 @@ export const environmentSections = [
     ],
   },
   {
+    key: "integrations",
+    label: "Integrations",
+    icon: Plug,
+    panels: [{ key: "github", label: "GitHub", icon: GitBranch }],
+  },
+  {
     key: "settings",
     label: "Settings",
     icon: Settings,

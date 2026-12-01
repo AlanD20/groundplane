@@ -171,8 +171,9 @@ Controller. Use the exact private Console origin your browser opens, including
 its port when applicable. The origin can use localhost or a private or
 Tailscale IPv4 address. Keep the Console and callback on that private origin.
 
-1. Open **GitHub connections** in Tenant, Project, or Environment settings and
-   select **Create GitHub App**. Choose the App name, personal or organization
+1. Open **GitHub connections** in Tenant or Project settings, or open
+   **Integrations → GitHub** in the Environment. Select **Create GitHub App**.
+   Choose the App name, personal or organization
    ownership, and whether it needs pull request access for previews.
 2. Review the permissions and approve registration on GitHub. When Groundplane
    resumes setup, choose **Install on GitHub** and grant access to the specific

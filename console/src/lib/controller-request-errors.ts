@@ -19,15 +19,16 @@ export class ControllerRequestError extends Error {
   readonly responseReceived = true;
 
   constructor(
-    message: string,
+    readonly detail: string,
     readonly status: number,
     readonly code?: string,
     readonly requestReference?: string,
+    readonly consoleOrigin?: string,
   ) {
     super(
       requestReference
-        ? `${message}\nRequest reference: ${requestReference}`
-        : message,
+        ? `${detail}\nRequest reference: ${requestReference}`
+        : detail,
     );
     this.name = "ControllerRequestError";
   }
@@ -72,5 +73,6 @@ export async function controllerResponseError(
     response.status,
     code,
     requestReference,
+    response.headers.get("X-GP-Console-Origin") ?? undefined,
   );
 }

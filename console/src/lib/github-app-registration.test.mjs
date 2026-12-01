@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   canConnectGitHubInstallation,
+  configuredConsoleURL,
   githubInstallationURL,
   githubRegistrationContinuation,
   githubRegistrationLaunchURL,
@@ -11,6 +12,22 @@ const scope = { kind: "project", id: "project-1" };
 const id = "ghr_01M8NX4QWR6HN8A45Y0RK8JKGV";
 const origin = "https://100.70.0.1:7443";
 const token = "A".repeat(43);
+
+test("wrong-origin recovery keeps the workspace but drops callback state", () => {
+  const current = new URL(
+    "http://172.30.246.4:8080/t/demo/site/staging?view=integrations&githubRegistration=temporary#unused",
+  );
+  assert.equal(
+    configuredConsoleURL(origin, current)?.href,
+    origin + "/t/demo/site/staging?view=integrations",
+  );
+  assert.equal(configuredConsoleURL(current.origin, current), undefined);
+  assert.equal(
+    configuredConsoleURL("https://user@example.com", current),
+    undefined,
+  );
+  assert.equal(configuredConsoleURL("javascript:alert(1)", current), undefined);
+});
 
 test("launch navigation preserves the fragment and exact same-origin registration", () => {
   const path = `/github/app-registration/launch?id=${id}&scope_kind=project&scope_id=project-1`;
@@ -44,7 +61,7 @@ test("launch navigation preserves the fragment and exact same-origin registratio
 test("return reads one canonical registration ID without using callback credentials", () => {
   const query = (input) =>
     githubRegistrationContinuation(new URLSearchParams(input));
-  assert.equal(query(`view=settings&githubRegistration=${id}`), id);
+  assert.equal(query(`view=integrations&githubRegistration=${id}`), id);
   assert.equal(query("code=secret&state=untrusted"), undefined);
   assert.equal(
     query(`githubRegistration=${id}&githubRegistration=${id}`),

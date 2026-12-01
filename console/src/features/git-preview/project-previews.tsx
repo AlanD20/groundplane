@@ -1,6 +1,7 @@
 import { GitPullRequest, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/common/page-header";
+import { ResourcePanel } from "@/components/common/resource-panel";
 import { Button } from "@/components/ui/button";
 import { ControllerRequestError } from "@/lib/controller-request-errors";
 import {
@@ -23,6 +24,7 @@ export function ProjectPreviews({
   const [state, setState] = useState<PreviewPolicyState>();
   const [lastPolicy, setLastPolicy] = useState<PreviewPolicy>();
   const [loadError, setLoadError] = useState<string>();
+  const [unconfigured, setUnconfigured] = useState(false);
   const [loading, setLoading] = useState(true);
   const [request, setRequest] = useState(0);
 
@@ -34,13 +36,19 @@ export function ProjectPreviews({
         setState(policy);
         if (policy.policy) setLastPolicy(policy.policy);
         setLoadError(undefined);
+        setUnconfigured(false);
         setLoading(false);
       },
       (cause: unknown) => {
         if (controller.signal.aborted) return;
+        const missingConfig =
+          cause instanceof ControllerRequestError &&
+          cause.status === 503 &&
+          cause.detail === "Project previews are unavailable";
+        setUnconfigured(missingConfig);
         setLoadError(
-          cause instanceof ControllerRequestError && cause.status === 503
-            ? "PR previews are unavailable on this Controller."
+          missingConfig
+            ? undefined
             : previewMessage(cause, "Could not load the preview policy."),
         );
         setLoading(false);
@@ -70,7 +78,14 @@ export function ProjectPreviews({
           </Button>
         </div>
       ) : null}
-      {state ? (
+      {unconfigured ? (
+        <ResourcePanel title="PR previews are not configured">
+          <p className="text-sm text-muted-foreground">
+            Set up Host public ingress before creating a preview policy for this
+            Project.
+          </p>
+        </ResourcePanel>
+      ) : state ? (
         <>
           <PreviewPolicyCard
             projectId={projectId}

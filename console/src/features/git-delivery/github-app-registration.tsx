@@ -16,6 +16,7 @@ import { formatTimestamp } from "@/lib/format-timestamp";
 import type { Scope } from "./api-runtime";
 import {
   canConnectGitHubInstallation,
+  configuredConsoleURL,
   githubInstallationURL,
   githubRegistrationLaunchURL,
   type GitHubAppInstallation,
@@ -58,6 +59,7 @@ export function GitHubAppRegistration({
   const [status, setStatus] = useState<GitHubAppRegistrationStatus>();
   const [busy, setBusy] = useState<Operation>();
   const [error, setError] = useState("");
+  const [consoleURL, setConsoleURL] = useState<URL>();
   const [account, setAccount] =
     useState<GitHubAppRegistrationInput["account"]>("personal");
   const [previews, setPreviews] = useState(false);
@@ -79,18 +81,27 @@ export function GitHubAppRegistration({
       setBusy(operation);
       onBusyChange(true);
       setError("");
+      setConsoleURL(undefined);
       try {
         const value = await perform(controller.signal);
         if (!controller.signal.aborted) receive(value);
       } catch (cause) {
         if (!controller.signal.aborted) {
-          setError(
+          if (
             operation === "begin" &&
-              cause instanceof ControllerRequestError &&
-              cause.status === 403
-              ? "Open the configured private Console URL to create a GitHub App."
-              : failure[operation],
-          );
+            cause instanceof ControllerRequestError &&
+            cause.status === 403 &&
+            cause.detail ===
+              "GitHub App setup requires the private Console origin"
+          ) {
+            const current = new URL(window.location.href);
+            setConsoleURL(configuredConsoleURL(cause.consoleOrigin, current));
+            setError(
+              `You’re using ${current.origin}. GitHub App setup requires the Controller’s configured Console address.`,
+            );
+          } else {
+            setError(failure[operation]);
+          }
           if (operation === "connect" || operation === "cancel")
             setNeedsStatus(true);
         }
@@ -216,6 +227,17 @@ export function GitHubAppRegistration({
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
+            {consoleURL && (
+              <>
+                {" "}
+                <a
+                  className="underline underline-offset-2"
+                  href={consoleURL.href}
+                >
+                  Open {consoleURL.origin}
+                </a>
+              </>
+            )}
           </p>
         )}
         {!registrationId ? (

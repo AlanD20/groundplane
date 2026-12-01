@@ -49,6 +49,7 @@ export type PublicIngressPanelProps = {
   configuration: PublicIngressConfiguration | null;
   routes: PublicIngressRouteOption[];
   loading?: boolean;
+  unconfigured?: boolean;
   loadError?: string;
   onRefresh?: () => void;
   onPreflight: (
@@ -97,6 +98,7 @@ export function PublicIngressPanel({
   configuration,
   routes,
   loading = false,
+  unconfigured = false,
   loadError,
   onRefresh,
   onPreflight,
@@ -114,6 +116,18 @@ export function PublicIngressPanel({
   const blocked = stale || Boolean(loadError);
   const status = configuration?.state ?? "disabled";
   const submittedTask = taskId ?? configuration?.taskId;
+
+  if (unconfigured) {
+    return (
+      <ResourcePanel title="Public ingress">
+        <p className="text-sm font-medium">Public ingress is not configured</p>
+        <p className="text-sm text-muted-foreground">
+          Configure public ingress on the Controller and Agent before publishing
+          application routes over HTTPS.
+        </p>
+      </ResourcePanel>
+    );
+  }
 
   function cancelEditing() {
     setEditor(null);
@@ -313,9 +327,7 @@ export function PublicIngressPanel({
                   </p>
                 </div>
                 <fieldset className="space-y-2">
-                  <legend className="text-sm font-medium">
-                    Public Routes
-                  </legend>
+                  <legend className="text-sm font-medium">Public Routes</legend>
                   {routes.length === 0 && (
                     <p className="text-sm text-muted-foreground">
                       You can start the listener now and publish Routes later.

@@ -379,6 +379,7 @@ export function DeploymentRun({
               <>
                 <TaskDependencyStatus task={task} />
                 <InspectionWorkspace
+                  pageScroll
                   title="Operations"
                   selectionLabel="Select operation"
                   detailsLabel="Selected operation"

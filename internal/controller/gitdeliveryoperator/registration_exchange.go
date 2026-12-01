@@ -75,7 +75,7 @@ func (operator *RegistrationOperator) registrationSettingsURL(
 			return "", err
 		}
 		parts = append(parts, url.PathEscape(environment.Record.Name))
-		query.Set("view", "settings")
+		query.Set("view", "integrations")
 	}
 	return strings.Join(parts, "/") + "?" + query.Encode(), nil
 }

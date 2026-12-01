@@ -21,6 +21,7 @@ export function InspectionWorkspace({
   toolbar,
   footer,
   actionId,
+  pageScroll = false,
   children,
 }: {
   title: string;
@@ -34,27 +35,31 @@ export function InspectionWorkspace({
   toolbar: ReactNode;
   footer?: ReactNode;
   actionId?: string;
+  pageScroll?: boolean;
   children: ReactNode;
 }) {
   const workspace = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLElement>(null);
   useEffect(() => {
+    if (pageScroll) return;
     const element = workspace.current;
     const page = element?.closest("main");
     if (!element || !page) return;
     const onWheel = (event: WheelEvent) => handOffWheel(event, page);
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, []);
+  }, [pageScroll]);
   useLayoutEffect(() => {
-    if (detail.current) detail.current.scrollTop = 0;
-  }, [selectedId]);
+    if (!pageScroll && detail.current) detail.current.scrollTop = 0;
+  }, [pageScroll, selectedId]);
   return (
     <div
       ref={workspace}
-      className="grid min-w-0 items-start gap-4 lg:h-[clamp(32rem,80dvh,56rem)] lg:grid-cols-[minmax(15rem,19rem)_minmax(0,1fr)] lg:items-stretch"
+      className={`grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(15rem,19rem)_minmax(0,1fr)] ${pageScroll ? "" : "lg:h-[clamp(32rem,80dvh,56rem)] lg:items-stretch"}`}
     >
-      <Card className="min-w-0 lg:flex lg:min-h-0 lg:flex-col">
+      <Card
+        className={`min-w-0 lg:flex lg:min-h-0 lg:flex-col ${pageScroll ? "lg:sticky lg:top-4" : ""}`}
+      >
         <CardHeader className="shrink-0 gap-3 px-4 py-3">
           <CardTitle>{title}</CardTitle>
           {toolbar}
@@ -76,8 +81,8 @@ export function InspectionWorkspace({
               />
               <ul
                 aria-label={title}
-                data-inspection-pane
-                className="hidden min-h-0 flex-1 space-y-1 overflow-y-auto p-1 lg:block"
+                data-inspection-pane={pageScroll ? undefined : true}
+                className={`hidden min-h-0 flex-1 space-y-1 p-1 lg:block ${pageScroll ? "" : "overflow-y-auto"}`}
               >
                 {items.map(({ id, label, description, status }) => (
                   <li key={id}>
@@ -116,10 +121,14 @@ export function InspectionWorkspace({
       </Card>
       <section
         ref={detail}
-        data-inspection-pane
+        data-inspection-pane={pageScroll ? undefined : true}
         aria-label={detailsLabel}
-        tabIndex={0}
-        className="h-[clamp(20rem,65dvh,42rem)] min-h-0 min-w-0 space-y-3 overflow-y-auto rounded-xl border border-border bg-card p-4 [scrollbar-gutter:stable] focus-visible:outline-2 focus-visible:outline-ring lg:h-full"
+        tabIndex={pageScroll ? undefined : 0}
+        className={`min-w-0 space-y-3 rounded-xl border border-border bg-card p-4 ${
+          pageScroll
+            ? "min-h-[clamp(20rem,65dvh,42rem)] [overflow-anchor:none] lg:min-h-[clamp(32rem,80dvh,56rem)]"
+            : "h-[clamp(20rem,65dvh,42rem)] min-h-0 overflow-y-auto [scrollbar-gutter:stable] focus-visible:outline-2 focus-visible:outline-ring lg:h-full"
+        }`}
       >
         {(selectedId && children) || (
           <p className="text-sm text-muted-foreground">{emptyMessage}</p>

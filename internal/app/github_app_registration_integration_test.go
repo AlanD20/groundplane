@@ -107,8 +107,16 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 		{name: "cross-site metadata", origin: browserOrigin, fetchSite: "cross-site"},
 		{name: "cross-site metadata without Origin", fetchSite: "cross-site"},
 	} {
-		if response := beginRequest(invalid.host, invalid.origin, invalid.fetchSite); response.Code != http.StatusForbidden {
+		response := beginRequest(invalid.host, invalid.origin, invalid.fetchSite)
+		if response.Code != http.StatusForbidden {
 			t.Fatalf("%s returned %d, want forbidden", invalid.name, response.Code)
+		}
+		expected := ""
+		if invalid.fetchSite == "same-origin" {
+			expected = browserOrigin
+		}
+		if got := response.Header().Get("X-GP-Console-Origin"); got != expected {
+			t.Fatalf("%s returned Console origin %q, want %q", invalid.name, got, expected)
 		}
 	}
 	begin := func(requestOrigin, fetchSite string) api.GitHubAppRegistrationLaunch {
@@ -256,7 +264,7 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 	resumed := replayReturn(cookies[0])
 	destination, err := url.Parse(resumed.Header().Get("Location"))
 	if err != nil || resumed.Code != http.StatusSeeOther || destination.Path != "/t/volume-check/volume-check/qa" ||
-		destination.Query().Get("githubRegistration") != identity.ID || destination.Query().Get("view") != "settings" ||
+		destination.Query().Get("githubRegistration") != identity.ID || destination.Query().Get("view") != "integrations" ||
 		len(destination.Query()) != 2 || resumed.Header().Get("Set-Cookie") != "" {
 		t.Fatalf("spent callback did not return to scoped setup: %d %v", resumed.Code, err)
 	}

@@ -78,8 +78,10 @@ export type RemoteHostsPanelActions = { openRegistration: () => void };
 
 export function RemoteHostsPanel({
   ref,
+  onUnconfiguredChange,
 }: {
   ref?: Ref<RemoteHostsPanelActions>;
+  onUnconfiguredChange: (unconfigured: boolean) => void;
 }) {
   const inputId = useId();
   const registerInput = useRef<HTMLInputElement>(null);
@@ -93,6 +95,7 @@ export function RemoteHostsPanel({
   const [selected, setSelected] = useState<RemoteHost>();
   const [status, setStatus] = useState("");
   const [listError, setListError] = useState("");
+  const [unconfigured, setUnconfigured] = useState(false);
   const [detailError, setDetailError] = useState("");
   const [mutationError, setMutationError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -109,7 +112,7 @@ export function RemoteHostsPanel({
 
   useImperativeHandle(ref, () => ({
     openRegistration() {
-      if (busy.current) return;
+      if (busy.current || unconfigured) return;
       if (registering) registerInput.current?.focus();
       else startEdit({ kind: "register" });
     },
@@ -139,8 +142,17 @@ export function RemoteHostsPanel({
         if (signal.aborted) return;
         setPage({ cursor, result });
         setListError("");
+        setUnconfigured(false);
+        onUnconfiguredChange(false);
       } catch (cause) {
-        if (!signal.aborted) setListError(explainError(cause));
+        if (signal.aborted) return;
+        const missingConfig =
+          cause instanceof ControllerRequestError &&
+          cause.status === 503 &&
+          cause.detail === "Remote Host enrollment is unavailable";
+        setUnconfigured(missingConfig);
+        onUnconfiguredChange(missingConfig);
+        setListError(missingConfig ? "" : explainError(cause));
       }
     },
     { key: `${cursor}:${retry}` },
@@ -268,6 +280,19 @@ export function RemoteHostsPanel({
       : undefined;
   const canIssue = host?.state === "unenrolled" && !host.registration;
   const pending = host?.state !== "enrolled" ? host?.registration : undefined;
+  if (unconfigured) {
+    return (
+      <ResourcePanel title="Remote Hosts">
+        <p className="text-sm font-medium">
+          Remote enrollment is not configured
+        </p>
+        <p className="text-sm text-muted-foreground">
+          Configure the Controller’s private Agent runtime and registration
+          listeners to enroll Agents on other hosts.
+        </p>
+      </ResourcePanel>
+    );
+  }
   return (
     <ResourcePanel title="Remote Hosts">
       {listError && (

@@ -82,6 +82,24 @@ const githubOrigin = "https://github.com";
 const registrationLaunchPath = "/github/app-registration/launch";
 export const registrationContinuationKey = "githubRegistration";
 
+export function configuredConsoleURL(
+  origin: string | undefined,
+  current: URL,
+): URL | undefined {
+  if (!origin || origin === current.origin) return;
+  try {
+    const url = new URL(origin);
+    if (!["http:", "https:"].includes(url.protocol) || url.origin !== origin)
+      return;
+    url.pathname = current.pathname;
+    if (current.searchParams.get("view") === "integrations")
+      url.searchParams.set("view", "integrations");
+    return url;
+  } catch {
+    return;
+  }
+}
+
 export function isGitHubRegistrationID(value: string) {
   return /^ghr_[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(value);
 }

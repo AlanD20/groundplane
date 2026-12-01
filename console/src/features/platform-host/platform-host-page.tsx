@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/common/status-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { useStore } from "@/lib/store";
 import { Activity, Boxes, Server } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { HostAgentsTable } from "./host-agents-table";
 import { ConnectedPublicIngress } from "@/features/public-ingress/connected-public-ingress";
@@ -23,6 +23,8 @@ export default function PlatformHostPage() {
   const { host, hostLoading, hostError, platform, platformComponentError } =
     useStore();
   const remoteHosts = useRef<RemoteHostsPanelActions>(null);
+  const [remoteEnrollmentUnconfigured, setRemoteEnrollmentUnconfigured] =
+    useState(false);
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -187,8 +189,12 @@ export default function PlatformHostPage() {
       )}
       <HostAgentsTable
         onAddRemoteAgent={() => remoteHosts.current?.openRegistration()}
+        remoteEnrollmentUnconfigured={remoteEnrollmentUnconfigured}
       />
-      <RemoteHostsPanel ref={remoteHosts} />
+      <RemoteHostsPanel
+        ref={remoteHosts}
+        onUnconfiguredChange={setRemoteEnrollmentUnconfigured}
+      />
     </div>
   );
 }

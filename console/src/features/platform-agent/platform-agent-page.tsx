@@ -11,6 +11,7 @@ import { formatAgentLabels, formatLastReportAt } from "@/lib/agent-read-model";
 import { AgentConfigCard } from "@/features/platform-agent/agent-config-card";
 import { PlatformAgentActions } from "@/features/platform-agent/platform-agent-actions";
 import { SoftwareIdentity } from "@/features/image-delivery/software-identity";
+import { AgentImageUpdate } from "@/features/platform-settings/agent-image-update";
 
 export default function PlatformAgentPage() {
   const { id } = useParams<{ id: string }>();
@@ -146,6 +147,7 @@ export default function PlatformAgentPage() {
       </div>
 
       <AgentConfigCard agentId={agent.id} />
+      <AgentImageUpdate agent={agent} />
       <Link
         to="/platform/host/images"
         className="text-sm text-primary hover:underline"
