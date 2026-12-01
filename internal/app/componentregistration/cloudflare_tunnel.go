@@ -24,7 +24,12 @@ func registeredCloudflareTunnelEnvironmentComponent(
 				instance,
 				func(serviceID, secretID, entryID string, zones []component.NetworkInput) (component.EnvironmentPlan, error) {
 					return registeredtunnel.Plan(
-						registeredtunnel.Input{GeneratedServiceID: serviceID, SecretID: secretID, Zones: zones},
+						registeredtunnel.Input{
+							GeneratedServiceID: serviceID,
+							SecretID:           secretID,
+							EntryID:            entryID,
+							Zones:              zones,
+						},
 					)
 				},
 			)
