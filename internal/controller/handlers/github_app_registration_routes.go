@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
@@ -160,14 +161,14 @@ func (routes githubAppRegistrationRoutes) admit(ctx huma.Context, next func(huma
 			}
 		}
 	}
-	// This browser-only header requests a Console address. Only the authenticated
-	// browser origin may authorize Begin. A different approved address requires
-	// navigation before any registration or idempotency state can be written.
+	// An admitted Console may start the browser handoff at another approved
+	// address. The launch token can only be redeemed at the selected address.
 	requested := ""
 	if ctx.Operation().OperationID == "github-app-registration.begin" {
 		requested = ctx.Header("X-GP-Console-Origin")
 	}
-	if browserRejected || (requested != "" && requested != origin) {
+	if browserRejected ||
+		(requested != "" && (origin == "" || !slices.Contains(routes.operator.BrowserOrigins(), requested))) {
 		if fetchSite == "same-origin" {
 			ctx.SetHeader("X-GP-Console-Origins", strings.Join(routes.operator.BrowserOrigins(), ","))
 		}
@@ -179,6 +180,9 @@ func (routes githubAppRegistrationRoutes) admit(ctx huma.Context, next func(huma
 			"GitHub App setup requires the private Console origin",
 		)
 		return
+	}
+	if requested != "" {
+		origin = requested
 	}
 	next(huma.WithValue(ctx, registrationOriginKey{}, origin))
 }

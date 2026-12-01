@@ -46,10 +46,11 @@ import {
   Plug,
   Plus,
 } from "lucide-react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { EnvironmentDeletionFence } from "./deletion-fence";
 import { SettingsCard } from "./environment-settings";
 import { GitHubConnectionSettings } from "@/features/git-delivery/github-connection-settings";
+import { githubRegistrationContinuation } from "@/features/git-delivery/github-app-registration-gateway";
 import { Topology } from "./network-topology";
 import { RouterCard } from "./router-card";
 import { RoutesCard } from "./routes-card";
@@ -107,6 +108,12 @@ export default function EnvironmentPage() {
       if (id === env?.id) await store.refreshEnvironmentReleases(id, signal);
     },
   });
+  if (panel.key !== "github" && githubRegistrationContinuation(search)) {
+    const destination = new URLSearchParams(search);
+    destination.set("view", "integrations");
+    destination.set("panel", "github");
+    return <Navigate replace to={{ search: `?${destination}` }} />;
+  }
   if (!env || !project)
     return (
       <ResourceLookupState

@@ -182,9 +182,9 @@ additional_console_origins:
 
 1. Open **GitHub connections** in Tenant or Project settings, or open
    **Integrations → GitHub** in the Environment. Select **Create GitHub App**.
-   The **Console URL** starts with the address you opened. If you enter a
-   different approved address, continue setup at that address. The Controller
-   uses the selected origin for the entire browser return. Choose the App name,
+   The **Console address** starts with the address you opened. If you enter a
+   different configured address, **Continue to GitHub** opens the approval
+   page there. GitHub returns to that same address. Choose the App name,
    personal or organization ownership, and whether it needs pull request access
    for previews.
 2. Review the permissions and approve registration on GitHub. When Groundplane

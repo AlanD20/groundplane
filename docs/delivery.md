@@ -43,8 +43,8 @@ From the repository root, install dependencies with
 bash scripts/repo-env.sh npm --prefix console run dev
 ```
 
-Vite serves the Console with live reload and proxies `/api` to the local
-Controller at `http://127.0.0.1:8080`. To use another installed Controller, set
+Vite serves the Console with live reload and proxies `/api` and the GitHub App
+setup routes to the local Controller at `http://127.0.0.1:8080`. To use another installed Controller, set
 `GP_API_URL` to its HTTP origin before starting the dev server:
 
 ```sh

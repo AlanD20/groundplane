@@ -185,11 +185,11 @@ export function GitHubAppRegistration({
         setStatus({ phase: "awaiting_github", expiresAt: launch.expiresAt });
         const browserURL = githubRegistrationLaunchURL(
           launch.browserURL,
-          window.location.origin,
+          consoleOrigin,
           scope,
           launch.id,
         );
-        if (!browserURL || consoleOrigin !== window.location.origin) {
+        if (!browserURL) {
           setError(
             "The Controller returned an invalid browser link for GitHub setup.",
           );

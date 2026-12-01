@@ -24,6 +24,8 @@ function consoleVersion(): Plugin {
   }
 }
 
+const controllerTarget = process.env.GP_API_URL || 'http://127.0.0.1:8080'
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), consoleVersion()],
   resolve: {
@@ -32,9 +34,13 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: process.env.GP_API_URL || 'http://127.0.0.1:8080',
+        target: controllerTarget,
         changeOrigin: false,
         ws: true,
+      },
+      '/github/app-registration/': {
+        target: controllerTarget,
+        changeOrigin: false,
       },
     },
   },

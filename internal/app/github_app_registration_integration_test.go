@@ -127,11 +127,11 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 			t.Fatalf("%s returned Console origin %q, want %q", invalid.name, got, expected)
 		}
 	}
-	for _, selection := range []string{alternate, "http://127.0.0.9:8080"} {
+	for _, selection := range []string{"http://127.0.0.9:8080", "https://github.com"} {
 		response := beginRequestAt("", browserOrigin, "same-origin", selection, primaryKey)
 		if response.Code != http.StatusForbidden ||
 			response.Header().Get("X-GP-Console-Origins") != browserOrigin+","+alternate {
-			t.Fatalf("switching to %q did not require a separate navigation: %d", selection, response.Code)
+			t.Fatalf("unapproved callback %q was not rejected: %d", selection, response.Code)
 		}
 	}
 	begin := func(requestOrigin, fetchSite string) api.GitHubAppRegistrationLaunch {
@@ -150,11 +150,11 @@ func testGitHubAppRegistrationPrivateBrowserHandoff(t *testing.T, configuredOrig
 	}
 	alternateHost := strings.TrimPrefix(alternate, "http://")
 	otherKey := "qa-registration-alternate-begin"
-	other := beginRequestAt(alternateHost, alternate, "same-origin", alternate, otherKey)
+	other := beginRequestAt("", browserOrigin, "same-origin", alternate, otherKey)
 	var alternateLaunch api.GitHubAppRegistrationLaunch
 	if other.Code != http.StatusCreated || json.Unmarshal(other.Body.Bytes(), &alternateLaunch) != nil ||
 		!strings.HasPrefix(alternateLaunch.BrowserURL, alternate+"/") {
-		t.Fatal("an approved alternate Console did not receive an origin-bound browser launch")
+		t.Fatal("choosing an alternate Console did not return a launch bound to that address")
 	}
 	reused := beginRequestAt(alternateHost, alternate, "same-origin", alternate, primaryKey)
 	if reused.Code != http.StatusBadRequest || !strings.Contains(reused.Body.String(), "idempotency.mismatch") {
