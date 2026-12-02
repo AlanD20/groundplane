@@ -68,10 +68,10 @@ def install(bundle: Path, args, manifest: dict, layout: Layout) -> None:
     if mode == "native":
         current = install_agent.installed_image()
         missing_agent = current is None
-        if not args.controller_only and not args.stage_only or missing_agent:
+        if (not args.controller_only and not args.stage_only) or missing_agent:
             next_agent = release_selection.agent_image(args.agent_tag)
         manifest["agent_image"] = (current or next_agent) if args.controller_only or args.stage_only else next_agent
-    elif args.controller_only or manifest["agent_image"] is None:
+    elif manifest["agent_image"] is None:
         manifest["agent_image"] = release_selection.agent_image()
     if args.config:
         configuration = Path(args.config)
@@ -89,8 +89,8 @@ def install(bundle: Path, args, manifest: dict, layout: Layout) -> None:
     postgres16_tools.install(postgres, manifest["arch"])
     subprocess.run(["sh", str(bundle / "install-runtime.sh"), str(bundle), args.version,
                      manifest["agent_image"], manifest["runner_image"], args.listen_ip,
-                     "1" if args.stage_only else "0", "0"], check=True)
-    if next_agent is not None and not args.stage_only:
+                     "1" if args.stage_only else "0", "1" if args.controller_only else "0"], check=True)
+    if next_agent is not None and not args.stage_only and not args.controller_only:
         install_agent.install(next_agent, allow_enroll=missing_agent)
 
 

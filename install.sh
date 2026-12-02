@@ -13,6 +13,7 @@ usage() {
         '--ref builds a branch/tag/commit locally; requires Docker Engine.' \
         'Local --bundle installation requires --version and --sha256.' \
         'Fresh host: provision prerequisites and install. Existing host: guarded update.' \
+        '--controller-only installs or updates the Controller without joining a local Agent.' \
         '--stage-only stages an existing installation without activating it.' \
         '--config supplies initial startup YAML only; existing configuration is preserved.'
 }

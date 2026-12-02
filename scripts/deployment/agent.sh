@@ -1,3 +1,9 @@
+if test "$controller_only" -eq 1; then
+    complete_bootstrap
+    printf 'Local Agent: not joined\n'
+    exit 0
+fi
+
 load_task() {
     task_id=$1
     if ! task_output=$(/usr/local/bin/groundplane \
@@ -311,11 +317,4 @@ else
     rollback=0
 fi
 
-# Publish the first selectable release only after bootstrap rollback is disarmed.
-# No native update can be accepted while the shell owns bootstrap restoration.
-rollback=0
-release=$(python3 "$deploy_dir/controller_release.py" "$deploy_dir" "$agent_ref")
-printf 'Staged Controller release: %s\n' "$release"
-printf 'Controller: active\n'
-printf 'Agent image: %s\n' "$agent_ref"
-printf 'Runner image: %s\n' "$runner_ref"
+complete_bootstrap

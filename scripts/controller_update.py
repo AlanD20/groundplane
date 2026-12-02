@@ -78,8 +78,8 @@ def already_installed(transport, release, installed=installed_controller_digest,
     status, agents = transport.request("GET", "/agents")
     items = agents.get("items") if isinstance(agents, dict) else None
     if status == 200 and items == []:
-        # No Agent exists: run guarded activation to qualify the selected release
-        # before the installer enrolls its pinned image. This is not a healthy skip.
+        # Without an Agent observation, qualify the selected release through
+        # guarded activation instead of guessing that both components match.
         return False
     if (status != 200 or not isinstance(items, list) or len(items) != 1 or not isinstance(items[0], dict)
             or host.get("agent", {}).get("status") != "healthy"

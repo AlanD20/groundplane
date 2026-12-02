@@ -239,7 +239,7 @@ tar -xf - -C "$deploy_dir"
 trap - EXIT HUP INT TERM
 exec sh "$deploy_dir/remote-deploy.sh" \
     "$setup" "$deploy_dir" "$version" "$source_agent_image" "$source_runner_image" \
-    "$listen_ip" "$stage_only"
+    "$listen_ip" "$stage_only" 0
 """
 
 REMOTE_INSTALL = r"""
@@ -251,6 +251,7 @@ source_agent_image=$3
 source_runner_image=$4
 listen_ip=$5
 stage_only=$6
+controller_only=$7
 
 """ + REMOTE_DEPLOY_GUARD + (REPOSITORY_ROOT / "scripts" / "deployment" / "bootstrap.sh").read_text(encoding="utf-8") + \
     (REPOSITORY_ROOT / "scripts" / "deployment" / "agent.sh").read_text(encoding="utf-8")

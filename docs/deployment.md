@@ -50,8 +50,8 @@ archive download, not package-manager or runtime-registry access.
 
 Bootstrap provisions Docker/Compose and the loopback registry prerequisites,
 installs Controller/CLI and the native recovery guard, creates the age identity,
-configures the pinned Agent/Runner images, preloads upstream PostgreSQL 16 Alpine
-and enrolls the Agent. PostgreSQL Backup/Restore tools are a separate verified
+configures the pinned Agent/Runner images, and preloads upstream PostgreSQL 16
+Alpine. The default installation also joins a local Agent. PostgreSQL Backup/Restore tools are a separate verified
 artifact extracted to a digest-owned host directory and mounted read-only into
 the unmodified database image. No Go or Node toolchain is installed on the host.
 Python, curl and CA certificates are installed
@@ -224,9 +224,15 @@ because `/` is not valid in an image tag; embedded component versions retain the
 Git namespace.
 
 The installer accepts mutually exclusive `--controller-only` and `--agent-only`.
-A Controller-only update keeps the existing Agent; a Controller-only fresh install
-selects the latest Agent release when none exists. Agent-only requires the
-Controller and an enrolled Agent and does not replace the Controller.
+Use `--controller-only` on a fresh host to install the Controller and Console
+with zero Agents joined. Bootstrap selects a pinned Agent image for later
+registration. Open **Platform → Agents → Register Agent** in the Console to
+enable enrollment and generate the first remote Agent's install command. See
+[Add an Agent](features/platform.md#add-an-agent) for the private address and
+listener requirements.
+
+A Controller-only update preserves the existing Agent inventory. An Agent-only
+update requires an enrolled Agent and keeps the existing Controller.
 Pulls from GP's managed registry select its installer-managed Docker credentials
 automatically, including updates of ref-built Agents. No `DOCKER_CONFIG` override
 or global Docker login is required for that registry.

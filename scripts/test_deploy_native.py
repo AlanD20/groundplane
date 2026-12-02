@@ -10,6 +10,32 @@ import deploy
 
 
 class NativeDeployBranchTest(unittest.TestCase):
+    def test_fresh_agent_lifecycle_runs_only_when_requested(self):
+        agent_phase = (Path(deploy.REPOSITORY_ROOT) / "scripts" / "deployment" / "agent.sh").read_text()
+        fixture = r'''
+set -eu
+controller_only=$1
+complete_bootstrap() { echo "Controller: active"; }
+groundplane() {
+    case "$*" in
+        *"agent list") echo '{"items":[]}' ;;
+        *"agent join") printf '{\n  "task_id": "task-fixture"\n}\n' ;;
+        *"task show task-fixture") echo '{"task":{"id":"task-fixture","resource_kind":"agent","status":"succeeded"}}' ;;
+        *) exit 91 ;;
+    esac
+}
+'''
+        for controller_only, expected in (("0", "Agent task: task-fixture completed"), ("1", "Local Agent: not joined")):
+            with self.subTest(controller_only=controller_only):
+                result = subprocess.run(["sh", "-c", fixture + agent_phase.replace("/usr/local/bin/groundplane",
+                                                                                 "groundplane"), "--", controller_only],
+                                        capture_output=True, text=True, check=False)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(expected, result.stdout)
+                self.assertIn("Controller: active", result.stdout)
+                if controller_only == "1":
+                    self.assertNotIn("task-fixture", result.stdout)
+
     # QA: HOST-02; extracted installer on local paths, not a bootable installation.
     # Rationale: both installed executable and predecessor guard must retain exact
     # candidate bytes without writable permissions.

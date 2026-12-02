@@ -176,6 +176,16 @@ finish() {
 
 trap finish EXIT HUP INT TERM
 
+complete_bootstrap() {
+    # Native updates cannot be accepted while the shell owns bootstrap restoration.
+    rollback=0
+    release=$(python3 "$deploy_dir/controller_release.py" "$deploy_dir" "$agent_ref")
+    printf 'Staged Controller release: %s\n' "$release"
+    printf 'Controller: active\n'
+    printf 'Agent image: %s\n' "$agent_ref"
+    printf 'Runner image: %s\n' "$runner_ref"
+}
+
 command -v docker >/dev/null
 command -v curl >/dev/null
 command -v flock >/dev/null

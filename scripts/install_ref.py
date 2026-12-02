@@ -140,10 +140,8 @@ def install(source: Path, output: Path, version: str, identity: str,
             install_agent.install(image)
             return
         selected_agent = tags[0]
-        missing_agent = False
         if scope == "controller":
             current = install_agent.installed_image() if mode == "native" else None
-            missing_agent = mode == "native" and current is None
             selected_agent = current or release_selection.agent_image()
             install_agent.pull_image(selected_agent)
         for path in (deploy.RELEASE_STAGER, deploy.BOOTSTRAP_HELPER, deploy.UPDATE_CLIENT,
@@ -155,9 +153,7 @@ def install(source: Path, output: Path, version: str, identity: str,
         (output / "install-runtime.sh").write_text(deploy.REMOTE_INSTALL)
         started_install = True
         run("sh", str(output / "install-runtime.sh"), str(output), version.replace("/", "-"), selected_agent, tags[1],
-            listen_ip, "1" if stage_only else "0", "0")
-        if missing_agent and not stage_only:
-            install_agent.install(selected_agent, allow_enroll=True)
+            listen_ip, "1" if stage_only else "0", "1" if scope == "controller" else "0")
     finally:
         # Unique temporary tags only. Registry-pinned installed/recovery images remain.
         for tag in tags:

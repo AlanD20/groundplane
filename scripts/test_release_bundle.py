@@ -144,13 +144,16 @@ class BundleTests(unittest.TestCase):
             self.assertEqual(manifest["files"], {name: hashlib.sha256(data).hexdigest()
                                                  for name, data in actual.items()})
 
-    def invoke(self, mode, stage=False, config=None):
+    def invoke(self, mode, stage=False, config=None, *, controller_only=None, local_agent=True,
+               embedded_agent=True):
+        if controller_only is None:
+            controller_only = mode == "native"
         args = argparse.Namespace(version="1.2.3", stage_only=stage, config=config, listen_ip="127.0.0.1",
-                                  controller_only=mode == "native", agent_tag=None)
+                                  controller_only=controller_only, agent_tag="agent/v1.2.3")
         layout = mock.Mock()
         layout.mode.return_value = mode
         manifest = {
-            "agent_image": self.agent,
+            "agent_image": self.agent if embedded_agent else None,
             "runner_image": self.runner,
             "postgres_image": database_runtime_image(self.postgres["database_image"]),
             "postgres_tools_image": self.postgres["image"],
@@ -158,18 +161,22 @@ class BundleTests(unittest.TestCase):
         }
         with mock.patch.object(install_bundle.subprocess, "run") as run, \
                 mock.patch.object(install_bundle.install_agent, "preserve_image_tag"), \
+                mock.patch.object(install_bundle.install_agent, "install") as install_agent, \
+                mock.patch.object(install_bundle.release_selection, "agent_image", return_value=self.agent) as resolve, \
                 mock.patch.object(install_bundle.postgres16_tools, "install") as tools, \
-                mock.patch.object(install_bundle.os, "execvp") as execute, \
-                mock.patch.object(install_bundle.install_agent, "installed_image", return_value=self.agent), \
+                mock.patch.object(install_bundle.install_agent, "installed_image",
+                                  return_value=self.agent if local_agent else None), \
                 mock.patch.object(install_bundle.shutil, "disk_usage") as capacity:
             capacity.return_value.free = 3 * 1024**3
             install_bundle.install(self.root, args, manifest, layout)
         tools.assert_called_once_with(self.postgres, "amd64")
-        return run, execute
+        if mode == "bootstrap" and not embedded_agent:
+            resolve.assert_called_once_with()
+        return run, install_agent
 
     def test_native_update_only_pulls_agent_and_uses_guarded_activation(self):
         for stage in (False, True):
-            run, execute = self.invoke("native", stage)
+            run, install_agent = self.invoke("native", stage)
             run.assert_any_call(["docker", "pull", self.agent], check=True, timeout=600)
             run.assert_any_call(["docker", "pull", self.postgres["image"]], check=True, timeout=600)
             run.assert_any_call(["docker", "pull", database_runtime_image(self.postgres["database_image"])],
@@ -177,7 +184,8 @@ class BundleTests(unittest.TestCase):
             self.assertEqual(run.call_count, 4)
             argv = run.call_args.args[0]
             self.assertEqual(argv[1], str(self.root / "install-runtime.sh"))
-            self.assertEqual(argv[-2:], ["1" if stage else "0", "0"])
+            self.assertEqual(argv[-2:], ["1" if stage else "0", "1"])
+            install_agent.assert_not_called()
 
     def test_fresh_install_provisions_and_pulls_both_images(self):
         with mock.patch.object(install_bundle.Path, "exists", return_value=False):
@@ -189,6 +197,25 @@ class BundleTests(unittest.TestCase):
             mock.call(["docker", "pull", database_runtime_image(self.postgres["database_image"])],
                       check=True, timeout=600)])
         run.assert_any_call(["docker", "pull", self.postgres["image"]], check=True, timeout=600)
+        self.assertEqual(run.call_args.args[0][-2:], ["0", "0"])
+
+    def test_controller_only_install_never_joins_an_agent(self):
+        for mode in ("bootstrap", "native"):
+            with self.subTest(mode=mode), mock.patch.object(install_bundle.Path, "exists", return_value=False):
+                run, install_agent = self.invoke(mode, controller_only=True, local_agent=False)
+                self.assertEqual(run.call_args.args[0][-2:], ["0", "1"])
+                install_agent.assert_not_called()
+
+    def test_controller_only_bundle_resolves_independently_published_agent(self):
+        with mock.patch.object(install_bundle.Path, "exists", return_value=False):
+            run, install_agent = self.invoke("bootstrap", controller_only=True, embedded_agent=False)
+        self.assertIn(self.agent, run.call_args.args[0])
+        install_agent.assert_not_called()
+
+    def test_both_on_a_controller_only_host_still_joins_the_agent(self):
+        run, install_agent = self.invoke("native", controller_only=False, local_agent=False)
+        self.assertEqual(run.call_args.args[0][-2:], ["0", "0"])
+        install_agent.assert_called_once_with(self.agent, allow_enroll=True)
 
     def test_stage_on_fresh_host_and_config_on_native_refuse(self):
         with self.assertRaisesRegex(ValueError, "existing native"):
