@@ -268,24 +268,50 @@ image and idle-work admission; it must not silently abort application work.
 
 ### Add an Agent
 
-Open **Platform → Agents**. The inventory shows the local Agent and enrolled
-remote Agents. Choose **Join current host** when the Controller machine has no
-local Agent. Choose **Register Agent** to enroll an Agent on a separate machine.
-For first-time setup, open **Remote setup**, enter a private or Tailscale
-IPv4 address assigned to the Controller, and click **Enable remote registration**.
-Choose an address the destination hosts can reach. The Controller provisions
-registration HTTPS on port 8444 and Agent mTLS on port 8443, restarts, then
-checks both listeners. Docker workloads continue serving during the Controller
-restart. An optional DNS name must resolve to the selected address. Under **Agent
-version**, use the Controller default or select a published Agent tag such as
-`agent/v0.0.2`. Groundplane verifies the release metadata and pins the
-published image when you enable registration. Use **Use a custom pinned
-image** for an image in a registry the destination hosts can reach.
+Open **Platform → Agents → Add Agent**. Choose **Current host** to join a local
+Agent on the Controller machine. Choose **Register Agent** to enroll an Agent on
+a separate machine. Enter the destination host name and select **Get install
+command**. On a fresh Controller with a usable private address and default
+Agent image, Groundplane configures its listeners before issuing the command.
+The Controller restarts to activate them while Docker workloads continue serving.
 
-When setup is ready, open **Registrations** to issue, cancel, or inspect a
-registration. The CLI exposes the same setup through
+Select **Copy enrollment command** and paste it into a shell on the
+destination. The command includes the one-time registration secret and can
+prompt for the destination's sudo password. It installs Docker and Compose
+as needed on supported hosts, verifies release archives, and starts the Agent.
+The installer verifies the Controller's pin and generates the Agent's private
+key on the destination. Check **Connected** in the Console after the Agent
+authenticates and reports readiness.
+
+In **Registrations**, select a pending Host and choose **Show install details**
+to copy its command or reveal its secret again before use or expiry. Anyone
+with access to the private operator Console can retrieve these details.
+
+Use **Remote setup** if the Controller needs a specific private or Tailscale
+IPv4 address reachable from the destination. The Controller provisions
+registration HTTPS on port 8444 and Agent mTLS on port 8443. An optional DNS
+name must resolve to the selected address. Under **Agent version**, choose the
+Controller default, a verified published Agent tag such as `agent/v0.0.2`, or a
+custom pinned image from a registry the destination can reach.
+
+To issue a registration from the CLI, run `groundplane remote-host create HOST_NAME`
+then `groundplane remote-host issue-registration HOST_ID --id --generation 0`
+for a new Host. Use the current generation when re-enrolling an existing Host.
+The CLI can retrieve them with
+`groundplane remote-host reveal-registration HOST_ID --id --registration-id REGISTRATION_ID`.
+The CLI exposes the same setup through
 `groundplane controller remote-agent-setup show` and
 `groundplane controller remote-agent-setup enable --listen-address IP`.
+
+A registration expires after ten minutes. Choose **Remove registration** to
+remove a Host that has never enrolled and invalidate its outstanding command.
+The CLI equivalent is `groundplane remote-host remove HOST_ID --id`. For a Host
+with previous enrollments, **Cancel registration** invalidates the pending
+command and keeps the Host record. The CLI accepts
+`remote-host cancel-registration HOST_ID --id --registration-id REGISTRATION_ID`.
+Retry a lost install response on the same destination with the same command
+so the installer can recover the exact certificate for its original key.
+An enrolled Agent renews its mTLS credential over the authenticated channel.
 
 #### Manually provision the listeners
 
@@ -322,29 +348,6 @@ controller_server_name: controller.example.net
 controller_ca_certificate: /etc/groundplane/remote/controller-ca.pem
 agent_image: "ghcr.io/aland20/groundplane-agent@sha256:DIGEST"
 ```
-
-1. Register the destination Host and issue a registration. Copy the command
-   and keep the separately displayed secret private. The CLI equivalents are
-   `groundplane remote-host create HOST_NAME` and
-   `groundplane remote-host issue-registration HOST_ID --id --generation 0`
-   for a new Host. Use the current generation when re-enrolling an existing Host.
-2. On the destination, use the matching Groundplane CLI and unpack the verified
-   Agent release bundle in a protected directory. Run the provided command from
-   that directory or pass the full `--installer` path. Enter the secret at the
-   hidden prompt. The command verifies the registration listener against the
-   public pin, generates the private key locally, and uses the pinned image.
-3. Check **Connected** or run `groundplane remote-host show HOST_ID --id`.
-   The Controller reports the Agent connected after the exact enrollment
-   authenticates and reports readiness. Use explicit Host placement when
-   dispatching remote work.
-
-A registration expires after ten minutes. Cancel a pending registration if the
-secret was exposed. The CLI accepts
-`remote-host cancel-registration HOST_ID --id --registration-id REGISTRATION_ID`.
-Retry a lost install response on the same destination with the same command
-and secret so the installer can recover the exact certificate for its original
-key. An already enrolled Agent keeps its normal mTLS credential and renews it
-over the authenticated channel.
 
 ### Recover a remote Agent runtime
 

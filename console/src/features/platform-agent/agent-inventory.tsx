@@ -7,7 +7,6 @@ import {
   TableSortHead,
   useTableView,
 } from "@/components/common/table-controls";
-import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Table,
@@ -28,7 +27,6 @@ import { formatAgentLabels, formatLastReportAt } from "@/lib/agent-read-model";
 import { useStore } from "@/lib/store";
 import type { PlatformAgent } from "@/lib/types";
 import { useVisibleRefresh } from "@/lib/use-visible-refresh";
-import { Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -56,16 +54,8 @@ const inventorySort = {
 };
 
 export function AgentInventory() {
-  const {
-    platform,
-    host,
-    agentsLoading,
-    agentError,
-    refreshAgents,
-    joinAgent,
-  } = useStore();
+  const { platform, agentsLoading, agentError } = useStore();
   const detailId = useId();
-  const [joinOpen, setJoinOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [remoteHosts, setRemoteHosts] = useState<RemoteHost[]>();
@@ -123,7 +113,6 @@ export function AgentInventory() {
   const table = useTableView(filtered, inventorySort, "name", "asc", query);
   const selected = rows.find((row) => row.id === selectedId);
   const loading = agentsLoading || (!remoteHosts && !remoteError);
-  const canJoin = !agentsLoading && !agentError && platform.agents.length === 0;
   const emptyLabel = loading
     ? "Loading Agents…"
     : agentError || remoteError
@@ -136,21 +125,7 @@ export function AgentInventory() {
 
   return (
     <>
-      <ResourcePanel
-        title="Agent inventory"
-        actions={
-          canJoin && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => setJoinOpen(true)}
-            >
-              <Plus aria-hidden /> Join current host
-            </Button>
-          )
-        }
-      >
+      <ResourcePanel title="Agent inventory">
         <CollectionToolbar
           label="Agents"
           query={search}
@@ -368,20 +343,6 @@ export function AgentInventory() {
           </ResourcePanel>
         </section>
       )}
-      <TaskRunnerDialog
-        open={joinOpen}
-        onOpenChange={(next) => {
-          setJoinOpen(next);
-          if (!next) void refreshAgents();
-        }}
-        title="Join local Agent"
-        type="create"
-        target={host?.hostname ?? "unavailable"}
-        workspace="platform"
-        startLabel="Join Agent"
-        runAfter
-        onDispatch={async (after) => (await joinAgent(after)).task_id}
-      />
     </>
   );
 }

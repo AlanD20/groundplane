@@ -173,6 +173,103 @@ func TestRegistrationCASFencesCompetingCSRsAndCancellation(t *testing.T) {
 	}
 }
 
+// A Host deletion must win or lose against the exact redemption transaction.
+// The winning operation owns both the Host and its registration ticket.
+func TestRemovePendingHostFencesRegistrationRedemption(t *testing.T) {
+	for _, name := range []string{"remove wins", "redeem wins"} {
+		t.Run(name, func(t *testing.T) {
+			store := &transactionStore{revision: 1, records: make(map[string]keyvalue.KeyValue)}
+			hosts := remotehosts.NewRepository(store)
+			tickets := remoteregistrations.NewRepository(store)
+			hostID := ids.New(ids.KindHost)
+			host := remotehost.Host{ID: hostID, Name: "pending-agent"}
+			applied, err := hosts.PublishOperatorChange(
+				t.Context(), remotehost.VersionedHost{}, host, workqueue.Change{},
+			)
+			if err != nil || !applied {
+				t.Fatalf("create Host: applied=%v, err=%v", applied, err)
+			}
+			current, err := hosts.ReadHost(t.Context(), hostID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now().UTC()
+			ticket := remoteregistration.Ticket{
+				ID: ids.NewULID(), HostID: hostID, HostRevision: current.Revision,
+				IssuedAt: now, ExpiresAt: now.Add(remoteregistration.MaximumLifetime),
+				IssueKeyDigest:  sha256.Sum256([]byte("fixture issue key")),
+				TokenDigest:     sha256.Sum256([]byte("fixture token")),
+				ProtectedReplay: []byte("fixture sealed value"),
+			}
+			issue, err := remoteregistrations.PrepareIssue(remoteregistration.Versioned{}, ticket)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if applied, err := hosts.PublishRegistrationTicket(t.Context(), current, issue); err != nil || !applied {
+				t.Fatalf("issue registration: applied=%v, err=%v", applied, err)
+			}
+			registration, err := tickets.Read(t.Context(), hostID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			redeemed := remoteregistration.Redemption{
+				Identity:    remotehost.Identity{HostID: hostID, AgentID: ids.New(ids.KindAgent), Generation: 1},
+				CSRDigest:   sha256.Sum256([]byte("fixture CSR")),
+				Certificate: "fixture certificate",
+			}
+			redemption, err := remoteregistrations.PrepareRedemption(registration, redeemed, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			next := current.Host
+			next.Generation = redeemed.Identity.Generation
+			next.Pending = &remotehost.PendingEnrollment{
+				AgentID: redeemed.Identity.AgentID, TokenDigest: ticket.TokenDigest,
+				KeyDigest: redeemed.CSRDigest, ExpiresAt: ticket.ExpiresAt,
+				Certificate: &remotehost.CertificateCredential{
+					Digest: sha256.Sum256([]byte(redeemed.Certificate)), ExpiresAt: now.Add(time.Hour),
+				},
+			}
+			remove := func(wantApplied bool) {
+				t.Helper()
+				applied, err := hosts.PublishOperatorRemoval(t.Context(), hostID, current, workqueue.Change{
+					Mutations: []keyvalue.Mutation{remoteregistrations.RemoveTicket(hostID)},
+				})
+				if err != nil || applied != wantApplied {
+					t.Fatalf("remove Host applied=%v, want %v, err=%v", applied, wantApplied, err)
+				}
+			}
+			redeem := func(wantApplied bool) {
+				t.Helper()
+				applied, err := hosts.PublishOperatorChange(t.Context(), current, next, redemption)
+				if err != nil || applied != wantApplied {
+					t.Fatalf("redeem registration applied=%v, want %v, err=%v", applied, wantApplied, err)
+				}
+			}
+			if name == "redeem wins" {
+				redeem(true)
+				remove(false)
+			} else {
+				remove(true)
+				redeem(false)
+			}
+			hostAfter, hostErr := hosts.ReadHost(t.Context(), hostID)
+			ticketAfter, err := tickets.Read(t.Context(), hostID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if name == "redeem wins" {
+				if hostErr != nil || hostAfter.Host.Pending == nil || ticketAfter.Ticket.Redemption == nil ||
+					hostAfter.Revision != ticketAfter.Revision {
+					t.Fatal("removal interfered with a completed redemption")
+				}
+			} else if hostErr == nil || ticketAfter.Revision != 0 {
+				t.Fatal("Host and ticket were not both removed")
+			}
+		})
+	}
+}
+
 type transactionStore struct {
 	mu       sync.Mutex
 	revision int64

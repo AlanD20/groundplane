@@ -8812,6 +8812,11 @@ type RemoteHostCreateParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// RemoteHostRemoveParams defines parameters for RemoteHostRemove.
+type RemoteHostRemoveParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
 // RemoteHostRevokeEnrollmentParams defines parameters for RemoteHostRevokeEnrollment.
 type RemoteHostRevokeEnrollmentParams struct {
 	Generation     int64  `form:"generation" json:"generation"`
@@ -8827,6 +8832,11 @@ type RemoteHostCancelRegistrationParams struct {
 // RemoteHostIssueRegistrationParams defines parameters for RemoteHostIssueRegistration.
 type RemoteHostIssueRegistrationParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
+// RemoteHostRevealRegistrationParams defines parameters for RemoteHostRevealRegistration.
+type RemoteHostRevealRegistrationParams struct {
+	RegistrationId string `form:"registration_id" json:"registration_id"`
 }
 
 // RouteListParams defines parameters for RouteList.
@@ -12300,6 +12310,11 @@ type ClientInterface interface {
 	// Corresponds with POST /remote-hosts (the `RemoteHostCreate` operationId).
 	RemoteHostCreate(ctx context.Context, params *RemoteHostCreateParams, body RemoteHostCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// RemoteHostRemove Remove a never-enrolled remote Host and its registration
+	//
+	// Corresponds with DELETE /remote-hosts/{id} (the `RemoteHostRemove` operationId).
+	RemoteHostRemove(ctx context.Context, id string, params *RemoteHostRemoveParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// RemoteHostShow Show a remote Host
 	//
 	// Corresponds with GET /remote-hosts/{id} (the `RemoteHostShow` operationId).
@@ -12328,6 +12343,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /remote-hosts/{id}/registration (the `RemoteHostIssueRegistration` operationId).
 	RemoteHostIssueRegistration(ctx context.Context, id string, params *RemoteHostIssueRegistrationParams, body RemoteHostIssueRegistrationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoteHostRevealRegistration Reveal a pending Agent registration's install command and secret
+	//
+	// Corresponds with POST /remote-hosts/{id}/registration/reveal (the `RemoteHostRevealRegistration` operationId).
+	RemoteHostRevealRegistration(ctx context.Context, id string, params *RemoteHostRevealRegistrationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RouteList List routes
 	//
@@ -16531,6 +16551,21 @@ func (c *Client) RemoteHostCreate(ctx context.Context, params *RemoteHostCreateP
 	return c.Client.Do(req)
 }
 
+// RemoteHostRemove Remove a never-enrolled remote Host and its registration
+//
+// Corresponds with DELETE /remote-hosts/{id} (the `RemoteHostRemove` operationId).
+func (c *Client) RemoteHostRemove(ctx context.Context, id string, params *RemoteHostRemoveParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoteHostRemoveRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // RemoteHostShow Show a remote Host
 //
 // Corresponds with GET /remote-hosts/{id} (the `RemoteHostShow` operationId).
@@ -16600,6 +16635,21 @@ func (c *Client) RemoteHostIssueRegistrationWithBody(ctx context.Context, id str
 // Corresponds with POST /remote-hosts/{id}/registration (the `RemoteHostIssueRegistration` operationId).
 func (c *Client) RemoteHostIssueRegistration(ctx context.Context, id string, params *RemoteHostIssueRegistrationParams, body RemoteHostIssueRegistrationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRemoteHostIssueRegistrationRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoteHostRevealRegistration Reveal a pending Agent registration's install command and secret
+//
+// Corresponds with POST /remote-hosts/{id}/registration/reveal (the `RemoteHostRevealRegistration` operationId).
+func (c *Client) RemoteHostRevealRegistration(ctx context.Context, id string, params *RemoteHostRevealRegistrationParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoteHostRevealRegistrationRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -26980,6 +27030,53 @@ func NewRemoteHostCreateRequestWithBody(server string, params *RemoteHostCreateP
 	return req, nil
 }
 
+// NewRemoteHostRemoveRequest constructs an http.Request for the RemoteHostRemove method
+func NewRemoteHostRemoveRequest(server string, id string, params *RemoteHostRemoveParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/remote-hosts/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
 // NewRemoteHostShowRequest constructs an http.Request for the RemoteHostShow method
 func NewRemoteHostShowRequest(server string, id string) (*http.Request, error) {
 	var err error
@@ -27209,6 +27306,63 @@ func NewRemoteHostIssueRegistrationRequestWithBody(server string, id string, par
 
 		req.Header.Set("Idempotency-Key", headerParam0)
 
+	}
+
+	return req, nil
+}
+
+// NewRemoteHostRevealRegistrationRequest constructs an http.Request for the RemoteHostRevealRegistration method
+func NewRemoteHostRevealRegistrationRequest(server string, id string, params *RemoteHostRevealRegistrationParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/remote-hosts/%s/registration/reveal", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "registration_id", params.RegistrationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -34102,6 +34256,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /remote-hosts (the `RemoteHostCreate` operationId).
 	RemoteHostCreateWithResponse(ctx context.Context, params *RemoteHostCreateParams, body RemoteHostCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*RemoteHostCreateResponse, error)
 
+	// RemoteHostRemoveWithResponse Remove a never-enrolled remote Host and its registration
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /remote-hosts/{id} (the `RemoteHostRemove` operationId).
+	RemoteHostRemoveWithResponse(ctx context.Context, id string, params *RemoteHostRemoveParams, reqEditors ...RequestEditorFn) (*RemoteHostRemoveResponse, error)
+
 	// RemoteHostShowWithResponse Show a remote Host
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -34136,6 +34297,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /remote-hosts/{id}/registration (the `RemoteHostIssueRegistration` operationId).
 	RemoteHostIssueRegistrationWithResponse(ctx context.Context, id string, params *RemoteHostIssueRegistrationParams, body RemoteHostIssueRegistrationJSONRequestBody, reqEditors ...RequestEditorFn) (*RemoteHostIssueRegistrationResponse, error)
+
+	// RemoteHostRevealRegistrationWithResponse Reveal a pending Agent registration's install command and secret
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /remote-hosts/{id}/registration/reveal (the `RemoteHostRevealRegistration` operationId).
+	RemoteHostRevealRegistrationWithResponse(ctx context.Context, id string, params *RemoteHostRevealRegistrationParams, reqEditors ...RequestEditorFn) (*RemoteHostRevealRegistrationResponse, error)
 
 	// RouteListWithResponse List routes
 	//
@@ -42339,6 +42507,82 @@ func (r RemoteHostCreateResponse) ContentType() string {
 	return ""
 }
 
+// RemoteHostRemoveResponse204Headers the declared response headers of an HTTP 204 response for RemoteHostRemove
+type RemoteHostRemoveResponse204Headers struct {
+	ContentType *string
+}
+
+type RemoteHostRemoveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers204 the parsed response headers for an HTTP 204 response
+	Headers204 *RemoteHostRemoveResponse204Headers
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RemoteHostRemoveResponse) GetApplicationproblemJSON400() *Error {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RemoteHostRemoveResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RemoteHostRemoveResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r RemoteHostRemoveResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RemoteHostRemoveResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoteHostRemoveResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoteHostRemoveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoteHostRemoveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoteHostRemoveResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type RemoteHostShowResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -42581,6 +42825,89 @@ func (r RemoteHostIssueRegistrationResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RemoteHostIssueRegistrationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// RemoteHostRevealRegistrationResponse200Headers the declared response headers of an HTTP 200 response for RemoteHostRevealRegistration
+type RemoteHostRevealRegistrationResponse200Headers struct {
+	CacheControl *string
+}
+
+type RemoteHostRevealRegistrationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RemoteHostRegistration
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *RemoteHostRevealRegistrationResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RemoteHostRevealRegistrationResponse) GetJSON200() *RemoteHostRegistration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RemoteHostRevealRegistrationResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RemoteHostRevealRegistrationResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RemoteHostRevealRegistrationResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r RemoteHostRevealRegistrationResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RemoteHostRevealRegistrationResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoteHostRevealRegistrationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoteHostRevealRegistrationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoteHostRevealRegistrationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoteHostRevealRegistrationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -49994,6 +50321,19 @@ func (c *ClientWithResponses) RemoteHostCreateWithResponse(ctx context.Context, 
 	return ParseRemoteHostCreateResponse(rsp)
 }
 
+// RemoteHostRemoveWithResponse Remove a never-enrolled remote Host and its registration
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /remote-hosts/{id} (the `RemoteHostRemove` operationId).
+func (c *ClientWithResponses) RemoteHostRemoveWithResponse(ctx context.Context, id string, params *RemoteHostRemoveParams, reqEditors ...RequestEditorFn) (*RemoteHostRemoveResponse, error) {
+	rsp, err := c.RemoteHostRemove(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoteHostRemoveResponse(rsp)
+}
+
 // RemoteHostShowWithResponse Show a remote Host
 //
 // Returns a wrapper object for the known response body format(s).
@@ -50057,6 +50397,19 @@ func (c *ClientWithResponses) RemoteHostIssueRegistrationWithResponse(ctx contex
 		return nil, err
 	}
 	return ParseRemoteHostIssueRegistrationResponse(rsp)
+}
+
+// RemoteHostRevealRegistrationWithResponse Reveal a pending Agent registration's install command and secret
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /remote-hosts/{id}/registration/reveal (the `RemoteHostRevealRegistration` operationId).
+func (c *ClientWithResponses) RemoteHostRevealRegistrationWithResponse(ctx context.Context, id string, params *RemoteHostRevealRegistrationParams, reqEditors ...RequestEditorFn) (*RemoteHostRevealRegistrationResponse, error) {
+	rsp, err := c.RemoteHostRevealRegistration(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoteHostRevealRegistrationResponse(rsp)
 }
 
 // RouteListWithResponse List routes
@@ -57546,6 +57899,76 @@ func ParseRemoteHostCreateResponse(rsp *http.Response) (*RemoteHostCreateRespons
 	return response, nil
 }
 
+// ParseRemoteHostRemoveResponse parses an HTTP response from a RemoteHostRemoveWithResponse call
+func ParseRemoteHostRemoveResponse(rsp *http.Response) (*RemoteHostRemoveResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoteHostRemoveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		var headers RemoteHostRemoveResponse204Headers
+		if values := rsp.Header.Values("Content-Type"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Type", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentType = &value
+		}
+		response.Headers204 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseRemoteHostShowResponse parses an HTTP response from a RemoteHostShowWithResponse call
 func ParseRemoteHostShowResponse(rsp *http.Response) (*RemoteHostShowResponse, error) {
 	defer func() { _ = rsp.Body.Close() }()
@@ -57747,6 +58170,80 @@ func ParseRemoteHostIssueRegistrationResponse(rsp *http.Response) (*RemoteHostIs
 			headers.CacheControl = &value
 		}
 		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRemoteHostRevealRegistrationResponse parses an HTTP response from a RemoteHostRevealRegistrationWithResponse call
+func ParseRemoteHostRevealRegistrationResponse(rsp *http.Response) (*RemoteHostRevealRegistrationResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoteHostRevealRegistrationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RemoteHostRegistration
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers RemoteHostRevealRegistrationResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil

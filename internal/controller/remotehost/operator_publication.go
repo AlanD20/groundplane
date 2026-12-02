@@ -10,6 +10,7 @@ import (
 	request "github.com/AlanD20/groundplane/internal/controller/idempotency"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/remoteregistrations"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/api"
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -22,9 +23,10 @@ type humanMutation struct {
 }
 
 type hostChange struct {
-	previous record.VersionedHost
-	next     record.Host
-	response []byte
+	previous     record.VersionedHost
+	next         record.Host
+	removeHostID string
+	response     []byte
 }
 
 func withHostResponse(change hostChange, value api.RemoteHost) (hostChange, error) {
@@ -118,8 +120,16 @@ func (operator *Operator) publish(ctx context.Context, locator idempotency.Idemp
 		return idempotency.IdempotencyResponse{}, err
 	}
 	defer keyvalue.ClearMutationValues(mutations)
-	applied, err := operator.repository.PublishOperatorChange(ctx, change.previous, change.next,
-		workqueue.Change{Conditions: conditions, Mutations: mutations})
+	publication := workqueue.Change{Conditions: conditions, Mutations: mutations}
+	var applied bool
+	if change.removeHostID != "" {
+		publication.Mutations = append(publication.Mutations, remoteregistrations.RemoveTicket(change.removeHostID))
+		applied, err = operator.repository.PublishOperatorRemoval(
+			ctx, change.removeHostID, change.previous, publication,
+		)
+	} else {
+		applied, err = operator.repository.PublishOperatorChange(ctx, change.previous, change.next, publication)
+	}
 	if err != nil {
 		return idempotency.IdempotencyResponse{}, err
 	}

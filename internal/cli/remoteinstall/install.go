@@ -31,10 +31,11 @@ import (
 const configDirectory = "/etc/groundplane/remote-agent"
 
 type Options struct {
-	URL       string
-	Pin       string
-	HostID    string
-	Installer string
+	URL                     string
+	Pin                     string
+	HostID                  string
+	Installer               string
+	RegistrationSecretInput io.Reader
 }
 
 type receipt struct {
@@ -150,7 +151,7 @@ func resumeOrRedeem(ctx context.Context, server bootstrap, opts Options, directo
 	if !errors.Is(err, os.ErrNotExist) {
 		return response{}, errs.Wrap(errs.KindValidationFailed, err)
 	}
-	token, err := promptSecret()
+	token, err := readRegistrationSecret(opts.RegistrationSecretInput)
 	if err != nil {
 		return response{}, err
 	}
@@ -196,6 +197,29 @@ func bindAttempt(directory *os.File, server bootstrap, opts Options) error {
 		return err
 	}
 	return persistPrivate(directory, path, raw)
+}
+
+func readRegistrationSecret(input io.Reader) ([]byte, error) {
+	if input == nil {
+		return promptSecret()
+	}
+
+	// Reserve space for an optional CRLF and one byte to detect excess input.
+	buffer := make([]byte, maximumRegistrationToken+3)
+	n, err := io.ReadFull(input, buffer)
+	if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		clear(buffer)
+		return nil, errs.New(errs.KindValidationFailed, "Could not read one registration secret from standard input")
+	}
+	secret, ended := bytes.CutSuffix(buffer[:n], []byte("\n"))
+	if ended {
+		secret = bytes.TrimSuffix(secret, []byte("\r"))
+	}
+	if len(secret) == 0 || len(secret) > maximumRegistrationToken || bytes.IndexAny(secret, "\r\n") != -1 {
+		clear(buffer)
+		return nil, errs.New(errs.KindValidationFailed, "Provide one registration secret on standard input")
+	}
+	return secret, nil
 }
 
 func promptSecret() ([]byte, error) {

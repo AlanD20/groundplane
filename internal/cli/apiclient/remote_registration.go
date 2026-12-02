@@ -35,6 +35,25 @@ func (c *Client) IssueRemoteHostRegistration(ctx context.Context, id string,
 		http.MethodPost, path, response.HTTPResponse, response.Body, http.StatusCreated)
 }
 
+func (c *Client) RevealRemoteHostRegistration(
+	ctx context.Context,
+	id, registrationID string,
+) (api.RemoteHostRegistration, error) {
+	client, err := c.generatedHumanClient()
+	if err != nil {
+		return api.RemoteHostRegistration{}, err
+	}
+	path := remoteHostsPath + "/" + id + "/registration/reveal"
+	response, err := client.RemoteHostRevealRegistrationWithResponse(ctx, id,
+		&generated.RemoteHostRevealRegistrationParams{RegistrationId: registrationID})
+	if err != nil {
+		return api.RemoteHostRegistration{}, generatedCallError(ctx, http.MethodPost, path, err)
+	}
+	defer clear(response.Body)
+	return decodeRemoteHostResponse[api.RemoteHostRegistration](
+		http.MethodPost, path, response.HTTPResponse, response.Body, http.StatusOK)
+}
+
 func (c *Client) CancelRemoteHostRegistration(ctx context.Context, id, registrationID, key string) error {
 	key, err := remoteHostKey(key)
 	if err != nil {

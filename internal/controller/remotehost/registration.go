@@ -93,23 +93,11 @@ func (service *RegistrationService) issue(ctx context.Context, hostID string,
 	defer clear(prior.Ticket.ProtectedReplay)
 	if prior.Revision > 0 && prior.Ticket.IssueKeyDigest == key &&
 		(replayID == "" || prior.Ticket.ID == replayID) {
-		if prior.Ticket.HostRevision != host.Revision || prior.Ticket.Redemption != nil ||
-			prior.Ticket.CancelledAt != nil ||
-			!now.Before(prior.Ticket.ExpiresAt) ||
-			len(prior.Ticket.ProtectedReplay) == 0 {
+		if !canRevealRegistration(host, prior.Ticket, now) {
 			return RegistrationIssue{}, false, registrationConflict()
 		}
-		opened, err := service.cipher.Open(ctx, prior.Ticket.ProtectedReplay)
-		defer clear(opened)
-		if err != nil {
-			return RegistrationIssue{}, false, err
-		}
-		if len(opened) != 32 || sha256.Sum256(opened) != prior.Ticket.TokenDigest {
-			return RegistrationIssue{}, false, errs.New(errs.KindInternal, "Invalid protected Agent registration")
-		}
-		var secret EnrollmentToken
-		copy(secret.raw[:], opened)
-		return registrationIssue(host.Host, prior.Ticket, secret), false, nil
+		issue, err := service.openRegistration(ctx, host.Host, prior.Ticket)
+		return issue, false, err
 	}
 	if replayID != "" || marker == nil {
 		return RegistrationIssue{}, false, registrationConflict()
@@ -146,6 +134,63 @@ func (service *RegistrationService) issue(ctx context.Context, hostID string,
 		return RegistrationIssue{}, !published, err
 	}
 	return registrationIssue(host.Host, ticket, secret), false, nil
+}
+
+// Reveal reads the existing registration for the trusted operator without
+// extending its lifetime or changing its redemption state.
+func (service *RegistrationService) Reveal(ctx context.Context, hostID, ticketID string) (RegistrationIssue, error) {
+	if err := service.ready(ctx); err != nil {
+		return RegistrationIssue{}, err
+	}
+	current, err := service.tickets.Read(ctx, hostID)
+	if err != nil {
+		return RegistrationIssue{}, err
+	}
+	ticket := current.Ticket
+	defer clear(ticket.ProtectedReplay)
+	if current.Revision == 0 || ticket.ID != ticketID {
+		return RegistrationIssue{}, registrationUnavailableForReveal()
+	}
+	// Read Host authority after the ticket. An unchanged issuance revision
+	// establishes that the Host still matched when the ticket was observed.
+	host, err := service.hosts.read(ctx, hostID)
+	if err != nil {
+		return RegistrationIssue{}, err
+	}
+	if !canRevealRegistration(host, ticket, service.hosts.now().UTC()) {
+		return RegistrationIssue{}, registrationUnavailableForReveal()
+	}
+	return service.openRegistration(ctx, host.Host, ticket)
+}
+
+func canRevealRegistration(host record.VersionedHost, ticket remoteregistration.Ticket, now time.Time) bool {
+	return host.Revision == ticket.HostRevision && host.Host.Generation == ticket.Generation &&
+		host.Host.Agent == nil && (host.Host.Pending == nil || !now.Before(host.Host.Pending.ExpiresAt)) &&
+		ticket.Redemption == nil && ticket.CancelledAt == nil &&
+		now.Before(ticket.ExpiresAt) && len(ticket.ProtectedReplay) != 0
+}
+
+func (service *RegistrationService) openRegistration(
+	ctx context.Context,
+	host record.Host,
+	ticket remoteregistration.Ticket,
+) (RegistrationIssue, error) {
+	opened, err := service.cipher.Open(ctx, ticket.ProtectedReplay)
+	defer clear(opened)
+	if err != nil {
+		return RegistrationIssue{}, err
+	}
+	var secret EnrollmentToken
+	defer clear(secret.raw[:])
+	if len(opened) != len(secret.raw) || sha256.Sum256(opened) != ticket.TokenDigest {
+		return RegistrationIssue{}, errs.New(errs.KindInternal, "Invalid protected Agent registration")
+	}
+	copy(secret.raw[:], opened)
+	return registrationIssue(host, ticket, secret), nil
+}
+
+func registrationUnavailableForReveal() error {
+	return errs.New(errs.KindStateConflict, "Remote Agent registration is no longer available to reveal")
 }
 
 func (service *RegistrationService) status(

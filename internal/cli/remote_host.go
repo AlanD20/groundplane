@@ -15,11 +15,13 @@ func newRemoteHostCmd() *cobra.Command {
 		newRemoteHostListCmd(),
 		newRemoteHostShowCmd(),
 		newRemoteHostCreateCmd(),
+		newRemoteHostRemoveCmd(),
 		newRemoteHostRevokeCmd(),
 		newRemoteHostFetchImageCmd(),
 		newRemoteHostInstallCmd(),
 		newRemoteHostRecoverCmd(),
 		newRemoteHostIssueRegistrationCmd(),
+		newRemoteHostRevealRegistrationCmd(),
 		newRemoteHostCancelRegistrationCmd(),
 	)
 	return withExecutionClass(cmd, executionAPI)
@@ -67,6 +69,23 @@ func newRemoteHostCreateCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			view, err := fromContext(cmd).Client.CreateRemoteHost(cmd.Context(), args[0], key)
 			return renderRemoteHost(cmd, view, err)
+		},
+	}
+	remoteHostKeyFlag(cmd, &key)
+	return cmd
+}
+
+func newRemoteHostRemoveCmd() *cobra.Command {
+	var key string
+	cmd := &cobra.Command{
+		Use: "remove <host>", Short: "Remove a never-enrolled remote Host and its registration",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			id, err := resolveRemoteHost(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			return fromContext(cmd).Client.RemoveRemoteHost(cmd.Context(), id, key)
 		},
 	}
 	remoteHostKeyFlag(cmd, &key)

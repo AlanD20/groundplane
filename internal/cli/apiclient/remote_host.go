@@ -72,6 +72,27 @@ func (c *Client) CreateRemoteHost(ctx context.Context, name, key string) (api.Re
 		http.MethodPost, remoteHostsPath, response.HTTPResponse, response.Body, http.StatusCreated)
 }
 
+func (c *Client) RemoveRemoteHost(ctx context.Context, id, key string) error {
+	key, err := remoteHostKey(key)
+	if err != nil {
+		return err
+	}
+	client, err := c.generatedHumanClient()
+	if err != nil {
+		return err
+	}
+	path := remoteHostsPath + "/" + id
+	response, err := client.RemoteHostRemoveWithResponse(
+		ctx,
+		id,
+		&generated.RemoteHostRemoveParams{IdempotencyKey: key},
+	)
+	if err != nil {
+		return generatedCallError(ctx, http.MethodDelete, path, err)
+	}
+	return generatedResponseError(http.MethodDelete, path, response.HTTPResponse, response.Body, http.StatusNoContent)
+}
+
 func (c *Client) RevokeRemoteHostEnrollment(
 	ctx context.Context,
 	id string,

@@ -9,7 +9,10 @@ import { Select } from "@/components/ui/select";
 import { SoftwareIdentity } from "@/features/image-delivery/software-identity";
 import type { components } from "@/lib/api.generated";
 import { controllerRequest } from "@/lib/controller-json-request";
-import { ControllerRequestError } from "@/lib/controller-request-errors";
+import {
+  ControllerRequestError,
+  ControllerTransportError,
+} from "@/lib/controller-request-errors";
 import { useVisibleRefresh } from "@/lib/use-visible-refresh";
 import { newULID } from "@/lib/utils";
 
@@ -24,7 +27,7 @@ const pinnedImage = /@sha256:[a-f0-9]{64}$/;
 
 const setupPath = "/controller/remote-agent-setup";
 
-function privateConsoleAddress() {
+export function privateConsoleAddress() {
   const host = window.location.hostname;
   if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return "";
   const [first, second] = host.split(".").map(Number);
@@ -93,7 +96,8 @@ export function useRemoteAgentSetup() {
   );
 
   async function enable(body: SetupRequest) {
-    if (applying || inFlight.current) return;
+    if (applying || inFlight.current)
+      return "Remote registration setup is already in progress.";
     const fingerprint = JSON.stringify(body);
     if (intent.current?.fingerprint !== fingerprint) {
       intent.current = { key: newULID(), fingerprint };
@@ -115,7 +119,9 @@ export function useRemoteAgentSetup() {
       if (!(error instanceof ControllerRequestError) || error.status >= 500) {
         setUncertain(true);
       } else {
-        setSubmitError(message(error));
+        const detail = message(error);
+        setSubmitError(detail);
+        return detail;
       }
     } finally {
       revision.current++;
@@ -125,7 +131,47 @@ export function useRemoteAgentSetup() {
     }
   }
 
-  return { status, readError, submitError, applying, refresh, enable };
+  async function prepareDefault(address: string) {
+    const failure = await enable({ listen_address: address });
+    if (failure) throw new Error(failure);
+    const deadline = Date.now() + 90_000;
+    while (Date.now() < deadline) {
+      try {
+        const observed = await controllerRequest<SetupStatus>(setupPath, 200, {
+          signal: AbortSignal.timeout(5_000),
+        });
+        if (observed.state === "ready") {
+          refresh();
+          return;
+        }
+        if (observed.state === "failed")
+          throw new Error(
+            observed.detail ||
+              "The Controller could not enable remote registration.",
+          );
+      } catch (error) {
+        if (
+          !(error instanceof ControllerTransportError) &&
+          !(error instanceof ControllerRequestError && error.status >= 500)
+        )
+          throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+    }
+    throw new Error(
+      "The Controller has not confirmed remote registration setup. Check Remote setup before trying again.",
+    );
+  }
+
+  return {
+    status,
+    readError,
+    submitError,
+    applying,
+    refresh,
+    enable,
+    prepareDefault,
+  };
 }
 
 export function RemoteAgentSetup({
@@ -144,14 +190,16 @@ export function RemoteAgentSetup({
   const [releases, setReleases] = useState<ReleaseCatalog["items"]>();
   const [manualTag, setManualTag] = useState(false);
   const { status, readError, submitError, applying, refresh, enable } = setup;
-  const address = listenAddress ?? status?.listen_address ?? privateConsoleAddress();
+  const address =
+    listenAddress ?? status?.listen_address ?? privateConsoleAddress();
   const hostname = serverName ?? status?.server_name ?? "";
   const hasStatus = Boolean(status);
   const ready = status?.state === "ready";
   const source = agentSource ?? (status?.agent_image ? "default" : "release");
   const release = agentRelease.trim();
   const customImage = agentImage.trim();
-  const canSubmit = Boolean(address.trim()) &&
+  const canSubmit =
+    Boolean(address.trim()) &&
     (source === "default"
       ? Boolean(status?.agent_image)
       : source === "release"
@@ -159,11 +207,16 @@ export function RemoteAgentSetup({
         : pinnedImage.test(customImage));
 
   useEffect(() => {
-    if (!hasStatus || ready || source !== "release" || releases || manualTag) return;
+    if (!hasStatus || ready || source !== "release" || releases || manualTag)
+      return;
     const abort = new AbortController();
-    void controllerRequest<ReleaseCatalog>("/software/releases?selection=agent", 200, {
-      signal: abort.signal,
-    })
+    void controllerRequest<ReleaseCatalog>(
+      "/software/releases?selection=agent",
+      200,
+      {
+        signal: abort.signal,
+      },
+    )
       .then((catalog) => {
         if (abort.signal.aborted) return;
         setReleases(catalog.items ?? []);
@@ -274,21 +327,34 @@ export function RemoteAgentSetup({
               value={source}
               options={[
                 ...(status.agent_image
-                  ? [{ value: "default", label: status.agent_release
-                    ? `${status.agent_release} (Controller default)`
-                    : "Use Controller default" }]
+                  ? [
+                      {
+                        value: "default",
+                        label: status.agent_release
+                          ? `${status.agent_release} (Controller default)`
+                          : "Use Controller default",
+                      },
+                    ]
                   : []),
                 { value: "release", label: "Choose a published release" },
                 { value: "custom", label: "Use a custom pinned image" },
               ]}
               onValueChange={(value) => {
-                if (value === "default" || value === "release" || value === "custom")
+                if (
+                  value === "default" ||
+                  value === "release" ||
+                  value === "custom"
+                )
                   setAgentSource(value);
               }}
               disabled={applying}
             />
             {source === "default" && status.agent_image && (
-              <CompactReference value={status.agent_image} label="Image reference" short="" />
+              <CompactReference
+                value={status.agent_image}
+                label="Image reference"
+                short=""
+              />
             )}
           </div>
           {source === "release" && (
@@ -314,7 +380,9 @@ export function RemoteAgentSetup({
                       label: ref,
                     }))}
                     onValueChange={setAgentRelease}
-                    placeholder={releases ? "Choose an Agent release" : "Loading releases…"}
+                    placeholder={
+                      releases ? "Choose an Agent release" : "Loading releases…"
+                    }
                     disabled={applying || !releases}
                     searchable
                   />

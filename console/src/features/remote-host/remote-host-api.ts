@@ -55,6 +55,13 @@ export function readRemoteHost(id: string, signal: AbortSignal) {
   return controllerRequest<RemoteHost>(hostPath(id), 200, { signal });
 }
 
+export function removeRemoteHost(id: string, idempotencyKey: string) {
+  return controllerRequest<void>(hostPath(id), 204, {
+    method: "DELETE",
+    idempotencyKey,
+  });
+}
+
 export function fetchRemoteImage(
   host: string,
   image: string,
@@ -106,6 +113,18 @@ export function issueRemoteRegistration(
       body,
       idempotencyKey,
     },
+  );
+}
+
+export function revealRemoteRegistration(
+  hostId: string,
+  registrationId: string,
+) {
+  const query = new URLSearchParams({ registration_id: registrationId });
+  return controllerRequest<RemoteHostRegistration>(
+    `${registrationPath(hostId)}/reveal?${query}`,
+    200,
+    { method: "POST" },
   );
 }
 

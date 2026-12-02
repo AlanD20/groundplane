@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/AlanD20/groundplane/internal/common/remoteregistration"
+	"github.com/AlanD20/groundplane/internal/common/version"
 	intent "github.com/AlanD20/groundplane/internal/controller/idempotency"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
@@ -16,6 +18,8 @@ import (
 )
 
 const RegistrationRoute = OperatorRoute + "/{id}/registration"
+
+var publishedControllerVersion = regexp.MustCompile(`^controller/v([0-9]+\.[0-9]+\.[0-9]+)$`)
 
 type operatorRegistration struct {
 	service     *RegistrationService
@@ -82,20 +86,49 @@ func (operator *Operator) IssueRemoteHostRegistration(ctx context.Context, hostI
 	if err != nil {
 		return api.RemoteHostRegistration{}, err
 	}
+	return registration.response(&issue), nil
+}
+
+func (operator *Operator) RevealRemoteHostRegistration(
+	ctx context.Context,
+	hostID, registrationID string,
+) (api.RemoteHostRegistration, error) {
+	registration := operator.registration
+	if registration == nil {
+		return api.RemoteHostRegistration{}, registrationUnavailable()
+	}
+	issue, err := registration.service.Reveal(ctx, hostID, registrationID)
+	if err != nil {
+		return api.RemoteHostRegistration{}, err
+	}
+	return registration.response(&issue), nil
+}
+
+func (registration *operatorRegistration) response(issue *RegistrationIssue) api.RemoteHostRegistration {
 	defer clear(issue.Secret.raw[:])
 	host := publicHost(issue.Host)
 	host.Registration = &api.RemoteHostRegistrationStatus{ID: issue.ID, ExpiresAt: issue.ExpiresAt}
+	secret := issue.Secret.BootstrapValue()
 	return api.RemoteHostRegistration{
-		Host: host, RegistrationID: issue.ID, ExpiresAt: issue.ExpiresAt, Secret: issue.Secret.BootstrapValue(),
-		InstallCommand: "sudo groundplane remote-host install --bootstrap-url " + registrationShellArg(
-			registration.origin,
-		) +
-			" --controller-pin " + registrationShellArg(
-			registration.pin,
-		) + " --host-id " + registrationShellArg(
-			hostID,
-		),
-	}, nil
+		Host: host, RegistrationID: issue.ID, ExpiresAt: issue.ExpiresAt, Secret: secret,
+		InstallCommand: registration.installCommand(issue.Host.ID, secret),
+	}
+}
+
+func (registration *operatorRegistration) installCommand(hostID, secret string) string {
+	install := "sudo sh \"$gp_installer\" --agent-only --registration-secret-stdin"
+	if match := publishedControllerVersion.FindStringSubmatch(version.Value); len(match) == 2 {
+		install += " --version " + registrationShellArg(match[1])
+	}
+	install += " --bootstrap-url " + registrationShellArg(registration.origin) +
+		" --controller-pin " + registrationShellArg(registration.pin) +
+		" --host-id " + registrationShellArg(hostID)
+	return "printf '%s\\n' " + registrationShellArg(secret) +
+		" | ( (command -v curl >/dev/null && test -s /etc/ssl/certs/ca-certificates.crt || " +
+		"(sudo apt-get update && sudo apt-get install -y curl ca-certificates) </dev/null) && " +
+		"gp_installer=$(mktemp) && trap 'rm -f -- \"$gp_installer\"' 0 && " +
+		"curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 60 " +
+		"-o \"$gp_installer\" https://gp.aland20.com/install.sh && " + install + ")"
 }
 
 func registrationPublication(locator idempotency.IdempotencyLocator, evidence intent.ProtectedEvidence,

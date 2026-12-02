@@ -56,6 +56,29 @@ func (repository *Repository) PublishRegistrationTicket(ctx context.Context, cur
 	return result.Succeeded, err
 }
 
+// PublishOperatorRemoval removes only a never-enrolled Host, with the supplied
+// ticket deletion and replay receipt in the same transaction. If redemption
+// wins its Host revision changes and removal cannot affect the new credential.
+func (repository *Repository) PublishOperatorRemoval(
+	ctx context.Context, hostID string, current remotehost.VersionedHost, publication workqueue.Change,
+) (bool, error) {
+	defer keyvalue.ClearMutationValues(publication.Mutations)
+	if err := keyvalue.ValidateContext(ctx); err != nil {
+		return false, err
+	}
+	if ids.Validate(ids.KindHost, hostID) != nil || current.Revision < 0 ||
+		(current.Revision > 0 && (current.Host.ID != hostID || current.Host.Validate() != nil ||
+			current.Host.Generation != 0)) {
+		return false, invalidTransition()
+	}
+	hostKey := Key(hostID)
+	conditions := append(publication.Conditions, keyvalue.Condition{Key: hostKey, ModRevision: current.Revision})
+	mutations := append(publication.Mutations, keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: hostKey})
+	result, err := repository.store.Transact(ctx, conditions, mutations)
+	keyvalue.ClearValues(result.FailureReads)
+	return result.Succeeded, err
+}
+
 // PublishOperatorChange atomically records an exact enrollment transition and
 // the replay receipt. Detaching delegates to the ordinary executor fences.
 func (repository *Repository) PublishOperatorChange(

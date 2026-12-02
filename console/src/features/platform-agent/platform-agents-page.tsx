@@ -1,12 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Plus, Workflow } from "lucide-react";
+import { ChevronDown, Plus, Workflow } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { PageHeader } from "@/components/common/page-header";
 import { ResourcePanel } from "@/components/common/resource-panel";
-import { Button } from "@/components/ui/button";
+import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { useStore } from "@/lib/store";
 import { AgentInventory } from "./agent-inventory";
-import { RemoteAgentSetup, useRemoteAgentSetup } from "./remote-agent-setup";
+import {
+  privateConsoleAddress,
+  RemoteAgentSetup,
+  useRemoteAgentSetup,
+} from "./remote-agent-setup";
 import {
   RemoteHostsPanel,
   type EnrollmentAvailability,
@@ -20,6 +32,15 @@ function isAgentsTab(value: unknown): value is AgentsTab {
 }
 
 export default function PlatformAgentsPage() {
+  const {
+    platform,
+    host,
+    agentsLoading,
+    agentError,
+    refreshAgents,
+    joinAgent,
+  } = useStore();
+  const [joinOpen, setJoinOpen] = useState(false);
   const [search, setSearch] = useSearchParams();
   const requestedTab = search.get("tab");
   const tab = isAgentsTab(requestedTab) ? requestedTab : "agents";
@@ -30,6 +51,14 @@ export default function PlatformAgentsPage() {
   const [registerAfterSetup, setRegisterAfterSetup] = useState(false);
   const setup = useRemoteAgentSetup();
   const ready = setup.status?.state === "ready" && !setup.readError;
+  const setupAddress = setup.status?.listen_address || privateConsoleAddress();
+  const canPrepare =
+    setup.status?.state === "unconfigured" &&
+    !setup.readError &&
+    Boolean(setupAddress && setup.status.agent_image);
+  const canRegister = ready && availability === "available";
+  const localAgentExists = platform.agents.length > 0;
+  const canJoin = !agentsLoading && !agentError && !localAgentExists;
 
   const navigate = useCallback(
     (next: AgentsTab) => {
@@ -51,18 +80,18 @@ export default function PlatformAgentsPage() {
   }, [registerAfterSetup, tab, ready]);
 
   useEffect(() => {
-    if (!registerAfterSetup || !ready || availability !== "available") return;
-    if (tab === "setup") {
-      navigate("registrations");
-    } else if (tab === "registrations") {
+    if (!registerAfterSetup) return;
+    if (tab === "registrations" && (canPrepare || canRegister)) {
       setRegisterAfterSetup(false);
       remoteHosts.current?.openRegistration();
+    } else if (tab === "setup" && canRegister) {
+      navigate("registrations");
     }
-  }, [registerAfterSetup, tab, ready, availability, navigate]);
+  }, [registerAfterSetup, tab, canPrepare, canRegister, navigate]);
 
   function register() {
     setRegisterAfterSetup(true);
-    navigate(ready && availability === "available" ? "registrations" : "setup");
+    navigate(canPrepare || canRegister ? "registrations" : "setup");
   }
 
   return (
@@ -73,9 +102,38 @@ export default function PlatformAgentsPage() {
         icon={<Workflow />}
         description="Manage the Agents that run your workloads and register Agents on other hosts."
         actions={
-          <Button type="button" onClick={register}>
-            <Plus aria-hidden /> Register Agent
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger className={buttonVariants()}>
+              <Plus aria-hidden /> Add Agent <ChevronDown aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                disabled={!canJoin}
+                onClick={() => setJoinOpen(true)}
+              >
+                <span className="flex flex-col">
+                  Current host
+                  <span className="text-xs text-muted-foreground">
+                    {agentsLoading
+                      ? "Checking for a local Agent…"
+                      : localAgentExists
+                        ? "A local Agent is already installed"
+                        : agentError
+                          ? "Agent inventory is unavailable"
+                          : "Join an Agent on the Controller host"}
+                  </span>
+                </span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={register}>
+                <span className="flex flex-col">
+                  Register Agent
+                  <span className="text-xs text-muted-foreground">
+                    Install an Agent on another host
+                  </span>
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         }
       />
       <Tabs
@@ -96,7 +154,7 @@ export default function PlatformAgentsPage() {
           <TabsTab value="setup">Remote setup</TabsTab>
         </TabsList>
         <TabsPanel value="agents" className="space-y-4">
-          {(setup.status?.state === "unconfigured" ||
+          {((setup.status?.state === "unconfigured" && !canPrepare) ||
             setup.status?.state === "failed") && (
             <ResourcePanel
               title="Remote registration needs setup"
@@ -125,12 +183,29 @@ export default function PlatformAgentsPage() {
             initialSelectedId={hostId}
             onAvailabilityChange={setAvailability}
             onOpenSetup={() => navigate("setup")}
+            onPrepare={
+              canPrepare ? () => setup.prepareDefault(setupAddress) : undefined
+            }
           />
         </TabsPanel>
         <TabsPanel value="setup" keepMounted>
           <RemoteAgentSetup setup={setup} onRegister={register} />
         </TabsPanel>
       </Tabs>
+      <TaskRunnerDialog
+        open={joinOpen}
+        onOpenChange={(next) => {
+          setJoinOpen(next);
+          if (!next) void refreshAgents();
+        }}
+        title="Join local Agent"
+        type="create"
+        target={host?.hostname ?? "unavailable"}
+        workspace="platform"
+        startLabel="Join Agent"
+        runAfter
+        onDispatch={async (after) => (await joinAgent(after)).task_id}
+      />
     </div>
   );
 }

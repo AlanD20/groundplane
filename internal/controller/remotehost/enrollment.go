@@ -34,8 +34,8 @@ func (service *Service) Show(ctx context.Context, hostID string) (HostView, erro
 	return hostView(current.Host), nil
 }
 
-// EnrollmentToken is opaque to ordinary formatting. Only the registration
-// issuance response may reveal its bootstrap value to the operator.
+// EnrollmentToken is opaque to ordinary formatting. Only explicit registration
+// responses expose its bootstrap value to the trusted operator.
 type EnrollmentToken struct{ raw [32]byte }
 
 func (token EnrollmentToken) String() string   { return "[redacted]" }

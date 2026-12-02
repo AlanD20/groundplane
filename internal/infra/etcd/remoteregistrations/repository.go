@@ -30,6 +30,12 @@ func NewRepository(reader Reader) *Repository {
 
 func key(hostID string) string { return "/v1/remote-registrations/" + hostID }
 
+// RemoveTicket must publish alongside removal of the exact Host revision.
+// Issuance and redemption both compare that authority before writing a ticket.
+func RemoveTicket(hostID string) keyvalue.Mutation {
+	return keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: key(hostID)}
+}
+
 // Read returns a zero revision for an absent ticket. Callers use its exact
 // revision to fence subsequent writes and join Host state in the transaction.
 func (repository *Repository) Read(ctx context.Context, hostID string) (remoteregistration.Versioned, error) {

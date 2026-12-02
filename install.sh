@@ -7,6 +7,8 @@ usage() {
         'Usage: sh install.sh [--version VERSION | --ref REF] [--listen-ip OPERATOR_IPV4]' \
         '       [--bundle FILE --sha256 HEX] [--config FILE] [--stage-only]' \
         '       [--agent-only | --controller-only]' \
+        '       sh install.sh --agent-only [--version VERSION] --bootstrap-url URL' \
+        '       --controller-pin PIN --host-id ID [--registration-secret-stdin]' \
         'Ubuntu 24.04/26.04 or Debian 13, native amd64/arm64, root.' \
         'No source checkout or compiler needed.' \
         'Defaults to the latest published stable release; --version pins a release.' \
@@ -14,6 +16,7 @@ usage() {
         'Local --bundle installation requires --version and --sha256.' \
         'Fresh host: provision prerequisites and install. Existing host: guarded update.' \
         '--controller-only installs or updates the Controller without joining a local Agent.' \
+        'Remote registration installs the Agent on this host and prompts for the one-time registration secret.' \
         '--stage-only stages an existing installation without activating it.' \
         '--config supplies initial startup YAML only; existing configuration is preserved.'
 }
@@ -21,6 +24,24 @@ usage() {
 resolve_version() {
     if test -n "$version"; then
         release_tag="${release_component:+$release_component/}v$version"
+        return
+    fi
+    if test "${remote_agent:-0}" -eq 1; then
+        version=$(python3 -c '
+import json,re,urllib.request
+request = urllib.request.Request("https://api.github.com/repos/AlanD20/groundplane/releases/latest",
+                                 headers={"User-Agent":"groundplane-installer"})
+with urllib.request.urlopen(request,timeout=30) as response:
+    if not response.url.startswith("https://"): raise SystemExit("Release lookup left HTTPS")
+    raw = response.read(2097153)
+if len(raw)>2097152: raise SystemExit("Release metadata exceeds size limit")
+release = json.loads(raw)
+tag = release.get("tag_name","")
+if release.get("draft") or release.get("prerelease") or not re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)",tag):
+    raise SystemExit("Could not identify a stable Groundplane release. Pass --version.")
+print(tag[1:])
+')
+        release_tag="agent/v$version"
         return
     fi
     release_tag=$(python3 -c '
@@ -48,11 +69,26 @@ else: raise SystemExit("Release catalog too large; select an explicit version")
     version=${version#v}
 }
 
+download_release_archive() (
+    destination=$1 tag=$2 filename=$3 expected=$4
+    encoded_tag=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1],safe=""))' "$tag") || exit
+    base=https://github.com/AlanD20/groundplane/releases/download/$encoded_tag
+    curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 \
+        --max-time 600 --max-filesize 536870912 --output "$destination" "$base/$filename" || exit
+    if test -z "$expected"; then
+        curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 \
+            --max-time 60 --max-filesize 1024 --output "$destination.sha256" "$base/$filename.sha256" || exit
+        expected=$(awk -v name="$filename" 'NF == 2 && $2 == name { print $1 }' "$destination.sha256") || exit
+    fi
+    printf '%s\n' "$expected"
+)
+
 version='' ref='' bundle='' checksum='' listen_ip=127.0.0.1 config='' stage_only=0
+bootstrap_url='' controller_pin='' host_id='' registration_secret_stdin=0
 scope=both
 while test "$#" -gt 0; do
     case "$1" in
-        --version|--ref|--bundle|--sha256|--listen-ip|--config)
+        --version|--ref|--bundle|--sha256|--listen-ip|--config|--bootstrap-url|--controller-pin|--host-id)
             test "$#" -ge 2 && test -n "$2" || { usage >&2; exit 2; }
             case "$1" in
                 --version) version=$2 ;;
@@ -61,9 +97,13 @@ while test "$#" -gt 0; do
                 --sha256) checksum=$2 ;;
                 --listen-ip) listen_ip=$2 ;;
                 --config) config=$2 ;;
+                --bootstrap-url) bootstrap_url=$2 ;;
+                --controller-pin) controller_pin=$2 ;;
+                --host-id) host_id=$2 ;;
             esac
             shift 2 ;;
         --stage-only) stage_only=1; shift ;;
+        --registration-secret-stdin) registration_secret_stdin=1; shift ;;
         --agent-only|--controller-only)
             test "$scope" = both || { echo 'Component flags are mutually exclusive.' >&2; exit 2; }
             scope=${1#--}; scope=${scope%-only}; shift ;;
@@ -71,6 +111,16 @@ while test "$#" -gt 0; do
         *) usage >&2; exit 2 ;;
     esac
 done
+remote_agent=0
+if test -n "$bootstrap_url$controller_pin$host_id" || test "$registration_secret_stdin" -eq 1; then
+    test "$scope" = agent && test -n "$bootstrap_url" && test -n "$controller_pin" && test -n "$host_id" || {
+        echo 'Remote registration requires --agent-only, --bootstrap-url, --controller-pin and --host-id.' >&2; exit 2;
+    }
+    test -z "$ref$bundle$checksum" || {
+        echo 'Remote registration installs a published release. Use --version to select it.' >&2; exit 2;
+    }
+    remote_agent=1
+fi
 requested_version=$version
 release_component=$scope
 if test "$scope" = both; then
@@ -79,7 +129,11 @@ if test "$scope" = both; then
 fi
 if test "$scope" = agent; then
     test -z "$config" && test "$stage_only" -eq 0 || { echo 'Agent-only does not accept --config or --stage-only.' >&2; exit 2; }
-    test -f /usr/local/libexec/groundplane/controller || { echo 'Agent-only requires an existing Controller installation.' >&2; exit 1; }
+    if test "$remote_agent" -eq 0; then
+        test -f /usr/local/libexec/groundplane/controller || {
+            echo 'For a remote host, use the registration command from the Groundplane Console.' >&2; exit 1;
+        }
+    fi
 fi
 if test -n "$ref"; then
     test -z "$version$bundle$checksum" || {
@@ -110,6 +164,17 @@ if test -n "$bundle"; then
     }
 fi
 test "$(id -u)" -eq 0 || { echo 'Run this installer as root.' >&2; exit 1; }
+if test "$registration_secret_stdin" -eq 1; then
+    # Keep the one-time secret in the shell and out of downloader and package-manager stdin.
+    set +ax
+    unset registration_secret
+    registration_secret=''
+    IFS= read -r registration_secret || test -n "$registration_secret" || {
+        echo 'A registration secret is required on standard input.' >&2; exit 2;
+    }
+    test -n "$registration_secret" || { echo 'A registration secret is required on standard input.' >&2; exit 2; }
+    exec </dev/null
+fi
 # shellcheck source=/dev/null
 . /etc/os-release
 case "${ID:-}:${VERSION_ID:-}" in
@@ -170,10 +235,36 @@ test "${available_kib:-0}" -ge 2097152 || {
 
 # Supported minimal images may omit the downloader or Python. No Go/Node is installed.
 packages=''
+docker_fresh=0
 command -v python3 >/dev/null || packages="$packages python3"
 if test -z "$bundle"; then
     command -v curl >/dev/null || packages="$packages curl"
     test -s /etc/ssl/certs/ca-certificates.crt || packages="$packages ca-certificates"
+fi
+if test "$remote_agent" -eq 1; then
+    unset DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
+    export DOCKER_HOST=unix:///var/run/docker.sock
+    if command -v docker >/dev/null && docker compose version >/dev/null 2>&1; then
+        :
+    elif dpkg-query -W -f='${Status}\n' docker-ce 2>/dev/null | grep -q '^install ok installed$'; then
+        packages="$packages docker-compose-plugin"
+    elif dpkg-query -W -f='${Status}\n' docker.io 2>/dev/null | grep -q '^install ok installed$'; then
+        case "$ID" in
+            ubuntu) packages="$packages docker-compose-v2" ;;
+            debian) packages="$packages docker-cli docker-compose" ;;
+        esac
+    elif ! command -v docker >/dev/null && ! systemctl cat docker.service >/dev/null 2>&1 &&
+        ! dpkg-query -W -f='${Status}\n' docker.io docker-cli docker-ce docker-ce-cli \
+            docker-compose docker-compose-v2 docker-compose-plugin 2>/dev/null | grep -q '^install ok installed$'; then
+        case "$ID" in
+            ubuntu) packages="$packages docker.io docker-compose-v2" ;;
+            debian) packages="$packages docker.io docker-cli docker-compose" ;;
+        esac
+        docker_fresh=1
+    else
+        echo 'An existing Docker installation is incomplete. Restore Docker Engine and its Compose plugin to continue.' >&2
+        exit 1
+    fi
 fi
 if test -n "$packages"; then
     export DEBIAN_FRONTEND=noninteractive
@@ -181,6 +272,14 @@ if test -n "$packages"; then
     # Split only the fixed package names assembled above, never user input.
     # shellcheck disable=SC2086
     apt-get install -y $packages </dev/null
+fi
+if test "$remote_agent" -eq 1; then
+    if test "$docker_fresh" -eq 1; then
+        systemctl enable --now docker.service
+    fi
+    if ! docker info >/dev/null || ! docker compose version >/dev/null; then
+        echo 'Remote registration requires a working local Docker Engine and Compose plugin.' >&2; exit 1;
+    fi
 fi
 if test -n "$ref"; then
     test "${available_kib:-0}" -ge 10485760 || {
@@ -252,15 +351,7 @@ if test -n "$bundle"; then
     }
     cp -- "$bundle" "$deploy_dir/bundle.tar.gz"
 else
-    encoded_tag=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1],safe=""))' "$release_tag")
-    base=https://github.com/AlanD20/groundplane/releases/download/$encoded_tag
-    curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 \
-        --max-time 600 --max-filesize 536870912 --output "$deploy_dir/bundle.tar.gz" "$base/$asset"
-    if test -z "$checksum"; then
-        curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 \
-            --max-time 60 --max-filesize 1024 --output "$deploy_dir/checksum" "$base/$asset.sha256"
-        checksum=$(awk -v name="$asset" 'NF == 2 && $2 == name { print $1 }' "$deploy_dir/checksum")
-    fi
+    checksum=$(download_release_archive "$deploy_dir/bundle.tar.gz" "$release_tag" "$asset" "$checksum")
 fi
 printf '%s\n' "$checksum" | grep -Eq '^[0-9a-f]{64}$' || { echo 'Missing/invalid release checksum.' >&2; exit 1; }
 actual=$(sha256sum "$deploy_dir/bundle.tar.gz" | cut -d ' ' -f 1)
@@ -268,7 +359,8 @@ test "$actual" = "$checksum" || { echo 'Archive SHA256 mismatch; nothing execute
 
 # Validate the complete archive before extracting any executable. No links,
 # nested paths, duplicate names, devices or unbounded unpacked input are allowed.
-python3 -c '
+extract_release_archive() {
+    python3 -c '
 import json, pathlib, sys, tarfile
 root = pathlib.Path(sys.argv[1])
 allowed = {"controller", "groundplane", "controller-release.json", "openapi.json", "controller_release.py",
@@ -280,7 +372,7 @@ optional = {"openapi.json"}
 if sys.argv[4] == "agent":
     optional = set()
     allowed = {"install_agent.py", "controller_update.py", "controller_release.py", "bundle.json"}
-with tarfile.open(root / "bundle.tar.gz", "r:gz") as archive:
+with tarfile.open(sys.argv[5], "r:gz") as archive:
     members = []
     names = set()
     total = 0
@@ -306,9 +398,32 @@ with tarfile.open(root / "bundle.tar.gz", "r:gz") as archive:
         data = archive.extractfile(item).read()
         if item.name != "bundle.json" and hashlib.sha256(data).hexdigest() != manifest["files"][item.name]:
             raise SystemExit("Bundle checksum mismatch")
+        if sys.argv[4] == "agent-cli" and item.name != "groundplane":
+            continue
         with (root / item.name).open("xb") as output:
             output.write(data)
-' "$deploy_dir" "$version" "$arch" "$scope"
+' "$deploy_dir" "$version" "$arch" "$1" "$2"
+}
+extract_release_archive "$scope" "$deploy_dir/bundle.tar.gz"
+if test "$remote_agent" -eq 1; then
+    cli_archive=$deploy_dir/cli.tar.gz
+    cli_checksum=$(download_release_archive "$cli_archive" "controller/v$version" "groundplane-$version-linux-$arch.tar.gz" '')
+    printf '%s\n' "$cli_checksum" | grep -Eq '^[0-9a-f]{64}$' || { echo 'Missing/invalid CLI release checksum.' >&2; exit 1; }
+    actual=$(sha256sum "$cli_archive" | cut -d ' ' -f 1)
+    test "$actual" = "$cli_checksum" || { echo 'CLI archive SHA256 mismatch; nothing executed.' >&2; exit 1; }
+    extract_release_archive agent-cli "$cli_archive"
+    chmod 0700 "$deploy_dir/groundplane"
+    set -- remote-host install --bootstrap-url "$bootstrap_url" --controller-pin "$controller_pin" \
+        --host-id "$host_id" --installer "$deploy_dir/install_agent.py"
+    if test "$registration_secret_stdin" -eq 1; then
+        printf '%s\n' "$registration_secret" | "$deploy_dir/groundplane" "$@" --registration-secret-stdin
+        unset registration_secret
+    else
+        "$deploy_dir/groundplane" "$@"
+    fi
+    rm -rf -- "$deploy_dir"
+    exit 0
+fi
 if test "$scope" = agent; then
     image=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["agent_image"])' "$deploy_dir/bundle.json")
     python3 "$deploy_dir/install_agent.py" --image "$image"

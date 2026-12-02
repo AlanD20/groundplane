@@ -17,11 +17,13 @@ import (
 )
 
 const OperatorRoute = "/remote-hosts"
-const EnrollmentRoute = OperatorRoute + "/{id}/enrollment"
+const HostRoute = OperatorRoute + "/{id}"
+const EnrollmentRoute = HostRoute + "/enrollment"
 
 type OperatorRepository interface {
 	ListHosts(context.Context, keyvalue.PageRequest) (keyvalue.Page[record.Host], error)
 	PublishOperatorChange(context.Context, record.VersionedHost, record.Host, workqueue.Change) (bool, error)
+	PublishOperatorRemoval(context.Context, string, record.VersionedHost, workqueue.Change) (bool, error)
 }
 
 // Operator manages public CSR approval through the trusted human boundary.
@@ -111,6 +113,33 @@ func (operator *Operator) RevokeRemoteHostEnrollment(
 		}
 		next.Agent, next.Pending = nil, nil
 		return hostChange{previous: current, next: next}, nil
+	})
+}
+
+func (operator *Operator) RemoveRemoteHost(
+	ctx context.Context,
+	hostID, key string,
+) (idempotency.IdempotencyResponse, error) {
+	if err := ids.Validate(ids.KindHost, hostID); err != nil {
+		return idempotency.IdempotencyResponse{}, err
+	}
+	return operator.mutate(ctx, humanMutation{
+		method: http.MethodDelete, route: HostRoute, key: key, hostID: hostID, status: http.StatusNoContent,
+	}, func() (hostChange, error) {
+		current, err := operator.service.read(ctx, hostID)
+		if err != nil {
+			kind, _ := errs.KindOf(err)
+			if kind != errs.KindRequestNotFound {
+				return hostChange{}, err
+			}
+		}
+		if current.Host.Generation != 0 {
+			return hostChange{}, errs.New(
+				errs.KindStateConflict,
+				"Only a Host that has never been enrolled can be removed",
+			)
+		}
+		return hostChange{previous: current, removeHostID: hostID}, nil
 	})
 }
 

@@ -20,8 +20,9 @@ import (
 )
 
 const (
-	redeemPath   = "/api/v1/agent-bootstrap/redeem"
-	maximumReply = 128 << 10
+	redeemPath               = "/api/v1/agent-bootstrap/redeem"
+	maximumReply             = 128 << 10
+	maximumRegistrationToken = 256
 )
 
 type response struct {
@@ -63,7 +64,7 @@ func parseBootstrap(origin, fingerprint string) (bootstrap, error) {
 }
 
 func (server bootstrap) redeem(ctx context.Context, host string, csr []byte, token []byte) (response, error) {
-	if len(token) < 16 || len(token) > 256 || bytes.IndexFunc(token, func(c rune) bool {
+	if len(token) < 16 || len(token) > maximumRegistrationToken || bytes.IndexFunc(token, func(c rune) bool {
 		return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
 			c == '-' || c == '_' || c == '.')
 	}) != -1 {

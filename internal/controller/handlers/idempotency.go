@@ -102,6 +102,10 @@ func isReadOnlyPostPath(path string) bool {
 		projectID, action, found := strings.Cut(remainder, "/")
 		return found && action == "preview/policy/review" && ids.Validate(ids.KindProject, projectID) == nil
 	}
+	if remainder, found := strings.CutPrefix(path, "/api/v1/remote-hosts/"); found {
+		hostID, action, found := strings.Cut(remainder, "/")
+		return found && action == "registration/reveal" && ids.Validate(ids.KindHost, hostID) == nil
+	}
 	remainder, hostPath := strings.CutPrefix(path, "/api/v1/hosts/")
 	hostID, action, found := strings.Cut(remainder, "/")
 	return hostPath && found && action == "public-ingress/preflight" && ids.Validate(ids.KindHost, hostID) == nil

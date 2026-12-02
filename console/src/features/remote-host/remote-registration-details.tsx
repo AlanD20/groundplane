@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CopyButton } from "@/components/common/copy-button";
 import { Button } from "@/components/ui/button";
 import type { RemoteHostRegistration } from "./remote-host-api";
@@ -16,14 +16,18 @@ export function RemoteRegistrationDetails({
   onDismiss: () => void;
 }) {
   const titleId = useId();
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const [revealed, setRevealed] = useState(false);
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, []);
   return (
     <section
       aria-labelledby={titleId}
-      className="space-y-3 rounded-lg border border-border p-4"
+      className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={titleId} className="font-medium">
+        <h3 id={titleId} ref={titleRef} tabIndex={-1} className="font-medium">
           Install the Agent on {registration.host.name}
         </h3>
         <Button type="button" variant="ghost" size="sm" onClick={onDismiss}>
@@ -31,21 +35,14 @@ export function RemoteRegistrationDetails({
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        Run the command on the remote Host. Enter the one-time secret when the
-        installer prompts for it.
+        Paste the enrollment command into a shell on {registration.host.name}.
+        It includes the one-time secret and installs the Agent with its Docker
+        prerequisites.
       </p>
-      <div className="space-y-1.5">
-        <div className="flex flex-wrap items-center justify-between">
-          <span className="text-sm font-medium">Install command</span>
-          <CopyButton
-            value={registration.install_command}
-            label="Copy install command"
-          />
-        </div>
-        <code className="block break-all rounded-md bg-muted p-2 text-sm">
-          {registration.install_command}
-        </code>
-      </div>
+      <CopyButton
+        value={registration.install_command}
+        label="Copy enrollment command"
+      />
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <span className="mr-auto text-sm font-medium">

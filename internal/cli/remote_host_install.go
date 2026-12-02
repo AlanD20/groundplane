@@ -7,11 +7,16 @@ import (
 
 func newRemoteHostInstallCmd() *cobra.Command {
 	var options remoteinstall.Options
+	var secretFromStdin bool
 	command := &cobra.Command{
 		Use: "install", Short: "Register and install an Agent on this Host",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			identity, err := remoteinstall.Install(cmd.Context(), options)
+			installOptions := options
+			if secretFromStdin {
+				installOptions.RegistrationSecretInput = cmd.InOrStdin()
+			}
+			identity, err := remoteinstall.Install(cmd.Context(), installOptions)
 			if err != nil {
 				return err
 			}
@@ -27,6 +32,8 @@ func newRemoteHostInstallCmd() *cobra.Command {
 	command.Flags().StringVar(&options.URL, "bootstrap-url", "", "Controller HTTPS registration address")
 	command.Flags().StringVar(&options.Pin, "controller-pin", "", "Controller registration certificate SHA-256 key pin")
 	command.Flags().StringVar(&options.HostID, "host-id", "", "Host ID bound to the registration")
+	command.Flags().
+		BoolVar(&secretFromStdin, "registration-secret-stdin", false, "Read the registration secret from standard input")
 	command.Flags().
 		StringVar(&options.Installer, "installer", "./install_agent.py", "installer from a verified Agent release bundle")
 	for _, flag := range []string{"bootstrap-url", "controller-pin", "host-id"} {

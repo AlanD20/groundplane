@@ -16,6 +16,7 @@ type RemoteHostOperator interface {
 	ListRemoteHosts(context.Context, keyvalue.PageRequest) (api.Page[api.RemoteHost], error)
 	ShowRemoteHost(context.Context, string) (api.RemoteHost, error)
 	CreateRemoteHost(context.Context, string, string) (idempotency.IdempotencyResponse, error)
+	RemoveRemoteHost(context.Context, string, string) (idempotency.IdempotencyResponse, error)
 	RevokeRemoteHostEnrollment(context.Context, string, uint64, string) (idempotency.IdempotencyResponse, error)
 }
 
@@ -26,6 +27,7 @@ type remoteHostRegistrationOperator interface {
 		api.RemoteHostRegistrationRequest,
 		string,
 	) (api.RemoteHostRegistration, error)
+	RevealRemoteHostRegistration(context.Context, string, string) (api.RemoteHostRegistration, error)
 	CancelRemoteHostRegistration(context.Context, string, string) error
 }
 
@@ -35,10 +37,19 @@ type remoteHostRegistrationInput struct {
 	Body api.RemoteHostRegistrationRequest
 }
 
+type RemoteHostRegistrationID struct {
+	RegistrationID string `query:"registration_id" required:"true" pattern:"^[0-7][0-9A-HJKMNP-TV-Z]{25}$"`
+}
+
+type remoteHostRegistrationRevealInput struct {
+	RemoteHostPath
+	RemoteHostRegistrationID
+}
+
 type remoteHostRegistrationCancelInput struct {
 	RemoteHostPath
 	RemoteHostWrite
-	RegistrationID string `query:"registration_id" required:"true" pattern:"^[0-7][0-9A-HJKMNP-TV-Z]{25}$"`
+	RemoteHostRegistrationID
 }
 
 type remoteHostRegistrationOutput struct {
@@ -64,6 +75,11 @@ type remoteHostCreateInput struct {
 	Body api.RemoteHostCreateRequest
 }
 
+type remoteHostRemoveInput struct {
+	RemoteHostPath
+	RemoteHostWrite
+}
+
 type remoteHostRevokeInput struct {
 	RemoteHostPath
 	RemoteHostWrite
@@ -80,10 +96,13 @@ type remoteHostRoutes struct {
 
 func (s *Server) registerRemoteHosts(operator RemoteHostOperator) {
 	routes := remoteHostRoutes{server: s, operator: operator}
-	host := remotehost.OperatorRoute + "/{id}"
 	huma.Register(s.API, routes.operation("remote-host.list", http.MethodGet,
 		remotehost.OperatorRoute, "List remote Hosts"), routes.list)
-	huma.Register(s.API, routes.operation("remote-host.show", http.MethodGet, host, "Show a remote Host"), routes.show)
+	huma.Register(
+		s.API,
+		routes.operation("remote-host.show", http.MethodGet, remotehost.HostRoute, "Show a remote Host"),
+		routes.show,
+	)
 
 	create := routes.operation(
 		"remote-host.create",
@@ -93,20 +112,32 @@ func (s *Server) registerRemoteHosts(operator RemoteHostOperator) {
 	)
 	revoke := routes.operation("remote-host.revoke-enrollment", http.MethodDelete, remotehost.EnrollmentRoute,
 		"Revoke a remote Host's exact Agent generation")
+	remove := routes.operation("remote-host.remove", http.MethodDelete, remotehost.HostRoute,
+		"Remove a never-enrolled remote Host and its registration")
+	remove.Middlewares = append(remove.Middlewares, s.rejectTaskMutationBody, s.rejectTaskMutationQuery)
+	remove.Errors = append(remove.Errors, http.StatusBadRequest, http.StatusConflict)
 	registry := s.API.OpenAPI().Components.Schemas
 	huma.Register(s.API, remoteHostMutation(create, http.StatusCreated,
 		openAPISchema[api.RemoteHost](registry, "RemoteHost")), routes.create)
 	huma.Register(s.API, remoteHostMutation(revoke, http.StatusNoContent, nil), routes.revoke)
+	huma.Register(s.API, remoteHostMutation(remove, http.StatusNoContent, nil), routes.remove)
 	issue := routes.operation("remote-host.issue-registration", http.MethodPost, remotehost.RegistrationRoute,
 		"Issue a short-lived Agent registration")
 	issue.DefaultStatus = http.StatusCreated
 	huma.Register(s.API, issue, routes.issueRegistration)
+	revealPath := remotehost.RegistrationRoute + "/reveal"
+	reveal := routes.operation("remote-host.reveal-registration", http.MethodPost, revealPath,
+		"Reveal a pending Agent registration's install command and secret")
+	reveal.DefaultStatus = http.StatusOK
+	reveal.Errors = append(reveal.Errors, http.StatusNotFound, http.StatusConflict)
+	huma.Register(s.API, reveal, routes.revealRegistration)
 	cancel := routes.operation("remote-host.cancel-registration", http.MethodDelete, remotehost.RegistrationRoute,
 		"Cancel a pending Agent registration")
 	cancel.DefaultStatus = http.StatusNoContent
 	huma.Register(s.API, cancel, routes.cancelRegistration)
 	s.setRoutePolicy("POST /api/v1"+remotehost.OperatorRoute, routePolicy{body: jsonBody})
 	s.setRoutePolicy("POST /api/v1"+remotehost.RegistrationRoute, routePolicy{body: jsonBody})
+	s.setRoutePolicy("POST /api/v1"+revealPath, routePolicy{body: bodyless})
 }
 
 func (routes remoteHostRoutes) operation(id, method, path, summary string) huma.Operation {
@@ -168,6 +199,13 @@ func (routes remoteHostRoutes) revoke(
 	return routes.mutation(routes.operator.RevokeRemoteHostEnrollment(ctx, input.ID, input.Generation, input.Key))
 }
 
+func (routes remoteHostRoutes) remove(
+	ctx context.Context,
+	input *remoteHostRemoveInput,
+) (*serviceMutationOutput, error) {
+	return routes.mutation(routes.operator.RemoveRemoteHost(ctx, input.ID, input.Key))
+}
+
 func (routes remoteHostRoutes) issueRegistration(ctx context.Context,
 	input *remoteHostRegistrationInput,
 ) (*remoteHostRegistrationOutput, error) {
@@ -176,6 +214,21 @@ func (routes remoteHostRoutes) issueRegistration(ctx context.Context,
 		return nil, huma.Error503ServiceUnavailable("Remote Agent registration is unavailable")
 	}
 	result, err := operator.IssueRemoteHostRegistration(ctx, input.ID, input.Body, input.Key)
+	if err != nil {
+		return nil, normalizeProjectError(err)
+	}
+	return &remoteHostRegistrationOutput{CacheControl: "no-store", Body: result}, nil
+}
+
+func (routes remoteHostRoutes) revealRegistration(
+	ctx context.Context,
+	input *remoteHostRegistrationRevealInput,
+) (*remoteHostRegistrationOutput, error) {
+	operator, ok := routes.operator.(remoteHostRegistrationOperator)
+	if !ok {
+		return nil, huma.Error503ServiceUnavailable("Remote Agent registration is unavailable")
+	}
+	result, err := operator.RevealRemoteHostRegistration(ctx, input.ID, input.RegistrationID)
 	if err != nil {
 		return nil, normalizeProjectError(err)
 	}
