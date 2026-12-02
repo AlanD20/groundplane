@@ -1,4 +1,7 @@
-import { CompactReference } from "@/components/common/compact-reference";
+import { Popover } from "@base-ui/react/popover";
+import { Info, X } from "lucide-react";
+import { CopyButton } from "@/components/common/copy-button";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { softwareIdentityPresentation } from "./image-presentation";
 import type { components } from "@/lib/api.generated";
@@ -64,10 +67,15 @@ export function SoftwareIdentity({
   });
 
   return (
-    <span className={cn("flex min-w-0 flex-col items-start gap-1", className)}>
+    <span
+      className={cn(
+        "inline-flex min-w-0 max-w-full items-start gap-1.5",
+        className,
+      )}
+    >
       <span
         className={cn(
-          "max-w-full break-words",
+          "min-w-0 max-w-full break-words",
           identity.available ? "font-medium" : "text-muted-foreground",
         )}
       >
@@ -78,16 +86,59 @@ export function SoftwareIdentity({
           </span>
         ) : null}
       </span>
-      {showReferences
-        ? identity.references.map((reference) => (
-            <CompactReference
-              key={`${reference.label}:${reference.value}`}
-              label={reference.label}
-              short={reference.short}
-              value={reference.value}
-            />
-          ))
-        : null}
+      {showReferences && identity.references.length > 0 && (
+        <Popover.Root>
+          <Popover.Trigger
+            type="button"
+            aria-label={`Software details for ${identity.title}`}
+            title="Software details"
+            className="-my-1 grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <Info aria-hidden className="size-3.5" />
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Positioner align="end" sideOffset={6} className="z-[60]">
+              <Popover.Popup className="w-96 max-w-[calc(100vw-2rem)] space-y-3 rounded-lg border border-border bg-popover p-3 text-left text-popover-foreground shadow-xl">
+                <div className="flex items-center justify-between gap-2">
+                  <Popover.Title className="text-sm font-medium">
+                    Software details
+                  </Popover.Title>
+                  <Popover.Close
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label="Close software details"
+                      />
+                    }
+                  >
+                    <X aria-hidden className="size-3.5" />
+                  </Popover.Close>
+                </div>
+                <dl className="space-y-2">
+                  {identity.references.map(({ label, value }) => (
+                    <div key={`${label}:${value}`} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-xs text-muted-foreground">
+                          {label}
+                        </dt>
+                        <CopyButton
+                          value={value}
+                          label={`Copy ${label}`}
+                          iconOnly
+                        />
+                      </div>
+                      <dd className="select-all rounded-md bg-muted px-2 py-1.5 font-mono text-xs break-all">
+                        {value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </Popover.Popup>
+            </Popover.Positioner>
+          </Popover.Portal>
+        </Popover.Root>
+      )}
     </span>
   );
 }

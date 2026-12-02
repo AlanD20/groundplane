@@ -97,20 +97,7 @@ export default function PlatformAgentPage() {
                   sourceCommit={agent.source?.commit}
                   artifactLabel="Installed image"
                   version={agent.version}
-                  showReferences={false}
                   unavailable="Version not reported"
-                />
-              }
-            />
-            <Row
-              label="Installed image"
-              value={
-                <SoftwareIdentity
-                  artifactReference={agent.installedImage}
-                  sourceBuild={agent.source?.kind === "source_ref"}
-                  sourceCommit={agent.source?.commit}
-                  artifactLabel="Installed image"
-                  unavailable="Image identity not reported by the Controller"
                 />
               }
             />

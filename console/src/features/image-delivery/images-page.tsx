@@ -32,9 +32,9 @@ import { imageReferences, imageSize, type HostImage } from "./api";
 import { ImageDetails } from "./image-details";
 import { ImageFetchAction } from "./image-fetch-action";
 import {
+  compactDigest,
   imageCurrentTags,
   imageName,
-  previousImageReference,
   selectedImageTags,
   imageRepositories,
   shortImageId,
@@ -337,7 +337,6 @@ export default function ImagesPage() {
                         ].map((image) => {
                           const repositories = imageRepositories(image);
                           const tags = imageCurrentTags(image);
-                          const previous = previousImageReference(image);
                           const containerOwners = [
                             ...new Set(
                               image.container_uses.map((use) =>
@@ -396,15 +395,10 @@ export default function ImagesPage() {
                                     <span className="w-full truncate text-xs font-normal text-muted-foreground">
                                       {tags.length > 1
                                         ? `${tags.length} current tags`
-                                        : previous
-                                          ? `Previous tag: ${previous}`
-                                          : (repositories[0] ?? "Digest only")}
+                                        : tags.length === 0
+                                          ? compactDigest(image.id)
+                                          : repositories[0]}
                                     </span>
-                                    {tags.length > 0 && (
-                                      <code className="text-xs font-normal text-muted-foreground/70">
-                                        {shortImageId(image.id)}
-                                      </code>
-                                    )}
                                   </Button>
                                 </TableCell>
                                 <TableCell className="hidden lg:table-cell">

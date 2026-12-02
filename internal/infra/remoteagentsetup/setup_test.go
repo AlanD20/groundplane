@@ -2,6 +2,7 @@ package remoteagentsetup
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -224,5 +225,45 @@ func TestRuntimeReadinessRequiresMutualTLS(t *testing.T) {
 		if (err == nil) != (auth == tls.RequireAndVerifyClientCert) {
 			t.Fatalf("readiness with %v: %v", auth, err)
 		}
+	}
+}
+
+func TestPublishedEnrollmentReplayKeepsOriginalPin(t *testing.T) {
+	setup := Setup{
+		Path: filepath.Join(t.TempDir(), "controller.yaml"), Native: new(fakeUnit),
+		ResolveRelease: func(context.Context, string) (string, error) {
+			t.Fatal("an admitted release must never be resolved again")
+			return "", nil
+		},
+	}
+	if err := os.Mkdir(setup.pending(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	boot, err := readBoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := "agent-release-test"
+	want := Request{
+		ListenAddress: "10.10.0.5",
+		ServerName:    "10.10.0.5",
+		AgentRelease:  "agent/v0.0.2",
+		AgentImage:    "ghcr.io/aland20/groundplane-agent@sha256:" + strings.Repeat("a", 64),
+	}
+	writeTestReceipt(t, filepath.Join(setup.pending(), "receipt.json"), receipt{
+		Request: want, Key: sha256.Sum256([]byte(key)), ID: ids.New(ids.KindTask),
+		Boot: boot, Deadline: time.Now().Add(time.Minute),
+	})
+	got, err := setup.Enable(
+		t.Context(),
+		Request{ListenAddress: want.ListenAddress, AgentRelease: want.AgentRelease},
+		key,
+	)
+	if err != nil || got.AgentRelease != want.AgentRelease || got.AgentImage != want.AgentImage ||
+		got.State != "applying" {
+		t.Fatalf("replayed setup changed its selection: %+v, %v", got, err)
+	}
+	if _, err := setup.Enable(t.Context(), Request{ListenAddress: want.ListenAddress, AgentRelease: "agent/v0.0.1"}, key); err == nil {
+		t.Fatal("the same idempotency key accepted a different release")
 	}
 }

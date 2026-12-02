@@ -1,9 +1,12 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { RefreshCw } from "lucide-react";
+import { CompactReference } from "@/components/common/compact-reference";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
+import { SoftwareIdentity } from "@/features/image-delivery/software-identity";
 import type { components } from "@/lib/api.generated";
 import { controllerRequest } from "@/lib/controller-json-request";
 import { ControllerRequestError } from "@/lib/controller-request-errors";
@@ -12,6 +15,12 @@ import { newULID } from "@/lib/utils";
 
 type SetupRequest = components["schemas"]["RemoteAgentSetupRequest"];
 type SetupStatus = components["schemas"]["RemoteAgentSetupStatus"];
+
+type AgentSource = "default" | "release" | "custom";
+type ReleaseCatalog = components["schemas"]["SoftwareReleaseCatalog"];
+
+const agentTag = /^agent\/v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+const pinnedImage = /@sha256:[a-f0-9]{64}$/;
 
 const setupPath = "/controller/remote-agent-setup";
 
@@ -129,20 +138,51 @@ export function RemoteAgentSetup({
   const id = useId();
   const [listenAddress, setListenAddress] = useState<string>();
   const [serverName, setServerName] = useState<string>();
-  const [agentImage, setAgentImage] = useState<string>();
+  const [agentImage, setAgentImage] = useState("");
+  const [agentRelease, setAgentRelease] = useState("");
+  const [agentSource, setAgentSource] = useState<AgentSource>();
+  const [releases, setReleases] = useState<ReleaseCatalog["items"]>();
+  const [manualTag, setManualTag] = useState(false);
   const { status, readError, submitError, applying, refresh, enable } = setup;
   const address = listenAddress ?? status?.listen_address ?? privateConsoleAddress();
   const hostname = serverName ?? status?.server_name ?? "";
-  const image = agentImage ?? status?.agent_image ?? "";
+  const hasStatus = Boolean(status);
   const ready = status?.state === "ready";
+  const source = agentSource ?? (status?.agent_image ? "default" : "release");
+  const release = agentRelease.trim();
+  const customImage = agentImage.trim();
+  const canSubmit = Boolean(address.trim()) &&
+    (source === "default"
+      ? Boolean(status?.agent_image)
+      : source === "release"
+        ? agentTag.test(release)
+        : pinnedImage.test(customImage));
+
+  useEffect(() => {
+    if (!hasStatus || ready || source !== "release" || releases || manualTag) return;
+    const abort = new AbortController();
+    void controllerRequest<ReleaseCatalog>("/software/releases?selection=agent", 200, {
+      signal: abort.signal,
+    })
+      .then((catalog) => {
+        if (abort.signal.aborted) return;
+        setReleases(catalog.items ?? []);
+        if (!catalog.items?.length) setManualTag(true);
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) setManualTag(true);
+      });
+    return () => abort.abort();
+  }, [hasStatus, ready, source, releases, manualTag]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!status || ready || applying || !address.trim()) return;
+    if (!status || ready || applying || !canSubmit) return;
     void enable({
       listen_address: address.trim(),
       server_name: hostname.trim() || undefined,
-      agent_image: image.trim() || undefined,
+      agent_release: source === "release" ? release : undefined,
+      agent_image: source === "custom" ? customImage : undefined,
     });
   }
 
@@ -193,6 +233,15 @@ export function RemoteAgentSetup({
               Listening on {status.listen_address}.
             </p>
           )}
+          {status.agent_image && (
+            <p className="text-sm">
+              <SoftwareIdentity
+                version={status.agent_release || "Configured Agent image"}
+                artifactReference={status.agent_image}
+                artifactLabel="Image reference"
+              />
+            </p>
+          )}
           <Button type="button" onClick={onRegister}>
             Register Agent
           </Button>
@@ -218,6 +267,85 @@ export function RemoteAgentSetup({
               spellCheck={false}
             />
           </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`${id}-source`}>Agent version</Label>
+            <Select
+              id={`${id}-source`}
+              value={source}
+              options={[
+                ...(status.agent_image
+                  ? [{ value: "default", label: status.agent_release
+                    ? `${status.agent_release} (Controller default)`
+                    : "Use Controller default" }]
+                  : []),
+                { value: "release", label: "Choose a published release" },
+                { value: "custom", label: "Use a custom pinned image" },
+              ]}
+              onValueChange={(value) => {
+                if (value === "default" || value === "release" || value === "custom")
+                  setAgentSource(value);
+              }}
+              disabled={applying}
+            />
+            {source === "default" && status.agent_image && (
+              <CompactReference value={status.agent_image} label="Image reference" short="" />
+            )}
+          </div>
+          {source === "release" && (
+            <div className="space-y-1.5">
+              <Label htmlFor={`${id}-release`}>Agent release tag</Label>
+              {manualTag ? (
+                <Input
+                  id={`${id}-release`}
+                  value={agentRelease}
+                  placeholder="agent/v0.0.2"
+                  onChange={(event) => setAgentRelease(event.target.value)}
+                  disabled={applying}
+                  spellCheck={false}
+                  autoComplete="off"
+                />
+              ) : (
+                <>
+                  <Select
+                    id={`${id}-release`}
+                    value={agentRelease || undefined}
+                    options={(releases ?? []).map(({ ref }) => ({
+                      value: ref,
+                      label: ref,
+                    }))}
+                    onValueChange={setAgentRelease}
+                    placeholder={releases ? "Choose an Agent release" : "Loading releases…"}
+                    disabled={applying || !releases}
+                    searchable
+                  />
+                  <button
+                    type="button"
+                    className="text-sm text-primary hover:underline"
+                    disabled={applying}
+                    onClick={() => setManualTag(true)}
+                  >
+                    Enter a release tag
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+          {source === "custom" && (
+            <div className="space-y-1.5">
+              <Label htmlFor={`${id}-image`}>Pinned image reference</Label>
+              <Input
+                id={`${id}-image`}
+                value={agentImage}
+                onChange={(event) => setAgentImage(event.target.value)}
+                disabled={applying}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <p className="text-xs text-muted-foreground">
+                Use an immutable image reference that remote Agents can pull.
+              </p>
+            </div>
+          )}
           <details className="space-y-3 rounded-lg border border-border p-3 text-sm">
             <summary className="cursor-pointer font-medium">
               Advanced options
@@ -236,26 +364,10 @@ export function RemoteAgentSetup({
                 Leave empty to use the Controller address.
               </p>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor={`${id}-image`}>Agent image</Label>
-              <Input
-                id={`${id}-image`}
-                value={image}
-                onChange={(event) => setAgentImage(event.target.value)}
-                disabled={applying}
-                autoComplete="off"
-                spellCheck={false}
-              />
-              <p className="text-xs text-muted-foreground">
-                {status.agent_image
-                  ? "Override the configured Agent image if the destination needs a different registry."
-                  : "This Controller has no default image for remote hosts. Enter a digest-pinned Agent image they can pull."}
-              </p>
-            </div>
           </details>
           <Button
             type="submit"
-            disabled={applying || Boolean(readError) || !address.trim()}
+            disabled={applying || Boolean(readError) || !canSubmit}
           >
             {applying ? "Enabling…" : "Enable remote registration"}
           </Button>

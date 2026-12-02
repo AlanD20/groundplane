@@ -561,6 +561,10 @@ func readAgentManifest(path, expectedTag string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return decodeAgentManifest(value, expectedTag)
+}
+
+func decodeAgentManifest(value []byte, expectedTag string) (string, error) {
 	var manifest struct {
 		Tag   string `json:"tag"`
 		Image string `json:"image"`

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ArrowUpCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CompactReference } from "@/components/common/compact-reference";
 import {
   Dialog,
   DialogContent,
@@ -96,9 +97,10 @@ export function ControllerUpdateCard() {
           {unresolved ? (
             <div className="flex flex-col gap-2 rounded-lg border border-warning/40 p-3 text-xs">
               <p>Request status unknown.</p>
-              <code className="break-all">
-                {pendingControllerUpdate.release}
-              </code>
+              <CompactReference
+                label="Requested release manifest"
+                value={pendingControllerUpdate.release}
+              />
               <Button
                 size="sm"
                 variant="outline"

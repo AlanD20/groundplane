@@ -1,11 +1,30 @@
-export function ImageReference({ value }: { value: string }) {
-  const digest = value.match(/((sha256:|sha-)[a-f0-9]{64})$/);
-  const label = digest
-    ? value.replace(digest[1], digest[1].slice(0, digest[2].length + 12))
-    : value;
+import { imageReferenceLabel } from "@/lib/image-reference";
+import { CompactReference } from "./compact-reference";
+
+export function ImageReference({
+  value,
+  tagOnly = false,
+  details = false,
+  unavailable = "No image configured",
+}: {
+  value: string;
+  tagOnly?: boolean;
+  details?: boolean;
+  unavailable?: string;
+}) {
+  const label = imageReferenceLabel(value, tagOnly);
+  if (value && details)
+    return (
+      <CompactReference
+        value={value}
+        label="image reference"
+        short={label}
+        hideLabel
+      />
+    );
   return (
     <span title={value} className="block min-w-0 truncate text-xs">
-      {label || "No image configured"}
+      {label || unavailable}
     </span>
   );
 }

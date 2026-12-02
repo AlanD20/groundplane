@@ -49,7 +49,7 @@ export function ServiceConfiguration({
         <ResourcePanel title="Image & runtime" actions={edit("configuration")}>
           <DetailRow
             label="Image"
-            value={<ImageReference value={service.image} />}
+            value={<ImageReference value={service.image} details />}
           />
           <DetailRow
             label="Command"

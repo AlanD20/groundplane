@@ -37,17 +37,19 @@ type nativeController interface {
 }
 
 type Setup struct {
-	Path          string
-	Config        config.ControllerConfig
-	Bootstrap     *config.RemoteAgentBootstrapConfig
-	Native        nativeController
-	BeforeRestart func(context.Context, func() error) error
+	Path           string
+	Config         config.ControllerConfig
+	Bootstrap      *config.RemoteAgentBootstrapConfig
+	Native         nativeController
+	BeforeRestart  func(context.Context, func() error) error
+	ResolveRelease func(context.Context, string) (string, error)
 }
 
 type Request struct {
 	ListenAddress string
 	ServerName    string
 	AgentImage    string
+	AgentRelease  string
 }
 
 type Status struct {
@@ -55,6 +57,7 @@ type Status struct {
 	ListenAddress string `json:"listen_address,omitempty"`
 	ServerName    string `json:"server_name,omitempty"`
 	AgentImage    string `json:"agent_image,omitempty"`
+	AgentRelease  string `json:"agent_release,omitempty"`
 	Detail        string `json:"detail,omitempty"`
 }
 
@@ -77,9 +80,15 @@ func (s Setup) Status(ctx context.Context) (Status, error) {
 		if _, err := os.Stat(filepath.Join(s.directory(), "confirmed")); err == nil ||
 			s.Bootstrap.PrivateKey != filepath.Join(s.directory(), "registration-key.pem") {
 			address, _ := s.Bootstrap.ListenAddress()
+			release := ""
+			if item, found, err := readReceipt(s.directory()); err != nil {
+				return Status{}, err
+			} else if found && item.Request.AgentImage == s.Bootstrap.AgentImage {
+				release = item.Request.AgentRelease
+			}
 			return status("ready", Request{
 				ListenAddress: address.Addr().String(), ServerName: s.Bootstrap.ControllerServerName,
-				AgentImage: s.Bootstrap.AgentImage,
+				AgentImage: s.Bootstrap.AgentImage, AgentRelease: release,
 			}), nil
 		}
 	}
@@ -125,6 +134,9 @@ func (s Setup) Enable(
 			"Setup requires the native Controller installation",
 		)
 	}
+	if request.AgentRelease != "" && request.AgentImage != "" {
+		return Status{}, errs.New(errs.KindValidationFailed, "Choose an Agent release or a custom image")
+	}
 	request = s.defaults(request)
 	keyHash := sha256.Sum256([]byte(key))
 	current, err := s.Status(ctx)
@@ -148,7 +160,7 @@ func (s Setup) Enable(
 	case "ready":
 		if item, found, err := readReceipt(s.directory()); err != nil {
 			return current, err
-		} else if found && item.Key == keyHash && item.Request == request {
+		} else if found && item.Key == keyHash && matchesRequest(item.Request, request) {
 			return current, nil
 		}
 		return current, errs.New(errs.KindStateConflict, "Remote Agent registration is already enabled")
@@ -158,6 +170,18 @@ func (s Setup) Enable(
 	}
 	if err := s.Native.VerifyBootstrap(ctx); err != nil {
 		return current, err
+	}
+	if request.AgentRelease != "" {
+		if s.ResolveRelease == nil {
+			return current, errs.New(errs.KindRequestUnavailable, "Published Agent release resolution is unavailable")
+		}
+		resolveContext, cancel := context.WithTimeout(ctx, 15*time.Second)
+		image, err := s.ResolveRelease(resolveContext, request.AgentRelease)
+		cancel()
+		if err != nil {
+			return current, err
+		}
+		request.AgentImage = image
 	}
 	if err := validateRequest(ctx, request); err != nil {
 		return current, err
@@ -193,11 +217,20 @@ func (s Setup) replay(request Request, key [32]byte) (Status, error) {
 		if err != nil {
 			return Status{}, err
 		}
-		if found && item.active() && item.Key == key && item.Request == request {
-			return status("applying", request), nil
+		if found && item.active() && item.Key == key && matchesRequest(item.Request, request) {
+			return status("applying", item.Request), nil
 		}
 	}
 	return Status{}, errs.New(errs.KindStateConflict, "Remote Agent setup is already in progress")
+}
+
+// Replays compare the selected release without fetching it again. The stored
+// image is the pin resolved by the original admission.
+func matchesRequest(persisted, requested Request) bool {
+	if persisted.AgentRelease != "" && requested.AgentRelease != "" {
+		persisted.AgentImage = ""
+	}
+	return persisted == requested
 }
 
 func (s Setup) rejectManualConfiguration() error {
@@ -213,7 +246,7 @@ func (s Setup) defaults(request Request) Request {
 	if request.ServerName == "" {
 		request.ServerName = request.ListenAddress
 	}
-	if request.AgentImage == "" {
+	if request.AgentImage == "" && request.AgentRelease == "" {
 		request.AgentImage = suggestedImage(s.Config.Agent.Image)
 	}
 	return request
@@ -419,5 +452,5 @@ func (item receipt) active() bool {
 
 func status(state string, request Request) Status {
 	return Status{State: state, ListenAddress: request.ListenAddress,
-		ServerName: request.ServerName, AgentImage: request.AgentImage}
+		ServerName: request.ServerName, AgentImage: request.AgentImage, AgentRelease: request.AgentRelease}
 }

@@ -307,7 +307,7 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		return nil, fmt.Errorf("controller: initialize Service reads: %w", err)
 	}
 	options := handlers.Options{
-		RemoteAgentSetup:      dependencies.bootstrap.agentSetup,
+		RemoteAgentSetup:      dependencies.bootstrap.agentSetup.WithReleases(dependencies.software.Releases),
 		GitDelivery:           gitRuntime.HTTPGitDelivery(),
 		GitHubAppRegistration: gitRuntime.Registration,
 		PublicIngress:         publicIngress.Operator,

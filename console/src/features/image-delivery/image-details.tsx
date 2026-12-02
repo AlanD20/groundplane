@@ -12,13 +12,12 @@ import { Button } from "@/components/ui/button";
 import { ArrowLeft, Package, Trash2 } from "lucide-react";
 import { imageSize, type HostImage } from "./api";
 import {
+  compactDigest,
   imageCurrentTags,
   imageName,
-  previousImageReference,
   imageRepositories,
   isDigestReference,
   previousFetchReference,
-  shortImageId,
   selectedImageTags,
 } from "./image-presentation";
 import { ImageUsage } from "./image-usage";
@@ -63,9 +62,7 @@ export function ImageDetails({
         title={imageName(image)}
         eyebrow="Host image"
         description={
-          previousImageReference(image)
-            ? `Previous tag: ${previousImageReference(image)}`
-            : undefined
+          currentTags.length === 0 ? "No current Docker tag" : undefined
         }
         icon={<Package />}
         actions={
@@ -157,7 +154,7 @@ export function ImageDetails({
                   variant="outline"
                   onClick={() => onInspect(platform.id)}
                 >
-                  Inspect platform image · {shortImageId(platform.id)}
+                  {imageName(platform)} · {compactDigest(platform.id)}
                 </Button>
               ))}
             </ResourcePanel>
@@ -208,10 +205,11 @@ export function ImageDetails({
                 className="space-y-2 rounded-lg border border-border p-3 text-xs"
               >
                 <p className="break-all font-medium">
-                  {historicalTag
-                    ? "Previously fetched as "
-                    : "Fetch requested "}
-                  {fetch.requested}
+                  {isDigestReference(fetch.requested)
+                    ? "Fetch by digest"
+                    : historicalTag
+                      ? `Previously fetched as ${fetch.requested}`
+                      : `Fetch requested ${fetch.requested}`}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge
@@ -224,14 +222,21 @@ export function ImageDetails({
                     })}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-muted-foreground">Selected digest</span>
-                  <code>{shortImageId(fetch.image)}</code>
-                  <CopyButton
+                {isDigestReference(fetch.requested) &&
+                  fetch.requested !== fetch.image && (
+                    <CompactReference
+                      value={fetch.requested}
+                      label="Requested digest"
+                      short={compactDigest(fetch.requested)}
+                    />
+                  )}
+                {fetch.image && (
+                  <CompactReference
                     value={fetch.image}
-                    label="Copy selected image digest"
+                    label="Selected digest"
+                    short={compactDigest(fetch.image)}
                   />
-                </div>
+                )}
                 <TaskLink taskId={fetch.task_id} />
               </div>
             );

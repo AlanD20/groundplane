@@ -102,7 +102,8 @@ export function ServiceOverview({
       >
         <div className="min-w-0 space-y-3">
           <ImageReference
-            value={serving?.tag || serving?.digest || service.image}
+            value={serving ? serving.image : service.image}
+            details
           />
           <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
             {serving ? (

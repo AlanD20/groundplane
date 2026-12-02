@@ -7,6 +7,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/config"
 	upgrade "github.com/AlanD20/groundplane/internal/common/controllerupgrade"
 	"github.com/AlanD20/groundplane/internal/common/runner"
+	"github.com/AlanD20/groundplane/internal/infra/agentimagemetadata"
 	"github.com/AlanD20/groundplane/internal/infra/controllerrelease"
 	"github.com/AlanD20/groundplane/internal/infra/remoteagentsetup"
 	"github.com/AlanD20/groundplane/internal/infra/systemd"
@@ -16,8 +17,20 @@ import (
 
 type SetupOperator struct{ setup remoteagentsetup.Setup }
 
+type agentReleaseResolver interface {
+	ResolveAgentRelease(context.Context, string) (string, error)
+}
+
+func (operator SetupOperator) WithReleases(releases agentReleaseResolver) SetupOperator {
+	operator.setup.ResolveRelease = releases.ResolveAgentRelease
+	return operator
+}
+
 func (operator SetupOperator) Status(ctx context.Context) (api.RemoteAgentSetupStatus, error) {
 	status, err := operator.setup.Status(ctx)
+	if err == nil && status.AgentRelease == "" && status.AgentImage != "" {
+		status.AgentRelease = agentimagemetadata.ConfiguredAgentRelease(ctx, status.AgentImage)
+	}
 	return api.RemoteAgentSetupStatus(status), err
 }
 
@@ -37,7 +50,10 @@ func (operator SetupOperator) Enable(
 	request api.RemoteAgentSetupRequest,
 	key string,
 ) (api.RemoteAgentSetupStatus, error) {
-	status, err := operator.setup.Enable(ctx, remoteagentsetup.Request(request), key)
+	status, err := operator.setup.Enable(ctx, remoteagentsetup.Request{
+		ListenAddress: request.ListenAddress, ServerName: request.ServerName,
+		AgentImage: request.AgentImage, AgentRelease: request.AgentRelease,
+	}, key)
 	return api.RemoteAgentSetupStatus(status), err
 }
 

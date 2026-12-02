@@ -48,7 +48,7 @@ export function ServiceSettings({
       ownerSection: "workload",
       label: "Container image",
       description: "Choose the image used by this workload.",
-      value: <ImageReference value={service.image} />,
+      value: <ImageReference value={service.image} details />,
     },
     {
       section: "process",

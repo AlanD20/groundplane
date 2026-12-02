@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useDraftField } from "@/lib/use-draft-field";
+import { ImageReference } from "@/components/common/image-reference";
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -278,8 +279,19 @@ export function RollbackReleaseGroupDialog({
                   </dd>
                 </div>
                 <div className="min-w-0">
-                  <dt className="font-sans text-muted-foreground">Tag</dt>
-                  <dd className="break-all text-foreground">{source.tag}</dd>
+                  <dt className="font-sans text-muted-foreground">Image</dt>
+                  <dd className="min-w-0 text-foreground">
+                    <ImageReference
+                      value={
+                        env.deploys.find(
+                          (release) => release.id === source.release_id,
+                        )?.image ?? ""
+                      }
+                      tagOnly
+                      details
+                      unavailable="Image reference unavailable"
+                    />
+                  </dd>
                 </div>
               </dl>
             ))}

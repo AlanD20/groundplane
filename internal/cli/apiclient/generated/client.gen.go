@@ -6464,6 +6464,9 @@ type RemoteAgentSetupRequest struct {
 	// AgentImage Digest-pinned Agent image. Defaults to the Controller's current Agent image selection.
 	AgentImage *string `json:"agent_image,omitempty"`
 
+	// AgentRelease Published Agent release tag, such as agent/v0.0.2.
+	AgentRelease *string `json:"agent_release,omitempty"`
+
 	// ListenAddress Private IP address on the Controller host, without a port.
 	ListenAddress string `json:"listen_address"`
 
@@ -6478,6 +6481,7 @@ type RemoteAgentSetupStatus struct {
 	// Examples: /api/v1/RemoteAgentSetupStatus.json
 	Schema        *string                     `json:"$schema,omitempty"`
 	AgentImage    *string                     `json:"agent_image,omitempty"`
+	AgentRelease  *string                     `json:"agent_release,omitempty"`
 	Detail        *string                     `json:"detail,omitempty"`
 	ListenAddress *string                     `json:"listen_address,omitempty"`
 	ServerName    *string                     `json:"server_name,omitempty"`

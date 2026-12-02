@@ -185,7 +185,10 @@ export function SoftwarePreparationHistory({
                             />
                             <span className="min-w-0">
                               <span className="block max-w-64 truncate font-medium">
-                                {item.ref}
+                                {item.source_kind === "source_ref" &&
+                                /^[a-f0-9]{40}$/i.test(item.ref)
+                                  ? item.ref.slice(0, 12)
+                                  : item.ref}
                               </span>
                               <PreparationSource item={item} />
                             </span>
@@ -276,7 +279,7 @@ function PreparationSource({ item }: { item: SoftwarePreparation }) {
   return (
     <span className="block text-xs font-normal text-muted-foreground">
       {sourceLabel(item)}
-      {commit && (
+      {commit && commit !== item.ref && (
         <>
           {" "}
           · <code>{commit.slice(0, 8)}</code>

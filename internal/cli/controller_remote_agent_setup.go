@@ -27,9 +27,11 @@ func newControllerRemoteAgentSetupCmd() *cobra.Command {
 	}
 	enable.Flags().StringVar(&request.ListenAddress, "listen-address", "", "private IP address on the Controller host")
 	enable.Flags().StringVar(&request.ServerName, "server-name", "", "advertised DNS name (defaults to the private IP)")
+	enable.Flags().StringVar(&request.AgentRelease, "agent-release", "", "published Agent tag, such as agent/v0.0.2")
 	enable.Flags().StringVar(&request.AgentImage, "agent-image", "", "digest-pinned Agent image")
 	remoteHostKeyFlag(enable, &key)
 	_ = enable.MarkFlagRequired("listen-address")
+	enable.MarkFlagsMutuallyExclusive("agent-release", "agent-image")
 	cmd.AddCommand(enable)
 	return cmd
 }
@@ -39,8 +41,15 @@ func renderRemoteAgentSetup(cmd *cobra.Command, status api.RemoteAgentSetupStatu
 		return err
 	}
 	return fromContext(cmd).Out.RenderOne(
-		[]string{"STATE", "LISTEN_ADDRESS", "SERVER_NAME", "AGENT_IMAGE", "DETAIL"},
-		[]string{status.State, status.ListenAddress, status.ServerName, status.AgentImage, status.Detail},
+		[]string{"STATE", "LISTEN_ADDRESS", "SERVER_NAME", "AGENT_RELEASE", "AGENT_IMAGE", "DETAIL"},
+		[]string{
+			status.State,
+			status.ListenAddress,
+			status.ServerName,
+			status.AgentRelease,
+			status.AgentImage,
+			status.Detail,
+		},
 		status,
 	)
 }

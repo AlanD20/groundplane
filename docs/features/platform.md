@@ -276,10 +276,11 @@ IPv4 address assigned to the Controller, and click **Enable remote registration*
 Choose an address the destination hosts can reach. The Controller provisions
 registration HTTPS on port 8444 and Agent mTLS on port 8443, restarts, then
 checks both listeners. Docker workloads continue serving during the Controller
-restart. An optional DNS name must resolve to the selected address. The Agent
-image defaults to the Controller's configured immutable image. Use **Advanced
-options** to provide a different digest-pinned image that the destinations can
-pull.
+restart. An optional DNS name must resolve to the selected address. Under **Agent
+version**, use the Controller default or select a published Agent tag such as
+`agent/v0.0.2`. Groundplane verifies the release metadata and pins the
+published image when you enable registration. Use **Use a custom pinned
+image** for an image in a registry the destination hosts can reach.
 
 When setup is ready, open **Registrations** to issue, cancel, or inspect a
 registration. The CLI exposes the same setup through

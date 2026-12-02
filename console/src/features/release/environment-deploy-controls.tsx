@@ -1,6 +1,7 @@
 "use client";
 
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
+import { ImageReference } from "@/components/common/image-reference";
 import { Button } from "@/components/ui/button";
 import {
   ResourceForm,
@@ -12,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { ImagePicker } from "@/features/image-delivery/image-picker";
 import { deploymentReadinessError } from "@/features/service/deployment-readiness";
+import { imageReferenceLabel } from "@/lib/image-reference";
 import { useRequiredParams } from "@/lib/router";
 import { useStore } from "@/lib/store";
 import type { Environment, Service } from "@/lib/types";
@@ -349,11 +351,11 @@ export function DeployDialog({
                   <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs">
                     <span className="w-24 text-muted-foreground">Image</span>
                     <span className="flex-1 truncate text-right text-muted-foreground">
-                      {svc.image}
+                      <ImageReference value={svc.image} />
                     </span>
                     <span className="mx-2 text-muted-foreground">→</span>
                     <span className="flex-1 truncate text-foreground">
-                      {image}
+                      <ImageReference value={image} />
                     </span>
                   </div>
                   <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs">
@@ -509,8 +511,9 @@ export function RollbackDialog({
                 </span>
               ) : (
                 history.map((d) => (
-                  <span key={d.id} className="mr-2 font-mono">
-                    {d.tag} ({d.when}) {d.status === "active" ? "· active" : ""}
+                  <span key={d.id} className="mr-2 font-mono" title={d.image}>
+                    {imageReferenceLabel(d.image, true)} ({d.when}){" "}
+                    {d.status === "active" ? "· active" : ""}
                   </span>
                 ))
               )}

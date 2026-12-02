@@ -1,3 +1,5 @@
+import type { DeployRecord } from "@/lib/types";
+
 export type GitRunnerChoice = {
   label: string;
   group?: string;
@@ -96,6 +98,7 @@ export type GitDeliveryPanelProps = {
   repositories?: readonly GitHubRepository[];
   runnerSelectors?: readonly GitRunnerSelector[];
   deployments: readonly GitDeployment[];
+  releases: readonly DeployRecord[];
   loading?: boolean;
   error?: string;
   /** Readiness of the saved connection and any required GitHub Runner. */

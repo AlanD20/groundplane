@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Pencil, PowerOff } from "lucide-react";
 import { CreationButton } from "@/components/common/creation-button";
 import { CompactReference } from "@/components/common/compact-reference";
+import { ImageReference } from "@/components/common/image-reference";
 import {
   ResourceForm,
   ResourceFormHeader,
@@ -317,15 +318,7 @@ function PolicySummary({ policy }: { policy: PreviewPolicy }) {
     ]);
   if (policy.preset)
     fields.push(
-      [
-        "Image",
-        <CompactReference
-          value={policy.preset.image}
-          label="image reference"
-          short={policy.preset.image.split("@")[0]}
-          hideLabel
-        />,
-      ],
+      ["Image", <ImageReference value={policy.preset.image} details />],
       ["HTTP port", policy.preset.port],
       ["Health check path", policy.preset.health_path],
       ["CPU limit", `${policy.preset.cpu_millicore} millicores`],

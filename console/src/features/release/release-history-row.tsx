@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
+import { ImageReference } from "@/components/common/image-reference";
 import { workspaceSectionClassName } from "@/components/common/workspace-section";
 import { Badge } from "@/components/ui/badge";
 import { formatTimestamp } from "@/lib/format-timestamp";
@@ -19,7 +20,7 @@ export function ReleaseHistoryRow({
     >
       <span className="min-w-0 flex-1 space-y-1">
         <span className="block break-words text-sm font-medium">
-          {release.tag || release.service}
+          <ImageReference value={release.image} tagOnly />
         </span>
         <span className="block text-xs text-muted-foreground">
           {formatTimestamp(release.when, "Time unavailable")} ·{" "}

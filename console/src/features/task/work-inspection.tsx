@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/common/disclosure";
 import { CompactReference } from "@/components/common/compact-reference";
+import { ImageReference } from "@/components/common/image-reference";
 import { StatusBadge } from "@/components/common/status-badge";
 import { AttemptStages } from "./attempt-stages";
 import { AttemptEvents } from "./attempt-events";
@@ -276,7 +277,7 @@ function WorkEvidence({
       {image && (
         <div className="space-y-2 text-sm">
           {image.requested && (
-            <p className="break-words font-medium">{image.requested}</p>
+            <ImageReference value={image.requested} details />
           )}
           <p>{image.summary}</p>
           {image.progress?.error_detail && (

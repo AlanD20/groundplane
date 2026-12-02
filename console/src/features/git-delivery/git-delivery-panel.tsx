@@ -94,6 +94,7 @@ export function GitDeliveryPanel(props: GitDeliveryPanelProps) {
     connections,
     repositories,
     deployments,
+    releases,
     loading,
     error,
     canDeploy,
@@ -323,6 +324,7 @@ export function GitDeliveryPanel(props: GitDeliveryPanelProps) {
       {(binding || deployments.length > 0) && (
         <DeploymentHistory
           deployments={deployments}
+          releases={releases}
           busy={Boolean(pending)}
           approvingId={pending?.kind === "approve" ? pending.id : undefined}
           loadingOlder={loadingOlder}

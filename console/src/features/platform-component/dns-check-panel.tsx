@@ -11,6 +11,7 @@ import {
 } from "@/components/common/resource-panel";
 import { DetailRow } from "@/components/common/detail-row";
 import { CompactReference } from "@/components/common/compact-reference";
+import { ImageReference } from "@/components/common/image-reference";
 import { TaskLink } from "@/components/common/task-link";
 import { DNSCheckAnswers } from "./dns-check-answers";
 import { DNSCheckQueries } from "./dns-check-queries";
@@ -244,10 +245,7 @@ export function DNSCheckPanel({
             <DetailRow
               label="Image"
               value={
-                <CompactReference
-                  value={result.configuration.image_reference}
-                  label="CoreDNS image"
-                />
+                <ImageReference value={result.configuration.image_reference} details />
               }
             />
             <DetailRow

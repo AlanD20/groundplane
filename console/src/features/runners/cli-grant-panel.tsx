@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import { InlineEditorRegion } from "@/components/common/inline-editor-region";
 import { CompactReference } from "@/components/common/compact-reference";
+import { ImageReference } from "@/components/common/image-reference";
 import { Button } from "@/components/ui/button";
 import { ControllerRequestError } from "@/lib/controller-request-errors";
 import { formatTimestamp } from "@/lib/format-timestamp";
@@ -245,7 +246,7 @@ export function CLIGrantPanel({ runner }: { runner: Runner }) {
                     />
                   </div>
                   {action.image && (
-                    <CompactReference label="Image" value={action.image} />
+                    <ImageReference value={action.image} details />
                   )}
                   {action.task_ids?.map((id) => (
                     <CompactReference

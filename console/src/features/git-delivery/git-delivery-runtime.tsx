@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ControllerRequestError } from "@/lib/controller-request-errors";
-import type { ServiceStrategy } from "@/lib/types";
+import type { DeployRecord, ServiceStrategy } from "@/lib/types";
 import { useGitDeliveryReplay } from "./replay-runtime";
 import {
   approveDeployment,
@@ -33,6 +33,7 @@ import type {
 type Props = {
   serviceId: string;
   serviceName: string;
+  releases: readonly DeployRecord[];
   releaseStrategy?: ServiceStrategy;
   environmentId: string;
   environmentName: string;
@@ -113,6 +114,7 @@ export function GitDeliveryRuntime(props: Props) {
 function ServiceGitDelivery({
   serviceId,
   serviceName,
+  releases,
   releaseStrategy,
   environmentId,
   environmentName,
@@ -467,6 +469,7 @@ function ServiceGitDelivery({
       connections={connections.map(connectionView)}
       repositories={repositories}
       deployments={deployments}
+      releases={releases}
       loading={loading}
       error={setupError || historyError || undefined}
       canDeploy={canDeploy}

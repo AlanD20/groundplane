@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { CompactReference } from "@/components/common/compact-reference";
 import { Disclosure } from "@/components/common/disclosure";
 import { EmptyState } from "@/components/common/empty-state";
+import { ImageReference } from "@/components/common/image-reference";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import { StatusBadge } from "@/components/common/status-badge";
 import { TaskLink } from "@/components/common/task-link";
@@ -11,6 +12,7 @@ import { workspaceSectionClassName } from "@/components/common/workspace-section
 import { Button } from "@/components/ui/button";
 import { formatTimestamp } from "@/lib/format-timestamp";
 import { useRequiredParams } from "@/lib/router";
+import type { DeployRecord } from "@/lib/types";
 import { gitHubUrl } from "./github-url";
 import type { GitDeployment, GitDeploymentPhase } from "./types";
 
@@ -88,12 +90,14 @@ const phaseDisplay: Record<
 
 function DeploymentRow({
   deployment,
+  releaseImage,
   releaseHref,
   busy,
   approving,
   onApprove,
 }: {
   deployment: GitDeployment;
+  releaseImage?: string;
   releaseHref?: string;
   busy: boolean;
   approving: boolean;
@@ -177,7 +181,16 @@ function DeploymentRow({
           {deployment.commit && (
             <CompactReference label="Commit" value={deployment.commit} />
           )}
-          {deployment.imageDigest && (
+          {(releaseImage || deployment.imageDigest) && (
+            <div className="flex min-w-0 items-center gap-1">
+              <span className="text-xs text-muted-foreground">Image</span>
+              <ImageReference
+                value={releaseImage || deployment.imageDigest || ""}
+                details
+              />
+            </div>
+          )}
+          {releaseImage && deployment.imageDigest && (
             <CompactReference
               label="Image digest"
               value={deployment.imageDigest}
@@ -223,6 +236,7 @@ function DeploymentRow({
 
 export function DeploymentHistory({
   deployments,
+  releases,
   busy,
   approvingId,
   onApprove,
@@ -230,6 +244,7 @@ export function DeploymentHistory({
   onLoadOlder,
 }: {
   deployments: readonly GitDeployment[];
+  releases: readonly DeployRecord[];
   busy: boolean;
   approvingId?: string;
   onApprove: (id: string) => void;
@@ -245,6 +260,9 @@ export function DeploymentHistory({
   const service = search.get("service");
   const releaseBase = `/t/${encodeURIComponent(tenant)}/${encodeURIComponent(project)}/${encodeURIComponent(env)}/releases`;
   const releaseSearch = service ? `?${new URLSearchParams({ service })}` : "";
+  const releaseImages = new Map(
+    releases.map((release) => [release.id, release.image]),
+  );
   return (
     <ResourcePanel
       title="GitHub deployment history"
@@ -268,6 +286,11 @@ export function DeploymentHistory({
             <li key={deployment.id}>
               <DeploymentRow
                 deployment={deployment}
+                releaseImage={
+                  deployment.releaseId
+                    ? releaseImages.get(deployment.releaseId)
+                    : undefined
+                }
                 releaseHref={
                   deployment.releaseId
                     ? `${releaseBase}/${encodeURIComponent(deployment.releaseId)}${releaseSearch}`

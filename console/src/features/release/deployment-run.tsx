@@ -9,6 +9,7 @@ import {
 } from "@/components/common/table-controls";
 import { ContextLink } from "@/components/common/context-link";
 import { EmptyState } from "@/components/common/empty-state";
+import { ImageReference } from "@/components/common/image-reference";
 import { PageHeader } from "@/components/common/page-header";
 import { StatusBadge, statusLabel } from "@/components/common/status-badge";
 import { TaskLink } from "@/components/common/task-link";
@@ -77,7 +78,7 @@ export function DeploymentRun({
         release.status === "active"
           ? "Serving"
           : release.state.replaceAll("_", " ");
-      return `${release.service} ${release.tag} ${release.strategy} ${status}`
+      return `${release.service} ${release.image} ${release.tag} ${release.strategy} ${status}`
         .toLowerCase()
         .includes(releaseQuery.trim().toLowerCase());
     })
@@ -285,7 +286,7 @@ export function DeploymentRun({
                       Service
                     </TableHead>
                     <TableHead className="w-[27%] px-2 sm:px-5">
-                      Image tag
+                      Image
                     </TableHead>
                     <TableHead className="w-[22%] px-2 sm:px-5">
                       Strategy
@@ -318,7 +319,7 @@ export function DeploymentRun({
                         </ContextLink>
                       </TableCell>
                       <TableCell className="px-2 py-3 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere] sm:px-5">
-                        {release.tag || "—"}
+                        <ImageReference value={release.image} tagOnly details />
                       </TableCell>
                       <TableCell className="px-2 py-3 text-xs capitalize [overflow-wrap:anywhere] sm:px-5">
                         {release.strategy}

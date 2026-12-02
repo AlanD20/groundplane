@@ -5554,6 +5554,8 @@ export interface components {
             readonly $schema?: string;
             /** @description Digest-pinned Agent image. Defaults to the Controller's current Agent image selection. */
             agent_image?: string;
+            /** @description Published Agent release tag, such as agent/v0.0.2. */
+            agent_release?: string;
             /** @description Private IP address on the Controller host, without a port. */
             listen_address: string;
             /** @description Advertised DNS name. Defaults to the listen address. */
@@ -5567,6 +5569,7 @@ export interface components {
              */
             readonly $schema?: string;
             agent_image?: string;
+            agent_release?: string;
             detail?: string;
             listen_address?: string;
             server_name?: string;

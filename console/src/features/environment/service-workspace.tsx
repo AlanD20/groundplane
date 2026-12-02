@@ -405,6 +405,7 @@ export function ServiceWorkspace({
             <GitDeliveryRuntime
               serviceId={service.id}
               serviceName={service.name}
+              releases={releases}
               environmentId={env.id}
               environmentName={env.name}
               projectId={env.projectId}

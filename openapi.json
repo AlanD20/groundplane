@@ -9884,6 +9884,11 @@
             "maxLength": 512,
             "type": "string"
           },
+          "agent_release": {
+            "description": "Published Agent release tag, such as agent/v0.0.2.",
+            "maxLength": 100,
+            "type": "string"
+          },
           "listen_address": {
             "description": "Private IP address on the Controller host, without a port.",
             "maxLength": 45,
@@ -9914,6 +9919,9 @@
             "type": "string"
           },
           "agent_image": {
+            "type": "string"
+          },
+          "agent_release": {
             "type": "string"
           },
           "detail": {

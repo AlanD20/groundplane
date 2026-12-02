@@ -1,3 +1,4 @@
+import { recordedImageTag } from "@/lib/image-reference";
 import { imageReferences, type HostImage } from "./api";
 
 export function repositoryName(reference: string): string {
@@ -15,13 +16,18 @@ export function imageRepositories(image: HostImage): string[] {
 
 export function imageName(image: HostImage): string {
   return (
-    imageCurrentTags(image)[0] ?? shortImageId(preferredImageDigest(image))
+    imageCurrentTags(image)[0] ??
+    recordedInventoryTag(image) ??
+    "No recorded tag"
   );
 }
 
-export function previousImageReference(image: HostImage): string | null {
+function recordedInventoryTag(image: HostImage): string | null {
   if (imageCurrentTags(image).length > 0) return null;
-  return previousFetchReference(image) ?? selectedImageTags(image)[0] ?? null;
+  const previous = previousFetchReference(image);
+  if (previous) return `Previously fetched as ${previous}`;
+  const selected = selectedImageTags(image)[0];
+  return selected ? `Selected as ${selected}` : null;
 }
 
 // A configured pinned reference can name these exact bytes without claiming
@@ -115,7 +121,6 @@ export type ImageChoice = {
 
 export type SoftwareIdentityReference = {
   label: string;
-  short?: string;
   value: string;
 };
 
@@ -128,7 +133,7 @@ export type SoftwareIdentityPresentation = {
 
 export function softwareIdentityPresentation({
   artifactReference,
-  artifactLabel = "Registry output",
+  artifactLabel = "Image reference",
   digest,
   selectedTag,
   sourceBuild = false,
@@ -152,44 +157,37 @@ export function softwareIdentityPresentation({
   const recordedDigest = digest?.trim() ?? "";
   const recordedArtifact = artifactReference?.trim() ?? "";
   const recordedTag = selectedTag?.trim() ?? "";
-  const immutableArtifact = isDigestReference(recordedArtifact)
-    ? recordedArtifact
-    : "";
-  const fallbackDigest = recordedDigest || immutableArtifact;
+  const imageTag = recordedImageTag(recordedArtifact);
+  const release = [recordedTag, recordedVersion, imageTag].find(
+    (label) => label && !isDigestReference(label),
+  );
   const references: SoftwareIdentityReference[] = [];
-
-  if (recordedTag && immutableArtifact) {
-    references.push({
-      label: "Installed from tag",
-      value: `${immutableArtifact.slice(0, immutableArtifact.lastIndexOf("@"))}:${recordedTag}`,
-    });
-  }
 
   if (recordedCommit) {
     references.push({
       label: "Source commit",
-      short: recordedCommit.slice(0, 12),
       value: recordedCommit,
     });
   }
   if (recordedArtifact) {
     references.push({
       label: artifactLabel,
-      short: isDigestReference(recordedArtifact)
-        ? compactDigest(recordedArtifact)
-        : undefined,
       value: recordedArtifact,
     });
   }
-  if (
-    recordedDigest &&
-    !references.some((reference) => reference.value === recordedDigest)
-  ) {
-    references.push({
-      label: "Digest",
-      short: compactDigest(recordedDigest),
-      value: recordedDigest,
-    });
+  for (const digestValue of [
+    recordedDigest,
+    isDigestReference(recordedVersion) ? recordedVersion : "",
+  ]) {
+    if (
+      digestValue &&
+      !references.some((reference) => reference.value === digestValue)
+    ) {
+      references.push({
+        label: "Digest",
+        value: digestValue,
+      });
+    }
   }
 
   if (sourceBuild && recordedCommit) {
@@ -200,26 +198,11 @@ export function softwareIdentityPresentation({
       title: recordedCommit.slice(0, 12),
     };
   }
-  if (recordedTag || recordedVersion) {
+  if (release) {
     return {
       available: true,
       references,
-      title: recordedTag || recordedVersion,
-    };
-  }
-  if (recordedCommit) {
-    return {
-      available: true,
-      qualifier: "Source build",
-      references,
-      title: recordedCommit.slice(0, 12),
-    };
-  }
-  if (fallbackDigest) {
-    return {
-      available: true,
-      references,
-      title: compactDigest(fallbackDigest),
+      title: release,
     };
   }
   return { available: false, references, title: unavailable };
@@ -263,15 +246,13 @@ export function imageChoice(
     historicalReference ??
     available.find(isDigestReference) ??
     available[0];
-  const compactDigest = shortImageId(
+  const digest = compactDigest(
     isDigestReference(value) ? value : preferredImageDigest(image),
   );
   const label =
     currentTags.length > 0
-      ? `${currentTags.join(" · ")} · ${compactDigest}`
-      : previousImageReference(image)
-        ? `${compactDigest} · Previous tag: ${previousImageReference(image)}`
-        : `${compactDigest} · Digest only`;
+      ? `${currentTags.join(" · ")} · ${digest}`
+      : `${recordedInventoryTag(image) ?? "Exact image · No selectable tag"} · ${digest}`;
 
   return { label, references: available, value };
 }

@@ -1,6 +1,7 @@
 import type { operations } from "@/lib/api.generated";
 import type { DeployRecord, Environment, Service } from "@/lib/types";
 import { controllerRequest } from "@/lib/controller-json-request";
+import { recordedImageTag } from "@/lib/image-reference";
 import { releaseFromAPI } from "@/features/service/api";
 
 export type ReleasePageResponse =
@@ -37,23 +38,23 @@ export async function listAllReleases(
 export function projectReleaseSummary(
   deploys: DeployRecord[],
 ): Pick<Environment, "release" | "previousRelease" | "lastDeployAt"> {
-  const activeTags = [
+  const imageLabel = (deploy: DeployRecord) =>
+    recordedImageTag(deploy.image) ?? deploy.image;
+  const activeImages = [
     ...new Set(
-      deploys
-        .filter((deploy) => deploy.status === "active")
-        .map((deploy) => deploy.tag),
+      deploys.filter((deploy) => deploy.status === "active").map(imageLabel),
     ),
   ];
-  const previousTags = [
+  const previousImages = [
     ...new Set(
       deploys
         .filter(
           (deploy) =>
             deploy.state === "completed" &&
             deploy.status === "superseded" &&
-            !activeTags.includes(deploy.tag),
+            !activeImages.includes(imageLabel(deploy)),
         )
-        .map((deploy) => deploy.tag),
+        .map(imageLabel),
     ),
   ];
   const latest = deploys.reduce<DeployRecord | undefined>(
@@ -63,12 +64,13 @@ export function projectReleaseSummary(
   );
   return {
     release:
-      activeTags.length === 0
+      activeImages.length === 0
         ? "none"
-        : activeTags.length === 1
-          ? activeTags[0]
+        : activeImages.length === 1
+          ? activeImages[0]
           : "mixed",
-    previousRelease: previousTags.length === 1 ? previousTags[0] : undefined,
+    previousRelease:
+      previousImages.length === 1 ? previousImages[0] : undefined,
     lastDeployAt: latest?.when ?? "never",
   };
 }

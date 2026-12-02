@@ -47,8 +47,11 @@ func (preparer *Preparer) downloadAsset(
 	asset ReleaseAsset,
 	destination string,
 ) error {
-	endpoint := githubSourceURL + "/releases/download/" + url.PathEscape(tag) + "/" + url.PathEscape(asset.Name)
-	return preparer.download(ctx, endpoint, destination, asset.Size, asset.Size, asset.SHA256)
+	return preparer.download(ctx, releaseAssetURL(tag, asset.Name), destination, asset.Size, asset.Size, asset.SHA256)
+}
+
+func releaseAssetURL(tag, name string) string {
+	return githubSourceURL + "/releases/download/" + url.PathEscape(tag) + "/" + url.PathEscape(name)
 }
 
 func (preparer *Preparer) download(
@@ -59,35 +62,57 @@ func (preparer *Preparer) download(
 	expectedSize int64,
 	expectedDigest string,
 ) error {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	response, err := preparer.openDownload(ctx, endpoint, maximum, expectedSize)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	file, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return errs.Wrap(errs.KindInternal, err)
+	}
+	verifyErr := verifyDownload(response.Body, file, maximum, expectedSize, expectedDigest)
+	syncErr := file.Sync()
+	closeErr := file.Close()
+	if syncErr != nil || closeErr != nil {
+		return errs.WrapJoined(errs.KindInternal, verifyErr, syncErr, closeErr)
+	}
+	return verifyErr
+}
+
+func (preparer *Preparer) openDownload(
+	ctx context.Context,
+	endpoint string,
+	maximum, expectedSize int64,
+) (*http.Response, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, errs.Wrap(errs.KindInternal, err)
 	}
 	request.Header.Set("Accept", "application/octet-stream")
 	request.Header.Set("User-Agent", "groundplane-software-preparation")
 	response, err := preparer.http.Do(request)
 	if err != nil {
-		return errs.Wrap(errs.KindRequestFailed, err)
+		return nil, errs.Wrap(errs.KindRequestFailed, err)
 	}
-	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK || response.Request.URL.Scheme != "https" ||
 		!trustedGitHubHost(response.Request.URL.Hostname()) {
-		return errs.New(errs.KindStateConflict, "software preparation download endpoint is invalid")
+		response.Body.Close()
+		return nil, errs.New(errs.KindStateConflict, "software preparation download endpoint is invalid")
 	}
 	if response.ContentLength > maximum || expectedSize > 0 && response.ContentLength >= 0 &&
 		response.ContentLength != expectedSize {
-		return errs.New(errs.KindStateConflict, "software preparation download size differs from authority")
+		response.Body.Close()
+		return nil, errs.New(errs.KindStateConflict, "software preparation download size differs from authority")
 	}
-	file, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	return response, nil
+}
+
+func verifyDownload(body io.Reader, destination io.Writer, maximum, expectedSize int64, expectedDigest string) error {
+	hasher := sha256.New()
+	written, err := io.Copy(io.MultiWriter(destination, hasher), io.LimitReader(body, maximum+1))
 	if err != nil {
 		return errs.Wrap(errs.KindInternal, err)
-	}
-	hasher := sha256.New()
-	written, copyErr := io.Copy(io.MultiWriter(file, hasher), io.LimitReader(response.Body, maximum+1))
-	syncErr := file.Sync()
-	closeErr := file.Close()
-	if copyErr != nil || syncErr != nil || closeErr != nil {
-		return errs.WrapJoined(errs.KindInternal, copyErr, syncErr, closeErr)
 	}
 	if written <= 0 || written > maximum || expectedSize > 0 && written != expectedSize {
 		return errs.New(errs.KindStateConflict, "software preparation download is empty or oversized")

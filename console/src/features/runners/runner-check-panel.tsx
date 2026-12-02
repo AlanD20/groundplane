@@ -1,3 +1,4 @@
+import { ImageReference } from "@/components/common/image-reference";
 import {
   Check,
   Circle,
@@ -238,9 +239,7 @@ export function RunnerCheckPanel({
             <DetailRow
               label="Runner image"
               value={
-                <span className="break-all">
-                  {result.configuration.image_reference}
-                </span>
+                <ImageReference value={result.configuration.image_reference} details />
               }
             />
             <DetailRow

@@ -21,6 +21,8 @@ export function ControllerReleaseDetails({
             version={release.controller_version}
             sourceBuild={release.controller_source?.kind === "source_ref"}
             sourceCommit={release.controller_source?.commit}
+            artifactReference={release.release}
+            artifactLabel="Release manifest digest"
             digest={release.controller_sha256}
           />
         }
@@ -30,21 +32,11 @@ export function ControllerReleaseDetails({
         value={`Storage epoch ${release.storage_epoch} | Channel schema ${release.channel_schema}`}
       />
       <DetailRow
-        label="Release"
-        value={
-          <SoftwareIdentity
-            artifactReference={release.release}
-            artifactLabel="Release manifest"
-            unavailable="Release identity unavailable"
-          />
-        }
-      />
-      <DetailRow
         label="Staged Agent"
         value={
           <SoftwareIdentity
             artifactReference={release.agent_image}
-            unavailable="Agent image identity unavailable"
+            unavailable="Agent release tag not recorded"
           />
         }
       />

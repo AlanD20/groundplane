@@ -212,7 +212,7 @@ function ReleaseDetails({
         meta={
           <>
             <MetaPill>
-              <ImageReference value={release.tag} />
+              <ImageReference value={release.image} tagOnly />
             </MetaPill>
             <MetaPill>{release.state}</MetaPill>
             <MetaPill>{release.strategy}</MetaPill>
@@ -239,16 +239,22 @@ function ReleaseDetails({
             <p>
               <span className="text-muted-foreground">Image</span>
               <br />
-              <span className="break-all font-mono text-xs">
-                {release.image}
-              </span>
+              <ImageReference value={release.image} details />
             </p>
             <p>
               <span className="text-muted-foreground">Digest</span>
               <br />
-              <span className="break-all font-mono text-xs">
-                {release.digest || "tag resolved without registry digest"}
-              </span>
+              {release.digest ? (
+                <CompactReference
+                  label="image digest"
+                  value={release.digest}
+                  hideLabel
+                />
+              ) : (
+                <span className="text-xs text-muted-foreground">
+                  No registry digest recorded
+                </span>
+              )}
             </p>
             {release.promotion_source_release_id && (
               <div className="space-y-1">
@@ -297,8 +303,14 @@ function ReleaseDetails({
             {provenance && (
               <div className="space-y-2">
                 <p className="font-medium">GitHub build</p>
-                <CompactReference label="Source commit" value={provenance.commit} />
-                <CompactReference label="Build image digest" value={provenance.image_digest} />
+                <CompactReference
+                  label="Source commit"
+                  value={provenance.commit}
+                />
+                <CompactReference
+                  label="Build image digest"
+                  value={provenance.image_digest}
+                />
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
                   {buildUrl && (
                     <a
@@ -311,7 +323,9 @@ function ReleaseDetails({
                     </a>
                   )}
                   {provenance.fetch_task_id && (
-                    <TaskLink taskId={provenance.fetch_task_id}>Fetch task</TaskLink>
+                    <TaskLink taskId={provenance.fetch_task_id}>
+                      Fetch task
+                    </TaskLink>
                   )}
                 </div>
               </div>

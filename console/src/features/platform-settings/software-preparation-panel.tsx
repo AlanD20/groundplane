@@ -184,7 +184,7 @@ export function SoftwarePreparationPanel({
                   }
                   options={(releases ?? []).map((release) => ({
                     value: release.ref,
-                    label: release.name || release.ref,
+                    label: release.ref,
                   }))}
                   onValueChange={setRef}
                 />

@@ -4,6 +4,7 @@ import { workspaceSectionClassName } from "@/components/common/workspace-section
 import { Button } from "@/components/ui/button";
 import { useSearchParams } from "react-router-dom";
 import { DetailRow } from "@/components/common/detail-row";
+import { ImageReference } from "@/components/common/image-reference";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import { useStore } from "@/lib/store";
 import type { Project } from "@/lib/types";
@@ -52,14 +53,7 @@ export function ServiceTab({
         >
           <DetailRow
             label="Image"
-            value={
-              <CompactReference
-                value={svc.image}
-                short={svc.image.split("@")[0]}
-                label="Image reference"
-                hideLabel
-              />
-            }
+            value={<ImageReference value={svc.image} details />}
           />
           <Row
             label="Adapter"

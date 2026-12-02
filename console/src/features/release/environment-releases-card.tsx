@@ -38,7 +38,7 @@ export function ReleasesCard({ env }: { env: Environment }) {
               ? release.status === "active"
               : release.state === state)) &&
           (strategy === "all" || release.strategy === strategy) &&
-          `${group.taskId} ${release.service} ${release.tag} ${release.digest}`
+          `${group.taskId} ${release.service} ${release.image} ${release.tag} ${release.digest}`
             .toLowerCase()
             .includes(query.toLowerCase()),
       ),

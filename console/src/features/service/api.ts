@@ -291,6 +291,7 @@ export function releaseForServiceName(
     taskId: release.originating_task_id,
     operationKind: release.operation_kind,
     service: serviceName,
+    image: release.image,
     tag: release.tag,
     digest: release.digest ?? "",
     strategy,

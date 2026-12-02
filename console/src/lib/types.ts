@@ -223,13 +223,13 @@ export type PlatformReusableSecret = ReusableSecretBase & {
 export type ReusableSecret = ProjectReusableSecret | PlatformReusableSecret;
 
 export type { Script, ScriptHook } from "@/features/script/types";
-
 export type DeployRecord = {
   id: string; // stable id — deploy history and rollback reference deployments by id
   serviceId: string;
   taskId: string;
   operationKind: string;
   service: string; // which service this deployment released
+  image: string; // Requested reference retained by the Release, including any digest pin.
   tag: string; // Selected image tag; the Release records the resolved digest.
   digest: string;
   strategy: ServiceStrategy; // the strategy chosen for THIS deployment

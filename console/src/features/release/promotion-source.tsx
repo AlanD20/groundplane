@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { CompactReference } from "@/components/common/compact-reference";
+import { ImageReference } from "@/components/common/image-reference";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -179,13 +181,21 @@ export function PromotionSourceFields({
             {serviceName} · {environmentName}
           </dd>
           <dt className="text-muted-foreground">Image</dt>
-          <dd className="break-all font-mono text-xs">
-            {source.release.image}
+          <dd className="min-w-0">
+            <ImageReference value={source.release.image} details />
           </dd>
-          <dt className="text-muted-foreground">Image ID</dt>
-          <dd className="break-all font-mono text-xs">
-            {source.release.local_image_id}
-          </dd>
+          {source.release.local_image_id && (
+            <>
+              <dt className="text-muted-foreground">Image ID</dt>
+              <dd className="min-w-0">
+                <CompactReference
+                  label="image ID"
+                  value={source.release.local_image_id}
+                  hideLabel
+                />
+              </dd>
+            </>
+          )}
           <dt className="text-muted-foreground">Strategy</dt>
           <dd>{strategy}</dd>
         </dl>
