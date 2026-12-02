@@ -31,6 +31,7 @@ import {
   cancelRemoteRegistration,
   createRemoteHost,
   issueRemoteRegistration,
+  isRemoteEnrollmentUnavailable,
   listRemoteHosts,
   readRemoteHost,
   revokeRemoteEnrollment,
@@ -120,9 +121,7 @@ export function RemoteHostsPanel({
   const registering = edit?.kind === "register";
 
   useImperativeHandle(ref, () => ({
-    refresh() {
-      setRetry((value) => value + 1);
-    },
+    refresh: () => setRetry((value) => value + 1),
     openRegistration() {
       if (busy.current || unconfigured) return;
       if (registering) registerInput.current?.focus();
@@ -158,10 +157,7 @@ export function RemoteHostsPanel({
         onAvailabilityChange("available");
       } catch (cause) {
         if (signal.aborted) return;
-        const missingConfig =
-          cause instanceof ControllerRequestError &&
-          cause.status === 503 &&
-          cause.detail === "Remote Host enrollment is unavailable";
+        const missingConfig = isRemoteEnrollmentUnavailable(cause);
         setUnconfigured(missingConfig);
         onAvailabilityChange(missingConfig ? "unconfigured" : "unavailable");
         setListError(missingConfig ? "" : explainError(cause));

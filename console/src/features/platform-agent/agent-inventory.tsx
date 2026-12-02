@@ -20,11 +20,11 @@ import {
 import { SoftwareIdentity } from "@/features/image-delivery/software-identity";
 import { PlatformAgentActions } from "@/features/platform-agent/platform-agent-actions";
 import {
+  isRemoteEnrollmentUnavailable,
   listAllRemoteHosts,
   type RemoteHost,
 } from "@/features/remote-host/remote-host-api";
 import { formatAgentLabels, formatLastReportAt } from "@/lib/agent-read-model";
-import { ControllerRequestError } from "@/lib/controller-request-errors";
 import { useStore } from "@/lib/store";
 import type { PlatformAgent } from "@/lib/types";
 import { useVisibleRefresh } from "@/lib/use-visible-refresh";
@@ -81,11 +81,7 @@ export function AgentInventory() {
         setRemoteError("");
       } catch (error) {
         if (signal.aborted) return;
-        if (
-          error instanceof ControllerRequestError &&
-          error.status === 503 &&
-          error.detail === "Remote Host enrollment is unavailable"
-        ) {
+        if (isRemoteEnrollmentUnavailable(error)) {
           setRemoteHosts([]);
           setRemoteError("");
         } else {

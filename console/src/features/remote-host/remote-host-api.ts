@@ -1,5 +1,6 @@
 import type { components, operations } from "@/lib/api.generated";
 import { controllerRequest } from "@/lib/controller-json-request";
+import { ControllerRequestError } from "@/lib/controller-request-errors";
 
 export type RemoteHost = components["schemas"]["RemoteHost"];
 export type RemoteHostRegistration =
@@ -8,6 +9,14 @@ export type RemoteHostPage =
   operations["remote-host.list"]["responses"][200]["content"]["application/json"];
 
 const remoteHosts = "/remote-hosts";
+
+export function isRemoteEnrollmentUnavailable(error: unknown): boolean {
+  return (
+    error instanceof ControllerRequestError &&
+    error.status === 503 &&
+    error.detail === "Remote Host enrollment is unavailable"
+  );
+}
 
 export function listRemoteHosts(
   cursor: string,
