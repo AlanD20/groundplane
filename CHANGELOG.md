@@ -19,6 +19,10 @@ that every deployment or failure scenario has been qualified.
 - Add an Agent on another Host using a short-lived registration secret.
   The installer verifies the Controller's identity, generates the Agent key
   locally and enrolls the Host over authenticated TLS.
+- Enable remote Agent registration from the Console after a fresh
+  Controller-only install. Choose a published Agent release by tag.
+- Lead with recorded release and image tags in the Console. Exact image
+  digests remain available to copy.
 - Publish selected Routes through opt-in Host public ingress. Preflight reports
   what the Controller's DNS resolver sees. Check public DNS, HTTP and HTTPS
   from outside the Host before directing traffic to it.

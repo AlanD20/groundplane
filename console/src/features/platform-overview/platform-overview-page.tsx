@@ -53,7 +53,14 @@ function worst(states: HealthState[]): HealthState | null {
 export default function PlatformOverviewPage() {
   const store = useStore();
   const [search, setSearch] = useSearchParams();
-  const { tenants, tenantProjects, backingProjects, host } = store;
+  const {
+    tenants,
+    tenantProjects,
+    backingProjects,
+    host,
+    hostLoading,
+    hostError,
+  } = store;
   const platformJournal = store.getTaskJournal(platformTaskScope);
 
   useVisibleRefresh(() => store.loadTaskJournal("activity", platformTaskScope));
@@ -488,6 +495,12 @@ export default function PlatformOverviewPage() {
               </Link>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
+              {hostError && (
+                <p role="alert" className="text-sm text-warning">
+                  {host ? "Host health may be stale: " : ""}
+                  {hostError}
+                </p>
+              )}
               {host ? (
                 <>
                   <div className="flex items-center justify-between text-sm">
@@ -518,9 +531,13 @@ export default function PlatformOverviewPage() {
                   />
                 </>
               ) : (
-                <p className="text-sm text-muted-foreground">
-                  Live Host health is unavailable.
-                </p>
+                !hostError && (
+                  <p role="status" className="text-sm text-muted-foreground">
+                    {hostLoading
+                      ? "Loading Host health…"
+                      : "Host health is unavailable."}
+                  </p>
+                )
               )}
             </CardContent>
           </Card>

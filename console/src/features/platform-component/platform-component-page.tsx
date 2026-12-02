@@ -48,6 +48,8 @@ export default function PlatformComponentPage() {
     platform,
     platformComponentsLoading,
     platformComponentError,
+    agentsLoading,
+    agentError,
     managedConfigFiles,
     managedConfigLoading,
     managedConfigError,
@@ -62,6 +64,12 @@ export default function PlatformComponentPage() {
     (c) => c.kind === params.component,
   );
   const componentId = component?.kind === "coredns" ? component.id : undefined;
+  const needsAgent =
+    component?.status === "unknown" &&
+    !component.software &&
+    !agentsLoading &&
+    !agentError &&
+    platform.agents.length === 0;
 
   useVisibleRefresh(
     async (signal) => {
@@ -69,7 +77,7 @@ export default function PlatformComponentPage() {
     },
     {
       key: componentId,
-      enabled: !!componentId,
+      enabled: !!componentId && !agentsLoading && !needsAgent,
       interval: managedConfigTaskId ? 2000 : 10000,
     },
   );
@@ -134,8 +142,8 @@ export default function PlatformComponentPage() {
     );
   }
 
-  return (
-    <div className="flex flex-col gap-6">
+  const header = (
+    <>
       <div className="flex items-center justify-between">
         <Link
           to="/platform/components"
@@ -147,7 +155,12 @@ export default function PlatformComponentPage() {
       <PageHeader
         title={component.name}
         icon={kindIcon[component.kind]}
-        meta={<StatusBadge status={component.status} />}
+        meta={
+          <StatusBadge
+            status={component.status}
+            label={needsAgent ? "Awaiting local Agent" : undefined}
+          />
+        }
       />
 
       <div className="rounded-lg border border-border bg-card p-4">
@@ -158,6 +171,42 @@ export default function PlatformComponentPage() {
           {platformComponentError}
         </p>
       )}
+      {agentError && (
+        <p role="alert" className="text-sm text-warning">
+          {agentError}
+        </p>
+      )}
+    </>
+  );
+  if (agentsLoading || needsAgent) {
+    return (
+      <div className="flex flex-col gap-6">
+        {header}
+        {agentsLoading ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Checking Agent availability…
+          </p>
+        ) : (
+          <ResourcePanel title="CoreDNS setup">
+            <p className="text-sm text-muted-foreground">
+              Join an Agent on the Controller host to configure CoreDNS and run
+              DNS connection checks.
+            </p>
+            <Link
+              to="/platform/agents"
+              className="w-fit text-sm text-primary hover:underline"
+            >
+              Open Agents →
+            </Link>
+          </ResourcePanel>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {header}
       {tab !== "overview" && (
         <ResourcePanel title="Run after">
           <TaskRunAfterSelector
