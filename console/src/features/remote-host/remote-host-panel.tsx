@@ -74,14 +74,23 @@ function explainError(cause: unknown) {
     : "The request could not be completed.";
 }
 
-export type RemoteHostsPanelActions = { openRegistration: () => void };
+export type EnrollmentAvailability =
+  "loading" | "available" | "unconfigured" | "unavailable";
+export type RemoteHostsPanelActions = {
+  openRegistration: () => void;
+  refresh: () => void;
+};
 
 export function RemoteHostsPanel({
   ref,
-  onUnconfiguredChange,
+  onAvailabilityChange,
+  onOpenSetup,
+  initialSelectedId,
 }: {
   ref?: Ref<RemoteHostsPanelActions>;
-  onUnconfiguredChange: (unconfigured: boolean) => void;
+  onAvailabilityChange: (availability: EnrollmentAvailability) => void;
+  onOpenSetup: () => void;
+  initialSelectedId?: string;
 }) {
   const inputId = useId();
   const registerInput = useRef<HTMLInputElement>(null);
@@ -91,7 +100,7 @@ export function RemoteHostsPanel({
     cursor: string;
     result: RemoteHostPage;
   }>();
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useState(initialSelectedId);
   const [selected, setSelected] = useState<RemoteHost>();
   const [status, setStatus] = useState("");
   const [listError, setListError] = useState("");
@@ -111,6 +120,9 @@ export function RemoteHostsPanel({
   const registering = edit?.kind === "register";
 
   useImperativeHandle(ref, () => ({
+    refresh() {
+      setRetry((value) => value + 1);
+    },
     openRegistration() {
       if (busy.current || unconfigured) return;
       if (registering) registerInput.current?.focus();
@@ -143,7 +155,7 @@ export function RemoteHostsPanel({
         setPage({ cursor, result });
         setListError("");
         setUnconfigured(false);
-        onUnconfiguredChange(false);
+        onAvailabilityChange("available");
       } catch (cause) {
         if (signal.aborted) return;
         const missingConfig =
@@ -151,7 +163,7 @@ export function RemoteHostsPanel({
           cause.status === 503 &&
           cause.detail === "Remote Host enrollment is unavailable";
         setUnconfigured(missingConfig);
-        onUnconfiguredChange(missingConfig);
+        onAvailabilityChange(missingConfig ? "unconfigured" : "unavailable");
         setListError(missingConfig ? "" : explainError(cause));
       }
     },
@@ -282,7 +294,14 @@ export function RemoteHostsPanel({
   const pending = host?.state !== "enrolled" ? host?.registration : undefined;
   if (unconfigured) {
     return (
-      <ResourcePanel title="Remote Hosts">
+      <ResourcePanel
+        title="Registrations"
+        actions={
+          <Button type="button" variant="outline" onClick={onOpenSetup}>
+            Open remote setup
+          </Button>
+        }
+      >
         <p className="text-sm font-medium">
           Remote enrollment is not configured
         </p>
@@ -294,7 +313,7 @@ export function RemoteHostsPanel({
     );
   }
   return (
-    <ResourcePanel title="Remote Hosts">
+    <ResourcePanel title="Registrations">
       {listError && (
         <div role="alert" className={failureClass}>
           <p>{listError}</p>

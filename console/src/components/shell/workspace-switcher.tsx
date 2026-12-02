@@ -30,15 +30,17 @@ export function WorkspaceSwitcher({
       ? {
           name: pathname.startsWith("/platform/backing-services")
             ? "Shared services"
-            : pathname.startsWith("/platform/host") ||
-                pathname.startsWith("/platform/components")
-              ? "Host"
-              : pathname.startsWith("/platform/settings") ||
-                  pathname === "/platform/secrets"
-                ? "Settings"
-                : pathname === "/platform/activity"
-                  ? "Activity"
-                  : "Projects",
+            : pathname.startsWith("/platform/agents")
+              ? "Agents"
+              : pathname.startsWith("/platform/host") ||
+                  pathname.startsWith("/platform/components")
+                ? "Host"
+                : pathname.startsWith("/platform/settings") ||
+                    pathname === "/platform/secrets"
+                  ? "Settings"
+                  : pathname === "/platform/activity"
+                    ? "Activity"
+                    : "Projects",
         }
       : (() => {
           const t = tenants.find((x) => x.slug === workspace.slug);

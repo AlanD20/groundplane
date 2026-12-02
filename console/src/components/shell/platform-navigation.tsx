@@ -8,6 +8,7 @@ import {
   Layers,
   Server,
   Settings,
+  Workflow,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -38,6 +39,12 @@ export function PlatformNavigation({
       active:
         pathname.startsWith("/platform/host") ||
         pathname.startsWith("/platform/components"),
+    },
+    {
+      label: "Agents",
+      href: "/platform/agents",
+      icon: Workflow,
+      active: pathname.startsWith("/platform/agents"),
     },
     {
       label: "Tasks",

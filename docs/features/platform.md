@@ -243,7 +243,7 @@ their data stay untouched. Local implementation is not live qualification.
 and delivers the local channel token privately; the operator does not exchange
 certificates or tokens, and there is no separate approval state.
 
-The Agent detail at `/platform/host/agents/{id}` owns runtime settings.
+The Agent detail at `/platform/agents/{id}` owns local runtime settings.
 **Concurrent Tasks** limits distinct in-flight Tasks, and **Parallel operations per
 Task** limits each Task's native operations. Each is 1–256; their product must be
 at most 256. The default 3 × 3 allows up to nine operations, subject to dependencies
@@ -268,9 +268,12 @@ image and idle-work admission; it must not silently abort application work.
 
 ### Add an Agent
 
-Open **Platform → Host → Agents → Add Agent**. Choose **Current host** to join
-the Controller machine through the normal local Agent Task. Choose
-**Register Agent** to enroll an Agent on a separate machine.
+Open **Platform → Agents**. The inventory shows the local Agent and enrolled
+remote Agents. Choose **Join current host** when the Controller machine has no
+local Agent. Choose **Register Agent** to enroll an Agent on a separate machine.
+If the Remote Hosts API is unavailable, the button opens **Remote setup**.
+Use **Check setup** after configuring the Controller, then return to
+**Registrations** to issue, cancel, or inspect a registration.
 
 Remote registration requires two private listeners. The installation operator
 configures the runtime mTLS endpoint in `controller.yaml.remote-agent.yaml`.

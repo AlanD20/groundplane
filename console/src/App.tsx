@@ -33,9 +33,8 @@ const PlatformController = lazy(
 const PlatformEtcd = lazy(
   () => import("@/features/platform-etcd/platform-etcd-page"),
 );
-const PlatformAgent = lazy(
-  () => import("@/routes/platform/host/agents/[id]/page"),
-);
+const PlatformAgents = lazy(() => import("@/routes/platform/agents/page"));
+const PlatformAgent = lazy(() => import("@/routes/platform/agents/[id]/page"));
 const PlatformSettings = lazy(() => import("@/routes/platform/settings/page"));
 const TenantOverview = lazy(() => import("@/routes/t/[tenant]/page"));
 const TenantRunners = lazy(() => import("@/routes/t/[tenant]/runners/page"));
@@ -107,7 +106,8 @@ export default function App() {
             element={<PlatformController />}
           />
           <Route path="/platform/host/etcd" element={<PlatformEtcd />} />
-          <Route path="/platform/host/agents/:id" element={<PlatformAgent />} />
+          <Route path="/platform/agents" element={<PlatformAgents />} />
+          <Route path="/platform/agents/:id" element={<PlatformAgent />} />
           <Route path="/platform/settings" element={<PlatformSettings />} />
           <Route path="/t/:tenant" element={<TenantOverview />} />
           <Route path="/t/:tenant/runners" element={<TenantRunners />} />

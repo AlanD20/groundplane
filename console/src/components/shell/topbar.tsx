@@ -38,6 +38,7 @@ function buildCrumbs(
       activity: "Tasks",
       secrets: "Configuration",
       host: "Host",
+      agents: "Agents",
       settings: "Settings",
     };
     const crumbs: Crumb[] = [{ label: "Platform", href: "/platform/overview" }];
@@ -51,8 +52,10 @@ function buildCrumbs(
       if (parts[2] === "etcd") crumbs.push({ label: "etcd" });
       if (parts[2] === "monitoring") crumbs.push({ label: "Monitoring" });
       if (parts[2] === "images") crumbs.push({ label: "Images" });
-      if (parts[2] === "agents" && parts[3])
-        crumbs.push({ label: `Agent / ${lookups.agentName(parts[3])}` });
+      return crumbs;
+    }
+    if (parts[1] === "agents") {
+      if (parts[2]) crumbs.push({ label: lookups.agentName(parts[2]) });
       return crumbs;
     }
     if (parts[2]) {
@@ -95,6 +98,7 @@ const PLATFORM_SECTIONS: CrumbOption[] = [
   { label: "Tasks", href: "/platform/activity" },
   { label: "Configuration", href: "/platform/secrets" },
   { label: "Host", href: "/platform/host" },
+  { label: "Agents", href: "/platform/agents" },
   { label: "Settings", href: "/platform/settings" },
 ];
 
@@ -135,11 +139,15 @@ function attachOptions(
             { label: "etcd", href: "/platform/host/etcd" },
             { label: "Images", href: "/platform/host/images" },
             { label: "Monitoring", href: "/platform/host/monitoring" },
-            ...store.platform.agents.map((agent) => ({
-              label: `Agent / ${agent.host}`,
-              href: `/platform/host/agents/${agent.id}`,
-            })),
           ],
+        };
+      if (i === 2 && parts[1] === "agents")
+        return {
+          ...c,
+          options: store.platform.agents.map((agent) => ({
+            label: agent.host,
+            href: `/platform/agents/${agent.id}`,
+          })),
         };
       if (i === 2 && parts[1] === "backing-services")
         return { ...c, options: backingProjects };

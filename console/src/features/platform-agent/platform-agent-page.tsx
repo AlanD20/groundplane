@@ -37,10 +37,10 @@ export default function PlatformAgentPage() {
           {agentError ?? "Unknown Agent."}
         </p>
         <Link
-          to="/platform/host"
+          to="/platform/agents"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
         >
-          <ArrowLeft className="size-4" /> Back to Host
+          <ArrowLeft className="size-4" /> Back to Agents
         </Link>
       </div>
     );
@@ -49,10 +49,10 @@ export default function PlatformAgentPage() {
   return (
     <div className="flex flex-col gap-6">
       <Link
-        to="/platform/host"
+        to="/platform/agents"
         className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
       >
-        <ArrowLeft className="size-3.5" /> Host
+        <ArrowLeft className="size-3.5" /> Agents
       </Link>
 
       <PageHeader

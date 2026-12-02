@@ -85,7 +85,7 @@ export function resolveTaskOperationSurface(
     (candidate) => candidate.id === target,
   );
   if (agent)
-    return exact(`/platform/host/agents/${segment(agent.id)}`, "Open Agent");
+    return exact(`/platform/agents/${segment(agent.id)}`, "Open Agent");
 
   const component = context.platform.components.find(
     (candidate) => candidate.id === target,
