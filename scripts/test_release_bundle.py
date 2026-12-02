@@ -64,7 +64,7 @@ class BundleTests(unittest.TestCase):
                 out.addfile(entry, io.BytesIO(data))
             if extra is not None:
                 out.addfile(extra, io.BytesIO(b"x" * extra.size))
-        result = subprocess.run(["python3", "-c", self.extractor, str(target), version, arch, "both"],
+        result = subprocess.run(["python3", "-c", self.extractor, str(target), version, arch, "both", str(archive)],
                                 capture_output=True, text=True)
         return target, result
 
