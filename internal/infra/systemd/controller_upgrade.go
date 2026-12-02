@@ -115,3 +115,31 @@ func (control *ControllerUpgrade) runBounded(ctx context.Context, name string, a
 	}
 	return result, nil
 }
+
+// LaunchRemoteAgentSetup starts a fixed native worker outside the Controller's
+// service cgroup. The timer lets the admission request release its host lock.
+func (control *ControllerUpgrade) LaunchRemoteAgentSetup(ctx context.Context, id string) error {
+	if ids.Validate(ids.KindTask, id) != nil {
+		return errs.New(errs.KindValidationFailed, "Remote Agent setup identity is invalid")
+	}
+	unit := "groundplane-remote-agent-setup-" + id
+	_, err := control.run(ctx, "/usr/bin/systemd-run", []string{
+		"--quiet", "--collect", "--on-active=2s", "--unit=" + unit,
+		"--timer-property=AccuracySec=100ms",
+		"--expand-environment=no", "--property=Type=exec", "--property=UMask=0077",
+		"--property=Restart=on-failure", "--property=RestartSec=2s",
+		"--property=StartLimitBurst=3", "--property=StartLimitIntervalSec=240",
+		"--property=RuntimeMaxSec=200s", "--property=NoNewPrivileges=yes",
+		upgrade.ControllerExecutable, upgrade.RemoteAgentSetupFlag, id,
+	})
+	if err == nil {
+		return nil
+	}
+	result, readErr := control.run(ctx, "/usr/bin/systemctl",
+		[]string{"show", "--property=ExecStart", "--value", unit + ".service"})
+	if readErr == nil && strings.Contains(string(result.Stdout),
+		"argv[]="+upgrade.ControllerExecutable+" "+upgrade.RemoteAgentSetupFlag+" "+id+" ;") {
+		return nil
+	}
+	return err
+}

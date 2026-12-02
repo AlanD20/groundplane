@@ -95,7 +95,7 @@ func NewController(ctx context.Context, configPath string) (_ *Controller, resul
 		return nil, fmt.Errorf("controller: initialize Remote Agent channel: %w", err)
 	}
 	registration, agentBootstrap, err := remoteagentplatform.ConfigureRegistration(
-		ctx, cfg, bootstrap.agentBootstrap, remoteHosts, store, authority.controllerKey,
+		ctx, cfg, bootstrap.agentBootstrap, remoteHosts, store, authority.controllerKey, bootstrap.agentSetup,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("controller: initialize remote Agent bootstrap: %w", err)

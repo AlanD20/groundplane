@@ -48,6 +48,9 @@ func (store *Store) ArmMaintenance(ctx context.Context, record upgrade.Maintenan
 		return err
 	}
 	defer unlock()
+	if err := requireNoRemoteAgentSetup(); err != nil {
+		return err
+	}
 	if !store.liveMaintenance(record) {
 		return phaseConflict()
 	}
@@ -94,6 +97,9 @@ func (store *Store) VerifyMaintenanceSelection(ctx context.Context, record upgra
 		return err
 	}
 	defer unlock()
+	if err := requireNoRemoteAgentSetup(); err != nil {
+		return err
+	}
 	if err := store.requireMaintenancePredecessor(ctx, record); err != nil {
 		return err
 	}

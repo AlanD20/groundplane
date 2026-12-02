@@ -41,6 +41,7 @@ type Server struct {
 	host                    HostReader
 	hostTerminals           *hostterminal.Manager
 	controllerConfig        NativeConfigStore
+	remoteAgentSetup        RemoteAgentSetup
 	taskAlerts              *taskalerts.Service
 	etcdConfig              NativeConfigStore
 	etcdConfigApplier       EtcdConfigApplier
@@ -134,6 +135,7 @@ type Options struct {
 	HostTerminals              *hostterminal.Manager
 	ServiceTerminals           *serviceterminal.Service
 	ControllerConfig           NativeConfigStore
+	RemoteAgentSetup           RemoteAgentSetup
 	TaskAlerts                 *taskalerts.Service
 	EtcdConfig                 NativeConfigStore
 	EtcdConfigApplier          EtcdConfigApplier
@@ -253,6 +255,7 @@ func New(store etcdstore.Store, logger *slog.Logger, options Options) *Server {
 		hostTerminals:              options.HostTerminals,
 		serviceTerminals:           options.ServiceTerminals,
 		controllerConfig:           options.ControllerConfig,
+		remoteAgentSetup:           options.RemoteAgentSetup,
 		taskAlerts:                 options.TaskAlerts,
 		etcdConfig:                 options.EtcdConfig,
 		etcdConfigApplier:          options.EtcdConfigApplier,
@@ -341,6 +344,7 @@ func New(store etcdstore.Store, logger *slog.Logger, options Options) *Server {
 	s.registerProjects()
 	s.registerBackingServices()
 	s.registerControllerConfig()
+	s.registerRemoteAgentSetup()
 	s.registerTaskAlerts()
 	s.registerEtcdConfig()
 	s.registerControllerUpdate()

@@ -9867,6 +9867,79 @@
         ],
         "type": "object"
       },
+      "RemoteAgentSetupRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/RemoteAgentSetupRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "agent_image": {
+            "description": "Digest-pinned Agent image. Defaults to the Controller's current Agent image selection.",
+            "maxLength": 512,
+            "type": "string"
+          },
+          "listen_address": {
+            "description": "Private IP address on the Controller host, without a port.",
+            "maxLength": 45,
+            "minLength": 1,
+            "type": "string"
+          },
+          "server_name": {
+            "description": "Advertised DNS name. Defaults to the listen address.",
+            "maxLength": 253,
+            "type": "string"
+          }
+        },
+        "required": [
+          "listen_address"
+        ],
+        "type": "object"
+      },
+      "RemoteAgentSetupStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/RemoteAgentSetupStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "agent_image": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "listen_address": {
+            "type": "string"
+          },
+          "server_name": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "unconfigured",
+              "applying",
+              "ready",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
       "RemoteHost": {
         "additionalProperties": false,
         "properties": {
@@ -17480,6 +17553,129 @@
           }
         },
         "summary": "Validate and replace the Controller startup configuration",
+        "tags": [
+          "Controller"
+        ]
+      }
+    },
+    "/controller/remote-agent-setup": {
+      "get": {
+        "operationId": "controller.remote-agent-setup.show",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteAgentSetupStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Show Remote Agent setup status",
+        "tags": [
+          "Controller"
+        ]
+      },
+      "post": {
+        "operationId": "controller.remote-agent-setup.enable",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 16,
+              "pattern": "^[A-Za-z0-9._:-]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteAgentSetupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteAgentSetupStatus"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Enable private Remote Agent registration",
         "tags": [
           "Controller"
         ]

@@ -1756,6 +1756,30 @@ func (e RecoveryPointDatabaseFamily) Valid() bool {
 	}
 }
 
+// Defines values for RemoteAgentSetupStatusState.
+const (
+	RemoteAgentSetupStatusStateApplying     RemoteAgentSetupStatusState = "applying"
+	RemoteAgentSetupStatusStateFailed       RemoteAgentSetupStatusState = "failed"
+	RemoteAgentSetupStatusStateReady        RemoteAgentSetupStatusState = "ready"
+	RemoteAgentSetupStatusStateUnconfigured RemoteAgentSetupStatusState = "unconfigured"
+)
+
+// Valid indicates whether the value is a known member of the RemoteAgentSetupStatusState enum.
+func (e RemoteAgentSetupStatusState) Valid() bool {
+	switch e {
+	case RemoteAgentSetupStatusStateApplying:
+		return true
+	case RemoteAgentSetupStatusStateFailed:
+		return true
+	case RemoteAgentSetupStatusStateReady:
+		return true
+	case RemoteAgentSetupStatusStateUnconfigured:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RemoteHostState.
 const (
 	RemoteHostStateEnrolled   RemoteHostState = "enrolled"
@@ -6430,6 +6454,39 @@ type ReleaseSummary struct {
 	Tag                      string  `json:"tag"`
 }
 
+// RemoteAgentSetupRequest defines model for RemoteAgentSetupRequest.
+type RemoteAgentSetupRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/RemoteAgentSetupRequest.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// AgentImage Digest-pinned Agent image. Defaults to the Controller's current Agent image selection.
+	AgentImage *string `json:"agent_image,omitempty"`
+
+	// ListenAddress Private IP address on the Controller host, without a port.
+	ListenAddress string `json:"listen_address"`
+
+	// ServerName Advertised DNS name. Defaults to the listen address.
+	ServerName *string `json:"server_name,omitempty"`
+}
+
+// RemoteAgentSetupStatus defines model for RemoteAgentSetupStatus.
+type RemoteAgentSetupStatus struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/RemoteAgentSetupStatus.json
+	Schema        *string                     `json:"$schema,omitempty"`
+	AgentImage    *string                     `json:"agent_image,omitempty"`
+	Detail        *string                     `json:"detail,omitempty"`
+	ListenAddress *string                     `json:"listen_address,omitempty"`
+	ServerName    *string                     `json:"server_name,omitempty"`
+	State         RemoteAgentSetupStatusState `json:"state"`
+}
+
+// RemoteAgentSetupStatusState defines model for RemoteAgentSetupStatus.State.
+type RemoteAgentSetupStatusState string
+
 // RemoteHost defines model for RemoteHost.
 type RemoteHost struct {
 	// Schema A URL to the JSON Schema for this object.
@@ -8268,6 +8325,11 @@ type ControllerConfigSetParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// ControllerRemoteAgentSetupEnableParams defines parameters for ControllerRemoteAgentSetupEnable.
+type ControllerRemoteAgentSetupEnableParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
 // ControllerUpdateParams defines parameters for ControllerUpdate.
 type ControllerUpdateParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
@@ -9252,6 +9314,9 @@ type ConnectorEditJSONRequestBody = ConnectorEditRequest
 
 // ControllerConfigSetJSONRequestBody defines body for ControllerConfigSet for application/json ContentType.
 type ControllerConfigSetJSONRequestBody = ControllerConfigReplacement
+
+// ControllerRemoteAgentSetupEnableJSONRequestBody defines body for ControllerRemoteAgentSetupEnable for application/json ContentType.
+type ControllerRemoteAgentSetupEnableJSONRequestBody = RemoteAgentSetupRequest
 
 // ControllerUpdateJSONRequestBody defines body for ControllerUpdate for application/json ContentType.
 type ControllerUpdateJSONRequestBody = ControllerUpdateRequest
@@ -11357,6 +11422,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /controller/config (the `ControllerConfigSet` operationId).
 	ControllerConfigSet(ctx context.Context, params *ControllerConfigSetParams, body ControllerConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ControllerRemoteAgentSetupShow Show Remote Agent setup status
+	//
+	// Corresponds with GET /controller/remote-agent-setup (the `ControllerRemoteAgentSetupShow` operationId).
+	ControllerRemoteAgentSetupShow(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ControllerRemoteAgentSetupEnableWithBody Enable private Remote Agent registration
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /controller/remote-agent-setup (the `ControllerRemoteAgentSetupEnable` operationId).
+	ControllerRemoteAgentSetupEnableWithBody(ctx context.Context, params *ControllerRemoteAgentSetupEnableParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ControllerRemoteAgentSetupEnable Enable private Remote Agent registration
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /controller/remote-agent-setup (the `ControllerRemoteAgentSetupEnable` operationId).
+	ControllerRemoteAgentSetupEnable(ctx context.Context, params *ControllerRemoteAgentSetupEnableParams, body ControllerRemoteAgentSetupEnableJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ControllerUpdateWithBody Update the native Controller from a staged immutable release
 	//
@@ -14190,6 +14274,55 @@ func (c *Client) ControllerConfigSetWithBody(ctx context.Context, params *Contro
 // Corresponds with PUT /controller/config (the `ControllerConfigSet` operationId).
 func (c *Client) ControllerConfigSet(ctx context.Context, params *ControllerConfigSetParams, body ControllerConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewControllerConfigSetRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ControllerRemoteAgentSetupShow Show Remote Agent setup status
+//
+// Corresponds with GET /controller/remote-agent-setup (the `ControllerRemoteAgentSetupShow` operationId).
+func (c *Client) ControllerRemoteAgentSetupShow(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewControllerRemoteAgentSetupShowRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ControllerRemoteAgentSetupEnableWithBody Enable private Remote Agent registration
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /controller/remote-agent-setup (the `ControllerRemoteAgentSetupEnable` operationId).
+func (c *Client) ControllerRemoteAgentSetupEnableWithBody(ctx context.Context, params *ControllerRemoteAgentSetupEnableParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewControllerRemoteAgentSetupEnableRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ControllerRemoteAgentSetupEnable Enable private Remote Agent registration
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /controller/remote-agent-setup (the `ControllerRemoteAgentSetupEnable` operationId).
+func (c *Client) ControllerRemoteAgentSetupEnable(ctx context.Context, params *ControllerRemoteAgentSetupEnableParams, body ControllerRemoteAgentSetupEnableJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewControllerRemoteAgentSetupEnableRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -21274,6 +21407,86 @@ func NewControllerConfigSetRequestWithBody(server string, params *ControllerConf
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewControllerRemoteAgentSetupShowRequest constructs an http.Request for the ControllerRemoteAgentSetupShow method
+func NewControllerRemoteAgentSetupShowRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/controller/remote-agent-setup")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewControllerRemoteAgentSetupEnableRequest calls the generic ControllerRemoteAgentSetupEnable builder with application/json body
+func NewControllerRemoteAgentSetupEnableRequest(server string, params *ControllerRemoteAgentSetupEnableParams, body ControllerRemoteAgentSetupEnableJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewControllerRemoteAgentSetupEnableRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewControllerRemoteAgentSetupEnableRequestWithBody constructs an http.Request for the ControllerRemoteAgentSetupEnable method, with any body, and a specified content type
+func NewControllerRemoteAgentSetupEnableRequestWithBody(server string, params *ControllerRemoteAgentSetupEnableParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/controller/remote-agent-setup")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -32926,6 +33139,27 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /controller/config (the `ControllerConfigSet` operationId).
 	ControllerConfigSetWithResponse(ctx context.Context, params *ControllerConfigSetParams, body ControllerConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*ControllerConfigSetResponse, error)
 
+	// ControllerRemoteAgentSetupShowWithResponse Show Remote Agent setup status
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /controller/remote-agent-setup (the `ControllerRemoteAgentSetupShow` operationId).
+	ControllerRemoteAgentSetupShowWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ControllerRemoteAgentSetupShowResponse, error)
+
+	// ControllerRemoteAgentSetupEnableWithBodyWithResponse Enable private Remote Agent registration
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /controller/remote-agent-setup (the `ControllerRemoteAgentSetupEnable` operationId).
+	ControllerRemoteAgentSetupEnableWithBodyWithResponse(ctx context.Context, params *ControllerRemoteAgentSetupEnableParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ControllerRemoteAgentSetupEnableResponse, error)
+
+	// ControllerRemoteAgentSetupEnableWithResponse Enable private Remote Agent registration
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /controller/remote-agent-setup (the `ControllerRemoteAgentSetupEnable` operationId).
+	ControllerRemoteAgentSetupEnableWithResponse(ctx context.Context, params *ControllerRemoteAgentSetupEnableParams, body ControllerRemoteAgentSetupEnableJSONRequestBody, reqEditors ...RequestEditorFn) (*ControllerRemoteAgentSetupEnableResponse, error)
+
 	// ControllerUpdateWithBodyWithResponse Update the native Controller from a staged immutable release
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -37066,6 +37300,130 @@ func (r ControllerConfigSetResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ControllerConfigSetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ControllerRemoteAgentSetupShowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RemoteAgentSetupStatus
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ControllerRemoteAgentSetupShowResponse) GetJSON200() *RemoteAgentSetupStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ControllerRemoteAgentSetupShowResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ControllerRemoteAgentSetupShowResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ControllerRemoteAgentSetupShowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ControllerRemoteAgentSetupShowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ControllerRemoteAgentSetupShowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ControllerRemoteAgentSetupShowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ControllerRemoteAgentSetupEnableResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *RemoteAgentSetupStatus
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r ControllerRemoteAgentSetupEnableResponse) GetJSON202() *RemoteAgentSetupStatus {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ControllerRemoteAgentSetupEnableResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ControllerRemoteAgentSetupEnableResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ControllerRemoteAgentSetupEnableResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ControllerRemoteAgentSetupEnableResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ControllerRemoteAgentSetupEnableResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ControllerRemoteAgentSetupEnableResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ControllerRemoteAgentSetupEnableResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ControllerRemoteAgentSetupEnableResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -47851,6 +48209,45 @@ func (c *ClientWithResponses) ControllerConfigSetWithResponse(ctx context.Contex
 	return ParseControllerConfigSetResponse(rsp)
 }
 
+// ControllerRemoteAgentSetupShowWithResponse Show Remote Agent setup status
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /controller/remote-agent-setup (the `ControllerRemoteAgentSetupShow` operationId).
+func (c *ClientWithResponses) ControllerRemoteAgentSetupShowWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ControllerRemoteAgentSetupShowResponse, error) {
+	rsp, err := c.ControllerRemoteAgentSetupShow(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseControllerRemoteAgentSetupShowResponse(rsp)
+}
+
+// ControllerRemoteAgentSetupEnableWithBodyWithResponse Enable private Remote Agent registration
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /controller/remote-agent-setup (the `ControllerRemoteAgentSetupEnable` operationId).
+func (c *ClientWithResponses) ControllerRemoteAgentSetupEnableWithBodyWithResponse(ctx context.Context, params *ControllerRemoteAgentSetupEnableParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ControllerRemoteAgentSetupEnableResponse, error) {
+	rsp, err := c.ControllerRemoteAgentSetupEnableWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseControllerRemoteAgentSetupEnableResponse(rsp)
+}
+
+// ControllerRemoteAgentSetupEnableWithResponse Enable private Remote Agent registration
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /controller/remote-agent-setup (the `ControllerRemoteAgentSetupEnable` operationId).
+func (c *ClientWithResponses) ControllerRemoteAgentSetupEnableWithResponse(ctx context.Context, params *ControllerRemoteAgentSetupEnableParams, body ControllerRemoteAgentSetupEnableJSONRequestBody, reqEditors ...RequestEditorFn) (*ControllerRemoteAgentSetupEnableResponse, error) {
+	rsp, err := c.ControllerRemoteAgentSetupEnable(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseControllerRemoteAgentSetupEnableResponse(rsp)
+}
+
 // ControllerUpdateWithBodyWithResponse Update the native Controller from a staged immutable release
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -53127,6 +53524,100 @@ func ParseControllerConfigSetResponse(rsp *http.Response) (*ControllerConfigSetR
 			return nil, err
 		}
 		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseControllerRemoteAgentSetupShowResponse parses an HTTP response from a ControllerRemoteAgentSetupShowWithResponse call
+func ParseControllerRemoteAgentSetupShowResponse(rsp *http.Response) (*ControllerRemoteAgentSetupShowResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ControllerRemoteAgentSetupShowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RemoteAgentSetupStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseControllerRemoteAgentSetupEnableResponse parses an HTTP response from a ControllerRemoteAgentSetupEnableWithResponse call
+func ParseControllerRemoteAgentSetupEnableResponse(rsp *http.Response) (*ControllerRemoteAgentSetupEnableResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ControllerRemoteAgentSetupEnableResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest RemoteAgentSetupStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	}
 

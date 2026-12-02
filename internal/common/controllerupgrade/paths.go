@@ -11,6 +11,7 @@ const (
 	GuardFlag              = "--upgrade-guard"
 	RecoveryFlag           = "--upgrade-run"
 	ControllerUnit         = "groundplane-controller.service"
+	RemoteAgentSetupFlag   = "--remote-agent-setup-run"
 	ControllerConfigFile   = "/etc/groundplane/controller.yaml"
 	MaintenanceFenceLeaf   = "maintenance.fence"
 	MaintenanceFencePath   = ReleaseDirectory + "/" + MaintenanceFenceLeaf

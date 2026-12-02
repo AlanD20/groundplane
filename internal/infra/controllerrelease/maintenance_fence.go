@@ -22,6 +22,9 @@ func (store *Store) FenceMaintenance(ctx context.Context, operationID string) er
 		return err
 	}
 	defer unlock()
+	if err := requireNoRemoteAgentSetup(); err != nil {
+		return err
+	}
 	owner, err := store.maintenanceFence(ctx)
 	if err != nil {
 		return err

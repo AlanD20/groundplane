@@ -271,10 +271,24 @@ image and idle-work admission; it must not silently abort application work.
 Open **Platform → Agents**. The inventory shows the local Agent and enrolled
 remote Agents. Choose **Join current host** when the Controller machine has no
 local Agent. Choose **Register Agent** to enroll an Agent on a separate machine.
-If the Remote Hosts API is unavailable, the button opens **Remote setup**.
-Use **Check setup** after configuring the Controller, then return to
-**Registrations** to issue, cancel, or inspect a registration.
+For first-time setup, open **Remote setup**, enter a private or Tailscale
+IPv4 address assigned to the Controller, and click **Enable remote registration**.
+Choose an address the destination hosts can reach. The Controller provisions
+registration HTTPS on port 8444 and Agent mTLS on port 8443, restarts, then
+checks both listeners. Docker workloads continue serving during the Controller
+restart. An optional DNS name must resolve to the selected address. The Agent
+image defaults to the Controller's configured immutable image. Use **Advanced
+options** to provide a different digest-pinned image that the destinations can
+pull.
 
+When setup is ready, open **Registrations** to issue, cancel, or inspect a
+registration. The CLI exposes the same setup through
+`groundplane controller remote-agent-setup show` and
+`groundplane controller remote-agent-setup enable --listen-address IP`.
+
+#### Manually provision the listeners
+
+Use manual provisioning to supply your own TLS credentials or listener ports.
 Remote registration requires two private listeners. The installation operator
 configures the runtime mTLS endpoint in `controller.yaml.remote-agent.yaml`.
 Use a Controller server certificate with the configured hostname and a dedicated
@@ -294,7 +308,8 @@ Configure the registration-only endpoint in
 the destination can reach, the runtime address and trust root, and the immutable
 Agent image from the verified release. Use the certificate and private key for
 the registration origin and keep the listener restricted to the private
-network or overlay. Restart the Controller to load the companions.
+network or overlay. Restart the Controller to load the companions. Use **Check setup** in the Console
+to refresh its status.
 
 ```yaml
 listen: "10.20.0.5:8444"

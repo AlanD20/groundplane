@@ -149,6 +149,7 @@ func newControllerCmd(deps Dependencies) *cobra.Command {
 	_ = setConfig.MarkFlagRequired("file")
 	configCmd.AddCommand(setConfig)
 	cmd.AddCommand(withExecutionClass(configCmd, executionAPI), newControllerUpdateCmd())
+	cmd.AddCommand(withExecutionClass(newControllerRemoteAgentSetupCmd(), executionAPI))
 
 	return cmd
 }

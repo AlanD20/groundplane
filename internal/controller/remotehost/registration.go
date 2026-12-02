@@ -37,6 +37,7 @@ type RegistrationService struct {
 	tickets   *remoteregistrations.Repository
 	publisher RegistrationPublisher
 	cipher    RegistrationCipher
+	ready     func(context.Context) error
 }
 
 type RegistrationIssue struct {
@@ -49,17 +50,20 @@ type RegistrationIssue struct {
 type registrationMarker func(remoteregistration.Ticket) (workqueue.Change, error)
 
 func NewRegistrationService(hosts *Service, tickets *remoteregistrations.Repository,
-	publisher RegistrationPublisher, cipher RegistrationCipher,
+	publisher RegistrationPublisher, cipher RegistrationCipher, ready func(context.Context) error,
 ) (*RegistrationService, error) {
-	if hosts == nil || tickets == nil || publisher == nil || cipher == nil {
+	if hosts == nil || tickets == nil || publisher == nil || cipher == nil || ready == nil {
 		return nil, errs.New(errs.KindInternal, "Remote Agent registration dependencies are unavailable")
 	}
-	return &RegistrationService{hosts: hosts, tickets: tickets, publisher: publisher, cipher: cipher}, nil
+	return &RegistrationService{hosts: hosts, tickets: tickets, publisher: publisher, cipher: cipher, ready: ready}, nil
 }
 
 func (service *RegistrationService) Issue(ctx context.Context, hostID string,
 	generation uint64, key, replayID string, marker registrationMarker,
 ) (RegistrationIssue, error) {
+	if err := service.ready(ctx); err != nil {
+		return RegistrationIssue{}, err
+	}
 	issueKey := sha256.Sum256([]byte(key))
 	for range 2 {
 		issue, retry, err := service.issue(ctx, hostID, generation, issueKey, replayID, marker)
@@ -227,6 +231,9 @@ func (service *RegistrationService) Redeem(
 	ctx context.Context,
 	hostID, secret, csr string,
 ) (remoteregistration.Redemption, error) {
+	if err := service.ready(ctx); err != nil {
+		return remoteregistration.Redemption{}, err
+	}
 	token, err := ParseEnrollmentToken(secret)
 	defer clear(token.raw[:])
 	if err != nil {

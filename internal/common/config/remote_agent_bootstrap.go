@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/AlanD20/groundplane/internal/common/controllerendpoint"
 	"github.com/AlanD20/groundplane/internal/common/imagefetch"
 	"github.com/AlanD20/groundplane/internal/common/imageref"
 )
@@ -63,7 +64,7 @@ func LoadRemoteAgentBootstrap(ctx context.Context, primaryPath string, controlle
 func (config RemoteAgentBootstrapConfig) ListenAddress() (netip.AddrPort, error) {
 	address, err := netip.ParseAddrPort(config.Listen)
 	if err != nil || address.Port() == 0 || address.Addr().Zone() != "" || address.Addr().Is4In6() ||
-		(!address.Addr().IsPrivate() && !address.Addr().IsLoopback()) {
+		(!address.Addr().IsPrivate() && !address.Addr().IsLoopback() && !controllerendpoint.IsTailnet(address.Addr())) {
 		return netip.AddrPort{}, fmt.Errorf(
 			"config: remote Agent bootstrap requires a concrete private listen address and port",
 		)

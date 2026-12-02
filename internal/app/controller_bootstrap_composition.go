@@ -25,6 +25,7 @@ import (
 )
 
 type controllerBootstrapComposition struct {
+	agentSetup         remoteagentplatform.SetupOperator
 	config             config.ControllerConfig
 	agentBootstrap     *config.RemoteAgentBootstrapConfig
 	managedGitRegistry *config.ManagedGitRegistryConfig
@@ -60,7 +61,7 @@ func newControllerBootstrapComposition(
 			err,
 		)
 	}
-	cfg, startupDocument, err := loadControllerConfigDocument(ctx, configPath)
+	cfg, startupDocument, err := config.LoadControllerDocument(ctx, configPath)
 	if err != nil {
 		return controllerBootstrapComposition{}, err
 	}
@@ -155,6 +156,7 @@ func newControllerBootstrapComposition(
 	}
 	keepEtcdLifecycle = true
 	return controllerBootstrapComposition{
+		agentSetup:         remoteagentplatform.NewSetupOperator(configPath, cfg, agentBootstrap, logger),
 		config:             cfg,
 		agentBootstrap:     agentBootstrap,
 		publicIngress:      publicIngress,

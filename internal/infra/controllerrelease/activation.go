@@ -56,6 +56,9 @@ func (store *Store) Prepare(ctx context.Context, journal upgrade.Journal) error 
 		return err
 	}
 	defer unlock()
+	if err := requireNoRemoteAgentSetup(); err != nil {
+		return err
+	}
 	if err := store.requireNoMaintenance(ctx); err != nil {
 		return err
 	}

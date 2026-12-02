@@ -21,12 +21,13 @@ func ConfigureRegistration(
 	hosts *remotehost.Service,
 	store remotehosts.Store,
 	key *ageinfra.ControllerKey,
+	setup SetupOperator,
 ) (*remotehost.RegistrationService, *agentbootstrap.Server, error) {
 	if bootstrap == nil {
 		return nil, nil, nil
 	}
 	registration, err := remotehost.NewRegistrationService(hosts, remoteregistrations.NewRepository(store),
-		remotehosts.NewRepository(store), secretvalue.NewControllerKeyCipher(key))
+		remotehosts.NewRepository(store), secretvalue.NewControllerKeyCipher(key), setup.requireReady)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/AlanD20/groundplane/internal/app/remoteagentplatform"
 	"github.com/AlanD20/groundplane/internal/common/config"
 	upgrade "github.com/AlanD20/groundplane/internal/common/controllerupgrade"
 	"github.com/AlanD20/groundplane/internal/common/ids"
@@ -31,11 +32,15 @@ func RunControllerRecovery(ctx context.Context, args []string) error {
 	preparing := len(args) == 5 && args[0] == upgrade.MaintenancePrepareFlag &&
 		ids.Validate(ids.KindTask, args[1]) == nil && ids.Validate(ids.KindWorkItem, args[2]) == nil &&
 		ids.Validate(ids.KindAttempt, args[3]) == nil && upgrade.Digest(args[4]).Valid()
-	if !guard && !recovering && !restoring && !working && !supervising && !preparing {
+	settingUp := len(args) == 2 && args[0] == upgrade.RemoteAgentSetupFlag && ids.Validate(ids.KindTask, args[1]) == nil
+	if !guard && !recovering && !restoring && !working && !supervising && !preparing && !settingUp {
 		return errs.New(errs.KindValidationFailed, "unsupported Controller process arguments")
 	}
 	if os.Geteuid() != 0 {
 		return errs.New(errs.KindStateConflict, "native Controller recovery requires root")
+	}
+	if settingUp {
+		return remoteagentplatform.RunSetupWorker(ctx, args[1])
 	}
 	store, err := controllerrelease.Open(ctx)
 	if err != nil {

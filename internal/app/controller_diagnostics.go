@@ -67,13 +67,6 @@ func inspectControllerEtcdFromConfig(
 }
 
 func loadControllerConfig(ctx context.Context, path string) (config.ControllerConfig, error) {
-	cfg, _, err := loadControllerConfigDocument(ctx, path)
+	cfg, _, err := config.LoadControllerDocument(ctx, path)
 	return cfg, err
-}
-
-func loadControllerConfigDocument(
-	ctx context.Context,
-	path string,
-) (config.ControllerConfig, []byte, error) {
-	return config.LoadControllerDocument(ctx, path)
 }
