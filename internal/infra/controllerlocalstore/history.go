@@ -19,11 +19,12 @@ const (
 )
 
 func (store *Store) Create(ctx context.Context, conversation operatorchathistory.Conversation) error {
-	if conversation.Owner == "" || conversation.ID == "" || conversation.ConnectionID == "" || conversation.Model == "" ||
-		!utf8.ValidString(conversation.Title) || !validTimestamp(conversation.CreatedAt) ||
-		!validTimestamp(conversation.UpdatedAt) ||
-		conversation.UpdatedAt.Before(conversation.CreatedAt) {
-		return errs.New(errs.KindValidationFailed, "Saved conversation is invalid")
+	validIdentity := conversation.Owner != "" && conversation.ID != "" &&
+		conversation.ConnectionID != "" && conversation.Model != ""
+	validDates := validTimestamp(conversation.CreatedAt) && validTimestamp(conversation.UpdatedAt) &&
+		!conversation.UpdatedAt.Before(conversation.CreatedAt)
+	if !validIdentity || !validDates || !utf8.ValidString(conversation.Title) {
+		return errs.New(errs.KindValidationFailed, "saved conversation is invalid")
 	}
 	result, err := store.database.ExecContext(ctx, `
 		INSERT INTO operator_chat_conversations (`+conversationColumns+`)
@@ -39,7 +40,7 @@ func (store *Store) Create(ctx context.Context, conversation operatorchathistory
 		return storageError(err)
 	}
 	if count == 0 {
-		return errs.New(errs.KindStateConflict, "Saved conversation already exists")
+		return errs.New(errs.KindStateConflict, "saved conversation already exists")
 	}
 	return nil
 }
@@ -50,7 +51,7 @@ func (store *Store) List(
 	offset, limit int,
 ) ([]operatorchathistory.Conversation, error) {
 	if owner == "" || offset < 0 || limit < 1 || limit > operatorchathistory.MaxListLimit {
-		return nil, errs.New(errs.KindValidationFailed, "Saved conversations page is invalid")
+		return nil, errs.New(errs.KindValidationFailed, "saved conversations page is invalid")
 	}
 	rows, err := store.database.QueryContext(ctx, `
 		SELECT `+conversationColumns+` FROM operator_chat_conversations
@@ -126,7 +127,7 @@ func (store *Store) Append(ctx context.Context, owner, id string, message operat
 	if message.Key == "" || len(message.Key) > maxMessageKeyBytes || !utf8.ValidString(message.Key) ||
 		(message.Role != "user" && message.Role != "assistant") || !utf8.ValidString(message.Text) ||
 		!validTimestamp(message.CreatedAt) {
-		return false, errs.New(errs.KindValidationFailed, "Saved conversation message is invalid")
+		return false, errs.New(errs.KindValidationFailed, "saved conversation message is invalid")
 	}
 	tx, err := store.database.BeginTx(ctx, nil)
 	if err != nil {
@@ -177,7 +178,7 @@ func validateReplay(ctx context.Context, tx *sql.Tx, owner, id string, message o
 		return lookupError(err)
 	}
 	if role != message.Role || text != message.Text {
-		return errs.New(errs.KindStateConflict, "Saved message key was already used for different content")
+		return errs.New(errs.KindStateConflict, "saved message key was already used for different content")
 	}
 	return nil
 }
@@ -212,7 +213,7 @@ func scanConversation(row interface{ Scan(...any) error }) (operatorchathistory.
 
 func lookupError(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
-		return errs.New(errs.KindRequestNotFound, "Saved conversation was not found")
+		return errs.New(errs.KindRequestNotFound, "saved conversation was not found")
 	}
 	return storageError(err)
 }
