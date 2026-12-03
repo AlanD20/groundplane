@@ -75,7 +75,6 @@ export function ChatConnections({
         <ChatConnectionCard
           key={connection.id}
           connection={connection}
-          close={close}
           chat={chat}
         />
       ))}

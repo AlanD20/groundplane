@@ -41,9 +41,9 @@ groundplane --host https://192.168.1.20:8443 operator-chat desktop
 ```
 
 With the helper running, choose **Continue with ChatGPT** and authorize
-access in the OpenAI tab. Return to the Console, choose a **Model** from the
-connected account's catalog, and start a chat. Your selection applies to that
-chat. To use a different model, start another chat with the same connection.
+access in the OpenAI tab. Return to the Console and choose a **Model** beside
+the message box. The picker uses the catalog for the connected account. Choosing
+a different model starts a new chat on the same connection.
 Use **Add connection** to connect another account. The helper accepts requests
 on `127.0.0.1:14557` and checks each handoff against the configured Controller.
 The Controller encrypts connection credentials. Usage depends on account

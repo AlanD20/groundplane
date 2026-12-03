@@ -265,7 +265,6 @@ export function useOperatorChat(page: string, open: boolean) {
         }
         const next = await startSession(id, page, key, model);
         reset(next);
-        setDraft("");
       },
     );
   }

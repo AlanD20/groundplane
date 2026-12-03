@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { initialAccess } from "./api";
 import { ChatAccessForm, hostScopeLabel } from "./chat-access";
+import { ChatComposerModel } from "./chat-composer-model";
 import { ChatConnections } from "./chat-connections";
 import { ChatTimeline } from "./chat-timeline";
 import type { useOperatorChat } from "./use-operator-chat";
@@ -58,8 +59,17 @@ export function ChatPanel({
   const providerButton = useRef<HTMLButtonElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const access = chat.session ?? initialAccess;
-  const selected = chat.capability?.connections?.find(
+  const connections = chat.capability?.connections ?? [];
+  const selected = connections.find(
     ({ id }) => id === chat.session?.connection_id,
+  );
+  const [composerAccountId, setComposerAccountId] = useState<string>();
+  const composerAccount =
+    connections.find(({ id }) => id === composerAccountId) ??
+    selected ??
+    (connections.length === 1 ? connections[0] : undefined);
+  const activeComposerAccount = Boolean(
+    selected && composerAccount?.id === selected.id,
   );
   const browserAvailable =
     window.location.protocol === "https:" && chat.capability?.available;
@@ -67,7 +77,7 @@ export function ChatPanel({
   const showSettings = open && browserReady ? settings : null;
   const canSend = Boolean(
     chat.session &&
-    selected &&
+    activeComposerAccount &&
     chat.draft.trim() &&
     !chat.running &&
     !chat.operation &&
@@ -373,36 +383,38 @@ export function ChatPanel({
                   {chat.requestError}
                 </p>
               )}
-              {selected && !chat.entries.length && !chat.running && (
-                <div
-                  className="flex flex-wrap gap-2"
-                  aria-label="Suggested questions"
-                >
-                  {[
-                    [
-                      "Check health",
-                      "Which Groundplane resources need attention?",
-                    ],
-                    [
-                      "Review deployments",
-                      "Summarize recent deployments and any failed Tasks.",
-                    ],
-                  ].map(([label, message]) => (
-                    <Button
-                      key={label}
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      onClick={() => {
-                        chat.setDraft(message);
-                        composer.current?.focus();
-                      }}
-                    >
-                      {label}
-                    </Button>
-                  ))}
-                </div>
-              )}
+              {activeComposerAccount &&
+                !chat.entries.length &&
+                !chat.running && (
+                  <div
+                    className="flex flex-wrap gap-2"
+                    aria-label="Suggested questions"
+                  >
+                    {[
+                      [
+                        "Check health",
+                        "Which Groundplane resources need attention?",
+                      ],
+                      [
+                        "Review deployments",
+                        "Summarize recent deployments and any failed Tasks.",
+                      ],
+                    ].map(([label, message]) => (
+                      <Button
+                        key={label}
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        onClick={() => {
+                          chat.setDraft(message);
+                          composer.current?.focus();
+                        }}
+                      >
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
+                )}
               <div className="flex flex-wrap items-center gap-2" role="status">
                 {chat.operation && (
                   <span className="text-xs text-muted-foreground">
@@ -439,19 +451,35 @@ export function ChatPanel({
                   </Button>
                 )}
               </div>
+              <ChatComposerModel
+                visible={open}
+                busy={Boolean(chat.operation) || chat.running}
+                connections={connections}
+                account={composerAccount}
+                activeModel={
+                  activeComposerAccount ? chat.session?.model : undefined
+                }
+                selectAccount={setComposerAccountId}
+                selectModel={(model) => {
+                  if (composerAccount)
+                    void chat.connect(composerAccount.id, model);
+                }}
+              />
               <div className="flex items-end gap-2">
                 <Textarea
                   ref={composer}
                   aria-label="Message"
                   placeholder={
-                    selected
+                    activeComposerAccount
                       ? "Ask about Groundplane…"
-                      : "Connect a model to start chatting"
+                      : connections.length
+                        ? "Choose a model to send a message"
+                        : "Connect a model to start chatting"
                   }
                   rows={2}
                   maxLength={8192}
                   className="min-h-12 resize-none px-3 py-2 text-sm"
-                  disabled={!selected}
+                  disabled={!connections.length}
                   value={chat.draft}
                   onChange={(event) => chat.setDraft(event.target.value)}
                   onKeyDown={(event) => {
