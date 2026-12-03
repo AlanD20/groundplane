@@ -1,8 +1,11 @@
 package operatorchatprovider
 
 import (
+	"bufio"
+	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 
 	model "github.com/AlanD20/groundplane/internal/common/operatorchatmodel"
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -96,13 +99,62 @@ func openAIRequest(input model.Request) ([]byte, error) {
 	return raw, nil
 }
 
+// Read the stream framing even when an intermediary supplies a generic or
+// missing media type. A terminal Responses event is still required.
+func readOpenAIResponse(
+	ctx context.Context,
+	body io.Reader,
+	mediaType string,
+	emit func(string) error,
+) (model.Result, error) {
+	if mediaType == "text/event-stream" {
+		return streamOpenAI(body, emit)
+	}
+	buffered := bufio.NewReader(body)
+	prefix, _ := buffered.Peek(1)
+	switch {
+	case len(prefix) == 1 && prefix[0] == '<':
+		slog.WarnContext(ctx, "OpenAI response was not a stream", "body_format", "html")
+		return model.Result{}, errs.New(
+			errs.KindRequestUnavailable,
+			"AI provider returned a web page instead of a response stream",
+		)
+	case len(prefix) == 1 && prefix[0] == '{':
+		slog.WarnContext(ctx, "OpenAI response was not a stream", "body_format", "json")
+		return model.Result{}, readOpenAIErrorBody(buffered)
+	}
+	result, err := streamOpenAI(buffered, emit)
+	slog.InfoContext(ctx, "OpenAI response used an alternate media type", "completed", err == nil)
+	return result, err
+}
+
+func readOpenAIErrorBody(body io.Reader) error {
+	const maxErrorBody = 64 << 10
+	raw, err := io.ReadAll(io.LimitReader(body, maxErrorBody+1))
+	if err != nil || len(raw) > maxErrorBody {
+		return invalidProviderStream()
+	}
+	var response struct {
+		Error *struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(raw, &response) == nil && response.Error != nil {
+		return openAIStreamFailure(response.Error.Code)
+	}
+	return errs.New(errs.KindRequestUnavailable, "AI provider returned JSON without completing the response stream")
+}
+
 func streamOpenAI(body io.Reader, emit func(string) error) (model.Result, error) {
 	var result streamResult
-	err := readEvents(body, func(data []byte) (bool, error) {
+	err := readEvents(body, func(name string, data []byte) (bool, error) {
 		var event struct {
-			Type     string `json:"type"`
-			Delta    string `json:"delta"`
-			Code     string `json:"code"`
+			Type  string `json:"type"`
+			Delta string `json:"delta"`
+			Code  string `json:"code"`
+			Error *struct {
+				Code string `json:"code"`
+			} `json:"error"`
 			Response struct {
 				Output []json.RawMessage `json:"output"`
 				Error  struct {
@@ -115,6 +167,12 @@ func streamOpenAI(body io.Reader, emit func(string) error) (model.Result, error)
 		}
 		if err := json.Unmarshal(data, &event); err != nil {
 			return false, invalidProviderStream()
+		}
+		if event.Error != nil {
+			return false, openAIStreamFailure(event.Error.Code)
+		}
+		if event.Type == "" && name == "error" {
+			return false, openAIStreamFailure(event.Code)
 		}
 		switch event.Type {
 		case "response.output_text.delta", "response.refusal.delta":
@@ -165,8 +223,12 @@ func streamOpenAI(body io.Reader, emit func(string) error) (model.Result, error)
 
 func openAIStreamFailure(code string) error {
 	switch code {
-	case "rate_limit_exceeded", "insufficient_quota":
+	case "rate_limit_exceeded", "insufficient_quota", "subscription_sharing_usage_limit_exceeded":
 		return errs.New(errs.KindRequestUnavailable, "AI provider usage or rate limit was reached")
+	case "subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable":
+		return errs.New(errs.KindRequestUnavailable, "AI provider is temporarily unavailable")
+	case "subscription_sharing_unsupported_capability":
+		return errs.New(errs.KindValidationFailed, "AI provider rejected the selected model or request")
 	case "context_length_exceeded":
 		return errs.New(errs.KindRequestTooLarge, "This conversation exceeds the selected model's context limit")
 	case "invalid_prompt", "invalid_request_error":

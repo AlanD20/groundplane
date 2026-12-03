@@ -91,8 +91,12 @@ func TestChatGPTPlanStreamAndStatelessToolContinuation(t *testing.T) {
 				prior.Type != "function_call" || payload.Input[2].Type != "reasoning" {
 				t.Error("tool continuation lost the model's calls, reasoning, or matching result")
 			}
-			writeTestSSE(response, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Healthy.\"}\n\n",
-				"data: {\"type\":\"response.completed\",\"response\":{\"output\":[]}}\n\n")
+			response.Header().Set("Content-Type", "application/octet-stream")
+			_, _ = io.WriteString(
+				response,
+				"data: {\"type\":\"response.output_text.delta\",\"delta\":\"Healthy.\"}\n\n"+
+					"data: {\"type\":\"response.completed\",\"response\":{\"output\":[]}}\n\n",
+			)
 			return
 		}
 		writeTestSSE(
@@ -194,24 +198,38 @@ func TestProviderErrorRedactionAndStreamCancellation(t *testing.T) {
 
 func TestOpenAIStreamReportsLimitsWithoutReturningProviderText(t *testing.T) {
 	input := model.Request{Provider: model.ChatGPT, Secret: "private-credential", Model: "test-model"}
-	cases := []struct{ event, message string }{
+	cases := []struct{ frame, mediaType, message string }{
 		{
-			`{"type":"error","code":"rate_limit_exceeded","message":"private-credential"}`,
+			"event: error\ndata: " + `{"code":"subscription_sharing_usage_limit_exceeded","message":"private-credential"}` + "\n\n",
+			"text/event-stream",
 			"AI provider usage or rate limit was reached",
 		},
 		{
-			`{"type":"response.failed","response":{"error":{"code":"unsupported_model","message":"private-credential"}}}`,
+			"data: " + `{"type":"response.failed","response":{"error":{"code":"unsupported_model","message":"private-credential"}}}` + "\n\n",
+			"text/event-stream",
 			"AI provider could not use the selected model",
 		},
 		{
-			`{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}`,
+			"data: " + `{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}` + "\n\n",
+			"text/event-stream",
 			"AI provider reached the response length limit",
+		},
+		{
+			`{"error":{"code":"subscription_sharing_usage_limit_exceeded","message":"private-credential"}}`,
+			"application/json",
+			"AI provider usage or rate limit was reached",
+		},
+		{
+			"<html>private-credential</html>",
+			"text/html",
+			"AI provider returned a web page instead of a response stream",
 		},
 	}
 	for _, sample := range cases {
 		t.Run(sample.message, func(t *testing.T) {
 			client := testClient(func(response http.ResponseWriter, _ *http.Request) {
-				writeTestSSE(response, "data: "+sample.event+"\n\n")
+				response.Header().Set("Content-Type", sample.mediaType)
+				_, _ = io.WriteString(response, sample.frame)
 			})
 			if _, err := client.Stream(t.Context(), input, nil); err == nil ||
 				!strings.Contains(err.Error(), sample.message) || strings.Contains(err.Error(), input.Secret) {

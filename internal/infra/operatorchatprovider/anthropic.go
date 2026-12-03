@@ -103,7 +103,7 @@ func streamAnthropic(body io.Reader, emit func(string) error) (model.Result, err
 	var activeIndex int
 	var stopReason string
 	var blockText, blockArguments strings.Builder
-	err := readEvents(body, func(data []byte) (bool, error) {
+	err := readEvents(body, func(_ string, data []byte) (bool, error) {
 		var event struct {
 			Type         string          `json:"type"`
 			Index        int             `json:"index"`

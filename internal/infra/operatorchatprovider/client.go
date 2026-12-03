@@ -93,11 +93,18 @@ func (client *Client) Stream(ctx context.Context, input model.Request, emit func
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		slog.WarnContext(ctx, "AI provider rejected inference request", "provider", input.Provider, "status", response.StatusCode)
+		slog.WarnContext(
+			ctx,
+			"AI provider rejected inference request",
+			"provider",
+			input.Provider,
+			"status",
+			response.StatusCode,
+		)
 		return model.Result{}, statusError(response.StatusCode)
 	}
 	mediaType, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type"))
-	if mediaType != "text/event-stream" {
+	if input.Provider == model.Anthropic && mediaType != "text/event-stream" {
 		return model.Result{}, errs.New(
 			errs.KindRequestUnavailable,
 			"AI provider returned an unexpected response format",
@@ -108,7 +115,7 @@ func (client *Client) Stream(ctx context.Context, input model.Request, emit func
 	if input.Provider == model.Anthropic {
 		result, err = streamAnthropic(response.Body, emit)
 	} else {
-		result, err = streamOpenAI(response.Body, emit)
+		result, err = readOpenAIResponse(ctx, response.Body, mediaType, emit)
 	}
 	if ctx.Err() != nil {
 		return model.Result{}, ctx.Err()
@@ -177,22 +184,30 @@ func invalidProviderStream() error {
 
 // readEvents requires a terminal message from the protocol-specific decoder.
 // Incomplete SSE frames are discarded at EOF.
-func readEvents(body io.Reader, consume func([]byte) (bool, error)) error {
+func readEvents(body io.Reader, consume func(string, []byte) (bool, error)) error {
 	limited := &io.LimitedReader{R: body, N: maxStreamBytes + 1}
 	scanner := bufio.NewScanner(limited)
 	scanner.Buffer(make([]byte, 4096), maxEventBytes)
 	var event bytes.Buffer
+	var eventName string
 	for scanner.Scan() {
 		if limited.N == 0 {
 			break
 		}
 		line := scanner.Bytes()
-		if len(line) == 0 && event.Len() != 0 {
-			done, err := consume(event.Bytes())
-			if done || err != nil {
-				return err
+		if len(line) == 0 {
+			if event.Len() != 0 {
+				done, err := consume(eventName, event.Bytes())
+				if done || err != nil {
+					return err
+				}
 			}
 			event.Reset()
+			eventName = ""
+			continue
+		}
+		if name, ok := bytes.CutPrefix(line, []byte("event:")); ok {
+			eventName = string(bytes.TrimPrefix(name, []byte(" ")))
 			continue
 		}
 		data, found := bytes.CutPrefix(line, []byte("data:"))

@@ -352,6 +352,8 @@ func turnFailure(err error) string {
 			"AI provider reached the response length limit",
 			"AI provider stopped before completing the response",
 			"AI provider returned an unexpected response format",
+			"AI provider returned a web page instead of a response stream",
+			"AI provider returned JSON without completing the response stream",
 			"AI provider returned an invalid response stream",
 			"AI provider disconnected before completing the response",
 			"This conversation exceeds the selected model's context limit",
