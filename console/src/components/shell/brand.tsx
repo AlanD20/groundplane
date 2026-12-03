@@ -10,7 +10,7 @@ export function Brand({ compact = false }: { compact?: boolean }) {
     >
       <BrandMark className="size-6 shrink-0" />
       <span
-        className={compact ? "hidden @min-[980px]/header:inline" : undefined}
+        className={compact ? "hidden @min-[1100px]/header:inline" : undefined}
       >
         Groundplane
       </span>

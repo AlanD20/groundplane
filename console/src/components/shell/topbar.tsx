@@ -312,7 +312,7 @@ export function ConsoleUtilities({ pathname }: { pathname: string }) {
       {host ? (
         <Link
           to="/platform/host"
-          className="hidden items-center gap-3 rounded-md px-2 py-1.5 text-xs hover:bg-muted @min-[1200px]/header:flex"
+          className="hidden items-center gap-3 rounded-md px-2 py-1.5 text-xs hover:bg-muted @min-[1280px]/header:flex"
           aria-label={`Host ${host.hostname}: Controller ${host.controller.status}, Agent ${host.agent.status}`}
         >
           <span className="flex items-center gap-1.5">
@@ -325,7 +325,7 @@ export function ConsoleUtilities({ pathname }: { pathname: string }) {
           </span>
         </Link>
       ) : (
-        <div className="hidden items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-muted-foreground @min-[1200px]/header:flex">
+        <div className="hidden items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-muted-foreground @min-[1280px]/header:flex">
           <Server className="size-3.5" /> Host health unavailable
         </div>
       )}
