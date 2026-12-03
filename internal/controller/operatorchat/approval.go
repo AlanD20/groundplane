@@ -34,7 +34,11 @@ func (service *Service) propose(
 	})
 	service.audit.Info("operator chat proposal", "operator", current.owner, "conversation", current.id,
 		"approval", id, "tool", tool, "host", action.HostID, "resource", action.ResourceID, "revision", action.Revision)
-	return "the action awaits separate operator approval", nil
+	const pending = "the action awaits separate operator approval"
+	if action.ModelReview == "" {
+		return pending, nil
+	}
+	return pending + "\n" + bounded(action.ModelReview, maxToolOutput-len(pending)-1), nil
 }
 
 func (service *Service) Decide(
@@ -157,6 +161,9 @@ func (service *Service) executeApproved(ctx context.Context, work turn, id strin
 	}
 	if previous.secretCheck != nil || fresh.secretCheck != nil {
 		return service.executeSecretCheck(ctx, work, actor, previous, fresh)
+	}
+	if fresh.Title != previous.Title {
+		return Outcome{}, errs.New(errs.KindStateConflict, "approved action details changed")
 	}
 	if tool.restrictedCommand {
 		return service.executeRestrictedCommand(ctx, work, actor, tool, fresh, id)

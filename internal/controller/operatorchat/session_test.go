@@ -263,6 +263,17 @@ func TestVerifiedApprovalOwnsTheExactEffect(t *testing.T) {
 	fake := func(_ context.Context, request operatorchatmodel.Request, emit func(string) error) (operatorchatmodel.Result, error) {
 		last := request.Messages[len(request.Messages)-1]
 		if last.Role == "tool" {
+			if len(request.Tools) != 0 {
+				// The reviewed result tells the provider what awaits approval without supplying the operator-only command.
+				if len(last.ToolResults) != 1 ||
+					!strings.Contains(
+						last.ToolResults[0].Output,
+						"the action awaits separate operator approval\nReviewed Alpha",
+					) ||
+					strings.Contains(last.ToolResults[0].Output, "df -h /") {
+					t.Error("provider did not receive only the allowlisted approval summary")
+				}
+			}
 			return operatorchatmodel.Result{Text: "Checked."}, emit("Checked.")
 		}
 		available = nil
@@ -277,11 +288,12 @@ func TestVerifiedApprovalOwnsTheExactEffect(t *testing.T) {
 		Tool: operatorchatmodel.Tool{Name: "approved_command"}, Host: true, Writes: true,
 		Plan: func(_ context.Context, _ Authority, input json.RawMessage) (Action, error) {
 			return Action{
-				HostID:   "alpha",
-				Target:   "Alpha",
-				Revision: "generation-1",
-				Command:  "df -h /",
-				Input:    input,
+				HostID:      "alpha",
+				Target:      "Alpha",
+				Revision:    "generation-1",
+				Command:     "df -h /",
+				Input:       input,
+				ModelReview: "Reviewed Alpha",
 			}, nil
 		},
 		Execute: func(_ context.Context, _ Authority, _ Action, _ string) (Outcome, error) {
@@ -316,6 +328,7 @@ func TestVerifiedApprovalOwnsTheExactEffect(t *testing.T) {
 		func(event api.OperatorChatEvent) bool { return event.Kind == "done" },
 	)
 	if !reflect.DeepEqual(available, []string{"approved_command"}) || proposal.Target != "Alpha" ||
+		proposal.Command != "df -h /" ||
 		executions.Load() != 0 {
 		t.Fatalf("unexpected approval: %#v, executions=%d", proposal, executions.Load())
 	}

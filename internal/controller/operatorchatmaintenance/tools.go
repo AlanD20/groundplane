@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/operatorchatmodel"
@@ -17,6 +18,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/services"
 	preparation "github.com/AlanD20/groundplane/internal/infra/etcd/softwarepreparation"
+	preparationsource "github.com/AlanD20/groundplane/internal/infra/softwarepreparation"
 	"github.com/AlanD20/groundplane/pkg/api"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -108,17 +110,17 @@ func softwareTool(name, description string, writes bool, activator *softwareacti
 				Review softwareactivation.Review
 			}{request.TaskID, review}
 			data, err := json.Marshal(plan)
+			inputs := softwareReviewInputs(request.TaskID, review)
+			impact := softwareReviewImpact(preparationsource.Selection(review.Selection))
 			return operatorchat.Action{
 				Target: "Groundplane " + review.Selection + " software",
-				Title:  "Apply verified software preparation",
-				Command: fmt.Sprintf("Preparation %s\nRelease %s\nSource %s\nController %s\nAgent %s\nConsole %s",
-					request.TaskID, review.Ref, review.Source, review.Controller, review.Agent, review.Console),
-				Revision: review.Revision, Input: data,
+				Title:  "Apply verified software preparation\n" + impact, Command: inputs,
+				ModelReview: inputs + "\n" + impact, Revision: review.Revision, Input: data,
 			}, err
 		},
 		Execute: func(ctx context.Context, _ operatorchat.Authority, action operatorchat.Action, key string) (operatorchat.Outcome, error) {
 			if !writes {
-				return operatorchat.Outcome{Text: action.Command}, nil
+				return operatorchat.Outcome{Text: action.ModelReview}, nil
 			}
 			var input struct{ TaskID string }
 			if err := json.Unmarshal(action.Input, &input); err != nil {
@@ -127,6 +129,38 @@ func softwareTool(name, description string, writes bool, activator *softwareacti
 			result, err := activator.StartReviewed(ctx, input.TaskID, action.Revision, key)
 			return operatorchat.Outcome{TaskID: result.TaskID, Text: "Software activation Task accepted"}, err
 		},
+	}
+}
+
+func softwareReviewInputs(taskID string, review softwareactivation.Review) string {
+	lines := []string{"Preparation " + taskID, "Release " + review.Ref, "Source " + review.Source}
+	for _, artifact := range []struct{ component, value string }{
+		{"Controller", review.Controller}, {"Agent", review.Agent}, {"Console", review.Console},
+	} {
+		if artifact.value != "" {
+			lines = append(lines, artifact.component+" "+artifact.value)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func softwareReviewImpact(selection preparationsource.Selection) string {
+	switch selection {
+	case preparationsource.SelectionConsole:
+		return "Impact: Switches Console assets on the current listener. Reload the page to use the new Console.\n" +
+			"Recovery: To switch back, apply a verified preparation of the prior Console when compatible with the current API."
+	case preparationsource.SelectionAgent:
+		return "Impact: Pauses new local Agent assignments while admitted work drains, then replaces the local Agent.\n" +
+			"Recovery: Follow the original Task. To switch versions after qualification, prepare and apply a compatible Agent release."
+	case preparationsource.SelectionAll:
+		return "Impact: Replaces the Controller and local Agent, then activates the matching Console. The API and Console may pause.\n" +
+			"Recovery: Groundplane can restore the predecessor before candidate qualification. Follow the original Task."
+	case preparationsource.SelectionBoth:
+		return "Impact: Replaces the Controller and local Agent after draining admitted work. The API and Console may pause.\n" +
+			"Recovery: Groundplane can restore the predecessor before candidate qualification. Follow the original Task."
+	default:
+		return "Impact: Replaces the Controller after draining admitted work. The API and Console may pause.\n" +
+			"Recovery: Groundplane can restore the predecessor before candidate qualification. Follow the original Task."
 	}
 }
 
@@ -188,10 +222,13 @@ func MoveTool(
 				},
 			}
 			data, err := json.Marshal(input)
+			inputs := fmt.Sprintf("Serving Release %s\nSource Host %s\nDestination Host %s\nEdge Host %s",
+				move.SourceReleaseID, move.SourceHostID, request.Destination, move.EdgeHostID)
+			impact := "Impact: Verifies the destination, switches new traffic through the same ingress Host, and drains source connections before retirement.\n" +
+				"Recovery: Abort before the edge is authorized to switch traffic. After that, follow the original Task and use Retry if it offers recovery."
 			return operatorchat.Action{
-				Target: service.Record.Desired.Name + " (" + request.ServiceID + ")", Title: "Move serving Service",
-				Command: fmt.Sprintf("Serving Release %s\nSource Host %s\nDestination Host %s\nEdge Host %s",
-					move.SourceReleaseID, move.SourceHostID, request.Destination, move.EdgeHostID),
+				ResourceID: request.ServiceID, Target: service.Record.Desired.Name + " (" + request.ServiceID + ")",
+				Title: "Move serving Service\n" + impact, Command: inputs, ModelReview: inputs + "\n" + impact,
 				Revision: strconv.FormatInt(service.Revision, 10), Input: data,
 			}, err
 		},

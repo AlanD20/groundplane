@@ -52,13 +52,16 @@ type Knowledge interface {
 }
 
 type Action struct {
-	HostID      string
-	ResourceID  string
-	Target      string
-	Title       string
-	Command     string
-	Revision    string
-	Input       json.RawMessage
+	HostID     string
+	ResourceID string
+	Target     string
+	Title      string
+	Command    string
+	Revision   string
+	Input      json.RawMessage
+	// ModelReview is an allowlisted summary for the current model turn. The
+	// operator's Command and the sealed Input remain separate.
+	ModelReview string
 	command     *hostCommandPlan
 	secretCheck *approvedSecretCheck
 }
