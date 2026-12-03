@@ -66,7 +66,7 @@ type Dependencies struct {
 	Readiness              *Readiness
 	TrialConsole           func(context.Context, upgrade.Journal) error
 	QualifiedConsole       func(context.Context, upgrade.Journal) error
-	BeforeControllerUpdate func(context.Context) error
+	BeforeControllerUpdate func(context.Context, upgrade.Manifest) error
 	ProcessDigest          upgrade.Digest
 	Logger                 *slog.Logger
 }
@@ -83,7 +83,7 @@ type Coordinator struct {
 	readiness              *Readiness
 	trialConsole           func(context.Context, upgrade.Journal) error
 	qualifiedConsole       func(context.Context, upgrade.Journal) error
-	beforeControllerUpdate func(context.Context) error
+	beforeControllerUpdate func(context.Context, upgrade.Manifest) error
 	process                upgrade.Digest
 	channelSchema          int
 	logger                 *slog.Logger

@@ -84,7 +84,9 @@ restart Controller or Agent or redeploy applications. Reload to use the new UI.
 **Both** still means Controller and Agent. **All** includes Console as well.
 Console bundles record the exact API document hash. Incompatible Console
 activation is rejected. Controller-only or Both updates must preserve compatibility
-with the installed Console; choose All for a matching API/UI change. All stages
+with the installed Console. On a host with an installed Console, the Controller
+candidate needs a release tag or exact source commit so it opens the verified
+Console store. Choose All for a matching API/UI change. All stages
 matching artifacts before Controller replacement and activates the matching Console
 after the new API is available. If Console compatibility fails at boot, the API
 remains available for recovery while UI requests fail closed.

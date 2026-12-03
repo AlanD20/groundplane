@@ -24,7 +24,7 @@ func Load(loader func() (fs.FS, error)) (Runtime, error) {
 		return Runtime{}, errs.Wrap(errs.KindInternal, fmt.Errorf("controller: load embedded Console: %w", err))
 	}
 	runtime := Runtime{Assets: handlers.FixedConsoleAssets(embedded)}
-	release, installed := installedVersion(version.Value, version.Provenance())
+	release, installed := InstalledRelease(version.Value, version.Provenance())
 	if !installed || embedded == nil {
 		return runtime, nil
 	}
@@ -36,7 +36,8 @@ func Load(loader func() (fs.FS, error)) (Runtime, error) {
 	return runtime, nil
 }
 
-func installedVersion(controllerVersion string, source version.BuildProvenance) (string, bool) {
+// InstalledRelease identifies builds that open the durable Console store.
+func InstalledRelease(controllerVersion string, source version.BuildProvenance) (string, bool) {
 	if source.Kind == "source_ref" && source.Validate() == nil {
 		return "console/ref/" + source.Commit, true
 	}

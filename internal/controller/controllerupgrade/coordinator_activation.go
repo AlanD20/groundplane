@@ -38,7 +38,7 @@ func (coordinator *Coordinator) prepare(
 	if preparationErr == nil {
 		preparationErr = progress.Run(preparation, "controller_update_stage", func(ctx context.Context) error {
 			if coordinator.beforeControllerUpdate != nil {
-				if err := coordinator.beforeControllerUpdate(ctx); err != nil {
+				if err := coordinator.beforeControllerUpdate(ctx, expected.Manifest); err != nil {
 					return err
 				}
 			}

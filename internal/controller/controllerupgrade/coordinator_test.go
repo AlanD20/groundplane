@@ -182,7 +182,10 @@ func TestCoordinatorPreservesJournalWhilePairedTaskOwnsConsole(t *testing.T) {
 	previous := h.store.current()
 
 	coordinator := h.coordinator(t, h.input.PreviousController)
-	coordinator.beforeControllerUpdate = func(context.Context) error {
+	coordinator.beforeControllerUpdate = func(_ context.Context, candidate upgrade.Manifest) error {
+		if candidate != h.expected.Manifest {
+			t.Errorf("Console guard received a different candidate: %+v", candidate)
+		}
 		return errs.New(errs.KindResourceInUse, "paired activation still owns the Console selection")
 	}
 	if err := coordinator.Restore(t.Context(), h.expected); err != nil {

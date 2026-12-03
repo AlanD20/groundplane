@@ -3,6 +3,7 @@ package hostplatform
 import (
 	"context"
 
+	"github.com/AlanD20/groundplane/internal/app/consoleplatform"
 	"github.com/AlanD20/groundplane/internal/app/softwareplatform"
 	upgrade "github.com/AlanD20/groundplane/internal/common/controllerupgrade"
 	"github.com/AlanD20/groundplane/internal/infra/consolerelease"
@@ -114,8 +115,14 @@ func (platform *Platform) finalizeTrialConsole(_ context.Context, journal upgrad
 	return store.PromoteTrial(journal.TaskID, journal.Manifest.ControllerSHA256)
 }
 
-func (platform *Platform) requireIndependentConsoleUpdate(ctx context.Context) error {
+func (platform *Platform) requireIndependentConsoleUpdate(ctx context.Context, candidate upgrade.Manifest) error {
 	if store := platform.dependencies.Console; store != nil {
+		if _, installed := consoleplatform.InstalledRelease(candidate.ControllerVersion, candidate.ControllerSource); !installed {
+			return errs.New(
+				errs.KindStateConflict,
+				"the Controller candidate would bypass the installed Console release store",
+			)
+		}
 		return store.RequireIndependentUpdate(ctx)
 	}
 	return nil
