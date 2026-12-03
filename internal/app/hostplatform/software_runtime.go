@@ -43,6 +43,19 @@ func (platform *Platform) selectTrialConsole(ctx context.Context, journal upgrad
 	return platform.dependencies.Console.SelectTrial(journal.TaskID, journal.Manifest.ControllerSHA256, artifact)
 }
 
+// qualifyTrialConsole checks the actual serving selection after startup
+// has bound the candidate API, whether the upgrade changed the Console or not.
+func (platform *Platform) qualifyTrialConsole(ctx context.Context, journal upgrade.Journal) error {
+	if err := platform.selectTrialConsole(ctx, journal); err != nil {
+		return err
+	}
+	if store := platform.dependencies.Console; store != nil {
+		_, err := store.Assets()
+		return err
+	}
+	return nil
+}
+
 // BindConsole binds the running API and restores a qualified trial selection
 // before dispatch starts.
 func (platform *Platform) BindConsole(ctx context.Context, bind func() error) error {
@@ -82,8 +95,9 @@ func (platform *Platform) BindConsole(ctx context.Context, bind func() error) er
 				"the unfinished paired activation has no retained Console selection",
 			)
 		}
-		_, err = store.Assets()
-		return err
+		// Keep the API reachable to repair a mismatched active Console.
+		// The Console handler checks compatibility on each request.
+		return nil
 	}
 	if err := store.PromoteTrial(journal.TaskID, process); err != nil {
 		platform.dependencies.Logger.WarnContext(ctx, "qualified Console selection still needs to be finalized",

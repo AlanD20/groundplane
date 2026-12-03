@@ -5,8 +5,10 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"path/filepath"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"testing/synctest"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/agentchannel"
 	"github.com/AlanD20/groundplane/internal/controller/localagent"
+	"github.com/AlanD20/groundplane/internal/infra/consolerelease"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
@@ -66,7 +69,21 @@ func TestCoordinatorQualifiesTrialConsoleBeforeHealthy(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			h.unit.launch = cancel
-			cause := errs.New(errs.KindRequestFailed, "candidate Console assets failed to load")
+			console, err := consolerelease.New(filepath.Join(t.TempDir(), "console"), fstest.MapFS{
+				"index.html": {Data: []byte("<html>Controller Console</html>")},
+			}, "console/v0.0.2")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := console.BindAPIDocument([]byte("predecessor API")); err != nil {
+				t.Fatal(err)
+			}
+			if outcome == "rollback" {
+				if err := console.BindAPIDocument([]byte("different candidate API")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var cause error
 			called := 0
 			h.trialConsole = func(probeContext context.Context, journal upgrade.Journal) error {
 				called++
@@ -82,10 +99,8 @@ func TestCoordinatorQualifiesTrialConsoleBeforeHealthy(t *testing.T) {
 				if _, bounded := probeContext.Deadline(); !bounded {
 					t.Fatal("Console probe was not bounded by the trial deadline")
 				}
-				if outcome == "rollback" {
-					return cause
-				}
-				return nil
+				_, cause = console.Assets()
+				return cause
 			}
 			candidate := h.coordinator(t, h.input.Manifest.ControllerSHA256)
 			if err := candidate.Restore(ctx, h.expected); err != nil {
@@ -104,8 +119,10 @@ func TestCoordinatorQualifiesTrialConsoleBeforeHealthy(t *testing.T) {
 				}
 				return
 			}
-			if !errors.Is(err, context.Canceled) || result.Settled || journal.Phase != upgrade.PhaseRollingBack ||
-				journal.Failure == nil || journal.Failure.Summary() != taskprogress.CaptureControllerFailure(cause).Summary() ||
+			if cause == nil || !errors.Is(err, context.Canceled) || result.Settled ||
+				journal.Phase != upgrade.PhaseRollingBack ||
+				journal.Failure == nil ||
+				journal.Failure.Summary() != taskprogress.CaptureControllerFailure(cause).Summary() ||
 				h.unit.launches != 1 {
 				t.Fatalf("Console trial failure = %s, %v, journal %s", result.Outcome, err, journal.Phase)
 			}
