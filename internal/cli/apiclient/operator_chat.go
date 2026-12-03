@@ -37,6 +37,21 @@ func (c OperatorChatClient) Models(ctx context.Context, id string) ([]api.Operat
 	return models, err
 }
 
+func (c OperatorChatClient) History(ctx context.Context, limit, offset int) ([]api.OperatorChatHistoryItem, error) {
+	var output []api.OperatorChatHistoryItem
+	query := url.Values{"limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)}}
+	err := c.client.chatJSON(ctx, c.credential, http.MethodGet,
+		operatorChatBase+"/history?"+query.Encode(), nil, http.StatusOK, &output)
+	return output, err
+}
+
+func (c OperatorChatClient) OpenHistory(ctx context.Context, id string) (api.OperatorChatSession, error) {
+	var output api.OperatorChatSession
+	path := operatorChatBase + "/history/" + url.PathEscape(id) + "/open"
+	err := c.client.chatJSON(ctx, c.credential, http.MethodPost, path, nil, http.StatusOK, &output)
+	return output, err
+}
+
 func (c OperatorChatClient) Start(
 	ctx context.Context,
 	input api.OperatorChatCreateSession,

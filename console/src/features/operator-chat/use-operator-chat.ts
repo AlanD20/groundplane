@@ -8,6 +8,7 @@ import {
   readAvailability,
   readChatEvents,
   removeConnection,
+  reopenChat,
   replyToApproval,
   saveAccess,
   sendMessage,
@@ -46,6 +47,7 @@ export function useOperatorChat(page: string, open: boolean) {
   const cursor = useRef(0);
   const generation = useRef(0);
   const pending = useRef(false);
+  const drafts = useRef(new Map<string, string>());
   const intent = useRef<{ action: string; key: string } | undefined>(undefined);
   const messageIntent = useRef<{ text: string; key: string } | undefined>(
     undefined,
@@ -340,12 +342,26 @@ export function useOperatorChat(page: string, open: boolean) {
     });
   }
 
-  function deleteConversation() {
-    if (!id) return Promise.resolve(false);
-    return action("Deleting…", `delete:${id}`, async (key) => {
-      await deleteChat(id, key);
-      reset();
-      setDraft("");
+  function openConversation(target: string) {
+    if (id === target && stream === "connected") return Promise.resolve(true);
+    return action("Opening chat…", `open:${target}`, async () => {
+      const next = await reopenChat(target);
+      if (id) drafts.current.set(id, draft);
+      setDraft(drafts.current.get(target) ?? "");
+      reset(next);
+      setResumeKey((key) => key + 1);
+    });
+  }
+
+  function deleteConversation(target = id) {
+    if (!target) return Promise.resolve(false);
+    return action("Deleting…", `delete:${target}`, async (key) => {
+      await deleteChat(target, key);
+      drafts.current.delete(target);
+      if (target === id) {
+        reset();
+        setDraft("");
+      }
     });
   }
 
@@ -389,6 +405,7 @@ export function useOperatorChat(page: string, open: boolean) {
     send,
     decide,
     stop,
+    openConversation,
     deleteConversation,
     createConnection,
     disconnect,

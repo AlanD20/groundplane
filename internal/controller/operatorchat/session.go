@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/common/operatorchathistory"
 	"github.com/AlanD20/groundplane/internal/common/operatorchatmodel"
 	"github.com/AlanD20/groundplane/pkg/api"
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -24,6 +25,7 @@ const (
 	approvalLifetime  = 5 * time.Minute
 	maxSessions       = 128
 	maxEvents         = 512
+	maxReplayEvents   = max(maxEvents, operatorchathistory.MaxMessages+1) // Saved dialogue plus its done event.
 	maxHistory        = 24
 	maxMessageBytes   = 16_000
 	maxToolOutput     = 12_000
@@ -87,6 +89,7 @@ type Service struct {
 	toolNames   []string
 	now         func() time.Time
 	audit       *slog.Logger
+	history     operatorchathistory.Store
 
 	mu            sync.Mutex
 	sessions      map[string]*session
@@ -266,29 +269,32 @@ func (service *Service) Create(
 	if len(service.sessions) >= maxSessions {
 		return api.OperatorChatSession{}, errs.New(errs.KindRequestUnavailable, "chat session capacity reached")
 	}
-	created := &session{
-		id: ids.NewULID(), owner: actor.OperatorID, createKey: key, initial: input,
-		connectionID: input.ConnectionID, model: model, page: input.Page,
-		grant: resolved, created: now, lastActivity: now, changed: make(chan struct{}),
-		approvals: make(map[string]approval),
-		decisions: make(map[string]bool),
-		messages:  make(map[string][sha256.Size]byte),
-		controls:  make(map[string]controlReceipt),
+	created := newSession(ids.NewULID(), actor.OperatorID, input.ConnectionID, model, resolved, now)
+	created.createKey, created.initial, created.page = key, input, input.Page
+	if err := service.saveSession(ctx, created, now); err != nil {
+		return api.OperatorChatSession{}, err
 	}
 	service.sessions[created.id] = created
 	return created.view(), nil
 }
 
+func newSession(id, owner, connectionID, model string, access grant, now time.Time) *session {
+	return &session{
+		id: id, owner: owner, connectionID: connectionID, model: model, grant: access,
+		created: now, lastActivity: now, changed: make(chan struct{}),
+		approvals: make(map[string]approval),
+		decisions: make(map[string]bool),
+		messages:  make(map[string][sha256.Size]byte),
+		controls:  make(map[string]controlReceipt),
+	}
+}
+
 func (service *Service) findCreationLocked(
 	now time.Time, owner, key string, input api.OperatorChatCreateSession,
 ) (api.OperatorChatSession, bool, error) {
-	for id, existing := range service.sessions {
-		if existing.expired(now) {
-			existing.invalidate()
-			delete(service.sessions, id)
-			continue
-		}
-		if existing.owner != owner || existing.createKey != key {
+	service.pruneExpiredLocked(now)
+	for _, existing := range service.sessions {
+		if existing.owner != owner || existing.createKey == "" || existing.createKey != key {
 			continue
 		}
 		if existing.initial.ConnectionID == input.ConnectionID && existing.initial.Page == input.Page &&
@@ -302,6 +308,15 @@ func (service *Service) findCreationLocked(
 		)
 	}
 	return api.OperatorChatSession{}, false, nil
+}
+
+func (service *Service) pruneExpiredLocked(now time.Time) {
+	for id, existing := range service.sessions {
+		if existing.expired(now) {
+			existing.invalidate()
+			delete(service.sessions, id)
+		}
+	}
 }
 
 func (service *Service) SetAccess(
@@ -373,6 +388,13 @@ func (service *Service) Delete(ctx context.Context, credential, id string) error
 	}
 	service.mu.Lock()
 	defer service.mu.Unlock()
+	if service.history != nil {
+		if err := service.history.Delete(ctx, actor.OperatorID, id); err != nil {
+			if kind, _ := errs.KindOf(err); kind != errs.KindRequestNotFound {
+				return err
+			}
+		}
+	}
 	current := service.sessions[id]
 	if current == nil || current.owner != actor.OperatorID {
 		return nil
@@ -474,8 +496,8 @@ func (current *session) append(event api.OperatorChatEvent) {
 	current.nextSequence++
 	event.Sequence = current.nextSequence
 	current.events = append(current.events, event)
-	if len(current.events) > maxEvents {
-		current.events = slices.Clone(current.events[len(current.events)-maxEvents:])
+	if len(current.events) > maxReplayEvents {
+		current.events = slices.Clone(current.events[len(current.events)-maxReplayEvents:])
 	}
 	close(current.changed)
 	current.changed = make(chan struct{})

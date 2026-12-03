@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
+  History,
   LockKeyhole,
   Maximize,
   Minimize,
@@ -17,6 +18,7 @@ import { initialAccess } from "./api";
 import { ChatAccessForm, hostScopeLabel } from "./chat-access";
 import { ChatComposerModel } from "./chat-composer-model";
 import { ChatConnections } from "./chat-connections";
+import { ChatHistory } from "./chat-history";
 import { ChatTimeline } from "./chat-timeline";
 import type { useOperatorChat } from "./use-operator-chat";
 import "./operator-chat.css";
@@ -51,7 +53,7 @@ export function ChatPanel({
   const [full, setFull] = useState(false);
   const [width, setWidth] = useState(readWidth);
   const [settings, setSettings] = useState<
-    "provider" | "access" | "delete" | null
+    "provider" | "access" | "delete" | "history" | null
   >(null);
   const pointer = useRef<{ x: number; width: number } | null>(null);
   const panel = useRef<HTMLElement>(null);
@@ -182,6 +184,19 @@ export function ChatPanel({
           <h2 className="min-w-0 flex-1 text-sm font-semibold">AI Chat</h2>
           {browserReady && (
             <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Chat history"
+              title="Chat history"
+              aria-expanded={showSettings === "history"}
+              onClick={() => toggleSettings("history")}
+            >
+              <History aria-hidden />
+            </Button>
+          )}
+          {browserReady && (
+            <Button
               ref={providerButton}
               type="button"
               size="sm"
@@ -298,7 +313,9 @@ export function ChatPanel({
                   ? "Session access"
                   : showSettings === "provider"
                     ? "Model connections"
-                    : "Delete conversation"
+                    : showSettings === "history"
+                      ? "Saved chats"
+                      : "Delete conversation"
               }
               className="@container max-h-[45%] shrink-0 overflow-auto border-b border-border bg-muted/40"
             >
@@ -307,6 +324,17 @@ export function ChatPanel({
                   <ChatConnections
                     chat={chat}
                     close={() => setSettings(null)}
+                  />
+                ) : showSettings === "history" ? (
+                  <ChatHistory
+                    chat={chat}
+                    close={() => setSettings(null)}
+                    open={async (id) => {
+                      if (await chat.openConversation(id)) {
+                        setComposerAccountId(undefined);
+                        setSettings(null);
+                      }
+                    }}
                   />
                 ) : showSettings === "delete" ? (
                   <div className="space-y-3">

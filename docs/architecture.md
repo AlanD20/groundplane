@@ -104,6 +104,11 @@ Coordination that must atomically commit a Task, desired state and resource
 ownership remains one transaction, even when preparation comes from several
 capabilities. A file move does not justify weakening that boundary.
 
+Controller-local data with an independent lifecycle can use the SQLite
+database at `/var/lib/groundplane/controller/state.sqlite`. AI Chat history
+uses this store. Monitoring samples have their own SQLite database and
+retention policy. The local state directory must survive Controller upgrades.
+
 Desired input, prepared execution, acknowledged runtime and live observation are
 separate facts. A prepared value cannot become applied state merely because
 publication succeeded. Terminal publication needs evidence from the assigned

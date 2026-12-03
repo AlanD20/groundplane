@@ -62,6 +62,15 @@ type OperatorChatSession struct {
 	Model        string `json:"model"`
 }
 
+type OperatorChatHistoryItem struct {
+	ID           string    `json:"id"`
+	ConnectionID string    `json:"connection_id"`
+	Model        string    `json:"model"`
+	Title        string    `json:"title"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
 type OperatorChatMessage struct {
 	Text string `json:"text" minLength:"1" maxLength:"16000"`
 }

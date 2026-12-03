@@ -31,6 +31,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/taskdependencies"
 	"github.com/AlanD20/groundplane/internal/controller/taskinspection"
 	taskoperations "github.com/AlanD20/groundplane/internal/controller/tasks"
+	"github.com/AlanD20/groundplane/internal/infra/controllerlocalstore"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/agentoperations"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/componentwork"
@@ -82,7 +83,17 @@ type controllerHTTPDependencies struct {
 	registrationPin         string
 }
 
-func newControllerHTTPComposition(ctx context.Context, dependencies controllerHTTPDependencies) (*Controller, error) {
+func newControllerHTTPComposition(
+	ctx context.Context,
+	dependencies controllerHTTPDependencies,
+) (controller *Controller, _ error) {
+	// Before ownership transfers to the Controller and its HTTP server,
+	// unwind acquired resources in reverse order on initialization failure.
+	defer func() {
+		if controller == nil {
+			_ = dependencies.platform.Close()
+		}
+	}()
 	alerts, alertWorker, err := taskalerts.NewRuntime(
 		dependencies.store,
 		dependencies.authority.idempotency,
@@ -91,40 +102,38 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		dependencies.bootstrap.logger,
 	)
 	if err != nil {
-		_ = dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize Task alerts: %w", err)
 	}
 	environmentDNS, err := environmentdns.NewService(dependencies.authority.environmentBlueprintRecords,
 		dependencies.authority.idempotency, dependencies.authority.intentCoordinator)
 	if err != nil {
-		_ = dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize Environment DNS: %w", err)
 	}
 	edgeChecks, err := newControllerEdgeCheckService(dependencies)
 	if err != nil {
-		_ = dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize Tunnel connection checks: %w", err)
 	}
 	dnsChecks, err := newControllerDNSCheckService(dependencies)
 	if err != nil {
-		_ = dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize DNS connection checks: %w", err)
 	}
 	backingChecks, err := newControllerBackingCheckService(dependencies)
 	if err != nil {
-		_ = dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize Backing access checks: %w", err)
 	}
 	terminalInactivity, err := dependencies.bootstrap.config.ParsedHostTerminalInputInactivity()
 	if err != nil {
-		_ = dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize host terminal policy: %w", err)
 	}
 	hostTerminals, err := hostterminal.New(commonrunner.New(dependencies.bootstrap.logger), terminalInactivity)
 	if err != nil {
-		_ = dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize host terminal service: %w", err)
 	}
+	defer func() {
+		if controller == nil {
+			_ = hostTerminals.Close()
+		}
+	}()
 	authority, bootstrap := dependencies.authority, dependencies.bootstrap
 	gitRuntime, err := gitdeliveryplatform.NewRuntime(ctx, gitdeliveryplatform.RuntimeDependencies{
 		Config: bootstrap.config, Store: dependencies.store, Admission: dependencies.platform.Upgrades,
@@ -136,7 +145,6 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		Logger: dependencies.bootstrap.logger, Interval: dependencies.bootstrap.tick,
 	})
 	if err != nil {
-		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize GitHub deployment and Runner access: %w", err)
 	}
 	acceptedPreparations := append(dependencies.acceptedPreparations, edgeChecks.AcceptedPreparations()...)
@@ -148,7 +156,6 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		dependencies.agentRuntime.Registry, dependencies.blueprintReleases, gitRuntime.AuthorizeGitForward,
 	)
 	if err != nil {
-		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize public ingress: %w", err)
 	}
 	remote, managedGit, err := gitRuntime.ConfigureDeployment(publicIngress, gitdeliveryplatform.DeploymentOwners{
@@ -174,7 +181,6 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		},
 	})
 	if err != nil {
-		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: %w", err)
 	}
 	acceptedPreparations, extensions := hostplatform.DeploymentWork(
@@ -198,82 +204,61 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		RunnerLifecycle: dependencies.runner.lifecycle,
 	})
 	if err != nil {
-		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize execution storage: %w", err)
 	}
 	executionQueue := workRuntime.Queue
 	taskMutations, err := taskoperations.NewRetryService(executionQueue, workRuntime.Retries,
 		dependencies.authority.idempotency, dependencies.authority.intentCoordinator)
 	if err != nil {
-		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize execution Retry: %w", err)
 	}
 	taskAborts, err := taskoperations.NewAbortService(executionQueue)
 	if err != nil {
-		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize Task abort service: %w", err)
 	}
 	imageRecords, err := imageoperations.NewRepository(dependencies.store)
 	if err != nil {
-		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize image execution inspection: %w", err)
 	}
 	executionDiagnostics, err := executiondiagnostics.New(dependencies.store, executionQueue)
 	if err != nil {
-		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize execution diagnostics: %w", err)
 	}
 	hierarchyInspection, err := etcd.NewHierarchyDeletionRepository(dependencies.store)
 	if err != nil {
-		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize removal inspection: %w", err)
 	}
 	componentInspection, err := componentwork.NewInputRepository(dependencies.store)
 	if err != nil {
-		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize Component inspection: %w", err)
 	}
 	runnerInspection, err := runnerwork.NewRepository(dependencies.store)
 	if err != nil {
-		_ = hostTerminals.Close()
-		_ = dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize Runner inspection: %w", err)
 	}
 	etcdInspection, err := etcdconfiguration.New(dependencies.store)
 	if err != nil {
-		_ = hostTerminals.Close()
-		_ = dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize etcd activation inspection: %w", err)
 	}
 	preparationInspection, err := preparationrecord.NewRepository(dependencies.store)
 	if err != nil {
-		_ = hostTerminals.Close()
-		_ = dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize software preparation inspection: %w", err)
 	}
 	controllerInspection, err := controllersoftware.New(dependencies.store)
 	if err != nil {
-		_ = hostTerminals.Close()
-		_ = dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize Controller activation inspection: %w", err)
 	}
 	agentInspection, err := agentoperations.New(dependencies.store)
 	if err != nil {
-		_ = hostTerminals.Close()
-		_ = dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize Agent lifecycle inspection: %w", err)
 	}
 	activationInspection, err := activationrecord.NewRepository(dependencies.store)
 	if err != nil {
-		_ = hostTerminals.Close()
-		_ = dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize software staging inspection: %w", err)
 	}
 
 	environmentInspection, err := environmentprovision.NewRepository(dependencies.store)
 	if err != nil {
-		_ = hostTerminals.Close()
-		_ = dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize Environment provisioning inspection: %w", err)
 	}
 	taskInspection, err := taskinspection.New(
@@ -292,8 +277,6 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		environmentInspection,
 	)
 	if err != nil {
-		_ = hostTerminals.Close()
-		_ = dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize Task inspection: %w", err)
 	}
 	serviceReads, err := servicereadplatform.New(ctx, servicereadplatform.Dependencies{
@@ -304,15 +287,31 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		Logger: dependencies.bootstrap.logger,
 	})
 	if err != nil {
-		_ = hostTerminals.Close()
-		_ = dependencies.platform.Close() // Preserve the initialization error; cleanup is best-effort.
 		return nil, fmt.Errorf("controller: initialize Service reads: %w", err)
 	}
+	defer func() {
+		if controller == nil {
+			_ = serviceReads.Close()
+		}
+	}()
 	remoteHostOperator := remote.HostOperator(dependencies.registration, dependencies.registrationOrigin,
 		dependencies.registrationPin, dependencies.agentRuntime.Registry)
+	var localState *controllerlocalstore.Store
+	defer func() {
+		if controller == nil && localState != nil {
+			_ = localState.Close()
+		}
+	}()
+	if dependencies.bootstrap.config.OperatorChat.Origin != "" {
+		localState, err = controllerlocalstore.Open(ctx, "/var/lib/groundplane/controller/state.sqlite")
+		if err != nil {
+			return nil, fmt.Errorf("controller: open local state: %w", err)
+		}
+	}
 	operatorChat, operatorReference, err := operatorchatplatform.New(operatorchatplatform.Dependencies{
 		Origin: dependencies.bootstrap.config.OperatorChat.Origin, Store: dependencies.store,
-		Host: dependencies.platform.Host, Remote: remoteHostOperator,
+		History: localState,
+		Host:    dependencies.platform.Host, Remote: remoteHostOperator,
 		Key: dependencies.authority.controllerKey, Logger: dependencies.bootstrap.logger,
 		Disk:      dependencies.agentRuntime.Registry,
 		Hierarchy: dependencies.authority.hierarchyService, Environments: serviceReads.Environments,
@@ -323,8 +322,6 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		Preparations: dependencies.software.Preparations, Activation: dependencies.software.Activations,
 	})
 	if err != nil {
-		_ = serviceReads.Close()
-		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: initialize operator chat: %w", err)
 	}
 	options := handlers.Options{
@@ -440,14 +437,10 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 			err = operatorReference.AddOpenAPI(raw)
 		}
 		if err != nil {
-			_ = serviceReads.Close()
-			_, _ = hostTerminals.Close(), dependencies.platform.Close()
 			return nil, fmt.Errorf("controller: initialize operator chat API reference: %w", err)
 		}
 	}
 	if err := dependencies.platform.BindConsole(ctx, server.BindConsole); err != nil {
-		_ = serviceReads.Close()
-		_, _ = hostTerminals.Close(), dependencies.platform.Close()
 		return nil, fmt.Errorf("controller: bind verified Console release: %w", err)
 	}
 	maintenanceScheduler := scheduler.New(
@@ -473,5 +466,6 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		container:       dependencies.platform,
 		etcdContainer:   dependencies.bootstrap.etcdLifecycle,
 		store:           dependencies.store,
+		localState:      localState,
 	}, nil
 }

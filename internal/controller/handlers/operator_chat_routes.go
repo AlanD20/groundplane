@@ -110,6 +110,17 @@ type operatorChatEventsInput struct {
 	After uint64 `query:"after"`
 }
 
+type operatorChatHistoryInput struct {
+	OperatorChatHeaders
+	Limit  int `query:"limit" default:"25" minimum:"1" maximum:"100"`
+	Offset int `query:"offset" minimum:"0" maximum:"10000"`
+}
+
+type operatorChatOpenHistoryInput struct {
+	OperatorChatHeaders
+	OperatorChatSessionPath
+}
+
 type operatorChatOutput[T any] struct {
 	CacheControl string `header:"Cache-Control"`
 	Body         T
@@ -119,6 +130,7 @@ func (s *Server) registerOperatorChat(options OperatorChatOptions) {
 	routes := operatorChatRoutes{OperatorChatOptions: options, server: s}
 	base := operatorChatPath
 	session := base + "/sessions/{id}"
+	history := base + "/history"
 	huma.Register(
 		s.API,
 		routes.operation("operator-chat.status", http.MethodGet, base, "Read operator chat status", 200),
@@ -129,6 +141,10 @@ func (s *Server) registerOperatorChat(options OperatorChatOptions) {
 		routes.operation("operator-chat.create", http.MethodPost, base+"/sessions", "Start a read-only chat", 201),
 		routes.create,
 	)
+	huma.Register(s.API, routes.operation("operator-chat.history.list", http.MethodGet,
+		history, "List saved chat conversations", 200), routes.history)
+	huma.Register(s.API, routes.operation("operator-chat.history.open", http.MethodPost,
+		history+"/{id}/open", "Open a saved chat conversation", 200), routes.openHistory)
 	huma.Register(
 		s.API,
 		routes.operation("operator-chat.access", http.MethodPut, session+"/access", "Change chat access", 200),
@@ -167,9 +183,24 @@ func (s *Server) registerOperatorChat(options OperatorChatOptions) {
 	}
 	s.setRoutePolicy("PUT /api/v1"+session+"/access", routePolicy{body: jsonBody})
 	s.setRoutePolicy("POST /api/v1"+session+"/stop", routePolicy{body: bodyless})
+	s.setRoutePolicy("POST /api/v1"+history+"/{id}/open", routePolicy{body: bodyless})
 	s.setRoutePolicy("DELETE /api/v1"+session, routePolicy{body: bodyless})
 	routes.registerBrowser()
 	routes.registerSubscriptionLinks()
+}
+
+func (routes operatorChatRoutes) history(
+	ctx context.Context, input *operatorChatHistoryInput,
+) (*operatorChatOutput[[]apiTypes.OperatorChatHistoryItem], error) {
+	items, err := routes.Chat.History(ctx, input.chatCredential(), input.Offset, input.Limit)
+	return privateChatResponse(items), err
+}
+
+func (routes operatorChatRoutes) openHistory(
+	ctx context.Context, input *operatorChatOpenHistoryInput,
+) (*operatorChatOutput[apiTypes.OperatorChatSession], error) {
+	session, err := routes.Chat.OpenHistory(ctx, input.chatCredential(), input.ID)
+	return privateChatResponse(session), err
 }
 
 func (routes operatorChatRoutes) operation(id, method, path, summary string, status int) huma.Operation {

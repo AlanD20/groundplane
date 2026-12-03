@@ -18,13 +18,19 @@ import (
 
 type turn struct {
 	id           string
+	session      *session
 	credential   string
+	messageKey   string
 	revision     uint64
 	scope        grant
 	connectionID string
 	model        string
 	history      []operatorchatmodel.Message
 	page         string
+}
+
+func (work turn) matches(current *session) bool {
+	return current != nil && current == work.session && current.revision == work.revision
 }
 
 func (service *Service) Send(ctx context.Context, credential, id, key, text string) error {
@@ -58,8 +64,13 @@ func (service *Service) Send(ctx context.Context, credential, id, key, text stri
 	if len(current.messages) >= maxEvents || current.busy {
 		return errs.New(errs.KindStateConflict, "chat is busy or its message limit was reached")
 	}
+	now := service.now()
+	inserted, err := service.saveMessage(ctx, current, key, "user", text, now)
+	if err != nil || !inserted {
+		return err
+	}
 	for id, pending := range current.approvals {
-		if !service.now().Before(pending.expiresAt) {
+		if !now.Before(pending.expiresAt) {
 			delete(current.approvals, id)
 		}
 	}
@@ -68,12 +79,13 @@ func (service *Service) Send(ctx context.Context, credential, id, key, text stri
 	turnCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), turnLifetime)
 	current.cancel, current.busy = cancel, true
 	current.revision++
-	current.lastActivity = service.now()
+	current.lastActivity = now
 	current.messages[key] = fingerprint
 	current.append(api.OperatorChatEvent{Kind: "user", Text: text})
 	history := append(slices.Clone(current.history), operatorchatmodel.Message{Role: "user", Text: text})
 	work := turn{
-		id: id, credential: credential, revision: current.revision, scope: current.grant,
+		id: id, session: current, credential: credential, messageKey: key,
+		revision: current.revision, scope: current.grant,
 		connectionID: current.connectionID, model: current.model, history: history, page: current.page,
 	}
 	go service.runTurn(turnCtx, cancel, actor.OperatorID, work)
@@ -86,7 +98,7 @@ func (service *Service) runTurn(ctx context.Context, cancel context.CancelFunc, 
 	service.mu.Lock()
 	defer service.mu.Unlock()
 	current := service.sessions[work.id]
-	if current == nil || current.revision != work.revision {
+	if !work.matches(current) {
 		return
 	}
 	current.cancel, current.busy = nil, false
@@ -94,6 +106,12 @@ func (service *Service) runTurn(ctx context.Context, cancel context.CancelFunc, 
 	if err != nil {
 		current.append(api.OperatorChatEvent{Kind: "error", Text: safeFailure(err)})
 		return
+	}
+	if text := history[len(history)-1].Text; text != "" {
+		if _, err := service.saveMessage(ctx, current, work.messageKey, "assistant", text, current.lastActivity); err != nil {
+			current.append(api.OperatorChatEvent{Kind: "error", Text: "Could not save this response to chat history."})
+			return
+		}
 	}
 	current.history = history
 	current.append(api.OperatorChatEvent{Kind: "done"})
@@ -254,7 +272,7 @@ func (service *Service) liveAuthority(ctx context.Context, work turn, writes boo
 	if err != nil {
 		return Authority{}, err
 	}
-	if current.revision != work.revision {
+	if !work.matches(current) {
 		return Authority{}, context.Canceled
 	}
 	if err := current.grant.authorize(actor, writes, hostID); err != nil {
@@ -270,7 +288,7 @@ func (service *Service) emit(work turn, event api.OperatorChatEvent) error {
 	service.mu.Lock()
 	defer service.mu.Unlock()
 	current := service.sessions[work.id]
-	if current == nil || current.revision != work.revision {
+	if !work.matches(current) {
 		return context.Canceled
 	}
 	service.record(current, event)

@@ -16,7 +16,7 @@ func (service *Service) propose(
 	service.mu.Lock()
 	defer service.mu.Unlock()
 	current := service.sessions[work.id]
-	if current == nil || current.revision != work.revision {
+	if !work.matches(current) {
 		return "", context.Canceled
 	}
 	if len(current.approvals) >= maxPendingActions || len(current.decisions) >= maxEvents {
@@ -81,7 +81,7 @@ func (service *Service) Decide(
 	}
 	actionCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), turnLifetime)
 	current.revision++
-	work := turn{id: id, credential: credential, revision: current.revision, scope: current.grant}
+	work := turn{id: id, session: current, credential: credential, revision: current.revision, scope: current.grant}
 	current.cancel, current.busy = cancel, true
 	current.lastActivity = service.now()
 	delete(current.approvals, approvalID)
@@ -103,7 +103,7 @@ func (service *Service) runApproved(
 	service.mu.Lock()
 	defer service.mu.Unlock()
 	current := service.sessions[work.id]
-	if current == nil || current.revision != work.revision {
+	if !work.matches(current) {
 		status := "completed"
 		if err != nil {
 			status = "failed"

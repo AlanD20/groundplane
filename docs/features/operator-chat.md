@@ -24,7 +24,7 @@ operator_chat:
 After the Controller loads the configuration, open **AI Chat**. Access is
 based on the same trusted private network as the Console and Host terminal.
 The browser opens its AI Chat session automatically. Use the same browser
-profile to reopen your model connections. Browser cookies distinguish chat
+profile to reopen your model connections and saved chats. Browser cookies distinguish chat
 activity and ownership within this private boundary. The cookie expires after
 90 days. If you clear it, switch profiles, or let it expire, reconnect your
 model in the new browser session.
@@ -62,13 +62,24 @@ same sign-in with a one-time handoff code.
   **Agents** lets you select individual enrolled hosts or all eligible
   Agents. Groundplane checks the selected identities on tool calls.
 - When access changes, Groundplane builds a fresh model context.
-  An earlier transcript remains visible to the operator until the chat
-  expires. It does not get replayed into the narrowed model context.
+  The earlier transcript stays visible. The narrowed model context starts fresh.
 - Accepted Groundplane work appears as a normal Task. **Stop** cancels
   model work and invalidates pending proposals. Running native Tasks keep
   their own lifecycle.
-- Use **Delete conversation** to remove the transcript and revoke pending
-  proposals. Groundplane retains action audit records and accepted Tasks.
+
+## Find a saved chat
+
+Open **Chat history** from the AI Chat header. Chats are sorted by most
+recent activity. Select a chat to read its transcript. If its live session has
+expired or the Controller has restarted, it opens read-only with no hosts
+selected and a fresh model context. You can continue on the original model
+when its connection is still available.
+
+The Controller saves prompts and completed replies locally. History shows
+the latest 512 saved messages per chat. Live tool events and approval controls
+are available while the live session is active. Use **Delete** in history to
+remove a saved chat and revoke pending proposals. Accepted Tasks and action
+audit records retain their own lifecycle.
 
 The CLI can use a short-lived browser credential from **Model connections →
 CLI access**. Store it in an owner-only file and pass `--session-file`
@@ -77,6 +88,8 @@ the installed command inventory.
 
 Use `groundplane operator-chat models <connection-id>` to list model slugs.
 Choose a slug with `groundplane operator-chat start <connection-id> --model <slug>`.
+Use `groundplane operator-chat history` to list saved chats and
+`groundplane operator-chat open <chat-id>` to reopen one.
 
 See [Product scope](../mvp.md#supported-deployment-and-trust-boundary) for
 the trust boundary and [QA matrix](../qa-matrix.md#ai-operator-chat) for

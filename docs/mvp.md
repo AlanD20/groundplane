@@ -33,8 +33,9 @@ not authenticate operators. See [Host terminal](features/platform.md#host-termin
 for session lifetime and cleanup behavior.
 
 The opt-in AI Operator Chat follows the trusted private HTTPS Console boundary.
-It opens directly and keeps model connections and conversations in the browser's
-own AI Chat session. Provider authorization grants model inference. Chat starts
+It opens directly and scopes model connections and saved conversations to the
+browser's own AI Chat identity. Saved transcripts survive Controller restart.
+Provider authorization grants model inference. Chat starts
 read-only and uses typed tools for inspections. Every proposed mutation or Linux
 command requires separate operator approval of the exact target and inputs. See
 [AI Operator Chat](features/operator-chat.md).

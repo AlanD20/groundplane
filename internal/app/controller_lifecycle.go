@@ -49,6 +49,9 @@ func (c *Controller) serveHTTP(ctx context.Context) error {
 }
 
 func (c *Controller) closeAfterRun(failures ...error) error {
+	if c.localState != nil {
+		failures = append(failures, wrapControllerRunError("close local Controller state", c.localState.Close()))
+	}
 	joined := errors.Join(append(failures,
 		wrapControllerRunError("close platform runtime", c.container.Close()),
 		wrapControllerRunError("close etcd", c.store.Close()),

@@ -39,6 +39,14 @@ export type ChatSession = ChatAccess & {
   connection_id: string;
   model: string;
 };
+export type ChatHistoryItem = {
+  id: string;
+  connection_id: string;
+  model: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+};
 const eventKinds = [
   "user",
   "text",
@@ -104,6 +112,28 @@ export function startSession(
     body: { ...initialAccess, connection_id: connectionId, page, model },
     idempotencyKey,
   });
+}
+
+export function readChatHistory(
+  limit: number,
+  offset: number,
+  signal: AbortSignal,
+) {
+  const query = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  return controllerRequest<ChatHistoryItem[]>(`${root}/history?${query}`, 200, {
+    signal,
+  });
+}
+
+export function reopenChat(id: string) {
+  return controllerRequest<ChatSession>(
+    `${root}/history/${encodeURIComponent(id)}/open`,
+    200,
+    { method: "POST" },
+  );
 }
 
 export function readConnectionModels(id: string, signal: AbortSignal) {

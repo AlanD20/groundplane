@@ -5,6 +5,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/AlanD20/groundplane/internal/cli/apiclient"
 	"github.com/AlanD20/groundplane/pkg/api"
@@ -31,6 +32,24 @@ func addOperatorChatSessionCommands(root *cobra.Command) {
 	var access api.OperatorChatAccess
 	var after uint64
 	var selectedModel string
+	var historyLimit, historyOffset int
+	history := command("history", "List saved chats", 0,
+		func(cmd *cobra.Command, client apiclient.OperatorChatClient, _ []string) error {
+			entries, err := client.History(cmd.Context(), historyLimit, historyOffset)
+			if err != nil {
+				return err
+			}
+			rows := make([][]string, 0, len(entries))
+			for _, entry := range entries {
+				rows = append(
+					rows,
+					[]string{entry.ID, entry.Title, entry.Model, entry.UpdatedAt.UTC().Format(time.RFC3339)},
+				)
+			}
+			return fromContext(cmd).Out.Render([]string{"CHAT ID", "TITLE", "MODEL", "UPDATED"}, rows, entries)
+		})
+	history.Flags().IntVar(&historyLimit, "limit", 25, "Maximum saved chats to return (1–100)")
+	history.Flags().IntVar(&historyOffset, "offset", 0, "Number of saved chats to skip")
 	start := command("start <connection-id>", "Start a read-only chat", 1,
 		func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
 			session, err := client.Start(cmd.Context(), api.OperatorChatCreateSession{
@@ -107,7 +126,15 @@ func addOperatorChatSessionCommands(root *cobra.Command) {
 	connect.Flags().StringVar(&provider, "provider", "", "openai or anthropic")
 	connect.Flags().StringVar(&model, "model", "", "Provider model identifier")
 	root.AddCommand(
-		start, models, update, events, decide, connect,
+		start, models, update, events, decide, connect, history,
+		command("open <chat-id>", "Reopen a saved chat", 1,
+			func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
+				session, err := client.OpenHistory(cmd.Context(), args[0])
+				if err != nil {
+					return err
+				}
+				return renderChatSession(cmd, session)
+			}),
 		command("status", "Show chat access, host inventory, and model connections", 0, renderChatStatus),
 		command("send <chat-id> <message>", "Send a message to the chat", 2,
 			func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
@@ -117,7 +144,7 @@ func addOperatorChatSessionCommands(root *cobra.Command) {
 			func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
 				return client.Stop(cmd.Context(), args[0])
 			}),
-		command("delete <chat-id>", "Delete a chat transcript and invalidate pending proposals", 1,
+		command("delete <chat-id>", "Delete a saved chat and invalidate pending proposals", 1,
 			func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
 				return client.Delete(cmd.Context(), args[0])
 			}),
@@ -178,6 +205,13 @@ func renderChatStatus(cmd *cobra.Command, client apiclient.OperatorChatClient, _
 
 func renderChatSession(cmd *cobra.Command, session api.OperatorChatSession) error {
 	return fromContext(cmd).Out.RenderOne(
-		[]string{"CHAT ID", "MODEL", "MODE", "HOST ACCESS"}, []string{session.ID, session.Model, session.Mode, session.Hosts}, session,
+		[]string{
+			"CHAT ID",
+			"MODEL",
+			"MODE",
+			"HOST ACCESS",
+		},
+		[]string{session.ID, session.Model, session.Mode, session.Hosts},
+		session,
 	)
 }

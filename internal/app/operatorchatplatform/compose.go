@@ -9,6 +9,7 @@ import (
 
 	"github.com/AlanD20/groundplane/docs"
 	"github.com/AlanD20/groundplane/internal/cli"
+	"github.com/AlanD20/groundplane/internal/common/operatorchathistory"
 	"github.com/AlanD20/groundplane/internal/common/runner"
 	"github.com/AlanD20/groundplane/internal/common/version"
 	"github.com/AlanD20/groundplane/internal/controller/blueprint"
@@ -39,6 +40,7 @@ import (
 type Dependencies struct {
 	Origin       string
 	Store        keyvalue.Store
+	History      operatorchathistory.Store
 	Host         handlers.HostReader
 	Remote       handlers.RemoteHostOperator
 	Disk         RemoteDisk
@@ -66,6 +68,12 @@ func New(dependencies Dependencies) (handlers.OperatorChatOptions, *operatorchat
 	origin := dependencies.Origin
 	if origin == "" {
 		return handlers.OperatorChatOptions{}, nil, nil
+	}
+	if dependencies.History == nil {
+		return handlers.OperatorChatOptions{}, nil, errs.New(
+			errs.KindInternal,
+			"AI Chat requires a local history store",
+		)
 	}
 	store := operatorchatstore.New(dependencies.Store)
 	diagnostics := chatHostDiagnostics{
@@ -120,6 +128,7 @@ func New(dependencies Dependencies) (handlers.OperatorChatOptions, *operatorchat
 	}
 	tools = append(tools, operatorchatmaintenance.SoftwareTools(dependencies.Preparations, dependencies.Activation)...)
 	chat := operatorchat.New(auth, connections, model, reference, tools)
+	chat.AttachHistory(dependencies.History)
 	chat.SetAuditLogger(dependencies.Logger)
 	return handlers.OperatorChatOptions{
 		Auth: auth, Chat: chat, Connections: connections,
