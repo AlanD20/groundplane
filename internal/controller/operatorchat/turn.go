@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -104,7 +105,11 @@ func (service *Service) runTurn(ctx context.Context, cancel context.CancelFunc, 
 	current.cancel, current.busy = nil, false
 	current.lastActivity = service.now()
 	if err != nil {
-		current.append(api.OperatorChatEvent{Kind: "error", Text: safeFailure(err)})
+		message := turnFailure(err)
+		if service.audit != nil {
+			service.audit.Warn("AI chat turn failed", "conversation", current.id, "reason", message)
+		}
+		current.append(api.OperatorChatEvent{Kind: "error", Text: message})
 		return
 	}
 	if text := history[len(history)-1].Text; text != "" {
@@ -327,6 +332,34 @@ func (service *Service) availableTools(scope grant) []operatorchatmodel.Tool {
 func visibleTool(tool Tool, scope grant) bool {
 	return (scope.tenants == nil || tool.TenantSafe) &&
 		(!tool.Writes || scope.request.Mode == ReadWrite) && (!tool.Host || len(scope.hosts) > 0)
+}
+
+func turnFailure(err error) string {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "The AI response timed out."
+	}
+	var problem *errs.Error
+	if errors.As(err, &problem) {
+		switch detail := problem.ToProblem().Detail; detail {
+		case "Could not connect to the AI provider",
+			"AI provider is temporarily unavailable",
+			"AI provider usage or rate limit was reached",
+			"AI provider billing or plan access is required",
+			"AI provider rejected the credentials or access to this model",
+			"AI provider rejected the selected model or request",
+			"AI provider could not use the selected model",
+			"AI provider could not complete the response",
+			"AI provider reached the response length limit",
+			"AI provider stopped before completing the response",
+			"AI provider returned an unexpected response format",
+			"AI provider returned an invalid response stream",
+			"AI provider disconnected before completing the response",
+			"This conversation exceeds the selected model's context limit",
+			"ChatGPT authorization expired or was revoked. Sign in again.":
+			return detail
+		}
+	}
+	return safeFailure(err)
 }
 
 func safeFailure(err error) string {

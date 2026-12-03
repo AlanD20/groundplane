@@ -102,8 +102,15 @@ func streamOpenAI(body io.Reader, emit func(string) error) (model.Result, error)
 		var event struct {
 			Type     string `json:"type"`
 			Delta    string `json:"delta"`
+			Code     string `json:"code"`
 			Response struct {
 				Output []json.RawMessage `json:"output"`
+				Error  struct {
+					Code string `json:"code"`
+				} `json:"error"`
+				Incomplete struct {
+					Reason string `json:"reason"`
+				} `json:"incomplete_details"`
 			} `json:"response"`
 		}
 		if err := json.Unmarshal(data, &event); err != nil {
@@ -112,9 +119,14 @@ func streamOpenAI(body io.Reader, emit func(string) error) (model.Result, error)
 		switch event.Type {
 		case "response.output_text.delta", "response.refusal.delta":
 			return false, result.appendText(event.Delta, emit)
-		case "error", "response.failed":
-			return false, errs.New(errs.KindRequestUnavailable, "AI provider could not complete the response")
+		case "error":
+			return false, openAIStreamFailure(event.Code)
+		case "response.failed":
+			return false, openAIStreamFailure(event.Response.Error.Code)
 		case "response.incomplete":
+			if event.Response.Incomplete.Reason == "max_output_tokens" {
+				return false, errs.New(errs.KindRequestUnavailable, "AI provider reached the response length limit")
+			}
 			return false, errs.New(errs.KindRequestUnavailable, "AI provider stopped before completing the response")
 		case "response.completed":
 			if event.Response.Output == nil {
@@ -149,4 +161,19 @@ func streamOpenAI(body io.Reader, emit func(string) error) (model.Result, error)
 	}
 	result.value.Text = result.text.String()
 	return result.value, nil
+}
+
+func openAIStreamFailure(code string) error {
+	switch code {
+	case "rate_limit_exceeded", "insufficient_quota":
+		return errs.New(errs.KindRequestUnavailable, "AI provider usage or rate limit was reached")
+	case "context_length_exceeded":
+		return errs.New(errs.KindRequestTooLarge, "This conversation exceeds the selected model's context limit")
+	case "invalid_prompt", "invalid_request_error":
+		return errs.New(errs.KindValidationFailed, "AI provider rejected the selected model or request")
+	case "model_not_found", "unsupported_model":
+		return errs.New(errs.KindValidationFailed, "AI provider could not use the selected model")
+	default:
+		return errs.New(errs.KindRequestUnavailable, "AI provider could not complete the response")
+	}
 }

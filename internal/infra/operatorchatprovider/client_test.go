@@ -78,7 +78,8 @@ func TestChatGPTPlanStreamAndStatelessToolContinuation(t *testing.T) {
 			t.Error("plan request used unsupported HTTP behavior")
 		}
 		tools := payload.Input[0]
-		if tools.Type != "additional_tools" || tools.Role != "developer" || len(tools.Tools) != 1 || tools.Tools[0].Name != "get_status" {
+		if tools.Type != "additional_tools" || tools.Role != "developer" || len(tools.Tools) != 1 ||
+			tools.Tools[0].Name != "get_status" {
 			t.Error("plan request must declare its available tool with the developer role")
 			response.WriteHeader(http.StatusBadRequest)
 			return
@@ -188,5 +189,34 @@ func TestProviderErrorRedactionAndStreamCancellation(t *testing.T) {
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("stream did not return context cancellation: %v", err)
+	}
+}
+
+func TestOpenAIStreamReportsLimitsWithoutReturningProviderText(t *testing.T) {
+	input := model.Request{Provider: model.ChatGPT, Secret: "private-credential", Model: "test-model"}
+	cases := []struct{ event, message string }{
+		{
+			`{"type":"error","code":"rate_limit_exceeded","message":"private-credential"}`,
+			"AI provider usage or rate limit was reached",
+		},
+		{
+			`{"type":"response.failed","response":{"error":{"code":"unsupported_model","message":"private-credential"}}}`,
+			"AI provider could not use the selected model",
+		},
+		{
+			`{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}`,
+			"AI provider reached the response length limit",
+		},
+	}
+	for _, sample := range cases {
+		t.Run(sample.message, func(t *testing.T) {
+			client := testClient(func(response http.ResponseWriter, _ *http.Request) {
+				writeTestSSE(response, "data: "+sample.event+"\n\n")
+			})
+			if _, err := client.Stream(t.Context(), input, nil); err == nil ||
+				!strings.Contains(err.Error(), sample.message) || strings.Contains(err.Error(), input.Secret) {
+				t.Fatalf("unexpected stream error: %v", err)
+			}
+		})
 	}
 }
