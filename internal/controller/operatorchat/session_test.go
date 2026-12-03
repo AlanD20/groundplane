@@ -360,3 +360,54 @@ func TestScopeChangeDiscardsLateContext(t *testing.T) {
 		}
 	}
 }
+
+func TestReadOnlyTurnRejectsProviderWriteAndUnselectedHost(t *testing.T) {
+	requests := make(chan operatorchatmodel.Request, 2)
+	model := func(_ context.Context, request operatorchatmodel.Request, _ func(string) error) (operatorchatmodel.Result, error) {
+		requests <- request
+		if request.Messages[len(request.Messages)-1].Role == "tool" {
+			return operatorchatmodel.Result{Text: "Both calls were denied."}, nil
+		}
+		return operatorchatmodel.Result{ToolCalls: []operatorchatmodel.ToolCall{
+			{ID: "write", Name: "change_service", Arguments: json.RawMessage(`{}`)},
+			{ID: "read", Name: "inspect_host", Arguments: json.RawMessage(`{"host":"beta"}`)},
+		}}, nil
+	}
+	var executed atomic.Int32
+	execute := func(context.Context, Authority, Action, string) (Outcome, error) {
+		executed.Add(1)
+		return Outcome{Text: "restricted output"}, nil
+	}
+	chat, _, id := testSession(t, model, []Tool{
+		{
+			Tool: operatorchatmodel.Tool{Name: "change_service"}, Writes: true,
+			Plan: func(context.Context, Authority, json.RawMessage) (Action, error) {
+				t.Error("a read-only turn reached write planning")
+				return Action{}, nil
+			},
+			Execute: execute,
+		},
+		{
+			Tool: operatorchatmodel.Tool{Name: "inspect_host"}, Host: true,
+			Plan: func(context.Context, Authority, json.RawMessage) (Action, error) {
+				return Action{HostID: "beta", Target: "Beta"}, nil
+			},
+			Execute: execute,
+		},
+	})
+	if err := chat.Send(t.Context(), "session", id, "unauthorized-calls", "Inspect the selected Agent"); err != nil {
+		t.Fatal(err)
+	}
+	untilEvent(t, chat, id, 0, func(event api.OperatorChatEvent) bool { return event.Kind == "done" })
+	first, next := <-requests, <-requests
+	if len(first.Tools) != 1 || first.Tools[0].Name != "inspect_host" || strings.Contains(first.Instructions, "beta") {
+		t.Fatal("an ungranted tool or host reached the provider")
+	}
+	results := next.Messages[len(next.Messages)-1].ToolResults
+	if executed.Load() != 0 || !reflect.DeepEqual(results, []operatorchatmodel.ToolResult{
+		{CallID: "write", Output: "this tool is unavailable in the current access mode"},
+		{CallID: "read", Output: "the target is outside the current access grant"},
+	}) {
+		t.Fatalf("expected both calls to be denied without execution, got %+v", results)
+	}
+}
