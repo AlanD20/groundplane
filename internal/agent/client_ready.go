@@ -25,6 +25,7 @@ func (c *Client) sendReady(stream agentStream) error {
 		variant = "v8"
 	}
 	var origin *agentpb.PrivateOriginPeer
+	_, operatorRootDiskReady := stream.(interface{ operatorRootDiskReady() })
 	if c.remoteHostID != "" && c.privateOrigin != nil && time.Now().Before(c.privateOriginExpiry) {
 		origin = proto.CloneOf(c.privateOriginPeer)
 	}
@@ -34,12 +35,13 @@ func (c *Client) sendReady(stream agentStream) error {
 			Source:          provenance,
 			StagingReady:    &stagingReady,
 			OperatingSystem: runtime.GOOS, Architecture: runtime.GOARCH,
-			ArchitectureVariant: variant,
-			PublicIngressReady:  c.publicIngress != nil,
-			RemoteImageReady:    c.remoteImage != nil,
-			RemoteGitImageReady: sessionManagedGitReady(stream),
-			PrivateOriginReady:  origin != nil,
-			PrivateOriginPeer:   origin,
+			ArchitectureVariant:   variant,
+			PublicIngressReady:    c.publicIngress != nil,
+			RemoteImageReady:      c.remoteImage != nil,
+			RemoteGitImageReady:   sessionManagedGitReady(stream),
+			PrivateOriginReady:    origin != nil,
+			PrivateOriginPeer:     origin,
+			OperatorRootDiskReady: operatorRootDiskReady,
 		},
 	}})
 }

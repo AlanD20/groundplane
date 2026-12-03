@@ -25,5 +25,14 @@ func (service *Service) DeployServiceForRunnerGuarded(ctx context.Context, servi
 	if err := provenance.ValidateDeploy(serviceID, request.Image); err != nil {
 		return idempotencyrecord.IdempotencyResponse{}, err
 	}
-	return service.deployService(ctx, serviceID, request, idempotencyKey, guards, provenance.PublicationForTask, nil)
+	return service.deployService(
+		ctx,
+		serviceID,
+		request,
+		idempotencyKey,
+		guards,
+		provenance.PublicationForTask,
+		nil,
+		nil,
+	)
 }

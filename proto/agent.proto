@@ -1305,6 +1305,7 @@ message AgentMessage {
     RemoteImageResultRequest remote_image_result_request = 117;
     PrivateOriginResultRequest private_origin_result_request = 118;
     PublicIngressFailureDiagnostic public_ingress_failure_diagnostic = 119;
+    OperatorRootDiskResult operator_root_disk_result = 120;
   }
 }
 
@@ -1333,6 +1334,7 @@ message Ready {
   bool private_origin_ready = 10; // Host has a provisioned destination private origin executor
   PrivateOriginPeer private_origin_peer = 11;
   bool remote_git_image_ready = 12;
+  bool operator_root_disk_ready = 13;
 }
 
 message BuildProvenance {
@@ -1879,7 +1881,24 @@ message ControllerMessage {
     RemoteImageResultAck remote_image_result_ack = 142;
     PrivateOriginAssignment private_origin_assignment = 143;
     PrivateOriginResultAck private_origin_result_ack = 144;
+    OperatorRootDiskRequest operator_root_disk_request = 145;
   }
+}
+
+// A transient filesystem capacity query for the enrolled host's root only.
+message OperatorRootDiskRequest {
+  string request_id = 1;
+  string host_id = 2;
+  string agent_id = 3;
+  uint64 enrollment_generation = 4;
+}
+
+message OperatorRootDiskResult {
+  string request_id = 1;
+  bool available = 2;
+  uint64 size_bytes = 3;
+  uint64 used_bytes = 4;
+  uint64 free_bytes = 5;
 }
 
 message CheckExecutionQuiescence {

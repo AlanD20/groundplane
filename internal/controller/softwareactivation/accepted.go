@@ -10,6 +10,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/acceptedaction"
 	"github.com/AlanD20/groundplane/internal/controller/taskdependencies"
+	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	activationrecord "github.com/AlanD20/groundplane/internal/infra/etcd/softwareactivation"
 	preparationrecord "github.com/AlanD20/groundplane/internal/infra/etcd/softwarepreparation"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
@@ -19,6 +20,7 @@ import (
 
 type activationRequest struct {
 	PreparationTaskID string `json:"preparation_task_id"`
+	Approved          string `json:"approved,omitempty"`
 }
 
 func (service *Service) AcceptedPreparations() []taskdependencies.Registration {
@@ -29,52 +31,24 @@ func (service *Service) AcceptedPreparations() []taskdependencies.Registration {
 func (service *Service) prepareAccepted(ctx context.Context, accepted workqueue.TaskSnapshot, _ int64,
 	at time.Time, request activationRequest,
 ) (taskdependencies.Prepared, error) {
-	prepared, err := service.preparations.Get(ctx, request.PreparationTaskID)
+	prepared, input, err := service.captureActivation(ctx, request.PreparationTaskID)
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
-	if prepared.Record.Progress.Phase != preparation.PhaseVerified {
-		return taskdependencies.Prepared{}, errs.New(errs.KindStateConflict, "software preparation is not verified")
-	}
-	if err := service.validateConsoleCompatibility(prepared.Record); err != nil {
-		return taskdependencies.Prepared{}, err
-	}
-	var agent *upgrade.AgentPredecessor
-	if prepared.Record.Source.Selection.IncludesController() || prepared.Record.Source.Selection.IncludesAgent() {
-		agent, err = service.freezeAgent(ctx, prepared.Record.Source.Selection)
+	if request.Approved != "" {
+		review, err := service.reviewCaptured(prepared, input)
 		if err != nil {
 			return taskdependencies.Prepared{}, err
 		}
-	}
-	stagingImage := ""
-	if prepared.Record.Source.Selection.IncludesController() {
-		if prepared.Record.Source.Selection.IncludesAgent() {
-			stagingImage = prepared.Record.Progress.Result.Agent.Artifact.Reference
-		} else if agent != nil {
-			stagingImage = agent.Image
-		} else {
-			stagingImage, err = service.controllerSource.DesiredAgentImage(ctx)
-			if err != nil {
-				return taskdependencies.Prepared{}, err
-			}
-			if !imageref.IsDigestPinned(stagingImage) {
-				return taskdependencies.Prepared{}, errs.New(errs.KindStateConflict, "Controller activation has no valid default Agent image")
-			}
+		if review.Revision != request.Approved {
+			return taskdependencies.Prepared{}, errs.New(
+				errs.KindStateConflict,
+				"reviewed software preparation or predecessor changed",
+			)
 		}
 	}
 	task := workexecution.CloneTask(accepted.Task)
-	input := activationrecord.Input{
-		OperationID:       ids.DeriveAt(ids.KindOperation, task.CreatedAt, task.ID, "software-activation"),
-		Preparation:       prepared.Record,
-		Agent:             agent,
-		StagingAgentImage: stagingImage,
-	}
-	if prepared.Record.Source.Selection.IncludesController() {
-		input.PreviousController, err = service.controllerSource.ActivationPredecessor(ctx)
-		if err != nil {
-			return taskdependencies.Prepared{}, err
-		}
-	}
+	input.OperationID = ids.DeriveAt(ids.KindOperation, task.CreatedAt, task.ID, "software-activation")
 	_, inputHash, err := activationrecord.EncodeInput(input)
 	if err != nil {
 		return taskdependencies.Prepared{}, err
@@ -110,6 +84,58 @@ func (service *Service) prepareAccepted(ctx context.Context, accepted workqueue.
 		return taskdependencies.Prepared{}, err
 	}
 	return taskdependencies.Prepared{Task: task, Graph: graph, Authority: authority}, nil
+}
+
+func (service *Service) captureActivation(
+	ctx context.Context,
+	preparationTaskID string,
+) (etcdstore.Versioned[preparationrecord.Record], activationrecord.Input, error) {
+	var input activationrecord.Input
+	prepared, err := service.preparations.Get(ctx, preparationTaskID)
+	if err != nil {
+		return prepared, input, err
+	}
+	if prepared.Record.Progress.Phase != preparation.PhaseVerified {
+		return prepared, input, errs.New(errs.KindStateConflict, "software preparation is not verified")
+	}
+	if err := service.validateConsoleCompatibility(prepared.Record); err != nil {
+		return prepared, input, err
+	}
+	var agent *upgrade.AgentPredecessor
+	if prepared.Record.Source.Selection.IncludesController() || prepared.Record.Source.Selection.IncludesAgent() {
+		agent, err = service.freezeAgent(ctx, prepared.Record.Source.Selection)
+		if err != nil {
+			return prepared, input, err
+		}
+	}
+	stagingImage := ""
+	if prepared.Record.Source.Selection.IncludesController() {
+		if prepared.Record.Source.Selection.IncludesAgent() {
+			stagingImage = prepared.Record.Progress.Result.Agent.Artifact.Reference
+		} else if agent != nil {
+			stagingImage = agent.Image
+		} else {
+			stagingImage, err = service.controllerSource.DesiredAgentImage(ctx)
+			if err != nil {
+				return prepared, input, err
+			}
+			if !imageref.IsDigestPinned(stagingImage) {
+				return prepared, input, errs.New(errs.KindStateConflict, "Controller activation has no valid default Agent image")
+			}
+		}
+	}
+	input = activationrecord.Input{
+		Preparation:       prepared.Record,
+		Agent:             agent,
+		StagingAgentImage: stagingImage,
+	}
+	if prepared.Record.Source.Selection.IncludesController() {
+		input.PreviousController, err = service.controllerSource.ActivationPredecessor(ctx)
+		if err != nil {
+			return prepared, input, err
+		}
+	}
+	return prepared, input, nil
 }
 
 func (service *Service) validateConsoleCompatibility(prepared preparationrecord.Record) error {

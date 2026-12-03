@@ -29,6 +29,7 @@ const (
 	connectPayloadFailed
 	connectTerminalCommand
 	connectExecutionQuiescenceCommand
+	connectOperatorDiskCommand
 )
 
 type connectEvent struct {
@@ -42,6 +43,7 @@ type connectEvent struct {
 	log           logCommand
 	terminal      terminalCommand
 	quiescence    *executionQuiescenceCommand
+	operatorDisk  *operatorDiskCommand
 	received      agentReceiveResult
 	frame         *assignmentPayloadFrame
 	err           error
@@ -108,6 +110,8 @@ func nextConnectEvent(
 		return connectEvent{kind: connectTerminalCommand, terminal: command}
 	case command := <-session.state.quiescenceCommands:
 		return connectEvent{kind: connectExecutionQuiescenceCommand, quiescence: command}
+	case command := <-session.state.operatorDiskCommands:
+		return connectEvent{kind: connectOperatorDiskCommand, operatorDisk: command}
 	case <-session.taskDispatchWake():
 		return connectEvent{kind: connectDispatchWake}
 	case result := <-received:
@@ -147,6 +151,8 @@ func nextConnectEvent(
 		return connectEvent{kind: connectTerminalCommand, terminal: command}
 	case command := <-session.state.quiescenceCommands:
 		return connectEvent{kind: connectExecutionQuiescenceCommand, quiescence: command}
+	case command := <-session.state.operatorDiskCommands:
+		return connectEvent{kind: connectOperatorDiskCommand, operatorDisk: command}
 	case <-session.taskDispatchWake():
 		return connectEvent{kind: connectDispatchWake}
 	case result := <-received:

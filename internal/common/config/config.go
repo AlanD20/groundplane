@@ -72,6 +72,9 @@ type ControllerConfig struct {
 	HostTerminal struct {
 		InputInactivity string `yaml:"input_inactivity"`
 	} `yaml:"host_terminal"`
+	OperatorChat struct {
+		Origin string `yaml:"origin"`
+	} `yaml:"operator_chat"`
 	Maintenance MaintenanceConfig          `yaml:"maintenance"`
 	RemoteAgent *RemoteControllerTLSConfig `yaml:"-"`
 	Storage     struct {

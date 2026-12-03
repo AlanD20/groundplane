@@ -177,15 +177,22 @@ func (ledger *ReleaseLedger) ResolveReleaseHost(
 	ctx context.Context,
 	revision int64,
 ) (workexecution.Placement, error) {
-	if ledger == nil || ledger.store == nil || revision <= 0 {
-		return workexecution.Placement{}, errs.New(
-			errs.KindValidationFailed,
-			"Release host selection requires a fixed planning snapshot",
-		)
-	}
-	host, err := hostbindings.ReadLocal(ctx, ledger.store, revision)
+	host, err := ledger.ReadReleaseHostBinding(ctx, revision)
 	if err != nil {
 		return workexecution.Placement{}, err
 	}
 	return workexecution.Placement{Executor: workexecution.Agent, HostID: host.Binding.HostID}, nil
+}
+
+func (ledger *ReleaseLedger) ReadReleaseHostBinding(
+	ctx context.Context,
+	revision int64,
+) (hostbindings.Snapshot, error) {
+	if ledger == nil || ledger.store == nil || revision <= 0 {
+		return hostbindings.Snapshot{}, errs.New(
+			errs.KindValidationFailed,
+			"Release host selection requires a fixed planning snapshot",
+		)
+	}
+	return hostbindings.ReadLocal(ctx, ledger.store, revision)
 }

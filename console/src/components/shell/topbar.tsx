@@ -8,6 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { HostTerminalAction } from "@/features/host-terminal/terminal-action";
+import { OperatorChatAction } from "@/features/operator-chat/operator-chat-action";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Check, ChevronDown, ChevronRight, Server } from "lucide-react";
@@ -241,6 +242,12 @@ export function Topbar({ pathname }: { pathname: string }) {
   )
     baseCrumbs.push({ label: "PR previews" });
   const crumbs = attachOptions(pathname, baseCrumbs, store);
+  const chatContext = new URLSearchParams();
+  for (const key of ["view", "panel", "service", "task"]) {
+    const value = search.get(key);
+    if (value) chatContext.set(key, value);
+  }
+  const chatPage = chatContext.size ? `${pathname}?${chatContext}` : pathname;
 
   return (
     <header className="relative z-20 flex min-h-14 items-center justify-between gap-3 py-3">
@@ -309,6 +316,7 @@ export function Topbar({ pathname }: { pathname: string }) {
 
       <div className="flex shrink-0 items-center gap-2">
         <HostTerminalAction />
+        <OperatorChatAction page={chatPage} />
         {host ? (
           <Link
             to="/platform/host"

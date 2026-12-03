@@ -13,6 +13,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/app"
 	"github.com/AlanD20/groundplane/internal/app/hostcommands"
+	"github.com/AlanD20/groundplane/internal/app/operatorchatplatform"
 	"github.com/AlanD20/groundplane/internal/cli"
 )
 
@@ -26,9 +27,12 @@ func main() {
 		return
 	}
 
+	chatAdmin := operatorchatplatform.Admin{ConfigPath: app.ControllerConfigPath()}
 	os.Exit(cli.Execute(ctx, cli.Dependencies{
-		RunController:         app.RunController,
-		InspectControllerKey:  app.InspectControllerKey,
-		InspectControllerEtcd: app.InspectControllerEtcd,
+		RunController:              app.RunController,
+		InspectControllerKey:       app.InspectControllerKey,
+		InspectControllerEtcd:      app.InspectControllerEtcd,
+		IssueOperatorChatInvite:    chatAdmin.IssueInvite,
+		RevokeOperatorChatOperator: chatAdmin.RevokeOperator,
 	}))
 }

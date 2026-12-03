@@ -56,7 +56,7 @@ func (service *Service) deployGitGuarded(ctx context.Context, serviceID string,
 			errs.KindValidationFailed, "Git deployment requires captured native Release authority",
 		)
 	}
-	return service.deployService(ctx, serviceID, request, idempotencyKey, guards, publication, &predecessor)
+	return service.deployService(ctx, serviceID, request, idempotencyKey, guards, publication, &predecessor, nil)
 }
 
 func (predecessor GitPredecessor) valid() bool {

@@ -17,6 +17,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/taskdependencies"
 	"github.com/AlanD20/groundplane/internal/core"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -45,6 +46,7 @@ func blueprintIntentAddress(
 
 func (service *Service) acceptBlueprint(ctx context.Context, environmentID string, bundle core.BlueprintBundle,
 	expectedRevision, idempotencyKey string, preserveRoutes bool, after []string,
+	recheck func(context.Context) ([]keyvalue.Condition, error),
 ) (idempotency.IdempotencyResponse, error) {
 	evidence, err := service.idempotency.Prepare(
 		ctx,
@@ -68,6 +70,13 @@ func (service *Service) acceptBlueprint(ctx context.Context, environmentID strin
 	}
 	if existing {
 		return requestidempotency.CloneResponse(resolution.Response), nil
+	}
+	var approvalGuards []keyvalue.Condition
+	if recheck != nil {
+		approvalGuards, err = recheck(ctx)
+		if err != nil {
+			return idempotency.IdempotencyResponse{}, err
+		}
 	}
 	environment, err := service.repository.GetEnvironment(ctx, environmentID)
 	if err != nil {
@@ -132,6 +141,7 @@ func (service *Service) acceptBlueprint(ctx context.Context, environmentID strin
 		Locator: locator, Intent: evidence.Durable, SecretIDs: secretIDs}
 	submission := evidence.Submission(task, "blueprint-apply", locator)
 	submission.SecretIDs = retainedSecrets
+	submission.Guards = approvalGuards
 	return acceptedaction.Submit(ctx, service.acceptedActions, submission, input)
 }
 

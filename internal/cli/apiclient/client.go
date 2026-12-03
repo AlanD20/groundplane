@@ -325,6 +325,16 @@ func (c *Client) Stream(
 	query map[string]string,
 	onEvent func(data string) error,
 ) error {
+	return c.stream(ctx, path, query, nil, onEvent)
+}
+
+func (c *Client) stream(
+	ctx context.Context,
+	path string,
+	query map[string]string,
+	edit func(*http.Request),
+	onEvent func(data string) error,
+) error {
 	u, err := url.Parse(c.BaseURL + path)
 	if err != nil {
 		return errs.Wrap(errs.KindInternal, fmt.Errorf("apiclient: bad stream url: %w", err))
@@ -344,7 +354,14 @@ func (c *Client) Stream(
 	}
 	req.Header.Set("Accept", "text/event-stream")
 
-	resp, err := c.StreamingHTTP.Do(req)
+	client := c.StreamingHTTP
+	if edit != nil {
+		edit(req)
+		restricted := *client
+		restricted.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
+		client = &restricted
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
 			return contextErr

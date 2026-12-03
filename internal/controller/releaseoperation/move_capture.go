@@ -60,6 +60,24 @@ func (service *Service) ConfigureMoveIngress(ingress *publicingress.Service) err
 func (service *Service) MoveService(ctx context.Context, serviceID string, request ServiceMoveInput,
 	idempotencyKey string,
 ) (idempotency.IdempotencyResponse, error) {
+	return service.moveService(ctx, serviceID, request, idempotencyKey, 0)
+}
+
+func (service *Service) MoveServiceReviewed(
+	ctx context.Context, serviceID string, request ServiceMoveInput, idempotencyKey string, desiredRevision int64,
+) (idempotency.IdempotencyResponse, error) {
+	if desiredRevision <= 0 {
+		return idempotency.IdempotencyResponse{}, errs.New(
+			errs.KindValidationFailed,
+			"reviewed Service revision is invalid",
+		)
+	}
+	return service.moveService(ctx, serviceID, request, idempotencyKey, desiredRevision)
+}
+
+func (service *Service) moveService(
+	ctx context.Context, serviceID string, request ServiceMoveInput, idempotencyKey string, expected int64,
+) (idempotency.IdempotencyResponse, error) {
 	if err := request.validate(); err != nil {
 		return idempotency.IdempotencyResponse{}, err
 	}
@@ -67,7 +85,7 @@ func (service *Service) MoveService(ctx context.Context, serviceID string, reque
 	if err != nil {
 		return idempotency.IdempotencyResponse{}, err
 	}
-	body := requestidempotency.JSONBody(requestidempotency.Object(
+	fields := []requestidempotency.Field{
 		requestidempotency.Field{
 			Name:  "destination_host_id",
 			Value: requestidempotency.String(request.DestinationHostID),
@@ -81,7 +99,13 @@ func (service *Service) MoveService(ctx context.Context, serviceID string, reque
 			Value: requestidempotency.String(request.SourceReleaseID),
 		},
 		requestidempotency.Field{Name: "after", Value: releaseAfterValue(request.After)},
-	))
+	}
+	if expected > 0 {
+		fields = append(fields, requestidempotency.Field{
+			Name: "approved_service_revision", Value: requestidempotency.Integer(expected),
+		})
+	}
+	body := requestidempotency.JSONBody(requestidempotency.Object(fields...))
 	locator, protected, durable, replay, err := service.begin(
 		ctx,
 		current.Record.EnvironmentID,
@@ -99,6 +123,9 @@ func (service *Service) MoveService(ctx context.Context, serviceID string, reque
 	}
 	defer protected.Destroy()
 	defer clear(durable.Ciphertext)
+	if expected > 0 && current.Revision != expected {
+		return idempotency.IdempotencyResponse{}, errs.New(errs.KindStateConflict, "reviewed Service changed")
+	}
 	if service.remotePlacement == nil || service.remotePlacement.moveIngress == nil {
 		return idempotency.IdempotencyResponse{}, remotePlacementUnavailable()
 	}

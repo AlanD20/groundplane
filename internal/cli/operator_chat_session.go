@@ -1,0 +1,168 @@
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/AlanD20/groundplane/internal/cli/apiclient"
+	"github.com/AlanD20/groundplane/pkg/api"
+	"github.com/AlanD20/groundplane/pkg/errs"
+	"github.com/spf13/cobra"
+)
+
+func addOperatorChatSessionCommands(root *cobra.Command) {
+	var credentialFile string
+	root.PersistentFlags().
+		StringVar(&credentialFile, "session-file", "", "Read a Console-issued CLI credential from an owner-only file")
+	command := func(use, description string, count int, run func(*cobra.Command, apiclient.OperatorChatClient, []string) error) *cobra.Command {
+		return &cobra.Command{
+			Use: use, Short: description, Args: cobra.ExactArgs(count),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				credential, err := chatCLICredential(credentialFile)
+				if err != nil {
+					return err
+				}
+				return run(cmd, fromContext(cmd).Client.OperatorChat(credential), args)
+			},
+		}
+	}
+	var access api.OperatorChatAccess
+	var after uint64
+	start := command("start <connection-id>", "Start a read-only chat", 1,
+		func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
+			session, err := client.Start(cmd.Context(), api.OperatorChatCreateSession{
+				OperatorChatAccess: api.OperatorChatAccess{Mode: "read_only", Hosts: "agents", AgentIDs: []string{}},
+				ConnectionID:       args[0],
+			})
+			if err != nil {
+				return err
+			}
+			return renderChatSession(cmd, session)
+		})
+	update := command("access <chat-id>", "Set the chat's mode and host access", 1,
+		func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
+			session, err := client.Access(cmd.Context(), args[0], access)
+			if err != nil {
+				return err
+			}
+			return renderChatSession(cmd, session)
+		})
+	update.Flags().StringVar(&access.Mode, "mode", "read_only", "read_only or read_write")
+	update.Flags().StringVar(&access.Hosts, "hosts", "agents", "all, controller, or agents")
+	update.Flags().StringSliceVar(&access.AgentIDs, "agent-host", []string{}, "Agent host IDs when hosts=agents")
+	events := command("events <chat-id>", "Replay and follow chat events", 1,
+		func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
+			encoder := json.NewEncoder(cmd.OutOrStdout())
+			return client.Events(cmd.Context(), args[0], after, func(event api.OperatorChatEvent) error {
+				return encoder.Encode(event)
+			})
+		})
+	events.Flags().Uint64Var(&after, "after", 0, "Resume after this sequence")
+	var approved bool
+	decide := command("decide <chat-id> <approval-id>", "Reject or explicitly approve a proposed action", 2,
+		func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
+			return client.Decide(cmd.Context(), args[0], args[1], approved)
+		})
+	decide.Flags().BoolVar(&approved, "approve", false, "Approve the exact proposal")
+	var provider, model string
+	connect := command("connect-key <name>", "Connect a provider API key from standard input", 1,
+		func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
+			secret, err := readChatSecret(cmd, "Provider API key: ", 2_048)
+			if err != nil {
+				return err
+			}
+			connection, err := client.Connect(cmd.Context(), api.OperatorChatCreateConnection{
+				Provider: provider, Model: model, Label: args[0], Secret: secret,
+			})
+			if err != nil {
+				return err
+			}
+			return fromContext(cmd).Out.RenderOne(
+				[]string{
+					"ID",
+					"CONNECTION",
+					"MODEL",
+				},
+				[]string{connection.ID, connection.Label, connection.Model},
+				connection,
+			)
+		})
+	connect.Flags().StringVar(&provider, "provider", "", "openai or anthropic")
+	connect.Flags().StringVar(&model, "model", "", "Provider model identifier")
+	root.AddCommand(
+		start, update, events, decide, connect,
+		command("status", "Show chat access, host inventory, and model connections", 0, renderChatStatus),
+		command("send <chat-id> <message>", "Send a message to the chat", 2,
+			func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
+				return client.Send(cmd.Context(), args[0], args[1])
+			}),
+		command("stop <chat-id>", "Stop an active turn and invalidate pending proposals", 1,
+			func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
+				return client.Stop(cmd.Context(), args[0])
+			}),
+		command("delete <chat-id>", "Delete a chat transcript and invalidate pending proposals", 1,
+			func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
+				return client.Delete(cmd.Context(), args[0])
+			}),
+		command("disconnect <connection-id>", "Disconnect a provider account", 1,
+			func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
+				return client.Disconnect(cmd.Context(), args[0])
+			}),
+		command("logout", "Revoke the current CLI session credential", 0,
+			func(cmd *cobra.Command, client apiclient.OperatorChatClient, _ []string) error {
+				return client.Logout(cmd.Context())
+			}),
+	)
+}
+
+func chatCLICredential(file string) (string, error) {
+	credential := strings.TrimSpace(os.Getenv("GROUNDPLANE_OPERATOR_CHAT_SESSION"))
+	if file != "" {
+		info, err := os.Lstat(file)
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || info.Size() > 128 {
+			return "", errs.New(
+				errs.KindRequestForbidden,
+				"operator chat credential file must be a small owner-only regular file",
+			)
+		}
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			return "", errs.New(errs.KindRequestFailed, "could not read operator chat session credential")
+		}
+		defer clear(raw)
+		credential = strings.TrimSpace(string(raw))
+	}
+	if len(credential) != 43 || strings.ContainsAny(credential, " \t\r\n") {
+		return "", errs.New(
+			errs.KindRequestForbidden,
+			"use a Console-issued CLI credential through --session-file or GROUNDPLANE_OPERATOR_CHAT_SESSION",
+		)
+	}
+	return credential, nil
+}
+
+func renderChatStatus(cmd *cobra.Command, client apiclient.OperatorChatClient, _ []string) error {
+	status, err := client.Status(cmd.Context())
+	if err != nil {
+		return err
+	}
+	if !status.Authenticated {
+		return errs.New(errs.KindRequestForbidden, "operator chat CLI credential is unavailable")
+	}
+	return fromContext(cmd).Out.RenderOne(
+		[]string{
+			"HOSTS",
+			"MODEL CONNECTIONS",
+		},
+		[]string{strconv.Itoa(len(status.Hosts)), strconv.Itoa(len(status.Connections))},
+		status,
+	)
+}
+
+func renderChatSession(cmd *cobra.Command, session api.OperatorChatSession) error {
+	return fromContext(cmd).Out.RenderOne(
+		[]string{"CHAT ID", "MODE", "HOST ACCESS"}, []string{session.ID, session.Mode, session.Hosts}, session,
+	)
+}

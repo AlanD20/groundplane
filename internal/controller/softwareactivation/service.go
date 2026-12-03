@@ -128,7 +128,23 @@ func (service *Service) Start(
 	after []string,
 	key string,
 ) (Accepted, error) {
-	evidence, locator, err := service.protect(ctx, preparationTaskID, after, key)
+	return service.start(ctx, preparationTaskID, after, key, "")
+}
+
+func (service *Service) StartReviewed(ctx context.Context, preparationTaskID, revision, key string) (Accepted, error) {
+	if len(revision) != 64 {
+		return Accepted{}, errs.New(errs.KindValidationFailed, "software activation review fingerprint is invalid")
+	}
+	return service.start(ctx, preparationTaskID, nil, key, revision)
+}
+
+func (service *Service) start(
+	ctx context.Context,
+	preparationTaskID string,
+	after []string,
+	key, approved string,
+) (Accepted, error) {
+	evidence, locator, err := service.protect(ctx, preparationTaskID, after, key, approved)
 	if err != nil {
 		return Accepted{}, err
 	}
@@ -156,7 +172,7 @@ func (service *Service) Start(
 	defer clear(intent.Ciphertext)
 	response, err := acceptedaction.Submit(ctx, service.submitter, acceptedaction.Submission{
 		Task: task, Kind: "software-activate", Locator: locator, Intent: intent, Evidence: evidence},
-		activationRequest{PreparationTaskID: preparationTaskID})
+		activationRequest{PreparationTaskID: preparationTaskID, Approved: approved})
 	if err != nil {
 		return Accepted{}, err
 	}

@@ -62,6 +62,8 @@ type Service struct {
 type releaseCandidateInput struct {
 	move             *moveReleaseCapture
 	gitPredecessor   *GitPredecessor
+	operatorDeploy   *operatorDeployGuard
+	operatorRollback *OperatorRollbackReview
 	gitGroupImageID  string
 	gitRefresh       *etcd.DirectReleaseGitRefresh
 	remoteAuthority  *etcd.DirectReleaseRemoteSource
@@ -132,7 +134,7 @@ func (service *Service) DeployService(
 	request domain.ServiceDeployInput,
 	idempotencyKey string,
 ) (idempotencyrecord.IdempotencyResponse, error) {
-	return service.deployService(ctx, serviceID, request, idempotencyKey, nil, nil, nil)
+	return service.deployService(ctx, serviceID, request, idempotencyKey, nil, nil, nil, nil)
 }
 
 func (service *Service) deployService(
@@ -143,6 +145,7 @@ func (service *Service) deployService(
 	guards []etcdstore.Condition,
 	publicationForTask func(workexecution.Task) (workqueue.Change, error),
 	gitPredecessor *GitPredecessor,
+	operatorDeploy *operatorDeployGuard,
 ) (idempotencyrecord.IdempotencyResponse, error) {
 	if request.SourceReleaseID != "" {
 		if err := validatePromotionRequest(request, len(guards) != 0); err != nil {
@@ -219,6 +222,7 @@ func (service *Service) deployService(
 				ServiceDeployInput: request,
 				Source:             &source,
 				GitPredecessor:     gitPredecessor,
+				OperatorDeploy:     operatorDeploy,
 			},
 			locator,
 			durable,

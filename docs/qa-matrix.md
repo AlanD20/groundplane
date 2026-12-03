@@ -1427,3 +1427,9 @@ test; its old repository-only helpers are removed. NET-02 concurrent replay and
 restart durability still require current native real-etcd or installed-path proof.
 Inspect each guide's actual assertions before mapping it to a whole case. Missing
 automation is a visible gap, not permission to create another harness or skip QA.
+## AI operator chat
+
+| ID | Installed behavior to verify |
+| --- | --- |
+| CHAT-01 | Read-only sessions reject model-requested writes. Write access creates an exact proposal, and a retried approval executes at most once. |
+| CHAT-02 | Narrowing access during a tool call cancels its result and removes revoked Host context from subsequent provider requests. |

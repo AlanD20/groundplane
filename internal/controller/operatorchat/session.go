@@ -1,0 +1,425 @@
+// Package operatorchat owns scoped model turns and the operator approval boundary.
+package operatorchat
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/common/operatorchatmodel"
+	"github.com/AlanD20/groundplane/pkg/api"
+	"github.com/AlanD20/groundplane/pkg/errs"
+)
+
+const (
+	sessionLifetime   = 8 * time.Hour
+	sessionIdle       = 30 * time.Minute
+	turnLifetime      = 2 * time.Minute
+	approvalLifetime  = 5 * time.Minute
+	maxSessions       = 128
+	maxEvents         = 512
+	maxHistory        = 24
+	maxMessageBytes   = 16_000
+	maxToolOutput     = 12_000
+	maxToolsPerTurn   = 8
+	maxPendingActions = 8
+)
+
+type Authorization interface {
+	Authorize(ctx context.Context, sessionCredential string) (Authority, error)
+}
+
+type ConnectionSource interface {
+	Inference(ctx context.Context, operatorID, connectionID string) (operatorchatmodel.Request, error)
+}
+
+type Model interface {
+	Stream(context.Context, operatorchatmodel.Request, func(string) error) (operatorchatmodel.Result, error)
+}
+
+type Knowledge interface {
+	Primer() string
+}
+
+type Action struct {
+	HostID     string
+	ResourceID string
+	Target     string
+	Title      string
+	Command    string
+	Revision   string
+	Input      json.RawMessage
+}
+
+type Outcome struct {
+	Text   string
+	TaskID string
+}
+
+// Tool implementations construct plans through their owning Controller
+// capability. Only Execute may apply a side effect. Mutation implementations
+// must fence the planned revision and reuse the supplied idempotency key.
+type Tool struct {
+	operatorchatmodel.Tool
+	Writes bool
+	Host   bool
+	// TenantSafe opts a tool into named Tenant grants only after the tool
+	// enforces tenancy or its authority is independent and already scoped.
+	TenantSafe bool
+	Plan       func(ctx context.Context, actor Authority, input json.RawMessage) (Action, error)
+	Execute    func(ctx context.Context, actor Authority, action Action, key string) (Outcome, error)
+}
+
+type Service struct {
+	auth        Authorization
+	connections ConnectionSource
+	model       Model
+	knowledge   Knowledge
+	tools       map[string]Tool
+	toolNames   []string
+	now         func() time.Time
+	audit       *slog.Logger
+
+	mu       sync.Mutex
+	sessions map[string]*session
+}
+
+type session struct {
+	id           string
+	owner        string
+	createKey    string
+	initial      api.OperatorChatCreateSession
+	connectionID string
+	page         string
+	grant        grant
+	created      time.Time
+	lastActivity time.Time
+	revision     uint64
+	scopeVersion uint64
+	cancel       context.CancelFunc
+	busy         bool
+	history      []operatorchatmodel.Message
+	events       []api.OperatorChatEvent
+	nextSequence uint64
+	changed      chan struct{}
+	approvals    map[string]approval
+	decisions    map[string]bool
+	messages     map[string][sha256.Size]byte
+	controls     map[string]controlReceipt
+}
+
+type controlReceipt struct {
+	kind   string
+	access api.OperatorChatAccess
+}
+
+func sameAccess(a, b api.OperatorChatAccess) bool {
+	return a.Mode == b.Mode && a.Hosts == b.Hosts && slices.Equal(a.AgentIDs, b.AgentIDs)
+}
+
+// acceptControl records the request before it changes the session. A retry
+// observes the latest state without applying an older command to that state.
+func (current *session) acceptControl(key string, receipt controlReceipt) (bool, error) {
+	if prior, exists := current.controls[key]; exists {
+		if prior.kind == receipt.kind && sameAccess(prior.access, receipt.access) {
+			return false, nil
+		}
+		return false, errs.New(errs.KindStateConflict, "idempotency key was already used for a different chat control")
+	}
+	if len(current.controls) >= maxEvents {
+		// Invalidate the conversation so the ceiling cannot preserve a grant
+		// or running turn that the operator was trying to revoke.
+		current.invalidate()
+		current.history = nil
+		current.lastActivity = time.Time{}
+		return false, errs.New(errs.KindStateConflict, "chat control limit reached, start a new conversation")
+	}
+	receipt.access.AgentIDs = slices.Clone(receipt.access.AgentIDs)
+	current.controls[key] = receipt
+	return true, nil
+}
+
+type approval struct {
+	tool         string
+	action       Action
+	arguments    json.RawMessage
+	scopeVersion uint64
+	expiresAt    time.Time
+}
+
+func New(auth Authorization, connections ConnectionSource, model Model, knowledge Knowledge, tools []Tool) *Service {
+	index := make(map[string]Tool, len(tools))
+	names := make([]string, 0, len(tools))
+	for _, tool := range tools {
+		if _, exists := index[tool.Name]; exists || tool.Name == "" || tool.Plan == nil || tool.Execute == nil {
+			panic("invalid operator chat tool registration")
+		}
+		index[tool.Name] = tool
+		names = append(names, tool.Name)
+	}
+	slices.Sort(names)
+	return &Service{
+		auth: auth, connections: connections, model: model, knowledge: knowledge,
+		tools: index, toolNames: names, now: time.Now, audit: slog.Default(), sessions: make(map[string]*session),
+	}
+}
+
+// SetAuditLogger is called during startup, before exposing the service.
+func (service *Service) SetAuditLogger(logger *slog.Logger) { service.audit = logger }
+
+func (service *Service) record(current *session, event api.OperatorChatEvent) {
+	current.append(event)
+	switch event.Kind {
+	case "tool_started", "tool_result", "approval", "scope", "stopped", "deleted":
+		service.audit.Info("operator chat action", "operator", current.owner, "conversation", current.id,
+			"kind", event.Kind, "tool", event.Tool, "target", event.Target,
+			"approval", event.ApprovalID, "task", event.TaskID,
+			"status", event.Status, "mode", current.grant.request.Mode, "host_access", current.grant.request.Hosts)
+	}
+}
+
+func (service *Service) Create(
+	ctx context.Context,
+	credential, key string,
+	input api.OperatorChatCreateSession,
+) (api.OperatorChatSession, error) {
+	actor, err := service.auth.Authorize(ctx, credential)
+	if err != nil {
+		return api.OperatorChatSession{}, err
+	}
+	if input.Mode != ReadOnly {
+		return api.OperatorChatSession{}, errs.New(errs.KindRequestForbidden, "new chats start in read-only mode")
+	}
+	resolved, err := resolveGrant(input.OperatorChatAccess, actor)
+	if err != nil {
+		return api.OperatorChatSession{}, err
+	}
+	if actor.GlobalResources() {
+		input.Page = contextPath(input.Page)
+	} else {
+		input.Page = ""
+	}
+	input.OperatorChatAccess = resolved.request
+	if _, err := service.connections.Inference(ctx, actor.OperatorID, input.ConnectionID); err != nil {
+		return api.OperatorChatSession{}, err
+	}
+	now := service.now()
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	for id, existing := range service.sessions {
+		if existing.expired(now) {
+			existing.invalidate()
+			delete(service.sessions, id)
+			continue
+		}
+		if existing.owner == actor.OperatorID && existing.createKey == key {
+			if existing.initial.ConnectionID == input.ConnectionID && existing.initial.Page == input.Page &&
+				sameAccess(existing.initial.OperatorChatAccess, input.OperatorChatAccess) {
+				return existing.view(), nil
+			}
+			return api.OperatorChatSession{}, errs.New(
+				errs.KindStateConflict,
+				"idempotency key was already used to start a chat",
+			)
+		}
+	}
+	if len(service.sessions) >= maxSessions {
+		return api.OperatorChatSession{}, errs.New(errs.KindRequestUnavailable, "chat session capacity reached")
+	}
+	created := &session{
+		id: ids.NewULID(), owner: actor.OperatorID, createKey: key, initial: input,
+		connectionID: input.ConnectionID, page: input.Page,
+		grant: resolved, created: now, lastActivity: now, changed: make(chan struct{}),
+		approvals: make(map[string]approval),
+		decisions: make(map[string]bool),
+		messages:  make(map[string][sha256.Size]byte),
+		controls:  make(map[string]controlReceipt),
+	}
+	service.sessions[created.id] = created
+	return created.view(), nil
+}
+
+func (service *Service) SetAccess(
+	ctx context.Context, credential, id, key string, input api.OperatorChatAccess,
+) (api.OperatorChatSession, error) {
+	actor, err := service.auth.Authorize(ctx, credential)
+	if err != nil {
+		return api.OperatorChatSession{}, err
+	}
+	resolved, err := resolveGrant(input, actor)
+	if err != nil {
+		return api.OperatorChatSession{}, err
+	}
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	current, err := service.owned(actor, id)
+	if err != nil {
+		return api.OperatorChatSession{}, err
+	}
+	accepted, err := current.acceptControl(key, controlReceipt{kind: "access", access: resolved.request})
+	if err != nil {
+		return api.OperatorChatSession{}, err
+	}
+	if !accepted {
+		return current.view(), nil
+	}
+	current.invalidate()
+	current.grant = resolved
+	if !actor.GlobalResources() {
+		current.page = ""
+	}
+	current.history = nil
+	current.lastActivity = service.now()
+	service.record(
+		current,
+		api.OperatorChatEvent{Kind: "scope", Text: "Access updated. A new model context will be used."},
+	)
+	return current.view(), nil
+}
+
+func (service *Service) Stop(ctx context.Context, credential, id, key string) error {
+	actor, err := service.auth.Authorize(ctx, credential)
+	if err != nil {
+		return err
+	}
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	current, err := service.owned(actor, id)
+	if err != nil {
+		return err
+	}
+	accepted, err := current.acceptControl(key, controlReceipt{kind: "stop"})
+	if err != nil || !accepted {
+		return err
+	}
+	current.invalidate()
+	current.lastActivity = service.now()
+	service.record(
+		current,
+		api.OperatorChatEvent{Kind: "stopped", Text: "Stopped. Accepted Groundplane Tasks retain their state."},
+	)
+	return nil
+}
+
+func (service *Service) Delete(ctx context.Context, credential, id string) error {
+	actor, err := service.auth.Authorize(ctx, credential)
+	if err != nil {
+		return err
+	}
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	current := service.sessions[id]
+	if current == nil || current.owner != actor.OperatorID {
+		return nil
+	}
+	current.invalidate()
+	service.record(current, api.OperatorChatEvent{Kind: "deleted"})
+	delete(service.sessions, id)
+	return nil
+}
+
+func (service *Service) Disconnect(owner, connectionID string) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	for _, current := range service.sessions {
+		if current.owner == owner && current.connectionID == connectionID {
+			current.invalidate()
+			current.history = nil
+			service.record(
+				current,
+				api.OperatorChatEvent{Kind: "stopped", Text: "The model connection was disconnected."},
+			)
+		}
+	}
+}
+
+// Events returns a bounded replay plus a channel closed whenever the view
+// changes. Streams can wait without holding the model or the session lock.
+func (service *Service) Events(
+	ctx context.Context, credential, id string, after uint64,
+) ([]api.OperatorChatEvent, <-chan struct{}, error) {
+	actor, err := service.auth.Authorize(ctx, credential)
+	if err != nil {
+		return nil, nil, err
+	}
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	current, err := service.owned(actor, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	first := 0
+	for first < len(current.events) && current.events[first].Sequence <= after {
+		first++
+	}
+	return slices.Clone(current.events[first:]), current.changed, nil
+}
+
+func (service *Service) owned(actor Authority, id string) (*session, error) {
+	current := service.sessions[id]
+	if current == nil || current.owner != actor.OperatorID || current.expired(service.now()) {
+		return nil, errs.New(errs.KindRequestNotFound, "chat session is unavailable")
+	}
+	return current, nil
+}
+
+func (current *session) view() api.OperatorChatSession {
+	access := current.grant.request
+	access.AgentIDs = slices.Clone(access.AgentIDs)
+	if access.AgentIDs == nil {
+		access.AgentIDs = []string{}
+	}
+	return api.OperatorChatSession{
+		ID: current.id, ConnectionID: current.connectionID, OperatorChatAccess: access,
+	}
+}
+
+func (current *session) expired(now time.Time) bool {
+	return now.Sub(current.created) >= sessionLifetime || now.Sub(current.lastActivity) >= sessionIdle
+}
+
+func (current *session) invalidate() {
+	if current.cancel != nil {
+		current.cancel()
+		current.cancel = nil
+	}
+	current.busy = false
+	current.revision++
+	current.scopeVersion++
+	clear(current.approvals)
+	close(current.changed)
+	current.changed = make(chan struct{})
+}
+
+func (current *session) append(event api.OperatorChatEvent) {
+	current.nextSequence++
+	event.Sequence = current.nextSequence
+	current.events = append(current.events, event)
+	if len(current.events) > maxEvents {
+		current.events = slices.Clone(current.events[len(current.events)-maxEvents:])
+	}
+	close(current.changed)
+	current.changed = make(chan struct{})
+}
+
+func contextPath(page string) string {
+	path, _, _ := strings.Cut(page, "?")
+	path, _, _ = strings.Cut(path, "#")
+	if len(path) > 512 || !(strings.HasPrefix(path, "/t/") || strings.HasPrefix(path, "/platform/")) ||
+		strings.Contains(path, "//") {
+		return ""
+	}
+	for _, character := range path {
+		if !(character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' ||
+			character >= '0' && character <= '9' || strings.ContainsRune("/_-", character)) {
+			return ""
+		}
+	}
+	return path
+}

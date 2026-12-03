@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/AlanD20/groundplane/internal/app/gitdeliveryplatform"
 	"github.com/AlanD20/groundplane/internal/app/hostplatform"
+	"github.com/AlanD20/groundplane/internal/app/operatorchatplatform"
 	"github.com/AlanD20/groundplane/internal/app/publicingressplatform"
 	"github.com/AlanD20/groundplane/internal/app/servicereadplatform"
 	"github.com/AlanD20/groundplane/internal/app/softwareplatform"
@@ -306,15 +308,34 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 		_ = dependencies.platform.Close() // Preserve the initialization error; cleanup is best-effort.
 		return nil, fmt.Errorf("controller: initialize Service reads: %w", err)
 	}
+	remoteHostOperator := remote.HostOperator(dependencies.registration, dependencies.registrationOrigin,
+		dependencies.registrationPin, dependencies.agentRuntime.Registry)
+	operatorChat, operatorReference, err := operatorchatplatform.New(operatorchatplatform.Dependencies{
+		Origin: dependencies.bootstrap.config.OperatorChat.Origin, Store: dependencies.store,
+		Host: dependencies.platform.Host, Remote: remoteHostOperator,
+		Key: dependencies.authority.controllerKey, Logger: dependencies.bootstrap.logger,
+		Disk:      dependencies.agentRuntime.Registry,
+		Hierarchy: dependencies.authority.hierarchyService, Environments: serviceReads.Environments,
+		Services: serviceReads.Services, Observations: serviceReads.Observations,
+		Logs: serviceReads.Logs, Tasks: taskInspection,
+		ReleaseReads: dependencies.authority.releaseLedger, Releases: dependencies.releaseOperations,
+		MoveReview: serviceReads.Services, Blueprints: dependencies.environmentBlueprints,
+		Preparations: dependencies.software.Preparations, Activation: dependencies.software.Activations,
+	})
+	if err != nil {
+		_ = serviceReads.Close()
+		_, _ = hostTerminals.Close(), dependencies.platform.Close()
+		return nil, fmt.Errorf("controller: initialize operator chat: %w", err)
+	}
 	options := handlers.Options{
-		RemoteAgentSetup:      dependencies.bootstrap.agentSetup.WithReleases(dependencies.software.Releases),
-		GitDelivery:           gitRuntime.HTTPGitDelivery(),
-		GitHubAppRegistration: gitRuntime.Registration,
-		PublicIngress:         publicIngress.Operator,
-		RunnerScopedMigration: gitRuntime.Migration,
-		RunnerCLIGrants:       gitRuntime.CLIGrants,
-		RemoteHosts: remote.HostOperator(dependencies.registration, dependencies.registrationOrigin,
-			dependencies.registrationPin, dependencies.agentRuntime.Registry),
+		OperatorChat:               operatorChat,
+		RemoteAgentSetup:           dependencies.bootstrap.agentSetup.WithReleases(dependencies.software.Releases),
+		GitDelivery:                gitRuntime.HTTPGitDelivery(),
+		GitHubAppRegistration:      gitRuntime.Registration,
+		PublicIngress:              publicIngress.Operator,
+		RunnerScopedMigration:      gitRuntime.Migration,
+		RunnerCLIGrants:            gitRuntime.CLIGrants,
+		RemoteHosts:                remoteHostOperator,
 		RemoteImages:               remote.Fetch,
 		RunnerListener:             gitRuntime.RunnerAPI,
 		RunnerRegistryListener:     gitRuntime.Registry,
@@ -413,6 +434,17 @@ func newControllerHTTPComposition(ctx context.Context, dependencies controllerHT
 	}
 	options = publicIngress.WithServiceMove(options, remote, serviceReads.Services, dependencies.releaseOperations)
 	server := handlers.New(dependencies.store, dependencies.bootstrap.logger, options)
+	if operatorReference != nil {
+		raw, err := json.Marshal(server.API.OpenAPI())
+		if err == nil {
+			err = operatorReference.AddOpenAPI(raw)
+		}
+		if err != nil {
+			_ = serviceReads.Close()
+			_, _ = hostTerminals.Close(), dependencies.platform.Close()
+			return nil, fmt.Errorf("controller: initialize operator chat API reference: %w", err)
+		}
+	}
 	if err := dependencies.platform.BindConsole(ctx, server.BindConsole); err != nil {
 		_ = serviceReads.Close()
 		_, _ = hostTerminals.Close(), dependencies.platform.Close()

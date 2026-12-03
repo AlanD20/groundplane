@@ -14,15 +14,19 @@ import (
 
 func (service *Service) protect(
 	ctx context.Context,
-	preparationTaskID string, after []string, key string,
+	preparationTaskID string, after []string, key, approved string,
 ) (requestidempotency.ProtectedEvidence, idempotencyrecord.IdempotencyLocator, error) {
+	fields := []requestidempotency.Field{
+		{Name: "after", Value: acceptedaction.AfterValue(after)},
+		{Name: "preparation_task_id", Value: requestidempotency.String(preparationTaskID)},
+	}
+	if approved != "" {
+		fields = append(fields, requestidempotency.Field{Name: "review", Value: requestidempotency.String(approved)})
+	}
 	version, digest, err := requestidempotency.Canonicalize(ctx, requestidempotency.CanonicalIntentV1{
 		Method: http.MethodPost, Route: Route,
 		Scope: requestidempotency.Scope{Kind: requestidempotency.ScopePlatform},
-		Query: requestidempotency.Object(), Body: requestidempotency.JSONBody(requestidempotency.Object(
-			requestidempotency.Field{Name: "after", Value: acceptedaction.AfterValue(after)},
-			requestidempotency.Field{Name: "preparation_task_id", Value: requestidempotency.String(preparationTaskID)},
-		)),
+		Query: requestidempotency.Object(), Body: requestidempotency.JSONBody(requestidempotency.Object(fields...)),
 	})
 	if err != nil {
 		return requestidempotency.ProtectedEvidence{}, idempotencyrecord.IdempotencyLocator{}, err

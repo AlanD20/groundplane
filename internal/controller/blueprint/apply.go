@@ -132,5 +132,7 @@ func (service *Service) applyBlueprint(
 			"Blueprint bundle is invalid",
 		)
 	}
-	return service.acceptBlueprint(ctx, environmentID, bundle, expectedRevision, idempotencyKey, preserveRoutes, after)
+	return service.acceptBlueprint(
+		ctx, environmentID, bundle, expectedRevision, idempotencyKey, preserveRoutes, after, nil,
+	)
 }

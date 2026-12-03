@@ -1,0 +1,189 @@
+package operatorchatprovider
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	model "github.com/AlanD20/groundplane/internal/common/operatorchatmodel"
+)
+
+type testDoer func(*http.Request) (*http.Response, error)
+
+func (do testDoer) Do(request *http.Request) (*http.Response, error) {
+	return do(request)
+}
+
+type fragmentedStream struct {
+	io.ReadCloser
+	ctx context.Context
+}
+
+func (stream fragmentedStream) Read(data []byte) (int, error) {
+	if err := stream.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return stream.ReadCloser.Read(data[:min(len(data), 7)])
+}
+
+func testClient(handler http.HandlerFunc) *Client {
+	return NewClient(testDoer(func(request *http.Request) (*http.Response, error) {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		response := recorder.Result()
+		response.Body = fragmentedStream{ReadCloser: response.Body, ctx: request.Context()}
+		return response, nil
+	}))
+}
+
+func writeTestSSE(response http.ResponseWriter, fragments ...string) {
+	response.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	for _, fragment := range fragments {
+		_, _ = io.WriteString(response, fragment)
+		_ = http.NewResponseController(response).Flush()
+	}
+}
+
+func TestChatGPTPlanStreamAndStatelessToolContinuation(t *testing.T) {
+	type inputItem struct {
+		Type   string `json:"type"`
+		CallID string `json:"call_id"`
+		Output string `json:"output"`
+		Tools  []struct {
+			Name string `json:"name"`
+		} `json:"tools"`
+	}
+	client := testClient(func(response http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/v1/responses" || request.Header.Get("Authorization") != "Bearer plan-token" {
+			t.Error("chat plan request did not use the Responses endpoint and access token")
+		}
+		var payload struct {
+			Input           []inputItem     `json:"input"`
+			Stream          bool            `json:"stream"`
+			Store           *bool           `json:"store"`
+			MaxOutputTokens json.RawMessage `json:"max_output_tokens"`
+		}
+		if json.NewDecoder(request.Body).Decode(&payload) != nil || len(payload.Input) == 0 {
+			t.Error("could not decode the plan request")
+			response.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if !payload.Stream || payload.Store == nil || *payload.Store || payload.MaxOutputTokens != nil {
+			t.Error("plan request used unsupported HTTP behavior")
+		}
+		tools := payload.Input[0]
+		if tools.Type != "additional_tools" || len(tools.Tools) != 1 || tools.Tools[0].Name != "get_status" {
+			t.Error("plan request omitted its available tool")
+		}
+		if len(payload.Input) > 2 {
+			output := payload.Input[len(payload.Input)-1]
+			prior := payload.Input[len(payload.Input)-2]
+			if output.Type != "function_call_output" || output.CallID != "call_1" || output.Output != "healthy" ||
+				prior.Type != "function_call" || payload.Input[2].Type != "reasoning" {
+				t.Error("tool continuation lost the model's calls, reasoning, or matching result")
+			}
+			writeTestSSE(response, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Healthy.\"}\n\n",
+				"data: {\"type\":\"response.completed\",\"response\":{\"output\":[]}}\n\n")
+			return
+		}
+		writeTestSSE(
+			response,
+			"event: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\r\n",
+			"data: \"delta\":\"Checking. \"}\r\n\r\n: keepalive\r\n\r\n",
+			"data: {\"type\":\"response.function_call_arguments.delta\",\"delta\":\"{\\\"\"}\n\n",
+			"data: {\"type\":\"response.completed\",\"response\":{\"output\":[",
+			"{\"type\":\"reasoning\",\"id\":\"rs_1\",\"encrypted_content\":\"opaque\"},",
+			"{\"type\":\"function_call\",\"call_id\":\"call_1\",\"name\":\"get_status\",\"arguments\":\"{\\\"service\\\":\\\"web\\\"}\"}]}}\n\n",
+		)
+	})
+	input := model.Request{
+		Provider: model.ChatGPT, Secret: "plan-token", Model: "test-model", MaxOutputTokens: 2000,
+		Messages: []model.Message{{Role: "user", Text: "Is web healthy?"}},
+		Tools:    []model.Tool{{Name: "get_status", Schema: json.RawMessage(`{"type":"object"}`)}},
+	}
+	var emitted strings.Builder
+	first, err := client.Stream(t.Context(), input, func(text string) error {
+		emitted.WriteString(text)
+		return nil
+	})
+	if err != nil || first.Text != "Checking. " || emitted.String() != first.Text ||
+		len(first.ToolCalls) != 1 || string(first.ToolCalls[0].Arguments) != `{"service":"web"}` {
+		t.Fatalf("wrong first response: %+v, %v", first, err)
+	}
+	input.Messages = append(
+		input.Messages,
+		model.Message{Role: "assistant", Continuation: first.Continuation},
+		model.Message{
+			Role:        "tool",
+			ToolResults: []model.ToolResult{{CallID: first.ToolCalls[0].ID, Output: "healthy"}},
+		},
+	)
+	second, err := client.Stream(t.Context(), input, nil)
+	if err != nil || second.Text != "Healthy." || len(second.ToolCalls) != 0 {
+		t.Fatalf("wrong continuation: %+v, %v", second, err)
+	}
+}
+
+func TestAnthropicStreamAssemblesArgumentsAndRejectsDisconnect(t *testing.T) {
+	for _, complete := range []bool{false, true} {
+		client := testClient(func(response http.ResponseWriter, request *http.Request) {
+			if request.URL.Path != "/v1/messages" || request.Header.Get("x-api-key") != "api-key" ||
+				request.Header.Get("anthropic-version") != "2023-06-01" {
+				t.Error("Claude request did not use the Messages endpoint and API key")
+			}
+			writeTestSSE(
+				response,
+				"data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+				"data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Looking up \"}}\n\n",
+				"data: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+				"data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"tool_1\",\"name\":\"get_status\",\"input\":{}}}\n\n",
+				"data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"service\\\":\"}}\n\n",
+				"data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"\\\"web\\\"}\"}}\n\n",
+				"data: {\"type\":\"content_block_stop\",\"index\":1}\n\n",
+				"data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"}}\n\n",
+			)
+			if complete {
+				_, _ = io.WriteString(response, "data: {\"type\":\"message_stop\"}\n\n")
+			}
+		})
+		result, err := client.Stream(t.Context(), model.Request{
+			Provider: model.Anthropic, Secret: "api-key", Model: "test-model", Messages: []model.Message{{Role: "user", Text: "Is web healthy?"}},
+		}, nil)
+		if !complete {
+			if err == nil || len(result.ToolCalls) != 0 {
+				t.Fatalf("disconnected stream returned callable tools: %+v, %v", result, err)
+			}
+		} else if err != nil || result.Text != "Looking up " || len(result.ToolCalls) != 1 ||
+			string(result.ToolCalls[0].Arguments) != `{"service":"web"}` || len(result.Continuation) != 2 {
+			t.Fatalf("wrong completed response: %+v, %v", result, err)
+		}
+	}
+}
+
+func TestProviderErrorRedactionAndStreamCancellation(t *testing.T) {
+	rejected := testClient(func(response http.ResponseWriter, _ *http.Request) {
+		http.Error(response, "provider included submitted secret: private-credential", http.StatusTooManyRequests)
+	})
+	input := model.Request{Provider: model.OpenAI, Secret: "private-credential", Model: "test-model"}
+	if _, err := rejected.Stream(t.Context(), input, nil); err == nil || strings.Contains(err.Error(), input.Secret) {
+		t.Fatalf("unsafe provider response error: %v", err)
+	}
+
+	canceled := testClient(func(response http.ResponseWriter, _ *http.Request) {
+		writeTestSSE(response, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"first\"}\n\n")
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	_, err := canceled.Stream(ctx, input, func(string) error {
+		cancel()
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("stream did not return context cancellation: %v", err)
+	}
+}

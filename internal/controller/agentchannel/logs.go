@@ -105,6 +105,28 @@ func (registry *Registry) OpenLogs(
 	tail uint32,
 	follow bool,
 ) (*LogSubscription, error) {
+	return registry.openLogs(ctx, scope, targets, tail, follow, nil)
+}
+
+// LogAgent identifies the Host and Agent that own an acknowledged runtime.
+// Generation zero is reserved for the Controller's local Agent.
+type LogAgent struct {
+	HostID, AgentID      string
+	EnrollmentGeneration uint64
+}
+
+func (registry *Registry) OpenLogsOnHost(
+	ctx context.Context, scope LogScope, targets []LogTarget, tail uint32, selected LogAgent,
+) (*LogSubscription, error) {
+	if ids.Validate(ids.KindHost, selected.HostID) != nil || ids.Validate(ids.KindAgent, selected.AgentID) != nil {
+		return nil, errs.New(errs.KindValidationFailed, "log subscription requires an exact Host and Agent")
+	}
+	return registry.openLogs(ctx, scope, targets, tail, false, &selected)
+}
+
+func (registry *Registry) openLogs(
+	ctx context.Context, scope LogScope, targets []LogTarget, tail uint32, follow bool, selected *LogAgent,
+) (*LogSubscription, error) {
 	if registry == nil || ctx == nil || scope.EnvironmentID == "" || len(targets) > maximumLogTargets || tail > 1000 {
 		return nil, errs.New(errs.KindValidationFailed, "log subscription is invalid")
 	}
@@ -140,10 +162,14 @@ func (registry *Registry) OpenLogs(
 		return nil, errs.New(errs.KindStateConflict, "maximum active log subscriptions reached")
 	}
 	var state *sessionState
-	for _, candidate := range registry.agents {
-		if candidate.online && !candidate.revoked {
-			state = candidate
-			break
+	if selected != nil {
+		state = registry.selectedLogAgentLocked(*selected)
+	} else {
+		for _, candidate := range registry.agents {
+			if candidate.online && !candidate.revoked {
+				state = candidate
+				break
+			}
 		}
 	}
 	if state == nil {
@@ -213,6 +239,27 @@ func (registry *Registry) OpenLogs(
 		}
 		return subscription, nil
 	}
+}
+
+func (registry *Registry) selectedLogAgentLocked(selected LogAgent) *sessionState {
+	state := registry.agents[selected.AgentID]
+	if !registry.observationSessionCurrentLocked(selected.AgentID, state) || !state.readyReported ||
+		state.workExecutor.HostID != selected.HostID || state.workExecutor.AgentID != selected.AgentID ||
+		!registry.auxiliaryAllowedLocked(selected.AgentID, state) {
+		return nil
+	}
+	if selected.EnrollmentGeneration == 0 && state.remotePeer == nil {
+		return state
+	}
+	if selected.EnrollmentGeneration == 0 || state.remotePeer == nil || state.remotePeer.initial.HostRevision <= 0 {
+		return nil
+	}
+	enrolled := state.remotePeer.initial.Identity
+	if enrolled.HostID != selected.HostID || enrolled.AgentID != selected.AgentID ||
+		enrolled.Generation != selected.EnrollmentGeneration || state.generation != selected.EnrollmentGeneration {
+		return nil
+	}
+	return state
 }
 
 func (registry *Registry) observeLogSubscribe(

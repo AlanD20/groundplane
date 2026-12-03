@@ -63,6 +63,17 @@ func (service *Service) prepareServiceWorkForHost(ctx context.Context, scope rel
 	if predecessor := candidate.gitPredecessor; predecessor != nil && placement.HostID != predecessor.HostID {
 		return taskdependencies.Prepared{}, staleGitPredecessor()
 	}
+	if guard := candidate.operatorDeploy; guard != nil {
+		if err := guard.verify(candidate, placement.HostID); err != nil {
+			return taskdependencies.Prepared{}, err
+		}
+	}
+	if review := candidate.operatorRollback; review != nil {
+		if review.Historical.ReleaseID != candidate.rollbackSource ||
+			review.Workload.verify(candidate, placement.HostID) != nil {
+			return taskdependencies.Prepared{}, staleOperatorRollback()
+		}
+	}
 	proxy := candidate.planning.Service.Record.Desired
 	proxy.Expose = proxy.ProxyExposures()
 	addresses, err := taskplanning.PrepareServiceProxyAddresses(
@@ -88,6 +99,10 @@ func (service *Service) prepareServiceWorkForHost(ctx context.Context, scope rel
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
+	rollbackGuards, err := preparedRollbackConditions(candidate.operatorRollback, request)
+	if err != nil {
+		return taskdependencies.Prepared{}, err
+	}
 	var predecessorGuards []keyvalue.Condition
 	if predecessor := candidate.gitPredecessor; predecessor != nil {
 		predecessorGuards, err = predecessor.preparationConditions(request)
@@ -105,6 +120,12 @@ func (service *Service) prepareServiceWorkForHost(ctx context.Context, scope rel
 		return taskdependencies.Prepared{}, err
 	}
 	authority.Conditions = append(authority.Conditions, predecessorGuards...)
+	authority.Conditions = append(authority.Conditions, rollbackGuards...)
+	if guard := candidate.operatorDeploy; guard != nil {
+		authority.Conditions = append(
+			authority.Conditions,
+			guard.conditions(candidate.planning.Service.Record.Desired.ID)...)
+	}
 	if candidate.promotionSource != "" {
 		key := releases.ReleasePromotionSourceKey(request.Intent.ID)
 		authority.Conditions = append(authority.Conditions, candidate.promotionGuards...)

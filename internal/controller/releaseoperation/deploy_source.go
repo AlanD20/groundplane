@@ -14,9 +14,10 @@ import (
 // Only Deploy accepted under scoped authorization carries the sealed source.
 type acceptedServiceDeploy struct {
 	release.ServiceDeployInput
-	Source                *deploySource   `json:"guarded_source,omitempty"`
-	RemoteDesiredRevision int64           `json:"remote_desired_revision,omitempty"`
-	GitPredecessor        *GitPredecessor `json:"git_predecessor,omitempty"`
+	Source                *deploySource        `json:"guarded_source,omitempty"`
+	RemoteDesiredRevision int64                `json:"remote_desired_revision,omitempty"`
+	GitPredecessor        *GitPredecessor      `json:"git_predecessor,omitempty"`
+	OperatorDeploy        *operatorDeployGuard `json:"operator_deploy,omitempty"`
 }
 
 type deploySource struct {

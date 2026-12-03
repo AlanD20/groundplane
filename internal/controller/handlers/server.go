@@ -128,6 +128,7 @@ type Server struct {
 }
 
 type Options struct {
+	OperatorChat               OperatorChatOptions
 	OnHTTPReady                func()
 	MutationAdmission          MutationAdmission
 	StorageAdmission           StorageAdmission
@@ -340,6 +341,7 @@ func New(store etcdstore.Store, logger *slog.Logger, options Options) *Server {
 	}
 	s.routes()
 	s.registerLogOpenAPI()
+	s.registerOperatorChat(options.OperatorChat)
 	s.registerTenants()
 	s.registerProjects()
 	s.registerBackingServices()

@@ -122,6 +122,13 @@ func (service *Service) AcceptedPreparations() []taskdependencies.Registration {
 		),
 		acceptedaction.Registration(
 			service.acceptedActions,
+			reviewedRollbackKind,
+			workexecution.ActionRollback,
+			ids.KindService,
+			service.prepareAcceptedReviewedRollback,
+		),
+		acceptedaction.Registration(
+			service.acceptedActions,
 			"group-deploy",
 			workexecution.ActionDeploy,
 			ids.KindReleaseGroup,
@@ -171,6 +178,14 @@ func (service *Service) prepareAcceptedServiceDeploy(
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
+	if guard := request.OperatorDeploy; guard != nil {
+		if request.Source == nil || request.GitPredecessor != nil || request.HostID != "" ||
+			request.SourceReleaseID != "" ||
+			request.Source.EpochRevision != scope.EnvironmentEpochRevision ||
+			!guard.matches(planning[0]) {
+			return taskdependencies.Prepared{}, staleOperatorDeploy()
+		}
+	}
 	if predecessor := request.GitPredecessor; predecessor != nil {
 		projection := planning[0].Projection
 		if !predecessor.valid() || request.Source == nil || request.SourceReleaseID != "" ||
@@ -209,6 +224,7 @@ func (service *Service) prepareAcceptedServiceDeploy(
 		return taskdependencies.Prepared{}, err
 	}
 	candidate.gitPredecessor = request.GitPredecessor
+	candidate.operatorDeploy = request.OperatorDeploy
 	if request.HostID != "" {
 		if candidate.gitPredecessor != nil {
 			if request.HostID != candidate.gitPredecessor.HostID {

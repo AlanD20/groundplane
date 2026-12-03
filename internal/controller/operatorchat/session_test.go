@@ -1,0 +1,280 @@
+package operatorchat
+
+import (
+	"context"
+	"encoding/json"
+	"reflect"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/AlanD20/groundplane/internal/common/operatorchatmodel"
+	"github.com/AlanD20/groundplane/pkg/api"
+)
+
+type testAuthorization struct {
+	authority atomic.Pointer[Authority]
+}
+
+func (authorization *testAuthorization) Authorize(_ context.Context, _ string) (Authority, error) {
+	return *authorization.authority.Load(), nil
+}
+
+type testConnections struct{}
+
+func (testConnections) Inference(context.Context, string, string) (operatorchatmodel.Request, error) {
+	return operatorchatmodel.Request{Provider: operatorchatmodel.OpenAI, Model: "fixture"}, nil
+}
+
+type testKnowledge struct{}
+
+func (testKnowledge) Primer() string { return "Installed Groundplane reference fixture" }
+
+type testModel func(context.Context, operatorchatmodel.Request, func(string) error) (operatorchatmodel.Result, error)
+
+func (model testModel) Stream(
+	ctx context.Context,
+	request operatorchatmodel.Request,
+	emit func(string) error,
+) (operatorchatmodel.Result, error) {
+	return model(ctx, request, emit)
+}
+
+func testSession(
+	t *testing.T, model testModel, tools []Tool,
+) (*Service, *testAuthorization, string) {
+	t.Helper()
+	auth := &testAuthorization{}
+	auth.authority.Store(&Authority{
+		OperatorID: "operator", CanWrite: true, Revision: "current",
+		Hosts: []Host{
+			{OperatorChatHost: api.OperatorChatHost{ID: "controller", Name: "Controller", Kind: Control}},
+			{OperatorChatHost: api.OperatorChatHost{ID: "alpha", Name: "Alpha", Kind: "agent"}, Generation: 1},
+			{OperatorChatHost: api.OperatorChatHost{ID: "beta", Name: "Beta", Kind: "agent"}, Generation: 4},
+		},
+	})
+	chat := New(auth, testConnections{}, model, testKnowledge{}, tools)
+	view, err := chat.Create(t.Context(), "session", "create-test-chat", api.OperatorChatCreateSession{
+		ConnectionID: "connection",
+		OperatorChatAccess: api.OperatorChatAccess{
+			Mode: ReadOnly, Hosts: Agents, AgentIDs: []string{"alpha"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return chat, auth, view.ID
+}
+
+func TestChatControlRetriesDoNotReapply(t *testing.T) {
+	chat, _, id := testSession(t, nil, nil)
+	ctx := t.Context()
+	replayed, err := chat.Create(ctx, "session", "create-test-chat", api.OperatorChatCreateSession{
+		ConnectionID:       "connection",
+		OperatorChatAccess: api.OperatorChatAccess{Mode: ReadOnly, Hosts: Agents, AgentIDs: []string{"alpha"}},
+	})
+	if err != nil || replayed.ID != id {
+		t.Fatalf("create replay returned %q, want %q: %v", replayed.ID, id, err)
+	}
+	write := api.OperatorChatAccess{Mode: ReadWrite, Hosts: Control}
+	if _, err := chat.SetAccess(ctx, "session", id, "grant-write-scope", write); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := chat.SetAccess(ctx, "session", id, "restore-read-only", api.OperatorChatAccess{
+		Mode: ReadOnly, Hosts: Agents,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	replayed, err = chat.SetAccess(ctx, "session", id, "grant-write-scope", write)
+	if err != nil || replayed.Mode != ReadOnly || replayed.Hosts != Agents {
+		t.Fatalf("access replay changed current scope: %+v, %v", replayed, err)
+	}
+	for range 2 {
+		if err := chat.Stop(ctx, "session", id, "stop-current-turn"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	events, _, err := chat.Events(ctx, "session", id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 3 || events[2].Kind != "stopped" {
+		t.Fatalf("want two scope changes and one stop, got %+v", events)
+	}
+	for range 2 {
+		if err := chat.Delete(ctx, "session", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := chat.Events(ctx, "session", id, 0); err == nil {
+		t.Fatal("deleted transcript remains available")
+	}
+}
+
+func untilEvent(
+	t *testing.T, service *Service, id string, after uint64, predicate func(api.OperatorChatEvent) bool,
+) api.OperatorChatEvent {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	for {
+		events, changed, err := service.Events(ctx, "session", id, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, event := range events {
+			after = event.Sequence
+			if predicate(event) {
+				return event
+			}
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("expected chat event did not arrive")
+		case <-changed:
+		}
+	}
+}
+
+// CHAT-01. A forged model tool call cannot write in read-only mode. Enabling
+// writes only permits a proposal, and a retried approval executes the plan once.
+func TestVerifiedApprovalOwnsTheExactEffect(t *testing.T) {
+	var executions atomic.Int32
+	var available []string
+	fake := func(_ context.Context, request operatorchatmodel.Request, emit func(string) error) (operatorchatmodel.Result, error) {
+		last := request.Messages[len(request.Messages)-1]
+		if last.Role == "tool" {
+			return operatorchatmodel.Result{Text: "Checked."}, emit("Checked.")
+		}
+		available = nil
+		for _, tool := range request.Tools {
+			available = append(available, tool.Name)
+		}
+		return operatorchatmodel.Result{ToolCalls: []operatorchatmodel.ToolCall{{
+			ID: "call_1", Name: "approved_command", Arguments: json.RawMessage(`{"host":"alpha"}`),
+		}}}, nil
+	}
+	tool := Tool{
+		Tool: operatorchatmodel.Tool{Name: "approved_command"}, Host: true, Writes: true,
+		Plan: func(_ context.Context, _ Authority, input json.RawMessage) (Action, error) {
+			return Action{
+				HostID:   "alpha",
+				Target:   "Alpha",
+				Revision: "generation-1",
+				Command:  "df -h /",
+				Input:    input,
+			}, nil
+		},
+		Execute: func(_ context.Context, _ Authority, _ Action, _ string) (Outcome, error) {
+			executions.Add(1)
+			return Outcome{Text: "exit status 0"}, nil
+		},
+	}
+	chat, _, id := testSession(t, fake, []Tool{tool})
+	if err := chat.Send(t.Context(), "session", id, "read-only-turn-key", "Inspect disk"); err != nil {
+		t.Fatal(err)
+	}
+	readDone := untilEvent(t, chat, id, 0, func(event api.OperatorChatEvent) bool { return event.Kind == "done" })
+	if len(available) != 0 || executions.Load() != 0 {
+		t.Fatal("read-only chat exposed or executed a mutation")
+	}
+	if _, err := chat.SetAccess(t.Context(), "session", id, "update-test-scope", api.OperatorChatAccess{
+		Mode: ReadWrite, Hosts: Agents, AgentIDs: []string{"alpha"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := chat.Send(t.Context(), "session", id, "approved-turn-key", "Inspect disk"); err != nil {
+		t.Fatal(err)
+	}
+	proposal := untilEvent(t, chat, id, readDone.Sequence, func(event api.OperatorChatEvent) bool {
+		return event.Kind == "approval"
+	})
+	writeDone := untilEvent(
+		t,
+		chat,
+		id,
+		proposal.Sequence,
+		func(event api.OperatorChatEvent) bool { return event.Kind == "done" },
+	)
+	if !reflect.DeepEqual(available, []string{"approved_command"}) || proposal.Target != "Alpha" ||
+		executions.Load() != 0 {
+		t.Fatalf("unexpected approval: %#v, executions=%d", proposal, executions.Load())
+	}
+	for range 2 {
+		if err := chat.Decide(t.Context(), "session", id, proposal.ApprovalID, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	untilEvent(t, chat, id, writeDone.Sequence, func(event api.OperatorChatEvent) bool {
+		return event.Kind == "tool_result" && event.ApprovalID == proposal.ApprovalID && event.Status == "completed"
+	})
+	if executions.Load() != 1 {
+		t.Fatalf("expected exactly one tool execution, got %d", executions.Load())
+	}
+}
+
+// CHAT-02. Narrowing a host grant cancels an active tool and excludes its
+// output and old conversation from future provider-bound context.
+func TestScopeChangeDiscardsLateContext(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	requests := make(chan operatorchatmodel.Request, 4)
+	fake := func(_ context.Context, request operatorchatmodel.Request, emit func(string) error) (operatorchatmodel.Result, error) {
+		requests <- request
+		if request.Messages[len(request.Messages)-1].Text == "inspect private host" {
+			return operatorchatmodel.Result{ToolCalls: []operatorchatmodel.ToolCall{{
+				ID: "call_1", Name: "inspect_host", Arguments: json.RawMessage(`{"host":"alpha"}`),
+			}}}, nil
+		}
+		return operatorchatmodel.Result{Text: "ready"}, emit("ready")
+	}
+	tool := Tool{
+		Tool: operatorchatmodel.Tool{Name: "inspect_host"}, Host: true,
+		Plan: func(_ context.Context, actor Authority, _ json.RawMessage) (Action, error) {
+			if len(actor.Hosts) != 1 || actor.Hosts[0].ID != "alpha" {
+				t.Error("tool planning saw hosts outside the grant")
+			}
+			return Action{HostID: "alpha", Target: "Alpha"}, nil
+		},
+		Execute: func(context.Context, Authority, Action, string) (Outcome, error) {
+			close(started)
+			<-release
+			return Outcome{Text: "late restricted diagnostic"}, nil
+		},
+	}
+	chat, _, id := testSession(t, fake, []Tool{tool})
+	if err := chat.Send(t.Context(), "session", id, "private-turn-key", "inspect private host"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("host inspection did not start")
+	}
+	first := <-requests
+	if !strings.Contains(first.Instructions, "alpha") || strings.Contains(first.Instructions, "beta") {
+		t.Fatal("provider received host IDs outside the selected grant")
+	}
+	if _, err := chat.SetAccess(t.Context(), "session", id, "update-test-scope", api.OperatorChatAccess{Mode: ReadOnly, Hosts: Agents}); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := chat.Send(t.Context(), "session", id, "narrowed-turn-key", "show documentation"); err != nil {
+		t.Fatal(err)
+	}
+	untilEvent(t, chat, id, 0, func(event api.OperatorChatEvent) bool { return event.Kind == "done" })
+	next := <-requests
+	if len(next.Tools) != 0 || len(next.Messages) != 1 || next.Messages[0].Text != "show documentation" ||
+		strings.Contains(next.Instructions, "alpha") {
+		t.Fatal("narrowed provider request contained stale host context")
+	}
+	events, _, err := chat.Events(t.Context(), "session", id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range events {
+		if strings.Contains(event.Text, "late restricted diagnostic") {
+			t.Fatal("late result escaped the revoked turn")
+		}
+	}
+}

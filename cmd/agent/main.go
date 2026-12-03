@@ -17,6 +17,13 @@ import (
 func main() {
 	ctx, stop := app.RootContext()
 	defer stop()
+	if len(os.Args) == 2 && os.Args[1] == hostcommands.OperatorRootDiskArgument {
+		if err := hostcommands.RunOperatorRootDisk(ctx, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "agent root filesystem diagnostic:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == hostcommands.PublicIngressRelayArgument {
 		if err := hostcommands.RunPublicIngressRelay(ctx,
 			os.Getenv(hostcommands.PublicIngressRelayBindEnv), os.Getenv(hostcommands.PublicIngressRelayPeerEnv)); err != nil {

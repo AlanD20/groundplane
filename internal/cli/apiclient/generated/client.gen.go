@@ -1516,6 +1516,219 @@ func (e MonitoringWindowRange) Valid() bool {
 	}
 }
 
+// Defines values for OperatorChatAccessHosts.
+const (
+	OperatorChatAccessHostsAgents     OperatorChatAccessHosts = "agents"
+	OperatorChatAccessHostsAll        OperatorChatAccessHosts = "all"
+	OperatorChatAccessHostsController OperatorChatAccessHosts = "controller"
+)
+
+// Valid indicates whether the value is a known member of the OperatorChatAccessHosts enum.
+func (e OperatorChatAccessHosts) Valid() bool {
+	switch e {
+	case OperatorChatAccessHostsAgents:
+		return true
+	case OperatorChatAccessHostsAll:
+		return true
+	case OperatorChatAccessHostsController:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperatorChatAccessMode.
+const (
+	OperatorChatAccessModeReadOnly  OperatorChatAccessMode = "read_only"
+	OperatorChatAccessModeReadWrite OperatorChatAccessMode = "read_write"
+)
+
+// Valid indicates whether the value is a known member of the OperatorChatAccessMode enum.
+func (e OperatorChatAccessMode) Valid() bool {
+	switch e {
+	case OperatorChatAccessModeReadOnly:
+		return true
+	case OperatorChatAccessModeReadWrite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperatorChatConnectionProvider.
+const (
+	OperatorChatConnectionProviderAnthropic OperatorChatConnectionProvider = "anthropic"
+	OperatorChatConnectionProviderChatgpt   OperatorChatConnectionProvider = "chatgpt"
+	OperatorChatConnectionProviderOpenai    OperatorChatConnectionProvider = "openai"
+)
+
+// Valid indicates whether the value is a known member of the OperatorChatConnectionProvider enum.
+func (e OperatorChatConnectionProvider) Valid() bool {
+	switch e {
+	case OperatorChatConnectionProviderAnthropic:
+		return true
+	case OperatorChatConnectionProviderChatgpt:
+		return true
+	case OperatorChatConnectionProviderOpenai:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperatorChatCreateConnectionProvider.
+const (
+	OperatorChatCreateConnectionProviderAnthropic OperatorChatCreateConnectionProvider = "anthropic"
+	OperatorChatCreateConnectionProviderOpenai    OperatorChatCreateConnectionProvider = "openai"
+)
+
+// Valid indicates whether the value is a known member of the OperatorChatCreateConnectionProvider enum.
+func (e OperatorChatCreateConnectionProvider) Valid() bool {
+	switch e {
+	case OperatorChatCreateConnectionProviderAnthropic:
+		return true
+	case OperatorChatCreateConnectionProviderOpenai:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperatorChatCreateSessionHosts.
+const (
+	OperatorChatCreateSessionHostsAgents     OperatorChatCreateSessionHosts = "agents"
+	OperatorChatCreateSessionHostsAll        OperatorChatCreateSessionHosts = "all"
+	OperatorChatCreateSessionHostsController OperatorChatCreateSessionHosts = "controller"
+)
+
+// Valid indicates whether the value is a known member of the OperatorChatCreateSessionHosts enum.
+func (e OperatorChatCreateSessionHosts) Valid() bool {
+	switch e {
+	case OperatorChatCreateSessionHostsAgents:
+		return true
+	case OperatorChatCreateSessionHostsAll:
+		return true
+	case OperatorChatCreateSessionHostsController:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperatorChatCreateSessionMode.
+const (
+	OperatorChatCreateSessionModeReadOnly  OperatorChatCreateSessionMode = "read_only"
+	OperatorChatCreateSessionModeReadWrite OperatorChatCreateSessionMode = "read_write"
+)
+
+// Valid indicates whether the value is a known member of the OperatorChatCreateSessionMode enum.
+func (e OperatorChatCreateSessionMode) Valid() bool {
+	switch e {
+	case OperatorChatCreateSessionModeReadOnly:
+		return true
+	case OperatorChatCreateSessionModeReadWrite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperatorChatEventKind.
+const (
+	OperatorChatEventKindApproval    OperatorChatEventKind = "approval"
+	OperatorChatEventKindDone        OperatorChatEventKind = "done"
+	OperatorChatEventKindError       OperatorChatEventKind = "error"
+	OperatorChatEventKindScope       OperatorChatEventKind = "scope"
+	OperatorChatEventKindStopped     OperatorChatEventKind = "stopped"
+	OperatorChatEventKindText        OperatorChatEventKind = "text"
+	OperatorChatEventKindToolResult  OperatorChatEventKind = "tool_result"
+	OperatorChatEventKindToolStarted OperatorChatEventKind = "tool_started"
+	OperatorChatEventKindUser        OperatorChatEventKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the OperatorChatEventKind enum.
+func (e OperatorChatEventKind) Valid() bool {
+	switch e {
+	case OperatorChatEventKindApproval:
+		return true
+	case OperatorChatEventKindDone:
+		return true
+	case OperatorChatEventKindError:
+		return true
+	case OperatorChatEventKindScope:
+		return true
+	case OperatorChatEventKindStopped:
+		return true
+	case OperatorChatEventKindText:
+		return true
+	case OperatorChatEventKindToolResult:
+		return true
+	case OperatorChatEventKindToolStarted:
+		return true
+	case OperatorChatEventKindUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperatorChatHostKind.
+const (
+	OperatorChatHostKindAgent      OperatorChatHostKind = "agent"
+	OperatorChatHostKindController OperatorChatHostKind = "controller"
+)
+
+// Valid indicates whether the value is a known member of the OperatorChatHostKind enum.
+func (e OperatorChatHostKind) Valid() bool {
+	switch e {
+	case OperatorChatHostKindAgent:
+		return true
+	case OperatorChatHostKindController:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperatorChatSessionHosts.
+const (
+	OperatorChatSessionHostsAgents     OperatorChatSessionHosts = "agents"
+	OperatorChatSessionHostsAll        OperatorChatSessionHosts = "all"
+	OperatorChatSessionHostsController OperatorChatSessionHosts = "controller"
+)
+
+// Valid indicates whether the value is a known member of the OperatorChatSessionHosts enum.
+func (e OperatorChatSessionHosts) Valid() bool {
+	switch e {
+	case OperatorChatSessionHostsAgents:
+		return true
+	case OperatorChatSessionHostsAll:
+		return true
+	case OperatorChatSessionHostsController:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperatorChatSessionMode.
+const (
+	OperatorChatSessionModeReadOnly  OperatorChatSessionMode = "read_only"
+	OperatorChatSessionModeReadWrite OperatorChatSessionMode = "read_write"
+)
+
+// Valid indicates whether the value is a known member of the OperatorChatSessionMode enum.
+func (e OperatorChatSessionMode) Valid() bool {
+	switch e {
+	case OperatorChatSessionModeReadOnly:
+		return true
+	case OperatorChatSessionModeReadWrite:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PreparedSoftwareArtifactComponent.
 const (
 	PreparedSoftwareArtifactComponentAgent      PreparedSoftwareArtifactComponent = "agent"
@@ -4305,6 +4518,19 @@ type ControllerUpdateSummary struct {
 	TaskId    string    `json:"task_id"`
 }
 
+// Credentials defines model for Credentials.
+type Credentials struct {
+	AccessToken  string    `json:"access_token"`
+	ClientId     string    `json:"client_id"`
+	Email        *string   `json:"email,omitempty"`
+	ExpiresAt    time.Time `json:"expires_at"`
+	IdToken      string    `json:"id_token"`
+	Issuer       string    `json:"issuer"`
+	RefreshToken string    `json:"refresh_token"`
+	Scopes       *[]string `json:"scopes"`
+	Subject      string    `json:"subject"`
+}
+
 // DNSCheckAnswer defines model for DNSCheckAnswer.
 type DNSCheckAnswer struct {
 	Answers         *[]DNSCheckAnswerSample `json:"answers"`
@@ -5626,6 +5852,214 @@ type MonitoringWindow struct {
 
 // MonitoringWindowRange defines model for MonitoringWindow.Range.
 type MonitoringWindowRange string
+
+// OperatorChatAccess defines model for OperatorChatAccess.
+type OperatorChatAccess struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/OperatorChatAccess.json
+	Schema   *string                 `json:"$schema,omitempty"`
+	AgentIds *[]string               `json:"agent_ids"`
+	Hosts    OperatorChatAccessHosts `json:"hosts"`
+	Mode     OperatorChatAccessMode  `json:"mode"`
+}
+
+// OperatorChatAccessHosts defines model for OperatorChatAccess.Hosts.
+type OperatorChatAccessHosts string
+
+// OperatorChatAccessMode defines model for OperatorChatAccess.Mode.
+type OperatorChatAccessMode string
+
+// OperatorChatApprovalDecision defines model for OperatorChatApprovalDecision.
+type OperatorChatApprovalDecision struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/OperatorChatApprovalDecision.json
+	Schema  *string `json:"$schema,omitempty"`
+	Approve bool    `json:"approve"`
+}
+
+// OperatorChatCLISession defines model for OperatorChatCLISession.
+type OperatorChatCLISession struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/OperatorChatCLISession.json
+	Schema     *string   `json:"$schema,omitempty"`
+	Credential string    `json:"credential"`
+	ExpiresAt  time.Time `json:"expires_at"`
+}
+
+// OperatorChatCeremony defines model for OperatorChatCeremony.
+type OperatorChatCeremony struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/OperatorChatCeremony.json
+	Schema    *string   `json:"$schema,omitempty"`
+	ExpiresAt time.Time `json:"expires_at"`
+	Id        string    `json:"id"`
+	Options   string    `json:"options"`
+}
+
+// OperatorChatCeremonyResponse defines model for OperatorChatCeremonyResponse.
+type OperatorChatCeremonyResponse struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/OperatorChatCeremonyResponse.json
+	Schema     *string `json:"$schema,omitempty"`
+	Credential *string `json:"credential,omitempty"`
+	Id         string  `json:"id"`
+}
+
+// OperatorChatConnection defines model for OperatorChatConnection.
+type OperatorChatConnection struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/OperatorChatConnection.json
+	Schema   *string                        `json:"$schema,omitempty"`
+	Id       string                         `json:"id"`
+	Label    string                         `json:"label"`
+	Model    string                         `json:"model"`
+	Provider OperatorChatConnectionProvider `json:"provider"`
+}
+
+// OperatorChatConnectionProvider defines model for OperatorChatConnection.Provider.
+type OperatorChatConnectionProvider string
+
+// OperatorChatCreateConnection defines model for OperatorChatCreateConnection.
+type OperatorChatCreateConnection struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/OperatorChatCreateConnection.json
+	Schema   *string                              `json:"$schema,omitempty"`
+	Label    string                               `json:"label"`
+	Model    string                               `json:"model"`
+	Provider OperatorChatCreateConnectionProvider `json:"provider"`
+	Secret   *string                              `json:"secret,omitempty"`
+}
+
+// OperatorChatCreateConnectionProvider defines model for OperatorChatCreateConnection.Provider.
+type OperatorChatCreateConnectionProvider string
+
+// OperatorChatCreateSession defines model for OperatorChatCreateSession.
+type OperatorChatCreateSession struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/OperatorChatCreateSession.json
+	Schema       *string                        `json:"$schema,omitempty"`
+	AgentIds     *[]string                      `json:"agent_ids"`
+	ConnectionId string                         `json:"connection_id"`
+	Hosts        OperatorChatCreateSessionHosts `json:"hosts"`
+	Mode         OperatorChatCreateSessionMode  `json:"mode"`
+	Page         *string                        `json:"page,omitempty"`
+}
+
+// OperatorChatCreateSessionHosts defines model for OperatorChatCreateSession.Hosts.
+type OperatorChatCreateSessionHosts string
+
+// OperatorChatCreateSessionMode defines model for OperatorChatCreateSession.Mode.
+type OperatorChatCreateSessionMode string
+
+// OperatorChatEvent defines model for OperatorChatEvent.
+type OperatorChatEvent struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/OperatorChatEvent.json
+	Schema     *string               `json:"$schema,omitempty"`
+	ApprovalId *string               `json:"approval_id,omitempty"`
+	Command    *string               `json:"command,omitempty"`
+	Kind       OperatorChatEventKind `json:"kind"`
+	Sequence   int64                 `json:"sequence"`
+	Status     *string               `json:"status,omitempty"`
+	Target     *string               `json:"target,omitempty"`
+	TaskId     *string               `json:"task_id,omitempty"`
+	Text       *string               `json:"text,omitempty"`
+	Tool       *string               `json:"tool,omitempty"`
+}
+
+// OperatorChatEventKind defines model for OperatorChatEvent.Kind.
+type OperatorChatEventKind string
+
+// OperatorChatHost defines model for OperatorChatHost.
+type OperatorChatHost struct {
+	ColocatedAgent *bool                `json:"colocated_agent,omitempty"`
+	Id             string               `json:"id"`
+	Kind           OperatorChatHostKind `json:"kind"`
+	Name           string               `json:"name"`
+}
+
+// OperatorChatHostKind defines model for OperatorChatHost.Kind.
+type OperatorChatHostKind string
+
+// OperatorChatInvitation defines model for OperatorChatInvitation.
+type OperatorChatInvitation struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/OperatorChatInvitation.json
+	Schema     *string `json:"$schema,omitempty"`
+	Invitation *string `json:"invitation,omitempty"`
+}
+
+// OperatorChatLinkComplete defines model for OperatorChatLinkComplete.
+type OperatorChatLinkComplete struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/OperatorChatLinkComplete.json
+	Schema      *string      `json:"$schema,omitempty"`
+	Code        *string      `json:"code,omitempty"`
+	Credentials *Credentials `json:"credentials,omitempty"`
+	Model       string       `json:"model"`
+}
+
+// OperatorChatLinkStart defines model for OperatorChatLinkStart.
+type OperatorChatLinkStart struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/OperatorChatLinkStart.json
+	Schema    *string   `json:"$schema,omitempty"`
+	Code      string    `json:"code"`
+	ExpiresAt time.Time `json:"expires_at"`
+	Origin    string    `json:"origin"`
+}
+
+// OperatorChatMessage defines model for OperatorChatMessage.
+type OperatorChatMessage struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/OperatorChatMessage.json
+	Schema *string `json:"$schema,omitempty"`
+	Text   string  `json:"text"`
+}
+
+// OperatorChatSession defines model for OperatorChatSession.
+type OperatorChatSession struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/OperatorChatSession.json
+	Schema       *string                  `json:"$schema,omitempty"`
+	AgentIds     *[]string                `json:"agent_ids"`
+	ConnectionId string                   `json:"connection_id"`
+	Hosts        OperatorChatSessionHosts `json:"hosts"`
+	Id           string                   `json:"id"`
+	Mode         OperatorChatSessionMode  `json:"mode"`
+}
+
+// OperatorChatSessionHosts defines model for OperatorChatSession.Hosts.
+type OperatorChatSessionHosts string
+
+// OperatorChatSessionMode defines model for OperatorChatSession.Mode.
+type OperatorChatSessionMode string
+
+// OperatorChatStatus defines model for OperatorChatStatus.
+type OperatorChatStatus struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/OperatorChatStatus.json
+	Schema        *string                   `json:"$schema,omitempty"`
+	Authenticated bool                      `json:"authenticated"`
+	Connections   *[]OperatorChatConnection `json:"connections"`
+	Enabled       bool                      `json:"enabled"`
+	Hosts         *[]OperatorChatHost       `json:"hosts"`
+}
 
 // OptionalNullableString defines model for OptionalNullableString.
 type OptionalNullableString struct {
@@ -8675,6 +9109,93 @@ type MonitoringShowParamsRange string
 // MonitoringShowParamsScope defines parameters for MonitoringShow.
 type MonitoringShowParamsScope string
 
+// OperatorChatStatusParams defines parameters for OperatorChatStatus.
+type OperatorChatStatusParams struct {
+	Cookie        *string `json:"Cookie,omitempty"`
+	Authorization *string `json:"Authorization,omitempty"`
+}
+
+// OperatorChatAuthCliParams defines parameters for OperatorChatAuthCli.
+type OperatorChatAuthCliParams struct {
+	Cookie        *string `json:"Cookie,omitempty"`
+	Authorization *string `json:"Authorization,omitempty"`
+}
+
+// OperatorChatAuthLogoutParams defines parameters for OperatorChatAuthLogout.
+type OperatorChatAuthLogoutParams struct {
+	Cookie        *string `json:"Cookie,omitempty"`
+	Authorization *string `json:"Authorization,omitempty"`
+}
+
+// OperatorChatConnectionsCreateParams defines parameters for OperatorChatConnectionsCreate.
+type OperatorChatConnectionsCreateParams struct {
+	Cookie         *string `json:"Cookie,omitempty"`
+	Authorization  *string `json:"Authorization,omitempty"`
+	IdempotencyKey string  `json:"Idempotency-Key"`
+}
+
+// OperatorChatChatgptStartParams defines parameters for OperatorChatChatgptStart.
+type OperatorChatChatgptStartParams struct {
+	Cookie        *string `json:"Cookie,omitempty"`
+	Authorization *string `json:"Authorization,omitempty"`
+}
+
+// OperatorChatConnectionsRemoveParams defines parameters for OperatorChatConnectionsRemove.
+type OperatorChatConnectionsRemoveParams struct {
+	Cookie         *string `json:"Cookie,omitempty"`
+	Authorization  *string `json:"Authorization,omitempty"`
+	IdempotencyKey string  `json:"Idempotency-Key"`
+}
+
+// OperatorChatCreateParams defines parameters for OperatorChatCreate.
+type OperatorChatCreateParams struct {
+	Cookie         *string `json:"Cookie,omitempty"`
+	Authorization  *string `json:"Authorization,omitempty"`
+	IdempotencyKey string  `json:"Idempotency-Key"`
+}
+
+// OperatorChatDeleteParams defines parameters for OperatorChatDelete.
+type OperatorChatDeleteParams struct {
+	Cookie         *string `json:"Cookie,omitempty"`
+	Authorization  *string `json:"Authorization,omitempty"`
+	IdempotencyKey string  `json:"Idempotency-Key"`
+}
+
+// OperatorChatAccessParams defines parameters for OperatorChatAccess.
+type OperatorChatAccessParams struct {
+	Cookie         *string `json:"Cookie,omitempty"`
+	Authorization  *string `json:"Authorization,omitempty"`
+	IdempotencyKey string  `json:"Idempotency-Key"`
+}
+
+// OperatorChatApprovalParams defines parameters for OperatorChatApproval.
+type OperatorChatApprovalParams struct {
+	Cookie         *string `json:"Cookie,omitempty"`
+	Authorization  *string `json:"Authorization,omitempty"`
+	IdempotencyKey string  `json:"Idempotency-Key"`
+}
+
+// OperatorChatEventsParams defines parameters for OperatorChatEvents.
+type OperatorChatEventsParams struct {
+	After         *int64  `form:"after,omitempty" json:"after,omitempty"`
+	Cookie        *string `json:"Cookie,omitempty"`
+	Authorization *string `json:"Authorization,omitempty"`
+}
+
+// OperatorChatSendParams defines parameters for OperatorChatSend.
+type OperatorChatSendParams struct {
+	Cookie         *string `json:"Cookie,omitempty"`
+	Authorization  *string `json:"Authorization,omitempty"`
+	IdempotencyKey string  `json:"Idempotency-Key"`
+}
+
+// OperatorChatStopParams defines parameters for OperatorChatStop.
+type OperatorChatStopParams struct {
+	Cookie         *string `json:"Cookie,omitempty"`
+	Authorization  *string `json:"Authorization,omitempty"`
+	IdempotencyKey string  `json:"Idempotency-Key"`
+}
+
 // ProjectListParams defines parameters for ProjectList.
 type ProjectListParams struct {
 	Kind   *string `form:"kind,omitempty" json:"kind,omitempty"`
@@ -9433,6 +9954,33 @@ type ImageFetchJSONRequestBody = ImageFetchRequest
 
 // ImageRemoveJSONRequestBody defines body for ImageRemove for application/json ContentType.
 type ImageRemoveJSONRequestBody = TaskRunAfterRequest
+
+// OperatorChatAuthLoginFinishJSONRequestBody defines body for OperatorChatAuthLoginFinish for application/json ContentType.
+type OperatorChatAuthLoginFinishJSONRequestBody = OperatorChatCeremonyResponse
+
+// OperatorChatAuthRegisterFinishJSONRequestBody defines body for OperatorChatAuthRegisterFinish for application/json ContentType.
+type OperatorChatAuthRegisterFinishJSONRequestBody = OperatorChatCeremonyResponse
+
+// OperatorChatAuthRegisterStartJSONRequestBody defines body for OperatorChatAuthRegisterStart for application/json ContentType.
+type OperatorChatAuthRegisterStartJSONRequestBody = OperatorChatInvitation
+
+// OperatorChatConnectionsCreateJSONRequestBody defines body for OperatorChatConnectionsCreate for application/json ContentType.
+type OperatorChatConnectionsCreateJSONRequestBody = OperatorChatCreateConnection
+
+// OperatorChatChatgptCompleteJSONRequestBody defines body for OperatorChatChatgptComplete for application/json ContentType.
+type OperatorChatChatgptCompleteJSONRequestBody = OperatorChatLinkComplete
+
+// OperatorChatCreateJSONRequestBody defines body for OperatorChatCreate for application/json ContentType.
+type OperatorChatCreateJSONRequestBody = OperatorChatCreateSession
+
+// OperatorChatAccessJSONRequestBody defines body for OperatorChatAccess for application/json ContentType.
+type OperatorChatAccessJSONRequestBody = OperatorChatAccess
+
+// OperatorChatApprovalJSONRequestBody defines body for OperatorChatApproval for application/json ContentType.
+type OperatorChatApprovalJSONRequestBody = OperatorChatApprovalDecision
+
+// OperatorChatSendJSONRequestBody defines body for OperatorChatSend for application/json ContentType.
+type OperatorChatSendJSONRequestBody = OperatorChatMessage
 
 // ProjectCreateJSONRequestBody defines body for ProjectCreate for application/json ContentType.
 type ProjectCreateJSONRequestBody = ProjectCreate
@@ -12067,6 +12615,177 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /monitoring/{scope}/{id} (the `MonitoringShow` operationId).
 	MonitoringShow(ctx context.Context, scope MonitoringShowParamsScope, id string, params *MonitoringShowParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatStatus Read operator chat status
+	//
+	// Corresponds with GET /operator-chat (the `OperatorChatStatus` operationId).
+	OperatorChatStatus(ctx context.Context, params *OperatorChatStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatAuthCli Issue a short-lived CLI credential from an active passkey session
+	//
+	// Corresponds with POST /operator-chat/auth/cli (the `OperatorChatAuthCli` operationId).
+	OperatorChatAuthCli(ctx context.Context, params *OperatorChatAuthCliParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatAuthLoginFinishWithBody Verify an operator passkey and sign in
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /operator-chat/auth/login/finish (the `OperatorChatAuthLoginFinish` operationId).
+	OperatorChatAuthLoginFinishWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatAuthLoginFinish Verify an operator passkey and sign in
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /operator-chat/auth/login/finish (the `OperatorChatAuthLoginFinish` operationId).
+	OperatorChatAuthLoginFinish(ctx context.Context, body OperatorChatAuthLoginFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatAuthLoginStart Start operator passkey sign-in
+	//
+	// Corresponds with POST /operator-chat/auth/login/start (the `OperatorChatAuthLoginStart` operationId).
+	OperatorChatAuthLoginStart(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatAuthLogout End the operator session
+	//
+	// Corresponds with POST /operator-chat/auth/logout (the `OperatorChatAuthLogout` operationId).
+	OperatorChatAuthLogout(ctx context.Context, params *OperatorChatAuthLogoutParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatAuthRegisterFinishWithBody Verify and enroll an operator passkey
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /operator-chat/auth/register/finish (the `OperatorChatAuthRegisterFinish` operationId).
+	OperatorChatAuthRegisterFinishWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatAuthRegisterFinish Verify and enroll an operator passkey
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /operator-chat/auth/register/finish (the `OperatorChatAuthRegisterFinish` operationId).
+	OperatorChatAuthRegisterFinish(ctx context.Context, body OperatorChatAuthRegisterFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatAuthRegisterStartWithBody Start operator passkey registration
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /operator-chat/auth/register/start (the `OperatorChatAuthRegisterStart` operationId).
+	OperatorChatAuthRegisterStartWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatAuthRegisterStart Start operator passkey registration
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /operator-chat/auth/register/start (the `OperatorChatAuthRegisterStart` operationId).
+	OperatorChatAuthRegisterStart(ctx context.Context, body OperatorChatAuthRegisterStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatConnectionsCreateWithBody Add a model connection
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /operator-chat/connections (the `OperatorChatConnectionsCreate` operationId).
+	OperatorChatConnectionsCreateWithBody(ctx context.Context, params *OperatorChatConnectionsCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatConnectionsCreate Add a model connection
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /operator-chat/connections (the `OperatorChatConnectionsCreate` operationId).
+	OperatorChatConnectionsCreate(ctx context.Context, params *OperatorChatConnectionsCreateParams, body OperatorChatConnectionsCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatChatgptCompleteWithBody Complete a ChatGPT connection handoff from the local CLI
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /operator-chat/connections/chatgpt/complete (the `OperatorChatChatgptComplete` operationId).
+	OperatorChatChatgptCompleteWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatChatgptComplete Complete a ChatGPT connection handoff from the local CLI
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /operator-chat/connections/chatgpt/complete (the `OperatorChatChatgptComplete` operationId).
+	OperatorChatChatgptComplete(ctx context.Context, body OperatorChatChatgptCompleteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatChatgptStart Start a one-time ChatGPT connection handoff
+	//
+	// Corresponds with POST /operator-chat/connections/chatgpt/start (the `OperatorChatChatgptStart` operationId).
+	OperatorChatChatgptStart(ctx context.Context, params *OperatorChatChatgptStartParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatConnectionsRemove Disconnect a model
+	//
+	// Corresponds with DELETE /operator-chat/connections/{connection_id} (the `OperatorChatConnectionsRemove` operationId).
+	OperatorChatConnectionsRemove(ctx context.Context, connectionId string, params *OperatorChatConnectionsRemoveParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatCreateWithBody Start a read-only chat
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /operator-chat/sessions (the `OperatorChatCreate` operationId).
+	OperatorChatCreateWithBody(ctx context.Context, params *OperatorChatCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatCreate Start a read-only chat
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /operator-chat/sessions (the `OperatorChatCreate` operationId).
+	OperatorChatCreate(ctx context.Context, params *OperatorChatCreateParams, body OperatorChatCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatDelete Delete the conversation and cancel its pending work
+	//
+	// Corresponds with DELETE /operator-chat/sessions/{id} (the `OperatorChatDelete` operationId).
+	OperatorChatDelete(ctx context.Context, id string, params *OperatorChatDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatAccessWithBody Change chat access
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /operator-chat/sessions/{id}/access (the `OperatorChatAccess` operationId).
+	OperatorChatAccessWithBody(ctx context.Context, id string, params *OperatorChatAccessParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatAccess Change chat access
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /operator-chat/sessions/{id}/access (the `OperatorChatAccess` operationId).
+	OperatorChatAccess(ctx context.Context, id string, params *OperatorChatAccessParams, body OperatorChatAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatApprovalWithBody Decide an exact operator chat proposal
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /operator-chat/sessions/{id}/approvals/{approval_id} (the `OperatorChatApproval` operationId).
+	OperatorChatApprovalWithBody(ctx context.Context, id string, approvalId string, params *OperatorChatApprovalParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatApproval Decide an exact operator chat proposal
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /operator-chat/sessions/{id}/approvals/{approval_id} (the `OperatorChatApproval` operationId).
+	OperatorChatApproval(ctx context.Context, id string, approvalId string, params *OperatorChatApprovalParams, body OperatorChatApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatEvents Stream chat events
+	//
+	// Corresponds with GET /operator-chat/sessions/{id}/events (the `OperatorChatEvents` operationId).
+	OperatorChatEvents(ctx context.Context, id string, params *OperatorChatEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatSendWithBody Send a chat message
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /operator-chat/sessions/{id}/messages (the `OperatorChatSend` operationId).
+	OperatorChatSendWithBody(ctx context.Context, id string, params *OperatorChatSendParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatSend Send a chat message
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /operator-chat/sessions/{id}/messages (the `OperatorChatSend` operationId).
+	OperatorChatSend(ctx context.Context, id string, params *OperatorChatSendParams, body OperatorChatSendJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatStop Stop the chat turn
+	//
+	// Corresponds with POST /operator-chat/sessions/{id}/stop (the `OperatorChatStop` operationId).
+	OperatorChatStop(ctx context.Context, id string, params *OperatorChatStopParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ProjectList List projects
 	//
@@ -15919,6 +16638,447 @@ func (c *Client) ImageRemove(ctx context.Context, id string, params *ImageRemove
 // Corresponds with GET /monitoring/{scope}/{id} (the `MonitoringShow` operationId).
 func (c *Client) MonitoringShow(ctx context.Context, scope MonitoringShowParamsScope, id string, params *MonitoringShowParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewMonitoringShowRequest(c.Server, scope, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatStatus Read operator chat status
+//
+// Corresponds with GET /operator-chat (the `OperatorChatStatus` operationId).
+func (c *Client) OperatorChatStatus(ctx context.Context, params *OperatorChatStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatStatusRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatAuthCli Issue a short-lived CLI credential from an active passkey session
+//
+// Corresponds with POST /operator-chat/auth/cli (the `OperatorChatAuthCli` operationId).
+func (c *Client) OperatorChatAuthCli(ctx context.Context, params *OperatorChatAuthCliParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatAuthCliRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatAuthLoginFinishWithBody Verify an operator passkey and sign in
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /operator-chat/auth/login/finish (the `OperatorChatAuthLoginFinish` operationId).
+func (c *Client) OperatorChatAuthLoginFinishWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatAuthLoginFinishRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatAuthLoginFinish Verify an operator passkey and sign in
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /operator-chat/auth/login/finish (the `OperatorChatAuthLoginFinish` operationId).
+func (c *Client) OperatorChatAuthLoginFinish(ctx context.Context, body OperatorChatAuthLoginFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatAuthLoginFinishRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatAuthLoginStart Start operator passkey sign-in
+//
+// Corresponds with POST /operator-chat/auth/login/start (the `OperatorChatAuthLoginStart` operationId).
+func (c *Client) OperatorChatAuthLoginStart(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatAuthLoginStartRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatAuthLogout End the operator session
+//
+// Corresponds with POST /operator-chat/auth/logout (the `OperatorChatAuthLogout` operationId).
+func (c *Client) OperatorChatAuthLogout(ctx context.Context, params *OperatorChatAuthLogoutParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatAuthLogoutRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatAuthRegisterFinishWithBody Verify and enroll an operator passkey
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /operator-chat/auth/register/finish (the `OperatorChatAuthRegisterFinish` operationId).
+func (c *Client) OperatorChatAuthRegisterFinishWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatAuthRegisterFinishRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatAuthRegisterFinish Verify and enroll an operator passkey
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /operator-chat/auth/register/finish (the `OperatorChatAuthRegisterFinish` operationId).
+func (c *Client) OperatorChatAuthRegisterFinish(ctx context.Context, body OperatorChatAuthRegisterFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatAuthRegisterFinishRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatAuthRegisterStartWithBody Start operator passkey registration
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /operator-chat/auth/register/start (the `OperatorChatAuthRegisterStart` operationId).
+func (c *Client) OperatorChatAuthRegisterStartWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatAuthRegisterStartRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatAuthRegisterStart Start operator passkey registration
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /operator-chat/auth/register/start (the `OperatorChatAuthRegisterStart` operationId).
+func (c *Client) OperatorChatAuthRegisterStart(ctx context.Context, body OperatorChatAuthRegisterStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatAuthRegisterStartRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatConnectionsCreateWithBody Add a model connection
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /operator-chat/connections (the `OperatorChatConnectionsCreate` operationId).
+func (c *Client) OperatorChatConnectionsCreateWithBody(ctx context.Context, params *OperatorChatConnectionsCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatConnectionsCreateRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatConnectionsCreate Add a model connection
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /operator-chat/connections (the `OperatorChatConnectionsCreate` operationId).
+func (c *Client) OperatorChatConnectionsCreate(ctx context.Context, params *OperatorChatConnectionsCreateParams, body OperatorChatConnectionsCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatConnectionsCreateRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatChatgptCompleteWithBody Complete a ChatGPT connection handoff from the local CLI
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /operator-chat/connections/chatgpt/complete (the `OperatorChatChatgptComplete` operationId).
+func (c *Client) OperatorChatChatgptCompleteWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatChatgptCompleteRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatChatgptComplete Complete a ChatGPT connection handoff from the local CLI
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /operator-chat/connections/chatgpt/complete (the `OperatorChatChatgptComplete` operationId).
+func (c *Client) OperatorChatChatgptComplete(ctx context.Context, body OperatorChatChatgptCompleteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatChatgptCompleteRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatChatgptStart Start a one-time ChatGPT connection handoff
+//
+// Corresponds with POST /operator-chat/connections/chatgpt/start (the `OperatorChatChatgptStart` operationId).
+func (c *Client) OperatorChatChatgptStart(ctx context.Context, params *OperatorChatChatgptStartParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatChatgptStartRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatConnectionsRemove Disconnect a model
+//
+// Corresponds with DELETE /operator-chat/connections/{connection_id} (the `OperatorChatConnectionsRemove` operationId).
+func (c *Client) OperatorChatConnectionsRemove(ctx context.Context, connectionId string, params *OperatorChatConnectionsRemoveParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatConnectionsRemoveRequest(c.Server, connectionId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatCreateWithBody Start a read-only chat
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /operator-chat/sessions (the `OperatorChatCreate` operationId).
+func (c *Client) OperatorChatCreateWithBody(ctx context.Context, params *OperatorChatCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatCreateRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatCreate Start a read-only chat
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /operator-chat/sessions (the `OperatorChatCreate` operationId).
+func (c *Client) OperatorChatCreate(ctx context.Context, params *OperatorChatCreateParams, body OperatorChatCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatCreateRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatDelete Delete the conversation and cancel its pending work
+//
+// Corresponds with DELETE /operator-chat/sessions/{id} (the `OperatorChatDelete` operationId).
+func (c *Client) OperatorChatDelete(ctx context.Context, id string, params *OperatorChatDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatDeleteRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatAccessWithBody Change chat access
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /operator-chat/sessions/{id}/access (the `OperatorChatAccess` operationId).
+func (c *Client) OperatorChatAccessWithBody(ctx context.Context, id string, params *OperatorChatAccessParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatAccessRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatAccess Change chat access
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /operator-chat/sessions/{id}/access (the `OperatorChatAccess` operationId).
+func (c *Client) OperatorChatAccess(ctx context.Context, id string, params *OperatorChatAccessParams, body OperatorChatAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatAccessRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatApprovalWithBody Decide an exact operator chat proposal
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /operator-chat/sessions/{id}/approvals/{approval_id} (the `OperatorChatApproval` operationId).
+func (c *Client) OperatorChatApprovalWithBody(ctx context.Context, id string, approvalId string, params *OperatorChatApprovalParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatApprovalRequestWithBody(c.Server, id, approvalId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatApproval Decide an exact operator chat proposal
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /operator-chat/sessions/{id}/approvals/{approval_id} (the `OperatorChatApproval` operationId).
+func (c *Client) OperatorChatApproval(ctx context.Context, id string, approvalId string, params *OperatorChatApprovalParams, body OperatorChatApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatApprovalRequest(c.Server, id, approvalId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatEvents Stream chat events
+//
+// Corresponds with GET /operator-chat/sessions/{id}/events (the `OperatorChatEvents` operationId).
+func (c *Client) OperatorChatEvents(ctx context.Context, id string, params *OperatorChatEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatEventsRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatSendWithBody Send a chat message
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /operator-chat/sessions/{id}/messages (the `OperatorChatSend` operationId).
+func (c *Client) OperatorChatSendWithBody(ctx context.Context, id string, params *OperatorChatSendParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatSendRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatSend Send a chat message
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /operator-chat/sessions/{id}/messages (the `OperatorChatSend` operationId).
+func (c *Client) OperatorChatSend(ctx context.Context, id string, params *OperatorChatSendParams, body OperatorChatSendJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatSendRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatStop Stop the chat turn
+//
+// Corresponds with POST /operator-chat/sessions/{id}/stop (the `OperatorChatStop` operationId).
+func (c *Client) OperatorChatStop(ctx context.Context, id string, params *OperatorChatStopParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatStopRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -25441,6 +26601,1102 @@ func NewMonitoringShowRequest(server string, scope MonitoringShowParamsScope, id
 	return req, nil
 }
 
+// NewOperatorChatStatusRequest constructs an http.Request for the OperatorChatStatus method
+func NewOperatorChatStatusRequest(server string, params *OperatorChatStatusParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.Cookie != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Cookie", *params.Cookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Cookie", headerParam0)
+		}
+
+		if params.Authorization != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Authorization", *params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Authorization", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewOperatorChatAuthCliRequest constructs an http.Request for the OperatorChatAuthCli method
+func NewOperatorChatAuthCliRequest(server string, params *OperatorChatAuthCliParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/auth/cli")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.Cookie != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Cookie", *params.Cookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Cookie", headerParam0)
+		}
+
+		if params.Authorization != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Authorization", *params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Authorization", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewOperatorChatAuthLoginFinishRequest calls the generic OperatorChatAuthLoginFinish builder with application/json body
+func NewOperatorChatAuthLoginFinishRequest(server string, body OperatorChatAuthLoginFinishJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOperatorChatAuthLoginFinishRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewOperatorChatAuthLoginFinishRequestWithBody constructs an http.Request for the OperatorChatAuthLoginFinish method, with any body, and a specified content type
+func NewOperatorChatAuthLoginFinishRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/auth/login/finish")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewOperatorChatAuthLoginStartRequest constructs an http.Request for the OperatorChatAuthLoginStart method
+func NewOperatorChatAuthLoginStartRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/auth/login/start")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOperatorChatAuthLogoutRequest constructs an http.Request for the OperatorChatAuthLogout method
+func NewOperatorChatAuthLogoutRequest(server string, params *OperatorChatAuthLogoutParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/auth/logout")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.Cookie != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Cookie", *params.Cookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Cookie", headerParam0)
+		}
+
+		if params.Authorization != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Authorization", *params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Authorization", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewOperatorChatAuthRegisterFinishRequest calls the generic OperatorChatAuthRegisterFinish builder with application/json body
+func NewOperatorChatAuthRegisterFinishRequest(server string, body OperatorChatAuthRegisterFinishJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOperatorChatAuthRegisterFinishRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewOperatorChatAuthRegisterFinishRequestWithBody constructs an http.Request for the OperatorChatAuthRegisterFinish method, with any body, and a specified content type
+func NewOperatorChatAuthRegisterFinishRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/auth/register/finish")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewOperatorChatAuthRegisterStartRequest calls the generic OperatorChatAuthRegisterStart builder with application/json body
+func NewOperatorChatAuthRegisterStartRequest(server string, body OperatorChatAuthRegisterStartJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOperatorChatAuthRegisterStartRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewOperatorChatAuthRegisterStartRequestWithBody constructs an http.Request for the OperatorChatAuthRegisterStart method, with any body, and a specified content type
+func NewOperatorChatAuthRegisterStartRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/auth/register/start")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewOperatorChatConnectionsCreateRequest calls the generic OperatorChatConnectionsCreate builder with application/json body
+func NewOperatorChatConnectionsCreateRequest(server string, params *OperatorChatConnectionsCreateParams, body OperatorChatConnectionsCreateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOperatorChatConnectionsCreateRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewOperatorChatConnectionsCreateRequestWithBody constructs an http.Request for the OperatorChatConnectionsCreate method, with any body, and a specified content type
+func NewOperatorChatConnectionsCreateRequestWithBody(server string, params *OperatorChatConnectionsCreateParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/connections")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.Cookie != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Cookie", *params.Cookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Cookie", headerParam0)
+		}
+
+		if params.Authorization != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Authorization", *params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Authorization", headerParam1)
+		}
+
+		var headerParam2 string
+
+		headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam2)
+
+	}
+
+	return req, nil
+}
+
+// NewOperatorChatChatgptCompleteRequest calls the generic OperatorChatChatgptComplete builder with application/json body
+func NewOperatorChatChatgptCompleteRequest(server string, body OperatorChatChatgptCompleteJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOperatorChatChatgptCompleteRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewOperatorChatChatgptCompleteRequestWithBody constructs an http.Request for the OperatorChatChatgptComplete method, with any body, and a specified content type
+func NewOperatorChatChatgptCompleteRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/connections/chatgpt/complete")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewOperatorChatChatgptStartRequest constructs an http.Request for the OperatorChatChatgptStart method
+func NewOperatorChatChatgptStartRequest(server string, params *OperatorChatChatgptStartParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/connections/chatgpt/start")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.Cookie != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Cookie", *params.Cookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Cookie", headerParam0)
+		}
+
+		if params.Authorization != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Authorization", *params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Authorization", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewOperatorChatConnectionsRemoveRequest constructs an http.Request for the OperatorChatConnectionsRemove method
+func NewOperatorChatConnectionsRemoveRequest(server string, connectionId string, params *OperatorChatConnectionsRemoveParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "connection_id", connectionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/connections/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.Cookie != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Cookie", *params.Cookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Cookie", headerParam0)
+		}
+
+		if params.Authorization != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Authorization", *params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Authorization", headerParam1)
+		}
+
+		var headerParam2 string
+
+		headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam2)
+
+	}
+
+	return req, nil
+}
+
+// NewOperatorChatCreateRequest calls the generic OperatorChatCreate builder with application/json body
+func NewOperatorChatCreateRequest(server string, params *OperatorChatCreateParams, body OperatorChatCreateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOperatorChatCreateRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewOperatorChatCreateRequestWithBody constructs an http.Request for the OperatorChatCreate method, with any body, and a specified content type
+func NewOperatorChatCreateRequestWithBody(server string, params *OperatorChatCreateParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/sessions")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.Cookie != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Cookie", *params.Cookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Cookie", headerParam0)
+		}
+
+		if params.Authorization != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Authorization", *params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Authorization", headerParam1)
+		}
+
+		var headerParam2 string
+
+		headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam2)
+
+	}
+
+	return req, nil
+}
+
+// NewOperatorChatDeleteRequest constructs an http.Request for the OperatorChatDelete method
+func NewOperatorChatDeleteRequest(server string, id string, params *OperatorChatDeleteParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/sessions/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.Cookie != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Cookie", *params.Cookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Cookie", headerParam0)
+		}
+
+		if params.Authorization != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Authorization", *params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Authorization", headerParam1)
+		}
+
+		var headerParam2 string
+
+		headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam2)
+
+	}
+
+	return req, nil
+}
+
+// NewOperatorChatAccessRequest calls the generic OperatorChatAccess builder with application/json body
+func NewOperatorChatAccessRequest(server string, id string, params *OperatorChatAccessParams, body OperatorChatAccessJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOperatorChatAccessRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewOperatorChatAccessRequestWithBody constructs an http.Request for the OperatorChatAccess method, with any body, and a specified content type
+func NewOperatorChatAccessRequestWithBody(server string, id string, params *OperatorChatAccessParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/sessions/%s/access", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.Cookie != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Cookie", *params.Cookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Cookie", headerParam0)
+		}
+
+		if params.Authorization != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Authorization", *params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Authorization", headerParam1)
+		}
+
+		var headerParam2 string
+
+		headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam2)
+
+	}
+
+	return req, nil
+}
+
+// NewOperatorChatApprovalRequest calls the generic OperatorChatApproval builder with application/json body
+func NewOperatorChatApprovalRequest(server string, id string, approvalId string, params *OperatorChatApprovalParams, body OperatorChatApprovalJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOperatorChatApprovalRequestWithBody(server, id, approvalId, params, "application/json", bodyReader)
+}
+
+// NewOperatorChatApprovalRequestWithBody constructs an http.Request for the OperatorChatApproval method, with any body, and a specified content type
+func NewOperatorChatApprovalRequestWithBody(server string, id string, approvalId string, params *OperatorChatApprovalParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "approval_id", approvalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/sessions/%s/approvals/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.Cookie != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Cookie", *params.Cookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Cookie", headerParam0)
+		}
+
+		if params.Authorization != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Authorization", *params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Authorization", headerParam1)
+		}
+
+		var headerParam2 string
+
+		headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam2)
+
+	}
+
+	return req, nil
+}
+
+// NewOperatorChatEventsRequest constructs an http.Request for the OperatorChatEvents method
+func NewOperatorChatEventsRequest(server string, id string, params *OperatorChatEventsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/sessions/%s/events", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.Cookie != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Cookie", *params.Cookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Cookie", headerParam0)
+		}
+
+		if params.Authorization != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Authorization", *params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Authorization", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewOperatorChatSendRequest calls the generic OperatorChatSend builder with application/json body
+func NewOperatorChatSendRequest(server string, id string, params *OperatorChatSendParams, body OperatorChatSendJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOperatorChatSendRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewOperatorChatSendRequestWithBody constructs an http.Request for the OperatorChatSend method, with any body, and a specified content type
+func NewOperatorChatSendRequestWithBody(server string, id string, params *OperatorChatSendParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/sessions/%s/messages", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.Cookie != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Cookie", *params.Cookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Cookie", headerParam0)
+		}
+
+		if params.Authorization != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Authorization", *params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Authorization", headerParam1)
+		}
+
+		var headerParam2 string
+
+		headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam2)
+
+	}
+
+	return req, nil
+}
+
+// NewOperatorChatStopRequest constructs an http.Request for the OperatorChatStop method
+func NewOperatorChatStopRequest(server string, id string, params *OperatorChatStopParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/sessions/%s/stop", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.Cookie != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Cookie", *params.Cookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Cookie", headerParam0)
+		}
+
+		if params.Authorization != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Authorization", *params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Authorization", headerParam1)
+		}
+
+		var headerParam2 string
+
+		headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam2)
+
+	}
+
+	return req, nil
+}
+
 // NewProjectListRequest constructs an http.Request for the ProjectList method
 func NewProjectListRequest(server string, params *ProjectListParams) (*http.Request, error) {
 	var err error
@@ -33990,6 +36246,195 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /monitoring/{scope}/{id} (the `MonitoringShow` operationId).
 	MonitoringShowWithResponse(ctx context.Context, scope MonitoringShowParamsScope, id string, params *MonitoringShowParams, reqEditors ...RequestEditorFn) (*MonitoringShowResponse, error)
 
+	// OperatorChatStatusWithResponse Read operator chat status
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /operator-chat (the `OperatorChatStatus` operationId).
+	OperatorChatStatusWithResponse(ctx context.Context, params *OperatorChatStatusParams, reqEditors ...RequestEditorFn) (*OperatorChatStatusResponse, error)
+
+	// OperatorChatAuthCliWithResponse Issue a short-lived CLI credential from an active passkey session
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/auth/cli (the `OperatorChatAuthCli` operationId).
+	OperatorChatAuthCliWithResponse(ctx context.Context, params *OperatorChatAuthCliParams, reqEditors ...RequestEditorFn) (*OperatorChatAuthCliResponse, error)
+
+	// OperatorChatAuthLoginFinishWithBodyWithResponse Verify an operator passkey and sign in
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/auth/login/finish (the `OperatorChatAuthLoginFinish` operationId).
+	OperatorChatAuthLoginFinishWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAuthLoginFinishResponse, error)
+
+	// OperatorChatAuthLoginFinishWithResponse Verify an operator passkey and sign in
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/auth/login/finish (the `OperatorChatAuthLoginFinish` operationId).
+	OperatorChatAuthLoginFinishWithResponse(ctx context.Context, body OperatorChatAuthLoginFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAuthLoginFinishResponse, error)
+
+	// OperatorChatAuthLoginStartWithResponse Start operator passkey sign-in
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/auth/login/start (the `OperatorChatAuthLoginStart` operationId).
+	OperatorChatAuthLoginStartWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OperatorChatAuthLoginStartResponse, error)
+
+	// OperatorChatAuthLogoutWithResponse End the operator session
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/auth/logout (the `OperatorChatAuthLogout` operationId).
+	OperatorChatAuthLogoutWithResponse(ctx context.Context, params *OperatorChatAuthLogoutParams, reqEditors ...RequestEditorFn) (*OperatorChatAuthLogoutResponse, error)
+
+	// OperatorChatAuthRegisterFinishWithBodyWithResponse Verify and enroll an operator passkey
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/auth/register/finish (the `OperatorChatAuthRegisterFinish` operationId).
+	OperatorChatAuthRegisterFinishWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAuthRegisterFinishResponse, error)
+
+	// OperatorChatAuthRegisterFinishWithResponse Verify and enroll an operator passkey
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/auth/register/finish (the `OperatorChatAuthRegisterFinish` operationId).
+	OperatorChatAuthRegisterFinishWithResponse(ctx context.Context, body OperatorChatAuthRegisterFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAuthRegisterFinishResponse, error)
+
+	// OperatorChatAuthRegisterStartWithBodyWithResponse Start operator passkey registration
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/auth/register/start (the `OperatorChatAuthRegisterStart` operationId).
+	OperatorChatAuthRegisterStartWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAuthRegisterStartResponse, error)
+
+	// OperatorChatAuthRegisterStartWithResponse Start operator passkey registration
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/auth/register/start (the `OperatorChatAuthRegisterStart` operationId).
+	OperatorChatAuthRegisterStartWithResponse(ctx context.Context, body OperatorChatAuthRegisterStartJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAuthRegisterStartResponse, error)
+
+	// OperatorChatConnectionsCreateWithBodyWithResponse Add a model connection
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/connections (the `OperatorChatConnectionsCreate` operationId).
+	OperatorChatConnectionsCreateWithBodyWithResponse(ctx context.Context, params *OperatorChatConnectionsCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatConnectionsCreateResponse, error)
+
+	// OperatorChatConnectionsCreateWithResponse Add a model connection
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/connections (the `OperatorChatConnectionsCreate` operationId).
+	OperatorChatConnectionsCreateWithResponse(ctx context.Context, params *OperatorChatConnectionsCreateParams, body OperatorChatConnectionsCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatConnectionsCreateResponse, error)
+
+	// OperatorChatChatgptCompleteWithBodyWithResponse Complete a ChatGPT connection handoff from the local CLI
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/connections/chatgpt/complete (the `OperatorChatChatgptComplete` operationId).
+	OperatorChatChatgptCompleteWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatChatgptCompleteResponse, error)
+
+	// OperatorChatChatgptCompleteWithResponse Complete a ChatGPT connection handoff from the local CLI
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/connections/chatgpt/complete (the `OperatorChatChatgptComplete` operationId).
+	OperatorChatChatgptCompleteWithResponse(ctx context.Context, body OperatorChatChatgptCompleteJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatChatgptCompleteResponse, error)
+
+	// OperatorChatChatgptStartWithResponse Start a one-time ChatGPT connection handoff
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/connections/chatgpt/start (the `OperatorChatChatgptStart` operationId).
+	OperatorChatChatgptStartWithResponse(ctx context.Context, params *OperatorChatChatgptStartParams, reqEditors ...RequestEditorFn) (*OperatorChatChatgptStartResponse, error)
+
+	// OperatorChatConnectionsRemoveWithResponse Disconnect a model
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /operator-chat/connections/{connection_id} (the `OperatorChatConnectionsRemove` operationId).
+	OperatorChatConnectionsRemoveWithResponse(ctx context.Context, connectionId string, params *OperatorChatConnectionsRemoveParams, reqEditors ...RequestEditorFn) (*OperatorChatConnectionsRemoveResponse, error)
+
+	// OperatorChatCreateWithBodyWithResponse Start a read-only chat
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/sessions (the `OperatorChatCreate` operationId).
+	OperatorChatCreateWithBodyWithResponse(ctx context.Context, params *OperatorChatCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatCreateResponse, error)
+
+	// OperatorChatCreateWithResponse Start a read-only chat
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/sessions (the `OperatorChatCreate` operationId).
+	OperatorChatCreateWithResponse(ctx context.Context, params *OperatorChatCreateParams, body OperatorChatCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatCreateResponse, error)
+
+	// OperatorChatDeleteWithResponse Delete the conversation and cancel its pending work
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /operator-chat/sessions/{id} (the `OperatorChatDelete` operationId).
+	OperatorChatDeleteWithResponse(ctx context.Context, id string, params *OperatorChatDeleteParams, reqEditors ...RequestEditorFn) (*OperatorChatDeleteResponse, error)
+
+	// OperatorChatAccessWithBodyWithResponse Change chat access
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /operator-chat/sessions/{id}/access (the `OperatorChatAccess` operationId).
+	OperatorChatAccessWithBodyWithResponse(ctx context.Context, id string, params *OperatorChatAccessParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAccessResponse, error)
+
+	// OperatorChatAccessWithResponse Change chat access
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /operator-chat/sessions/{id}/access (the `OperatorChatAccess` operationId).
+	OperatorChatAccessWithResponse(ctx context.Context, id string, params *OperatorChatAccessParams, body OperatorChatAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAccessResponse, error)
+
+	// OperatorChatApprovalWithBodyWithResponse Decide an exact operator chat proposal
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/sessions/{id}/approvals/{approval_id} (the `OperatorChatApproval` operationId).
+	OperatorChatApprovalWithBodyWithResponse(ctx context.Context, id string, approvalId string, params *OperatorChatApprovalParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatApprovalResponse, error)
+
+	// OperatorChatApprovalWithResponse Decide an exact operator chat proposal
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/sessions/{id}/approvals/{approval_id} (the `OperatorChatApproval` operationId).
+	OperatorChatApprovalWithResponse(ctx context.Context, id string, approvalId string, params *OperatorChatApprovalParams, body OperatorChatApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatApprovalResponse, error)
+
+	// OperatorChatEventsWithResponse Stream chat events
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /operator-chat/sessions/{id}/events (the `OperatorChatEvents` operationId).
+	OperatorChatEventsWithResponse(ctx context.Context, id string, params *OperatorChatEventsParams, reqEditors ...RequestEditorFn) (*OperatorChatEventsResponse, error)
+
+	// OperatorChatSendWithBodyWithResponse Send a chat message
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/sessions/{id}/messages (the `OperatorChatSend` operationId).
+	OperatorChatSendWithBodyWithResponse(ctx context.Context, id string, params *OperatorChatSendParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatSendResponse, error)
+
+	// OperatorChatSendWithResponse Send a chat message
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/sessions/{id}/messages (the `OperatorChatSend` operationId).
+	OperatorChatSendWithResponse(ctx context.Context, id string, params *OperatorChatSendParams, body OperatorChatSendJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatSendResponse, error)
+
+	// OperatorChatStopWithResponse Stop the chat turn
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/sessions/{id}/stop (the `OperatorChatStop` operationId).
+	OperatorChatStopWithResponse(ctx context.Context, id string, params *OperatorChatStopParams, reqEditors ...RequestEditorFn) (*OperatorChatStopResponse, error)
+
 	// ProjectListWithResponse List projects
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -41168,6 +43613,1517 @@ func (r MonitoringShowResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r MonitoringShowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OperatorChatStatusResponse200Headers the declared response headers of an HTTP 200 response for OperatorChatStatus
+type OperatorChatStatusResponse200Headers struct {
+	CacheControl *string
+}
+
+type OperatorChatStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OperatorChatStatus
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *OperatorChatStatusResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OperatorChatStatusResponse) GetJSON200() *OperatorChatStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatStatusResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatStatusResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatStatusResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatStatusResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatStatusResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatStatusResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatStatusResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OperatorChatAuthCliResponse200Headers the declared response headers of an HTTP 200 response for OperatorChatAuthCli
+type OperatorChatAuthCliResponse200Headers struct {
+	CacheControl *string
+}
+
+type OperatorChatAuthCliResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OperatorChatCLISession
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *OperatorChatAuthCliResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OperatorChatAuthCliResponse) GetJSON200() *OperatorChatCLISession {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatAuthCliResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatAuthCliResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatAuthCliResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatAuthCliResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatAuthCliResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatAuthCliResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatAuthCliResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatAuthCliResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatAuthCliResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatAuthCliResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OperatorChatAuthLoginFinishResponse204Headers the declared response headers of an HTTP 204 response for OperatorChatAuthLoginFinish
+type OperatorChatAuthLoginFinishResponse204Headers struct {
+	CacheControl *string
+	SetCookie    *string
+}
+
+type OperatorChatAuthLoginFinishResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers204 the parsed response headers for an HTTP 204 response
+	Headers204 *OperatorChatAuthLoginFinishResponse204Headers
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatAuthLoginFinishResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatAuthLoginFinishResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatAuthLoginFinishResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatAuthLoginFinishResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatAuthLoginFinishResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatAuthLoginFinishResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatAuthLoginFinishResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatAuthLoginFinishResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatAuthLoginFinishResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatAuthLoginFinishResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OperatorChatAuthLoginStartResponse200Headers the declared response headers of an HTTP 200 response for OperatorChatAuthLoginStart
+type OperatorChatAuthLoginStartResponse200Headers struct {
+	CacheControl *string
+}
+
+type OperatorChatAuthLoginStartResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OperatorChatCeremony
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *OperatorChatAuthLoginStartResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OperatorChatAuthLoginStartResponse) GetJSON200() *OperatorChatCeremony {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatAuthLoginStartResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatAuthLoginStartResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatAuthLoginStartResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatAuthLoginStartResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatAuthLoginStartResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatAuthLoginStartResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatAuthLoginStartResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatAuthLoginStartResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatAuthLoginStartResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OperatorChatAuthLogoutResponse204Headers the declared response headers of an HTTP 204 response for OperatorChatAuthLogout
+type OperatorChatAuthLogoutResponse204Headers struct {
+	CacheControl *string
+	SetCookie    *string
+}
+
+type OperatorChatAuthLogoutResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers204 the parsed response headers for an HTTP 204 response
+	Headers204 *OperatorChatAuthLogoutResponse204Headers
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatAuthLogoutResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatAuthLogoutResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatAuthLogoutResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatAuthLogoutResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatAuthLogoutResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatAuthLogoutResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatAuthLogoutResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatAuthLogoutResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatAuthLogoutResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatAuthLogoutResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OperatorChatAuthRegisterFinishResponse204Headers the declared response headers of an HTTP 204 response for OperatorChatAuthRegisterFinish
+type OperatorChatAuthRegisterFinishResponse204Headers struct {
+	CacheControl *string
+	SetCookie    *string
+}
+
+type OperatorChatAuthRegisterFinishResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers204 the parsed response headers for an HTTP 204 response
+	Headers204 *OperatorChatAuthRegisterFinishResponse204Headers
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatAuthRegisterFinishResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatAuthRegisterFinishResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatAuthRegisterFinishResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatAuthRegisterFinishResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatAuthRegisterFinishResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatAuthRegisterFinishResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatAuthRegisterFinishResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatAuthRegisterFinishResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatAuthRegisterFinishResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatAuthRegisterFinishResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OperatorChatAuthRegisterStartResponse200Headers the declared response headers of an HTTP 200 response for OperatorChatAuthRegisterStart
+type OperatorChatAuthRegisterStartResponse200Headers struct {
+	CacheControl *string
+}
+
+type OperatorChatAuthRegisterStartResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OperatorChatCeremony
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *OperatorChatAuthRegisterStartResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OperatorChatAuthRegisterStartResponse) GetJSON200() *OperatorChatCeremony {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatAuthRegisterStartResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatAuthRegisterStartResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatAuthRegisterStartResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatAuthRegisterStartResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatAuthRegisterStartResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatAuthRegisterStartResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatAuthRegisterStartResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatAuthRegisterStartResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatAuthRegisterStartResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatAuthRegisterStartResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OperatorChatConnectionsCreateResponse201Headers the declared response headers of an HTTP 201 response for OperatorChatConnectionsCreate
+type OperatorChatConnectionsCreateResponse201Headers struct {
+	CacheControl *string
+}
+
+type OperatorChatConnectionsCreateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *OperatorChatConnection
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *OperatorChatConnectionsCreateResponse201Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r OperatorChatConnectionsCreateResponse) GetJSON201() *OperatorChatConnection {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatConnectionsCreateResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatConnectionsCreateResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatConnectionsCreateResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatConnectionsCreateResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatConnectionsCreateResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatConnectionsCreateResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatConnectionsCreateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatConnectionsCreateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatConnectionsCreateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatConnectionsCreateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OperatorChatChatgptCompleteResponse201Headers the declared response headers of an HTTP 201 response for OperatorChatChatgptComplete
+type OperatorChatChatgptCompleteResponse201Headers struct {
+	CacheControl *string
+}
+
+type OperatorChatChatgptCompleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *OperatorChatConnection
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *OperatorChatChatgptCompleteResponse201Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r OperatorChatChatgptCompleteResponse) GetJSON201() *OperatorChatConnection {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatChatgptCompleteResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatChatgptCompleteResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatChatgptCompleteResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatChatgptCompleteResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatChatgptCompleteResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatChatgptCompleteResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatChatgptCompleteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatChatgptCompleteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatChatgptCompleteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatChatgptCompleteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OperatorChatChatgptStartResponse200Headers the declared response headers of an HTTP 200 response for OperatorChatChatgptStart
+type OperatorChatChatgptStartResponse200Headers struct {
+	CacheControl *string
+}
+
+type OperatorChatChatgptStartResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OperatorChatLinkStart
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *OperatorChatChatgptStartResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OperatorChatChatgptStartResponse) GetJSON200() *OperatorChatLinkStart {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatChatgptStartResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatChatgptStartResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatChatgptStartResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatChatgptStartResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatChatgptStartResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatChatgptStartResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatChatgptStartResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatChatgptStartResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatChatgptStartResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatChatgptStartResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OperatorChatConnectionsRemoveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatConnectionsRemoveResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatConnectionsRemoveResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatConnectionsRemoveResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatConnectionsRemoveResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatConnectionsRemoveResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatConnectionsRemoveResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatConnectionsRemoveResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatConnectionsRemoveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatConnectionsRemoveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatConnectionsRemoveResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OperatorChatCreateResponse201Headers the declared response headers of an HTTP 201 response for OperatorChatCreate
+type OperatorChatCreateResponse201Headers struct {
+	CacheControl *string
+}
+
+type OperatorChatCreateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *OperatorChatSession
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *OperatorChatCreateResponse201Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r OperatorChatCreateResponse) GetJSON201() *OperatorChatSession {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatCreateResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatCreateResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatCreateResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatCreateResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatCreateResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatCreateResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatCreateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatCreateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatCreateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatCreateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OperatorChatDeleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatDeleteResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatDeleteResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatDeleteResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatDeleteResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatDeleteResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatDeleteResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatDeleteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatDeleteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatDeleteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatDeleteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OperatorChatAccessResponse200Headers the declared response headers of an HTTP 200 response for OperatorChatAccess
+type OperatorChatAccessResponse200Headers struct {
+	CacheControl *string
+}
+
+type OperatorChatAccessResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OperatorChatSession
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *OperatorChatAccessResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OperatorChatAccessResponse) GetJSON200() *OperatorChatSession {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatAccessResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatAccessResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatAccessResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatAccessResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatAccessResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatAccessResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatAccessResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatAccessResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatAccessResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatAccessResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OperatorChatApprovalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatApprovalResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatApprovalResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatApprovalResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatApprovalResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatApprovalResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatApprovalResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatApprovalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatApprovalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatApprovalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatApprovalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OperatorChatEventsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatEventsResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatEventsResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatEventsResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatEventsResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatEventsResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatEventsResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatEventsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatEventsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatEventsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatEventsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OperatorChatSendResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatSendResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatSendResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatSendResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatSendResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatSendResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatSendResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatSendResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatSendResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatSendResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatSendResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OperatorChatStopResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatStopResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatStopResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatStopResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatStopResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatStopResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatStopResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatStopResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatStopResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatStopResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatStopResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -49827,6 +53783,357 @@ func (c *ClientWithResponses) MonitoringShowWithResponse(ctx context.Context, sc
 	return ParseMonitoringShowResponse(rsp)
 }
 
+// OperatorChatStatusWithResponse Read operator chat status
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /operator-chat (the `OperatorChatStatus` operationId).
+func (c *ClientWithResponses) OperatorChatStatusWithResponse(ctx context.Context, params *OperatorChatStatusParams, reqEditors ...RequestEditorFn) (*OperatorChatStatusResponse, error) {
+	rsp, err := c.OperatorChatStatus(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatStatusResponse(rsp)
+}
+
+// OperatorChatAuthCliWithResponse Issue a short-lived CLI credential from an active passkey session
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/auth/cli (the `OperatorChatAuthCli` operationId).
+func (c *ClientWithResponses) OperatorChatAuthCliWithResponse(ctx context.Context, params *OperatorChatAuthCliParams, reqEditors ...RequestEditorFn) (*OperatorChatAuthCliResponse, error) {
+	rsp, err := c.OperatorChatAuthCli(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatAuthCliResponse(rsp)
+}
+
+// OperatorChatAuthLoginFinishWithBodyWithResponse Verify an operator passkey and sign in
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/auth/login/finish (the `OperatorChatAuthLoginFinish` operationId).
+func (c *ClientWithResponses) OperatorChatAuthLoginFinishWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAuthLoginFinishResponse, error) {
+	rsp, err := c.OperatorChatAuthLoginFinishWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatAuthLoginFinishResponse(rsp)
+}
+
+// OperatorChatAuthLoginFinishWithResponse Verify an operator passkey and sign in
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/auth/login/finish (the `OperatorChatAuthLoginFinish` operationId).
+func (c *ClientWithResponses) OperatorChatAuthLoginFinishWithResponse(ctx context.Context, body OperatorChatAuthLoginFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAuthLoginFinishResponse, error) {
+	rsp, err := c.OperatorChatAuthLoginFinish(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatAuthLoginFinishResponse(rsp)
+}
+
+// OperatorChatAuthLoginStartWithResponse Start operator passkey sign-in
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/auth/login/start (the `OperatorChatAuthLoginStart` operationId).
+func (c *ClientWithResponses) OperatorChatAuthLoginStartWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OperatorChatAuthLoginStartResponse, error) {
+	rsp, err := c.OperatorChatAuthLoginStart(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatAuthLoginStartResponse(rsp)
+}
+
+// OperatorChatAuthLogoutWithResponse End the operator session
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/auth/logout (the `OperatorChatAuthLogout` operationId).
+func (c *ClientWithResponses) OperatorChatAuthLogoutWithResponse(ctx context.Context, params *OperatorChatAuthLogoutParams, reqEditors ...RequestEditorFn) (*OperatorChatAuthLogoutResponse, error) {
+	rsp, err := c.OperatorChatAuthLogout(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatAuthLogoutResponse(rsp)
+}
+
+// OperatorChatAuthRegisterFinishWithBodyWithResponse Verify and enroll an operator passkey
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/auth/register/finish (the `OperatorChatAuthRegisterFinish` operationId).
+func (c *ClientWithResponses) OperatorChatAuthRegisterFinishWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAuthRegisterFinishResponse, error) {
+	rsp, err := c.OperatorChatAuthRegisterFinishWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatAuthRegisterFinishResponse(rsp)
+}
+
+// OperatorChatAuthRegisterFinishWithResponse Verify and enroll an operator passkey
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/auth/register/finish (the `OperatorChatAuthRegisterFinish` operationId).
+func (c *ClientWithResponses) OperatorChatAuthRegisterFinishWithResponse(ctx context.Context, body OperatorChatAuthRegisterFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAuthRegisterFinishResponse, error) {
+	rsp, err := c.OperatorChatAuthRegisterFinish(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatAuthRegisterFinishResponse(rsp)
+}
+
+// OperatorChatAuthRegisterStartWithBodyWithResponse Start operator passkey registration
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/auth/register/start (the `OperatorChatAuthRegisterStart` operationId).
+func (c *ClientWithResponses) OperatorChatAuthRegisterStartWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAuthRegisterStartResponse, error) {
+	rsp, err := c.OperatorChatAuthRegisterStartWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatAuthRegisterStartResponse(rsp)
+}
+
+// OperatorChatAuthRegisterStartWithResponse Start operator passkey registration
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/auth/register/start (the `OperatorChatAuthRegisterStart` operationId).
+func (c *ClientWithResponses) OperatorChatAuthRegisterStartWithResponse(ctx context.Context, body OperatorChatAuthRegisterStartJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAuthRegisterStartResponse, error) {
+	rsp, err := c.OperatorChatAuthRegisterStart(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatAuthRegisterStartResponse(rsp)
+}
+
+// OperatorChatConnectionsCreateWithBodyWithResponse Add a model connection
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/connections (the `OperatorChatConnectionsCreate` operationId).
+func (c *ClientWithResponses) OperatorChatConnectionsCreateWithBodyWithResponse(ctx context.Context, params *OperatorChatConnectionsCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatConnectionsCreateResponse, error) {
+	rsp, err := c.OperatorChatConnectionsCreateWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatConnectionsCreateResponse(rsp)
+}
+
+// OperatorChatConnectionsCreateWithResponse Add a model connection
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/connections (the `OperatorChatConnectionsCreate` operationId).
+func (c *ClientWithResponses) OperatorChatConnectionsCreateWithResponse(ctx context.Context, params *OperatorChatConnectionsCreateParams, body OperatorChatConnectionsCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatConnectionsCreateResponse, error) {
+	rsp, err := c.OperatorChatConnectionsCreate(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatConnectionsCreateResponse(rsp)
+}
+
+// OperatorChatChatgptCompleteWithBodyWithResponse Complete a ChatGPT connection handoff from the local CLI
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/connections/chatgpt/complete (the `OperatorChatChatgptComplete` operationId).
+func (c *ClientWithResponses) OperatorChatChatgptCompleteWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatChatgptCompleteResponse, error) {
+	rsp, err := c.OperatorChatChatgptCompleteWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatChatgptCompleteResponse(rsp)
+}
+
+// OperatorChatChatgptCompleteWithResponse Complete a ChatGPT connection handoff from the local CLI
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/connections/chatgpt/complete (the `OperatorChatChatgptComplete` operationId).
+func (c *ClientWithResponses) OperatorChatChatgptCompleteWithResponse(ctx context.Context, body OperatorChatChatgptCompleteJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatChatgptCompleteResponse, error) {
+	rsp, err := c.OperatorChatChatgptComplete(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatChatgptCompleteResponse(rsp)
+}
+
+// OperatorChatChatgptStartWithResponse Start a one-time ChatGPT connection handoff
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/connections/chatgpt/start (the `OperatorChatChatgptStart` operationId).
+func (c *ClientWithResponses) OperatorChatChatgptStartWithResponse(ctx context.Context, params *OperatorChatChatgptStartParams, reqEditors ...RequestEditorFn) (*OperatorChatChatgptStartResponse, error) {
+	rsp, err := c.OperatorChatChatgptStart(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatChatgptStartResponse(rsp)
+}
+
+// OperatorChatConnectionsRemoveWithResponse Disconnect a model
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /operator-chat/connections/{connection_id} (the `OperatorChatConnectionsRemove` operationId).
+func (c *ClientWithResponses) OperatorChatConnectionsRemoveWithResponse(ctx context.Context, connectionId string, params *OperatorChatConnectionsRemoveParams, reqEditors ...RequestEditorFn) (*OperatorChatConnectionsRemoveResponse, error) {
+	rsp, err := c.OperatorChatConnectionsRemove(ctx, connectionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatConnectionsRemoveResponse(rsp)
+}
+
+// OperatorChatCreateWithBodyWithResponse Start a read-only chat
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/sessions (the `OperatorChatCreate` operationId).
+func (c *ClientWithResponses) OperatorChatCreateWithBodyWithResponse(ctx context.Context, params *OperatorChatCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatCreateResponse, error) {
+	rsp, err := c.OperatorChatCreateWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatCreateResponse(rsp)
+}
+
+// OperatorChatCreateWithResponse Start a read-only chat
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/sessions (the `OperatorChatCreate` operationId).
+func (c *ClientWithResponses) OperatorChatCreateWithResponse(ctx context.Context, params *OperatorChatCreateParams, body OperatorChatCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatCreateResponse, error) {
+	rsp, err := c.OperatorChatCreate(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatCreateResponse(rsp)
+}
+
+// OperatorChatDeleteWithResponse Delete the conversation and cancel its pending work
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /operator-chat/sessions/{id} (the `OperatorChatDelete` operationId).
+func (c *ClientWithResponses) OperatorChatDeleteWithResponse(ctx context.Context, id string, params *OperatorChatDeleteParams, reqEditors ...RequestEditorFn) (*OperatorChatDeleteResponse, error) {
+	rsp, err := c.OperatorChatDelete(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatDeleteResponse(rsp)
+}
+
+// OperatorChatAccessWithBodyWithResponse Change chat access
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /operator-chat/sessions/{id}/access (the `OperatorChatAccess` operationId).
+func (c *ClientWithResponses) OperatorChatAccessWithBodyWithResponse(ctx context.Context, id string, params *OperatorChatAccessParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAccessResponse, error) {
+	rsp, err := c.OperatorChatAccessWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatAccessResponse(rsp)
+}
+
+// OperatorChatAccessWithResponse Change chat access
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /operator-chat/sessions/{id}/access (the `OperatorChatAccess` operationId).
+func (c *ClientWithResponses) OperatorChatAccessWithResponse(ctx context.Context, id string, params *OperatorChatAccessParams, body OperatorChatAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAccessResponse, error) {
+	rsp, err := c.OperatorChatAccess(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatAccessResponse(rsp)
+}
+
+// OperatorChatApprovalWithBodyWithResponse Decide an exact operator chat proposal
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/sessions/{id}/approvals/{approval_id} (the `OperatorChatApproval` operationId).
+func (c *ClientWithResponses) OperatorChatApprovalWithBodyWithResponse(ctx context.Context, id string, approvalId string, params *OperatorChatApprovalParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatApprovalResponse, error) {
+	rsp, err := c.OperatorChatApprovalWithBody(ctx, id, approvalId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatApprovalResponse(rsp)
+}
+
+// OperatorChatApprovalWithResponse Decide an exact operator chat proposal
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/sessions/{id}/approvals/{approval_id} (the `OperatorChatApproval` operationId).
+func (c *ClientWithResponses) OperatorChatApprovalWithResponse(ctx context.Context, id string, approvalId string, params *OperatorChatApprovalParams, body OperatorChatApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatApprovalResponse, error) {
+	rsp, err := c.OperatorChatApproval(ctx, id, approvalId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatApprovalResponse(rsp)
+}
+
+// OperatorChatEventsWithResponse Stream chat events
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /operator-chat/sessions/{id}/events (the `OperatorChatEvents` operationId).
+func (c *ClientWithResponses) OperatorChatEventsWithResponse(ctx context.Context, id string, params *OperatorChatEventsParams, reqEditors ...RequestEditorFn) (*OperatorChatEventsResponse, error) {
+	rsp, err := c.OperatorChatEvents(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatEventsResponse(rsp)
+}
+
+// OperatorChatSendWithBodyWithResponse Send a chat message
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/sessions/{id}/messages (the `OperatorChatSend` operationId).
+func (c *ClientWithResponses) OperatorChatSendWithBodyWithResponse(ctx context.Context, id string, params *OperatorChatSendParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatSendResponse, error) {
+	rsp, err := c.OperatorChatSendWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatSendResponse(rsp)
+}
+
+// OperatorChatSendWithResponse Send a chat message
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/sessions/{id}/messages (the `OperatorChatSend` operationId).
+func (c *ClientWithResponses) OperatorChatSendWithResponse(ctx context.Context, id string, params *OperatorChatSendParams, body OperatorChatSendJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatSendResponse, error) {
+	rsp, err := c.OperatorChatSend(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatSendResponse(rsp)
+}
+
+// OperatorChatStopWithResponse Stop the chat turn
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/sessions/{id}/stop (the `OperatorChatStop` operationId).
+func (c *ClientWithResponses) OperatorChatStopWithResponse(ctx context.Context, id string, params *OperatorChatStopParams, reqEditors ...RequestEditorFn) (*OperatorChatStopResponse, error) {
+	rsp, err := c.OperatorChatStop(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatStopResponse(rsp)
+}
+
 // ProjectListWithResponse List projects
 //
 // Returns a wrapper object for the known response body format(s).
@@ -56845,6 +61152,1361 @@ func ParseMonitoringShowResponse(rsp *http.Response) (*MonitoringShowResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatStatusResponse parses an HTTP response from a OperatorChatStatusWithResponse call
+func ParseOperatorChatStatusResponse(rsp *http.Response) (*OperatorChatStatusResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OperatorChatStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers OperatorChatStatusResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatAuthCliResponse parses an HTTP response from a OperatorChatAuthCliWithResponse call
+func ParseOperatorChatAuthCliResponse(rsp *http.Response) (*OperatorChatAuthCliResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatAuthCliResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OperatorChatCLISession
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers OperatorChatAuthCliResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatAuthLoginFinishResponse parses an HTTP response from a OperatorChatAuthLoginFinishWithResponse call
+func ParseOperatorChatAuthLoginFinishResponse(rsp *http.Response) (*OperatorChatAuthLoginFinishResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatAuthLoginFinishResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		var headers OperatorChatAuthLoginFinishResponse204Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("Set-Cookie"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Set-Cookie", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.SetCookie = &value
+		}
+		response.Headers204 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatAuthLoginStartResponse parses an HTTP response from a OperatorChatAuthLoginStartWithResponse call
+func ParseOperatorChatAuthLoginStartResponse(rsp *http.Response) (*OperatorChatAuthLoginStartResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatAuthLoginStartResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OperatorChatCeremony
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers OperatorChatAuthLoginStartResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatAuthLogoutResponse parses an HTTP response from a OperatorChatAuthLogoutWithResponse call
+func ParseOperatorChatAuthLogoutResponse(rsp *http.Response) (*OperatorChatAuthLogoutResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatAuthLogoutResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		var headers OperatorChatAuthLogoutResponse204Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("Set-Cookie"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Set-Cookie", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.SetCookie = &value
+		}
+		response.Headers204 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatAuthRegisterFinishResponse parses an HTTP response from a OperatorChatAuthRegisterFinishWithResponse call
+func ParseOperatorChatAuthRegisterFinishResponse(rsp *http.Response) (*OperatorChatAuthRegisterFinishResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatAuthRegisterFinishResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		var headers OperatorChatAuthRegisterFinishResponse204Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("Set-Cookie"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Set-Cookie", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.SetCookie = &value
+		}
+		response.Headers204 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatAuthRegisterStartResponse parses an HTTP response from a OperatorChatAuthRegisterStartWithResponse call
+func ParseOperatorChatAuthRegisterStartResponse(rsp *http.Response) (*OperatorChatAuthRegisterStartResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatAuthRegisterStartResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OperatorChatCeremony
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers OperatorChatAuthRegisterStartResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatConnectionsCreateResponse parses an HTTP response from a OperatorChatConnectionsCreateWithResponse call
+func ParseOperatorChatConnectionsCreateResponse(rsp *http.Response) (*OperatorChatConnectionsCreateResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatConnectionsCreateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest OperatorChatConnection
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers OperatorChatConnectionsCreateResponse201Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatChatgptCompleteResponse parses an HTTP response from a OperatorChatChatgptCompleteWithResponse call
+func ParseOperatorChatChatgptCompleteResponse(rsp *http.Response) (*OperatorChatChatgptCompleteResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatChatgptCompleteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest OperatorChatConnection
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers OperatorChatChatgptCompleteResponse201Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatChatgptStartResponse parses an HTTP response from a OperatorChatChatgptStartWithResponse call
+func ParseOperatorChatChatgptStartResponse(rsp *http.Response) (*OperatorChatChatgptStartResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatChatgptStartResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OperatorChatLinkStart
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers OperatorChatChatgptStartResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatConnectionsRemoveResponse parses an HTTP response from a OperatorChatConnectionsRemoveWithResponse call
+func ParseOperatorChatConnectionsRemoveResponse(rsp *http.Response) (*OperatorChatConnectionsRemoveResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatConnectionsRemoveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatCreateResponse parses an HTTP response from a OperatorChatCreateWithResponse call
+func ParseOperatorChatCreateResponse(rsp *http.Response) (*OperatorChatCreateResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatCreateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest OperatorChatSession
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers OperatorChatCreateResponse201Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatDeleteResponse parses an HTTP response from a OperatorChatDeleteWithResponse call
+func ParseOperatorChatDeleteResponse(rsp *http.Response) (*OperatorChatDeleteResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatDeleteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatAccessResponse parses an HTTP response from a OperatorChatAccessWithResponse call
+func ParseOperatorChatAccessResponse(rsp *http.Response) (*OperatorChatAccessResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatAccessResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OperatorChatSession
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers OperatorChatAccessResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatApprovalResponse parses an HTTP response from a OperatorChatApprovalWithResponse call
+func ParseOperatorChatApprovalResponse(rsp *http.Response) (*OperatorChatApprovalResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatApprovalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatEventsResponse parses an HTTP response from a OperatorChatEventsWithResponse call
+func ParseOperatorChatEventsResponse(rsp *http.Response) (*OperatorChatEventsResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatEventsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatSendResponse parses an HTTP response from a OperatorChatSendWithResponse call
+func ParseOperatorChatSendResponse(rsp *http.Response) (*OperatorChatSendResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatSendResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatStopResponse parses an HTTP response from a OperatorChatStopWithResponse call
+func ParseOperatorChatStopResponse(rsp *http.Response) (*OperatorChatStopResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatStopResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	}
 

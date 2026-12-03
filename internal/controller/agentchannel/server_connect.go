@@ -79,17 +79,7 @@ func (s *Server) connect(stream agentpb.AgentChannel_ConnectServer, remote *remo
 	}
 	workDelivered := make(map[string]string, agentConcurrency(authorization.Config).Capacity())
 
-	s.advertisePublicIngressDiagnostics(stream)
-	config := proto.Clone(authorization.Config).(*agentpb.AgentConfig)
-	if err := stream.Send(&agentpb.ControllerMessage{
-		Payload: &agentpb.ControllerMessage_ConfigUpdate{
-			ConfigUpdate: &agentpb.ConfigUpdate{AgentConfig: config},
-		},
-	}); err != nil {
-		return err
-	}
-
-	if err := stream.Send(&agentpb.ControllerMessage{Payload: &agentpb.ControllerMessage_WorkExecutorRegistration{WorkExecutorRegistration: registration}}); err != nil {
+	if err := s.sendChannelStartup(stream, authorization.Config, registration, remote != nil); err != nil {
 		return err
 	}
 	payloads := newAssignmentPayloadDelivery(session.ctx, int32(agentConcurrency(authorization.Config).Capacity()))
@@ -194,6 +184,10 @@ func (s *Server) connect(stream agentpb.AgentChannel_ConnectServer, remote *remo
 				return err
 			}
 			command.result <- nil
+		case connectOperatorDiskCommand:
+			if err := session.sendOperatorDiskCommand(stream, event.operatorDisk); err != nil {
+				return err
+			}
 		case connectExecutionQuiescenceCommand:
 			command := event.quiescence
 			if !session.executionQuiescenceCommandCurrent(command) {
@@ -352,6 +346,12 @@ func (s *Server) connect(stream agentpb.AgentChannel_ConnectServer, remote *remo
 				}
 				continue
 			}
+			if result.message.GetOperatorRootDiskResult() != nil {
+				if err := session.acceptOperatorRootDiskResult(result.message); err != nil {
+					return status.Error(codes.InvalidArgument, "agent root filesystem result is invalid")
+				}
+				continue
+			}
 			if ready := result.message.GetLogReady(); ready != nil {
 				if err := session.RecordLogReady(ready); err != nil {
 					return status.Error(codes.InvalidArgument, "agent LogReady is invalid")
@@ -429,6 +429,7 @@ func (s *Server) connect(stream agentpb.AgentChannel_ConnectServer, remote *remo
 				if err != nil {
 					return status.Error(codes.FailedPrecondition, "agent session is not current")
 				}
+				session.recordOperatorDiskReady(ready.GetOperatorRootDiskReady() && configCurrent)
 				if !configCurrent {
 					// A config replacement drains under the old worker limit. The
 					// Agent applies it only when every reservation has completed,

@@ -54,6 +54,7 @@ func (s *Session) invalidateReady() bool {
 	current.readyReported = false
 	current.lastReady = time.Time{}
 	current.remoteGitImage = remoteGitImageReadiness{}
+	current.operatorDiskReady = false
 	current.capacity = 0
 	return true
 }

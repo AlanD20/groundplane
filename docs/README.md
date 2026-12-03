@@ -23,6 +23,7 @@ building and deploying a small application with Caddy and Cloudflare Tunnel.
 | How do I manage the host, Controller and Agent? | [Platform](features/platform.md) |
 | How are applications grouped, renamed and removed? | [Hierarchy](features/hierarchy.md) |
 | How do Console actions relate to the CLI and API? | [Console and API](features/console-and-api.md) |
+| How do I diagnose infrastructure and review actions with AI? | [AI Operator Chat](features/operator-chat.md) |
 | How do networking, DNS and ingress work? | [Components and routing](features/components.md) |
 | How do I customize Caddy routing? | [Router templates](features/router-template.md) |
 | How do I deploy, stop or roll back a Service? | [Services and Releases](features/services-and-releases.md) |

@@ -1,0 +1,25 @@
+.console-shell > .operator-chat[data-open="true"] {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+}
+
+.console-shell:has(> .operator-chat[data-open="true"]) > :not(.operator-chat) {
+  visibility: hidden;
+}
+
+@media (min-width: 80rem) {
+  .console-shell > .operator-chat[data-open="true"][data-expanded="false"] {
+    position: relative;
+    inset: auto;
+    width: min(var(--operator-chat-width), 42vw);
+    flex-shrink: 0;
+    border-left-width: 1px;
+  }
+
+  .console-shell:has(> .operator-chat[data-open="true"][data-expanded="false"])
+    > :not(.operator-chat) {
+    visibility: visible;
+  }
+}
