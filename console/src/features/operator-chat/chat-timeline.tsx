@@ -9,6 +9,7 @@ import { TaskLink } from "@/components/common/task-link";
 import { Button } from "@/components/ui/button";
 import type { ChatEvent } from "./api";
 import { ChatMarkdown } from "./chat-markdown";
+import { groupToolActivity } from "./tool-activity";
 import type { useOperatorChat } from "./use-operator-chat";
 
 type Chat = ReturnType<typeof useOperatorChat>;
@@ -25,6 +26,7 @@ export default function ChatTimeline({
   const viewport = useRef<HTMLDivElement>(null);
   const attached = useRef(true);
   const [following, setFollowing] = useState(true);
+  const items = groupToolActivity(chat.entries);
 
   function scrollToLatest() {
     const node = viewport.current;
@@ -71,15 +73,24 @@ export default function ChatTimeline({
               </p>
             </div>
           )}
-          {chat.entries.map((entry) => (
-            <TimelineEntry
-              key={entry.sequence}
-              entry={entry}
-              chat={chat}
-              stale={entry.sequence <= chat.proposalFloor}
-              revealTask={revealTask}
-            />
-          ))}
+          {items.map((item, index) =>
+            item.kind === "activity" ? (
+              <ToolActivity
+                key={item.sequence}
+                activity={item}
+                running={chat.running && index === items.length - 1}
+                revealTask={revealTask}
+              />
+            ) : (
+              <TimelineEntry
+                key={item.sequence}
+                entry={item.entry}
+                chat={chat}
+                stale={item.sequence <= chat.proposalFloor}
+                revealTask={revealTask}
+              />
+            ),
+          )}
           {chat.running && (
             <p className="text-xs text-muted-foreground">
               Waiting for the response…
@@ -131,47 +142,6 @@ function TimelineEntry({
           </h3>
           <ChatMarkdown text={entry.text ?? ""} />
         </article>
-      );
-    case "tool_started":
-    case "tool_result":
-      return (
-        <details className="group rounded-lg border border-border bg-card">
-          <summary className="flex cursor-pointer items-start gap-2 rounded-lg px-3 py-2 text-xs focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-            <SquareTerminal
-              className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
-              aria-hidden
-            />
-            <span className="min-w-0 flex-1 font-medium break-words">
-              {entry.tool ?? "Groundplane tool"}
-            </span>
-            <span className="text-muted-foreground break-words">
-              {entry.status ??
-                (entry.kind === "tool_started" ? "Started" : "Result")}
-            </span>
-            <ChevronDown
-              className="mt-0.5 size-3.5 shrink-0 text-muted-foreground group-open:rotate-180"
-              aria-hidden
-            />
-          </summary>
-          <div className="space-y-2 px-3 pb-3">
-            {entry.target && (
-              <p className="text-xs text-muted-foreground break-words">
-                {entry.target}
-              </p>
-            )}
-            {entry.text && <ToolOutput text={entry.text} />}
-            {entry.task_id && (
-              <TaskLink taskId={entry.task_id} onClick={revealTask} />
-            )}
-            {!entry.target && !entry.text && !entry.task_id && (
-              <p className="text-xs text-muted-foreground">
-                {entry.kind === "tool_started"
-                  ? "Waiting for a result…"
-                  : "The tool returned no output."}
-              </p>
-            )}
-          </div>
-        </details>
       );
     case "approval": {
       const approvalId = entry.approval_id;
@@ -258,6 +228,116 @@ function TimelineEntry({
       return entry.task_id ? (
         <TaskLink taskId={entry.task_id} onClick={revealTask} />
       ) : null;
+  }
+}
+
+type Activity = Extract<
+  ReturnType<typeof groupToolActivity>[number],
+  { kind: "activity" }
+>;
+
+function ToolActivity({
+  activity,
+  running,
+  revealTask,
+}: {
+  activity: Activity;
+  running: boolean;
+  revealTask: () => void;
+}) {
+  const { calls, approval } = activity;
+  const rows = calls.map(({ start, result }, index) => {
+    const tool = result?.tool ?? start?.tool ?? "Groundplane tool";
+    const label = tool
+      .replaceAll("_", " ")
+      .replace(/^./, (letter) => letter.toUpperCase());
+    const task = result?.task_id;
+    const active = running && index === calls.length - 1 && !result;
+    const status = task
+      ? "Task created"
+      : result
+        ? toolStatus(result.status)
+        : active
+          ? "Running"
+          : "Interrupted";
+    const target = result?.target ?? start?.target;
+    return (
+      <div key={start?.sequence ?? result?.sequence} className="min-w-0">
+        <details className="group/call">
+          <summary className="flex cursor-pointer items-start gap-2 rounded-md px-3 py-2 text-xs focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">
+              {label}
+            </span>
+            <span className="shrink-0 text-muted-foreground">{status}</span>
+            <ChevronDown
+              className="size-3.5 shrink-0 text-muted-foreground group-open/call:rotate-180"
+              aria-hidden
+            />
+          </summary>
+          <div className="space-y-2 px-3 pb-3">
+            {target && (
+              <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                {target}
+              </p>
+            )}
+            {result?.text && <ToolOutput text={result.text} />}
+            {!target && !result?.text && !task && (
+              <p className="text-xs text-muted-foreground">
+                {active
+                  ? "Waiting for a result…"
+                  : result
+                    ? "No output was returned."
+                    : "No result was recorded."}
+              </p>
+            )}
+          </div>
+        </details>
+        {task && (
+          <div className="px-3 pb-2">
+            <TaskLink taskId={task} onClick={revealTask} />
+          </div>
+        )}
+      </div>
+    );
+  });
+
+  if (approval)
+    return <div className="rounded-lg border border-border">{rows}</div>;
+  return (
+    <details className="group/activity rounded-lg border border-border bg-card">
+      <summary className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+        <SquareTerminal
+          className="size-3.5 shrink-0 text-muted-foreground"
+          aria-hidden
+        />
+        <span className="min-w-0 flex-1 font-medium">Tool activity</span>
+        <span className="text-muted-foreground">
+          {calls.length === 1 ? "1 call" : `${calls.length} calls`}
+        </span>
+        <ChevronDown
+          className="size-3.5 shrink-0 text-muted-foreground group-open/activity:rotate-180"
+          aria-hidden
+        />
+      </summary>
+      <div className="divide-y divide-border border-t border-border">
+        {rows}
+      </div>
+    </details>
+  );
+}
+
+function toolStatus(status?: string) {
+  switch (status) {
+    case "rejected":
+      return "Declined";
+    case "denied":
+      return "Denied";
+    case "failed":
+      return "Failed";
+    case "completed":
+      return "Completed";
+    default:
+      return "Result";
   }
 }
 

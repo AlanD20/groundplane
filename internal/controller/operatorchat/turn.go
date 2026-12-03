@@ -140,23 +140,19 @@ func (service *Service) infer(ctx context.Context, owner string, work turn) ([]o
 	request.Tools = service.availableTools(work.scope)
 	request.Messages = slices.Clone(work.history)
 	request.MaxOutputTokens = 2_500
-	calls := 0
-	for calls <= maxToolsPerTurn {
+	remaining := maxToolsPerTurn
+	for remaining > 0 {
 		result, err := service.stream(ctx, work, request)
 		if err != nil {
 			return nil, err
 		}
 		if len(result.ToolCalls) == 0 {
-			history := append(work.history, operatorchatmodel.Message{Role: "assistant", Text: result.Text})
-			if len(history) > maxHistory {
-				history = slices.Clone(history[len(history)-maxHistory:])
-			}
-			return history, nil
+			return turnHistory(work, result.Text), nil
 		}
-		calls += len(result.ToolCalls)
-		if calls > maxToolsPerTurn {
+		if len(result.ToolCalls) > remaining {
 			break
 		}
+		remaining -= len(result.ToolCalls)
 		request.Messages = append(request.Messages, operatorchatmodel.Message{
 			Role: "assistant", Text: result.Text, ToolCalls: result.ToolCalls, Continuation: result.Continuation,
 		})
@@ -173,7 +169,47 @@ func (service *Service) infer(ctx context.Context, owner string, work turn) ([]o
 			return nil, err
 		}
 	}
-	return nil, errs.New(errs.KindRequestFailed, "chat reached its tool call limit")
+	return service.summarizeAtToolLimit(ctx, work, request, remaining < maxToolsPerTurn)
+}
+
+func (service *Service) summarizeAtToolLimit(
+	ctx context.Context,
+	work turn,
+	request operatorchatmodel.Request,
+	hasToolResults bool,
+) ([]operatorchatmodel.Message, error) {
+	if _, err := service.liveAuthority(ctx, work, false, ""); err != nil {
+		return nil, err
+	}
+	request.Tools = nil
+	request.Instructions += "\nThe tool call budget is exhausted. Answer the operator using the results already received. " +
+		"Identify important gaps and pending approvals. Do not claim that unchecked work was done or request more tools."
+	// Release the final text only when the model completed synthesis and the
+	// current grant still allows this turn to publish it.
+	result, synthesisErr := service.model.Stream(ctx, request, func(string) error { return ctx.Err() })
+	if _, err := service.liveAuthority(ctx, work, false, ""); err != nil {
+		return nil, err
+	}
+	text := result.Text
+	if synthesisErr != nil || len(result.ToolCalls) != 0 || strings.TrimSpace(text) == "" {
+		text = "This reply reached its tool limit. Send a narrower follow-up to check what remains."
+		if hasToolResults {
+			text = "This reply reached its tool limit before the AI could summarize. " +
+				"Tool results and any approval requests are shown above. Send a narrower follow-up to check what remains."
+		}
+	}
+	if err := service.emit(work, api.OperatorChatEvent{Kind: "text", Text: text}); err != nil {
+		return nil, err
+	}
+	return turnHistory(work, text), nil
+}
+
+func turnHistory(work turn, text string) []operatorchatmodel.Message {
+	history := append(work.history, operatorchatmodel.Message{Role: "assistant", Text: text})
+	if len(history) > maxHistory {
+		history = slices.Clone(history[len(history)-maxHistory:])
+	}
+	return history
 }
 
 func (service *Service) stream(
