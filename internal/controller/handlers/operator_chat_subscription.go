@@ -34,7 +34,10 @@ func (routes operatorChatRoutes) registerSubscriptionLinks() {
 	routes.server.setRoutePolicy("POST /api/v1"+base+"/complete", routePolicy{body: jsonBody})
 }
 
-func (routes operatorChatRoutes) checkSubscriptionLink(ctx context.Context, input *operatorChatLinkCheckInput) (*struct{}, error) {
+func (routes operatorChatRoutes) checkSubscriptionLink(
+	ctx context.Context,
+	input *operatorChatLinkCheckInput,
+) (*struct{}, error) {
 	return nil, routes.Links.Check(ctx, input.Body.Code)
 }
 

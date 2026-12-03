@@ -78,7 +78,12 @@ func TestTaskCandidateFailuresPreventNativePublication(t *testing.T) {
 			case "nil-recorder":
 				record = nil
 			}
-			response, err := Submit(WithTaskCandidateRecorder(ctx, key, action, record), submitter, submission, struct{}{})
+			response, err := Submit(
+				WithTaskCandidateRecorder(ctx, key, action, record),
+				submitter,
+				submission,
+				struct{}{},
+			)
 			if response.Status != 0 || store.published.ID != "" {
 				t.Fatalf("failed recorder admitted a native Task: %+v", store.published)
 			}
@@ -117,9 +122,13 @@ func newCandidateFixture(t *testing.T, actor workexecution.Actor) (*Submitter, S
 	task := workexecution.Task{
 		ID: ids.New(ids.KindTask), Actor: actor, Action: workexecution.ActionDeploy,
 		Scope: workexecution.Scope{
-			TenantID: ids.New(ids.KindTenant), ProjectID: ids.New(ids.KindProject), EnvironmentID: ids.New(ids.KindEnvironment),
+			TenantID: ids.New(
+				ids.KindTenant,
+			), ProjectID: ids.New(ids.KindProject), EnvironmentID: ids.New(ids.KindEnvironment),
 		},
-		TargetID: ids.New(ids.KindService), TargetName: "api", CreatedAt: at, UpdatedAt: at, Deadline: at.Add(time.Hour),
+		TargetID: ids.New(
+			ids.KindService,
+		), TargetName: "api", CreatedAt: at, UpdatedAt: at, Deadline: at.Add(time.Hour),
 	}
 	store := &candidateStore{revision: 1, taskKey: workqueue.TaskKey(task.ID)}
 	protector, err := secretvalue.NewProtector(candidateCipher{}, candidateCipher{})

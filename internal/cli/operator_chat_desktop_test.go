@@ -45,7 +45,8 @@ func TestChatDesktopRejectsUntrustedOrInvalidHandoffBeforeOAuth(t *testing.T) {
 		request := desktopRequest(http.MethodPost, "/connect", body)
 		request.Header.Set("Origin", chatDesktopOrigin)
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		if response := serveDesktopRequest(desktop, request); response.Code != http.StatusBadRequest || fixture.checked != "" {
+		if response := serveDesktopRequest(desktop, request); response.Code != http.StatusBadRequest ||
+			fixture.checked != "" {
 			t.Fatalf("invalid body reached the Controller or provider: %d", response.Code)
 		}
 	}
@@ -78,20 +79,28 @@ func TestChatDesktopCompletesExactCallbackAndOnlyPublishesBrowserResult(t *testi
 		fixture.checks != 1 {
 		t.Fatal("an in-flight attempt started a second Controller handoff")
 	}
-	bad := serveDesktopRequest(desktop, desktopRequest(http.MethodGet, operatorchatlink.CallbackPath+"?state="+code, ""))
+	bad := serveDesktopRequest(
+		desktop,
+		desktopRequest(http.MethodGet, operatorchatlink.CallbackPath+"?state="+code, ""),
+	)
 	if bad.Code != http.StatusBadRequest || fixture.completed != "" {
 		t.Fatal("the foreign OAuth state reached token exchange")
 	}
 	callback := url.Values{"state": {authorization.Query().Get("state")}, "code": {"private-oauth-code"}}
 	target := operatorchatlink.CallbackPath + "?" + callback.Encode()
 	returned := serveDesktopRequest(desktop, desktopRequest(http.MethodGet, target, ""))
-	if returned.Code != http.StatusSeeOther || returned.Header().Get("Location") != "/result" || returned.Body.Len() != 0 {
+	if returned.Code != http.StatusSeeOther || returned.Header().Get("Location") != "/result" ||
+		returned.Body.Len() != 0 {
 		t.Fatal("callback retained the OAuth parameters in the browser result")
 	}
 	desktop.workers.Wait()
-	if fixture.completed != callback.Get("code") || fixture.transfer.Code != code || fixture.transfer.Model != "example-model" ||
+	if fixture.completed != callback.Get("code") || fixture.transfer.Code != code ||
+		fixture.transfer.Model != "example-model" ||
 		fixture.transfer.Credentials.AccessToken != "private-access-token" {
-		t.Fatalf("callback or handoff differed from the checked transaction: exchanged=%t", fixture.completed == callback.Get("code"))
+		t.Fatalf(
+			"callback or handoff differed from the checked transaction: exchanged=%t",
+			fixture.completed == callback.Get("code"),
+		)
 	}
 	if duplicate := serveDesktopRequest(desktop, desktopRequest(http.MethodGet, target, "")); duplicate.Code != http.StatusBadRequest {
 		t.Fatal("the same OAuth callback was accepted twice")
@@ -109,7 +118,10 @@ func TestChatDesktopCompletesExactCallbackAndOnlyPublishesBrowserResult(t *testi
 	result := serveDesktopRequest(desktop, request)
 	body := result.Body.String()
 	if result.Code != http.StatusOK || result.Header().Get("Referrer-Policy") != "no-referrer" ||
-		!strings.Contains(body, "ChatGPT connected") || !strings.Contains(body, desktop.origin+"/#ai-chat") || strings.Contains(body, code) ||
+		!strings.Contains(
+			body,
+			"ChatGPT connected",
+		) || !strings.Contains(body, desktop.origin+"/#ai-chat") || strings.Contains(body, code) ||
 		strings.Contains(body, fixture.completed) || strings.Contains(body, fixture.transfer.Credentials.AccessToken) {
 		t.Fatal("the browser result did not report success safely")
 	}
@@ -157,14 +169,18 @@ func TestChatDesktopReportsControllerFailureWithoutReflectingTransfer(t *testing
 	code := base64.RawURLEncoding.EncodeToString(make([]byte, 32))
 	authorization := desktopAuthorization(t, serveDesktopRequest(desktop, desktopHandoffRequest(code)))
 	callback := url.Values{"state": {authorization.Query().Get("state")}, "code": {"private-oauth-code"}}
-	returned := serveDesktopRequest(desktop, desktopRequest(http.MethodGet, operatorchatlink.CallbackPath+"?"+callback.Encode(), ""))
+	returned := serveDesktopRequest(
+		desktop,
+		desktopRequest(http.MethodGet, operatorchatlink.CallbackPath+"?"+callback.Encode(), ""),
+	)
 	desktop.workers.Wait()
 	request := desktopRequest(http.MethodGet, "/result", "")
 	request.AddCookie(returned.Result().Cookies()[0])
 	result := serveDesktopRequest(desktop, request)
 	body := result.Body.String()
 	if result.Code != http.StatusOK || !strings.Contains(body, "Controller did not confirm that it saved the connection") ||
-		strings.Contains(body, "private transfer failure") || strings.Contains(body, fixture.transfer.Credentials.AccessToken) {
+		strings.Contains(body, "private transfer failure") ||
+		strings.Contains(body, fixture.transfer.Credentials.AccessToken) {
 		t.Fatal("the failure page did not identify the failed stage safely")
 	}
 }
@@ -203,12 +219,19 @@ func (fixture *desktopSignInFixture) CheckOperatorChatLink(_ context.Context, co
 	return fixture.checkErr
 }
 
-func (fixture *desktopSignInFixture) CompleteOperatorChatLink(_ context.Context, input api.OperatorChatLinkComplete) (api.OperatorChatConnection, error) {
+func (fixture *desktopSignInFixture) CompleteOperatorChatLink(
+	_ context.Context,
+	input api.OperatorChatLinkComplete,
+) (api.OperatorChatConnection, error) {
 	fixture.transfer = input
 	return api.OperatorChatConnection{}, fixture.transferErr
 }
 
-func (fixture *desktopSignInFixture) Complete(ctx context.Context, _ *operatorchatlink.Attempt, callback url.Values) (operatorchatlink.Credentials, error) {
+func (fixture *desktopSignInFixture) Complete(
+	ctx context.Context,
+	_ *operatorchatlink.Attempt,
+	callback url.Values,
+) (operatorchatlink.Credentials, error) {
 	if _, bounded := ctx.Deadline(); !bounded {
 		return operatorchatlink.Credentials{}, errors.New("provider callback was not bounded")
 	}

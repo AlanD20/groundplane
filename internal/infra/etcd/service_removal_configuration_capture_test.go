@@ -38,7 +38,9 @@ func TestServiceRemovalCapturesStatelessMovedRuntime(t *testing.T) {
 	input := serviceremovalwork.Input{
 		TaskID: task, WorkItemID: ids.New(ids.KindWorkItem), PlanID: ids.New(ids.KindPlan),
 		Scope: workexecution.Scope{
-			TenantID: ids.New(ids.KindTenant), ProjectID: ids.New(ids.KindProject), EnvironmentID: runtime.EnvironmentID,
+			TenantID: ids.New(
+				ids.KindTenant,
+			), ProjectID: ids.New(ids.KindProject), EnvironmentID: runtime.EnvironmentID,
 		},
 		ServiceID: runtime.Runtime.ServiceID, ServiceName: "echo",
 		ServiceRevision: 1, RuntimeSourceRevision: 1,
@@ -68,7 +70,11 @@ func TestServiceRemovalCapturesStatelessMovedRuntime(t *testing.T) {
 	root := guards[1].Key
 	put := func(key string, value []byte) {
 		t.Helper()
-		result, err := store.Transact(ctx, nil, []keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: key, Value: value}})
+		result, err := store.Transact(
+			ctx,
+			nil,
+			[]keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: key, Value: value}},
+		)
 		if err != nil || !result.Succeeded {
 			t.Fatalf("fixture write for %s failed: %+v %v", key, result, err)
 		}

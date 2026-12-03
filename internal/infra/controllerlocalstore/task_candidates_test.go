@@ -60,7 +60,8 @@ func TestTaskCandidatesMigrateAndRemainOwnerScoped(t *testing.T) {
 	if err != nil || len(messages) != 2 || messages[1].Text != "Written after rollback" {
 		t.Fatalf("history after upgrading again: %+v %v", messages, err)
 	}
-	if saved, found, err := store.FindTaskCandidate(ctx, "alice", "chat", first.ApprovalID); !found || saved != first || err != nil {
+	if saved, found, err := store.FindTaskCandidate(ctx, "alice", "chat", first.ApprovalID); !found || saved != first ||
+		err != nil {
 		t.Fatalf("reopened candidate: %+v found=%t err=%v", saved, found, err)
 	}
 	if err := store.Delete(ctx, "alice", "chat"); err != nil {
@@ -91,7 +92,8 @@ func TestTaskCandidatesListLatestInChronologicalOrder(t *testing.T) {
 			t.Fatalf("candidate %d is out of order: %+v", index, saved)
 		}
 	}
-	if _, found, err := store.FindTaskCandidate(t.Context(), "alice", "chat", taskCandidate(0).ApprovalID); !found || err != nil {
+	if _, found, err := store.FindTaskCandidate(t.Context(), "alice", "chat", taskCandidate(0).ApprovalID); !found ||
+		err != nil {
 		t.Fatalf("bound transcript read discarded a candidate: found=%t err=%v", found, err)
 	}
 }

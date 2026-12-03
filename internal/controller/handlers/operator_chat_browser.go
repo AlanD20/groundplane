@@ -28,7 +28,10 @@ func (routes operatorChatRoutes) registerBrowser() {
 	}
 }
 
-func (routes operatorChatRoutes) openBrowser(ctx context.Context, input *OperatorChatHeaders) (*operatorChatCookieOutput, error) {
+func (routes operatorChatRoutes) openBrowser(
+	ctx context.Context,
+	input *OperatorChatHeaders,
+) (*operatorChatCookieOutput, error) {
 	if input.Authorization != "" {
 		return nil, errs.New(errs.KindRequestForbidden, "Use the private Console to open an AI Chat browser session")
 	}

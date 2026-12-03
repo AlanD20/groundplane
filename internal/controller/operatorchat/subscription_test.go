@@ -96,7 +96,12 @@ func TestSubscriptionCompletePersistsExactOwnerConnectionForInference(t *testing
 				{"slug":"fixture-hidden-model","display_name":"Hidden model","visibility":"hidden"}
 			]}`
 			if dropDefault {
-				catalog = strings.Replace(catalog, `"Fixture model","visibility":"list"`, `"Fixture model","visibility":"hidden"`, 1)
+				catalog = strings.Replace(
+					catalog,
+					`"Fixture model","visibility":"list"`,
+					`"Fixture model","visibility":"hidden"`,
+					1,
+				)
 			}
 			reply = strings.NewReader(catalog)
 		default:
@@ -259,7 +264,11 @@ func (store subscriptionTestStore) Get(_ context.Context, key string) ([]byte, i
 	return bytes.Clone(entry.data), entry.revision, nil
 }
 
-func (store subscriptionTestStore) Apply(_ context.Context, checks map[string]int64, changes map[string][]byte) (bool, error) {
+func (store subscriptionTestStore) Apply(
+	_ context.Context,
+	checks map[string]int64,
+	changes map[string][]byte,
+) (bool, error) {
 	for key, revision := range checks {
 		if store[key].revision != revision {
 			return false, nil

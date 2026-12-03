@@ -73,7 +73,8 @@ func canonicalHTTPSOrigin(raw string) (origin string, err error) {
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Scheme != "https" || parsed.User != nil || parsed.Host == "" || strings.HasPrefix(parsed.Host, "[") ||
 		parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || strings.Contains(raw, "#") ||
-		parsed.RawPath != "" || (parsed.Path != "" && parsed.Path != "/") {
+		parsed.RawPath != "" ||
+		(parsed.Path != "" && parsed.Path != "/") {
 		return "", invalidOrigin()
 	}
 	hostname := strings.ToLower(parsed.Hostname())

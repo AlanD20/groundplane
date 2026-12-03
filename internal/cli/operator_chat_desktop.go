@@ -135,11 +135,21 @@ func (desktop *chatDesktop) ServeHTTP(w http.ResponseWriter, request *http.Reque
 	host, _, err := net.SplitHostPort(request.RemoteAddr)
 	if err != nil || host != "127.0.0.1" || request.Host != chatDesktopAddress || request.URL.IsAbs() ||
 		request.URL.EscapedPath() != request.URL.Path {
-		desktop.page(w, http.StatusBadRequest, "ChatGPT sign-in is unavailable", "Open the setup link from Groundplane.")
+		desktop.page(
+			w,
+			http.StatusBadRequest,
+			"ChatGPT sign-in is unavailable",
+			"Open the setup link from Groundplane.",
+		)
 		return
 	}
 	if request.URL.Path != operatorchatlink.CallbackPath && (request.URL.RawQuery != "" || request.URL.ForceQuery) {
-		desktop.page(w, http.StatusBadRequest, "ChatGPT sign-in is unavailable", "Open the setup link from Groundplane.")
+		desktop.page(
+			w,
+			http.StatusBadRequest,
+			"ChatGPT sign-in is unavailable",
+			"Open the setup link from Groundplane.",
+		)
 		return
 	}
 	switch {
@@ -165,16 +175,31 @@ func (desktop *chatDesktop) ServeHTTP(w http.ResponseWriter, request *http.Reque
 func (desktop *chatDesktop) connect(w http.ResponseWriter, request *http.Request) {
 	origins := request.Header.Values("Origin")
 	if len(origins) != 1 || origins[0] != chatDesktopOrigin {
-		desktop.page(w, http.StatusForbidden, "Open setup from Groundplane", "This helper accepts requests from its own local page.")
+		desktop.page(
+			w,
+			http.StatusForbidden,
+			"Open setup from Groundplane",
+			"This helper accepts requests from its own local page.",
+		)
 		return
 	}
 	code, valid := chatDesktopHandoff(w, request)
 	if !valid {
-		desktop.page(w, http.StatusBadRequest, "The setup link is invalid", "Return to Groundplane and start connecting again.")
+		desktop.page(
+			w,
+			http.StatusBadRequest,
+			"The setup link is invalid",
+			"Return to Groundplane and start connecting again.",
+		)
 		return
 	}
 	if !desktop.beginCheck(code) {
-		desktop.page(w, http.StatusConflict, "A connection is already in progress", "Finish the open ChatGPT sign-in first.")
+		desktop.page(
+			w,
+			http.StatusConflict,
+			"A connection is already in progress",
+			"Finish the open ChatGPT sign-in first.",
+		)
 		return
 	}
 	defer desktop.endCheck()
@@ -182,22 +207,46 @@ func (desktop *chatDesktop) connect(w http.ResponseWriter, request *http.Request
 	err := desktop.controller.CheckOperatorChatLink(check, code)
 	done()
 	if err != nil {
-		desktop.page(w, http.StatusForbidden, "The setup link is unavailable", "Check that the helper points to this Console, then start again.")
+		desktop.page(
+			w,
+			http.StatusForbidden,
+			"The setup link is unavailable",
+			"Check that the helper points to this Console, then start again.",
+		)
 		return
 	}
-	oauth, authorization, err := operatorchatlink.Begin(desktop.hostID, chatDesktopOrigin+operatorchatlink.CallbackPath, nil)
+	oauth, authorization, err := operatorchatlink.Begin(
+		desktop.hostID,
+		chatDesktopOrigin+operatorchatlink.CallbackPath,
+		nil,
+	)
 	if err != nil {
-		desktop.page(w, http.StatusServiceUnavailable, "ChatGPT sign-in could not start", "Restart the helper and try again.")
+		desktop.page(
+			w,
+			http.StatusServiceUnavailable,
+			"ChatGPT sign-in could not start",
+			"Restart the helper and try again.",
+		)
 		return
 	}
 	parsed, err := url.Parse(authorization)
 	if err != nil || parsed.Scheme != "https" || parsed.Host != "auth.openai.com" || parsed.User != nil ||
 		parsed.Path != "/api/accounts/authorize" || !validChatDesktopToken(parsed.Query().Get("state")) {
-		desktop.page(w, http.StatusServiceUnavailable, "ChatGPT sign-in could not start", "Restart the helper and try again.")
+		desktop.page(
+			w,
+			http.StatusServiceUnavailable,
+			"ChatGPT sign-in could not start",
+			"Restart the helper and try again.",
+		)
 		return
 	}
 	if !desktop.begin(code, oauth, parsed.Query().Get("state")) {
-		desktop.page(w, http.StatusConflict, "The setup link is unavailable", "Return to Groundplane and start connecting again.")
+		desktop.page(
+			w,
+			http.StatusConflict,
+			"The setup link is unavailable",
+			"Return to Groundplane and start connecting again.",
+		)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -280,12 +329,22 @@ func (desktop *chatDesktop) begin(code string, oauth *operatorchatlink.Attempt, 
 
 func (desktop *chatDesktop) callback(w http.ResponseWriter, request *http.Request) {
 	if len(request.URL.RawQuery) > 12<<10 {
-		desktop.page(w, http.StatusBadRequest, "The ChatGPT callback is invalid", "Return to Groundplane and start connecting again.")
+		desktop.page(
+			w,
+			http.StatusBadRequest,
+			"The ChatGPT callback is invalid",
+			"Return to Groundplane and start connecting again.",
+		)
 		return
 	}
 	callback, err := url.ParseQuery(request.URL.RawQuery)
 	if err != nil || len(callback["state"]) != 1 || !validChatDesktopToken(callback.Get("state")) {
-		desktop.page(w, http.StatusBadRequest, "The ChatGPT callback is invalid", "Return to Groundplane and start connecting again.")
+		desktop.page(
+			w,
+			http.StatusBadRequest,
+			"The ChatGPT callback is invalid",
+			"Return to Groundplane and start connecting again.",
+		)
 		return
 	}
 	desktop.mu.Lock()
@@ -293,7 +352,12 @@ func (desktop *chatDesktop) callback(w http.ResponseWriter, request *http.Reques
 	if attempt == nil || attempt.ctx.Err() != nil || attempt.oauth == nil || attempt.finishing || attempt.done ||
 		subtle.ConstantTimeCompare([]byte(attempt.state), []byte(callback.Get("state"))) != 1 {
 		desktop.mu.Unlock()
-		desktop.page(w, http.StatusBadRequest, "The ChatGPT callback is invalid", "Return to Groundplane and start connecting again.")
+		desktop.page(
+			w,
+			http.StatusBadRequest,
+			"The ChatGPT callback is invalid",
+			"Return to Groundplane and start connecting again.",
+		)
 		return
 	}
 	attempt.finishing = true
@@ -341,7 +405,10 @@ func (desktop *chatDesktop) transfer(attempt *chatDesktopAttempt, callback url.V
 	if err != nil {
 		var problem *errs.Error
 		if errors.As(err, &problem) {
-			return fmt.Sprintf("The Controller did not confirm that it saved the connection (%s).", problem.ToProblem().Code)
+			return fmt.Sprintf(
+				"The Controller did not confirm that it saved the connection (%s).",
+				problem.ToProblem().Code,
+			)
 		}
 		return "The Controller did not confirm that it saved the connection."
 	}
@@ -392,14 +459,28 @@ func (desktop *chatDesktop) result(w http.ResponseWriter, request *http.Request)
 		desktop.page(w, http.StatusNotFound, "No connection result", "Return to Groundplane to connect ChatGPT.")
 	case pending:
 		w.Header().Set("Refresh", "1")
-		desktop.page(w, http.StatusOK, "Connecting ChatGPT", "Keep this tab open while Groundplane finishes the connection.")
+		desktop.page(
+			w,
+			http.StatusOK,
+			"Connecting ChatGPT",
+			"Keep this tab open while Groundplane finishes the connection.",
+		)
 	case failure == "":
 		desktop.page(w, http.StatusOK, "ChatGPT connected", "Return to Groundplane to use this connection in AI Chat.")
 	default:
-		desktop.page(w, http.StatusOK, "The connection could not be confirmed", failure+" Check Model connections in Groundplane before trying again.")
+		desktop.page(
+			w,
+			http.StatusOK,
+			"The connection could not be confirmed",
+			failure+" Check Model connections in Groundplane before trying again.",
+		)
 	}
 }
 
 func (desktop *chatDesktop) page(w http.ResponseWriter, code int, title, detail string) {
-	renderChatDesktopPage(w, code, chatDesktopPage{Title: title, Detail: detail, ReturnURL: desktop.origin + "/#ai-chat"})
+	renderChatDesktopPage(
+		w,
+		code,
+		chatDesktopPage{Title: title, Detail: detail, ReturnURL: desktop.origin + "/#ai-chat"},
+	)
 }

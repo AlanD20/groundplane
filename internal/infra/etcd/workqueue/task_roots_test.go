@@ -23,7 +23,8 @@ func TestReadTaskRootsUsesOneSnapshotAndOmitsMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	if tasks, err := repository.ReadTaskRoots(ctx, nil); err != nil || tasks == nil || len(tasks) != 0 || len(store.revisions) != 0 {
+	if tasks, err := repository.ReadTaskRoots(ctx, nil); err != nil || tasks == nil || len(tasks) != 0 ||
+		len(store.revisions) != 0 {
 		t.Fatalf("empty read = %v, %v with revisions %v", tasks, err, store.revisions)
 	}
 	at := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
@@ -45,7 +46,8 @@ func TestReadTaskRootsUsesOneSnapshotAndOmitsMissing(t *testing.T) {
 		store.values[key] = keyvalue.KeyValue{Key: key, ModRevision: revision, Value: value}
 	}
 	tasks, err := repository.ReadTaskRoots(ctx, requested)
-	if err != nil || len(tasks) != 3 || tasks[0].ID != requested[0] || tasks[1].ID != requested[1] || tasks[2].ID != requested[120] {
+	if err != nil || len(tasks) != 3 || tasks[0].ID != requested[0] || tasks[1].ID != requested[1] ||
+		tasks[2].ID != requested[120] {
 		t.Fatalf("read did not preserve ordered present roots: %+v, %v", tasks, err)
 	}
 	if !slices.Equal(store.revisions, []int64{0, revision}) {
@@ -73,7 +75,10 @@ type taskRootReadStore struct {
 	revisions []int64
 }
 
-func (store *taskRootReadStore) GetMany(ctx context.Context, request keyvalue.GetManyRequest) (*keyvalue.GetManyResult, error) {
+func (store *taskRootReadStore) GetMany(
+	ctx context.Context,
+	request keyvalue.GetManyRequest,
+) (*keyvalue.GetManyResult, error) {
 	store.revisions = append(store.revisions, request.Revision)
 	return store.readAuthorizationStore.GetMany(ctx, request)
 }

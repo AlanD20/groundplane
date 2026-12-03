@@ -35,13 +35,19 @@ func TestRemoteCatalogExpansionRetainsProcessAndWorkUntilReconciliation(t *testi
 	}
 	hostKey := remotehosts.Key(host.ID)
 	encoded := encodeCatalogFixture(t, "remote-host", host)
-	binding.Mutations = append(binding.Mutations, keyvalue.Mutation{Type: keyvalue.MutationPut, Key: hostKey, Value: encoded})
+	binding.Mutations = append(
+		binding.Mutations,
+		keyvalue.Mutation{Type: keyvalue.MutationPut, Key: hostKey, Value: encoded},
+	)
 	commitCatalogFixture(t, store, binding.Conditions, binding.Mutations)
 	stored, err := store.Get(ctx, hostKey)
 	if err != nil || stored.Entry == nil {
 		t.Fatalf("seed enrolled Host: %v", err)
 	}
-	auth := remotehost.Authorization{Identity: host.Identity(host.Agent.AgentID), HostRevision: stored.Entry.ModRevision}
+	auth := remotehost.Authorization{
+		Identity:     host.Identity(host.Agent.AgentID),
+		HostRevision: stored.Entry.ModRevision,
+	}
 	limits := workexecution.AgentConcurrency{Tasks: 2, OperationsPerTask: 1}
 	process := [16]byte{1}
 	catalog := []workexecution.Operation{workexecution.Release, workexecution.ServiceLifecycle}
@@ -69,7 +75,11 @@ func TestRemoteCatalogExpansionRetainsProcessAndWorkUntilReconciliation(t *testi
 		{Type: keyvalue.MutationPut, Key: claimKey, Value: claimBytes},
 	})
 
-	changed := []workexecution.Operation{workexecution.Release, workexecution.ServiceRemoval, workexecution.ServiceLifecycle}
+	changed := []workexecution.Operation{
+		workexecution.Release,
+		workexecution.ServiceRemoval,
+		workexecution.ServiceLifecycle,
+	}
 	reconnected, err := repository.RegisterRemoteWorkProcess(ctx, auth, process, limits, changed)
 	if err != nil || reconnected != identity {
 		t.Fatalf("catalog expansion replaced the authenticated process: %v", err)
@@ -81,7 +91,8 @@ func TestRemoteCatalogExpansionRetainsProcessAndWorkUntilReconciliation(t *testi
 	}
 	for key, bytesBefore := range map[string][]byte{slotKey: slotBytes, claimKey: claimBytes} {
 		value, err := store.Get(ctx, key)
-		if err != nil || value.Entry == nil || value.Entry.ModRevision != reserved || !bytes.Equal(value.Entry.Value, bytesBefore) {
+		if err != nil || value.Entry == nil || value.Entry.ModRevision != reserved ||
+			!bytes.Equal(value.Entry.Value, bytesBefore) {
 			t.Fatalf("reconnecting changed a reserved execution resource: %s %v", key, err)
 		}
 	}
@@ -135,7 +146,11 @@ func TestLocalSameProcessReconnectKeepsItsOriginalCatalog(t *testing.T) {
 	}
 }
 
-func readCatalogExecutor(t *testing.T, store *memoryTaskStore, identity workexecution.Identity) workqueue.ExecutorSnapshot {
+func readCatalogExecutor(
+	t *testing.T,
+	store *memoryTaskStore,
+	identity workexecution.Identity,
+) workqueue.ExecutorSnapshot {
 	t.Helper()
 	value, err := store.Get(t.Context(), workqueue.ExecutorKey(identity))
 	if err != nil || value.Entry == nil {

@@ -63,7 +63,10 @@ func (input Input) Validate() error {
 	if input.Configuration != nil && input.ConfigurationRevision == 0 &&
 		(input.Runtime == nil || input.Runtime.Configuration == nil ||
 			*input.Configuration != *input.Runtime.Configuration || input.ConfigurationPins != nil) {
-		return errs.New(errs.KindValidationFailed, "Service removal without a file head requires its acknowledged configuration")
+		return errs.New(
+			errs.KindValidationFailed,
+			"Service removal without a file head requires its acknowledged configuration",
+		)
 	}
 	if pins := input.ConfigurationPins; pins != nil && (pins.Validate() != nil ||
 		input.Configuration == nil || pins.TaskID != input.TaskID || pins.WorkItemID != input.WorkItemID ||

@@ -52,7 +52,11 @@ func TestModelCatalogAllowsLargeMetadataAndKeepsUsableVisibleModels(t *testing.T
 				if r.URL.String() != modelsURL || r.Header.Get("Authorization") != "Bearer "+testAccess {
 					t.Fatal("requested the catalog outside the authorized provider path")
 				}
-				_, _ = fmt.Fprintf(w, `{"models":[{"slug":"bad slug","visibility":"list"},{"slug":"hidden","visibility":"hide"},{"slug":"visible","visibility":"list","metadata":%q}]}`, test.padding)
+				_, _ = fmt.Fprintf(
+					w,
+					`{"models":[{"slug":"bad slug","visibility":"list"},{"slug":"hidden","visibility":"hide"},{"slug":"visible","visibility":"list","metadata":%q}]}`,
+					test.padding,
+				)
 			})
 			models, err := client.Models(t.Context(), testAccess)
 			if test.wantError != "" {

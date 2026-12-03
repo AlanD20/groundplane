@@ -120,7 +120,10 @@ func (repository *Repository) loadManifest(ctx context.Context, reference Refere
 	revision int64,
 ) (manifestRecord, Condition, error) {
 	if ctx == nil || revision <= 0 {
-		return manifestRecord{}, Condition{}, errs.New(errs.KindValidationFailed, "runtime configuration load authority is invalid")
+		return manifestRecord{}, Condition{}, errs.New(
+			errs.KindValidationFailed,
+			"runtime configuration load authority is invalid",
+		)
 	}
 	if err := ValidateReference(reference); err != nil {
 		return manifestRecord{}, Condition{}, err

@@ -15,8 +15,10 @@ func setChatDesktopHeaders(header http.Header) {
 	header.Set("Referrer-Policy", "no-referrer")
 	header.Set("X-Content-Type-Options", "nosniff")
 	header.Set("X-Frame-Options", "DENY")
-	header.Set("Content-Security-Policy",
-		"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+	header.Set(
+		"Content-Security-Policy",
+		"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+	)
 }
 
 var chatDesktopTemplate = template.Must(template.New("desktop").Parse(`<!doctype html>

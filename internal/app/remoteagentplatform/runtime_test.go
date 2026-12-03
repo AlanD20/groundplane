@@ -15,7 +15,11 @@ func TestRemoteServiceRemovalNeedsTheAcknowledgedRuntimeHost(t *testing.T) {
 	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 	host := ids.New(ids.KindHost)
 	record := workqueue.ExecutorRecord{
-		Identity:          workexecution.Identity{Executor: workexecution.Agent, HostID: host, AgentID: ids.New(ids.KindAgent)},
+		Identity: workexecution.Identity{
+			Executor: workexecution.Agent,
+			HostID:   host,
+			AgentID:  ids.New(ids.KindAgent),
+		},
 		ProcessGeneration: [16]byte{1}, Capacity: 1, MaxConcurrentTasks: 1, MaxParallelOperationsPerTask: 1,
 		Operations: remoteWorkOperations(),
 	}
