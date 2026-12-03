@@ -107,10 +107,16 @@ func (repository *Repository) registerWorkProcess(
 			)
 		}
 		if !slices.Equal(previous.Record.Operations, operations) {
-			return workexecution.Identity{}, errs.New(
-				errs.KindStateConflict,
-				"Agent process operation catalog changed during reconnect",
-			)
+			if credential.remoteHost == "" || !extendsOperationCatalog(previous.Record.Operations, operations) {
+				return workexecution.Identity{}, errs.New(
+					errs.KindStateConflict,
+					"Agent process operation catalog changed during reconnect",
+				)
+			}
+			// The mTLS channel has already authenticated the exact wire schema.
+			// A Controller policy expansion can expose operations supported by
+			// that schema without replacing the process or any admitted work.
+			previous.Record.Operations = slices.Clone(operations)
 		}
 		// A reconnect preserves the process generation, but admission waits for
 		// the new channel to reconcile its durable deliveries before dispatch.
@@ -166,4 +172,16 @@ func (repository *Repository) registerWorkProcess(
 		)
 	}
 	return registered.Identity, nil
+}
+
+func extendsOperationCatalog(previous, requested []workexecution.Operation) bool {
+	if len(requested) <= len(previous) {
+		return false
+	}
+	for _, operation := range previous {
+		if !slices.Contains(requested, operation) {
+			return false
+		}
+	}
+	return true
 }

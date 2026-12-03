@@ -58,19 +58,7 @@ func ConfigureController(cfg config.ControllerConfig, store remotehosts.Store, a
 	work, err := channeltransport.NewRemoteWorkResolver(
 		agents,
 		channeltransport.RemoteRuntimeConfig(cfg.Agent.Runtime),
-		[]workexecution.Operation{
-			workexecution.Environment,
-			workexecution.Network,
-			workexecution.Component,
-			workexecution.Release,
-			workexecution.ReleaseRestoration,
-			// Ordinary Agent lifecycle Work is placed on the local Host. Move
-			// captures the remote Host for source retirement or destination discard.
-			workexecution.ServiceLifecycle,
-			workexecution.RemoteImage,
-			workexecution.PrivateOrigin,
-			workexecution.PublicIngress,
-		},
+		remoteWorkOperations(),
 	)
 	if err != nil {
 		return nil, err
@@ -86,6 +74,23 @@ func ConfigureController(cfg config.ControllerConfig, store remotehosts.Store, a
 		return nil, err
 	}
 	return enrollment, nil
+}
+
+func remoteWorkOperations() []workexecution.Operation {
+	return []workexecution.Operation{
+		workexecution.Environment,
+		workexecution.Network,
+		workexecution.Component,
+		workexecution.Release,
+		workexecution.ReleaseRestoration,
+		// Move captures the remote Host for source retirement or destination
+		// discard. Service removal captures the acknowledged runtime's Host.
+		workexecution.ServiceLifecycle,
+		workexecution.ServiceRemoval,
+		workexecution.RemoteImage,
+		workexecution.PrivateOrigin,
+		workexecution.PublicIngress,
+	}
 }
 
 func AgentChannel(cfg config.AgentConfig) (*agent.RemoteChannel, error) {

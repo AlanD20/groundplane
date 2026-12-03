@@ -65,6 +65,8 @@ func (credential workCredential) check(record *keyvalue.KeyValue) error {
 	return nil
 }
 
+// RegisterRemoteWorkProcess accepts operations from the Controller policy for
+// the authenticated channel schema. The Agent supplies no operation catalog.
 func (repository *Repository) RegisterRemoteWorkProcess(
 	ctx context.Context,
 	authority remotehost.Authorization,
