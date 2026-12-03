@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -40,11 +41,7 @@ func newOperatorChatConnectCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			models, err := oauth.Models(cmd.Context(), credentials.AccessToken)
-			if err != nil {
-				return err
-			}
-			selected, err := chatSignInModel(models, model)
+			selected, err := prepareChatSignInModel(cmd.Context(), oauth, credentials, model)
 			if err != nil {
 				return err
 			}
@@ -52,6 +49,8 @@ func newOperatorChatConnectCmd() *cobra.Command {
 				Code: code, Model: selected.Slug, Credentials: credentials,
 			})
 			if err != nil {
+				// The Controller may have stored the connection before the
+				// reply was lost. Keep the grant available for reconciliation.
 				return err
 			}
 			return fromContext(cmd).Out.RenderOne(
@@ -61,6 +60,40 @@ func newOperatorChatConnectCmd() *cobra.Command {
 	}
 	command.Flags().StringVar(&model, "model", "", "Choose an eligible model by slug")
 	return command
+}
+
+type chatSignInProvider interface {
+	Models(context.Context, string) ([]operatorchatlink.Model, error)
+	Revoke(context.Context, operatorchatlink.Credentials) error
+}
+
+func prepareChatSignInModel(
+	ctx context.Context,
+	provider chatSignInProvider,
+	credentials operatorchatlink.Credentials,
+	requested string,
+) (operatorchatlink.Model, error) {
+	models, err := provider.Models(ctx, credentials.AccessToken)
+	var selected operatorchatlink.Model
+	if err == nil {
+		selected, err = chatSignInModel(models, requested)
+	}
+	if err == nil {
+		return selected, nil
+	}
+	// No handoff has been sent, so Groundplane cannot own this grant yet.
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	if revokeErr := provider.Revoke(cleanupCtx, credentials); revokeErr != nil {
+		kind, detail := errs.KindRequestFailed, "ChatGPT model setup failed"
+		var failure *errs.Error
+		if errors.As(err, &failure) {
+			kind, detail = failure.Kind(), failure.ToProblem().Detail
+		}
+		return operatorchatlink.Model{}, errs.Newf(kind,
+			"%s. ChatGPT grant revocation could not be confirmed. Revoke the grant in your OpenAI account.", detail)
+	}
+	return operatorchatlink.Model{}, err
 }
 
 func readChatHandoffCode(cmd *cobra.Command) (string, error) {
