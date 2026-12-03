@@ -180,7 +180,7 @@ func TestChatUsesSelectedModelAcrossCreationReplayAndTurns(t *testing.T) {
 	if kind, _ := errs.KindOf(err); kind != errs.KindStateConflict || catalogReads != 1 {
 		t.Fatalf("different model reused the same creation key: %v", err)
 	}
-	if err := chat.Send(ctx, "session", created.ID, "send-with-chosen", "Inspect the Agent"); err != nil {
+	if err := chat.Send(ctx, "session", created.ID, "send-with-chosen", api.OperatorChatMessage{Text: "Inspect the Agent"}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -302,7 +302,7 @@ func TestVerifiedApprovalOwnsTheExactEffect(t *testing.T) {
 		},
 	}
 	chat, _, id := testSession(t, fake, []Tool{tool})
-	if err := chat.Send(t.Context(), "session", id, "read-only-turn-key", "Inspect disk"); err != nil {
+	if err := chat.Send(t.Context(), "session", id, "read-only-turn-key", api.OperatorChatMessage{Text: "Inspect disk"}); err != nil {
 		t.Fatal(err)
 	}
 	readDone := untilEvent(t, chat, id, 0, func(event api.OperatorChatEvent) bool { return event.Kind == "done" })
@@ -314,7 +314,7 @@ func TestVerifiedApprovalOwnsTheExactEffect(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := chat.Send(t.Context(), "session", id, "approved-turn-key", "Inspect disk"); err != nil {
+	if err := chat.Send(t.Context(), "session", id, "approved-turn-key", api.OperatorChatMessage{Text: "Inspect disk"}); err != nil {
 		t.Fatal(err)
 	}
 	proposal := untilEvent(t, chat, id, readDone.Sequence, func(event api.OperatorChatEvent) bool {
@@ -379,7 +379,7 @@ func TestPendingApprovalFailsClosedAfterGrantOrTargetChanges(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if err := chat.Send(ctx, "session", id, "propose-disk-check", "Inspect disk"); err != nil {
+			if err := chat.Send(ctx, "session", id, "propose-disk-check", api.OperatorChatMessage{Text: "Inspect disk"}); err != nil {
 				t.Fatal(err)
 			}
 			proposal := untilEvent(
@@ -454,7 +454,7 @@ func TestScopeChangeDiscardsLateContext(t *testing.T) {
 		},
 	}
 	chat, _, id := testSession(t, fake, []Tool{tool})
-	if err := chat.Send(t.Context(), "session", id, "private-turn-key", "inspect private host"); err != nil {
+	if err := chat.Send(t.Context(), "session", id, "private-turn-key", api.OperatorChatMessage{Text: "inspect private host"}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -470,7 +470,7 @@ func TestScopeChangeDiscardsLateContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	close(release)
-	if err := chat.Send(t.Context(), "session", id, "narrowed-turn-key", "show documentation"); err != nil {
+	if err := chat.Send(t.Context(), "session", id, "narrowed-turn-key", api.OperatorChatMessage{Text: "show documentation"}); err != nil {
 		t.Fatal(err)
 	}
 	untilEvent(t, chat, id, 0, func(event api.OperatorChatEvent) bool { return event.Kind == "done" })
@@ -524,7 +524,7 @@ func TestReadOnlyTurnRejectsProviderWriteAndUnselectedHost(t *testing.T) {
 			Execute: execute,
 		},
 	})
-	if err := chat.Send(t.Context(), "session", id, "unauthorized-calls", "Inspect the selected Agent"); err != nil {
+	if err := chat.Send(t.Context(), "session", id, "unauthorized-calls", api.OperatorChatMessage{Text: "Inspect the selected Agent"}); err != nil {
 		t.Fatal(err)
 	}
 	untilEvent(t, chat, id, 0, func(event api.OperatorChatEvent) bool { return event.Kind == "done" })
@@ -562,7 +562,7 @@ func TestDisconnectCancelsTurnAndFencesConcurrentMessages(t *testing.T) {
 			t.Fatalf("timed out waiting for %s", label)
 		}
 	}
-	if err := chat.Send(ctx, "session", id, "start-before-disconnect", "Inspect the Agent"); err != nil {
+	if err := chat.Send(ctx, "session", id, "start-before-disconnect", api.OperatorChatMessage{Text: "Inspect the Agent"}); err != nil {
 		t.Fatal(err)
 	}
 	wait(modelStarted, "model stream")
@@ -577,7 +577,7 @@ func TestDisconnectCancelsTurnAndFencesConcurrentMessages(t *testing.T) {
 			t.Fatalf("expected the disconnected connection to reject work, got %v", err)
 		}
 	}
-	assertConflict(chat.Send(ctx, "session", id, "send-during-disconnect", "New message"))
+	assertConflict(chat.Send(ctx, "session", id, "send-during-disconnect", api.OperatorChatMessage{Text: "New message"}))
 	_, err := chat.Create(ctx, "session", "create-during-disconnect", api.OperatorChatCreateSession{
 		ConnectionID:       "connection",
 		OperatorChatAccess: api.OperatorChatAccess{Mode: ReadOnly, Hosts: Agents},
@@ -587,5 +587,5 @@ func TestDisconnectCancelsTurnAndFencesConcurrentMessages(t *testing.T) {
 	if err := <-disconnected; err != nil {
 		t.Fatal(err)
 	}
-	assertConflict(chat.Send(ctx, "session", id, "send-after-disconnect", "New message"))
+	assertConflict(chat.Send(ctx, "session", id, "send-after-disconnect", api.OperatorChatMessage{Text: "New message"}))
 }

@@ -29,16 +29,25 @@ type turn struct {
 	model        string
 	history      []operatorchatmodel.Message
 	page         string
+	taskID       string
+}
+
+type messageReceipt struct {
+	textHash [sha256.Size]byte
+	taskID   string
 }
 
 func (work turn) matches(current *session) bool {
 	return current != nil && current == work.session && current.revision == work.revision
 }
 
-func (service *Service) Send(ctx context.Context, credential, id, key, text string) error {
-	text = strings.TrimSpace(text)
+func (service *Service) Send(ctx context.Context, credential, id, key string, message api.OperatorChatMessage) error {
+	text := strings.TrimSpace(message.Text)
 	if len(text) == 0 || len(text) > maxMessageBytes || !utf8.ValidString(text) || len(key) < 16 || len(key) > 128 {
 		return errs.New(errs.KindMalformedRequest, "invalid chat message or idempotency key")
+	}
+	if message.TaskID != "" && ids.Validate(ids.KindTask, message.TaskID) != nil {
+		return errs.New(errs.KindMalformedRequest, "invalid chat Task ID")
 	}
 	actor, err := service.auth.Authorize(ctx, credential)
 	if err != nil {
@@ -56,7 +65,7 @@ func (service *Service) Send(ctx context.Context, credential, id, key, text stri
 	if err := current.grant.authorize(actor, false, ""); err != nil {
 		return err
 	}
-	fingerprint := sha256.Sum256([]byte(text))
+	fingerprint := messageReceipt{textHash: sha256.Sum256([]byte(text)), taskID: message.TaskID}
 	if receipt, exists := current.messages[key]; exists {
 		if receipt == fingerprint {
 			return nil
@@ -67,7 +76,7 @@ func (service *Service) Send(ctx context.Context, credential, id, key, text stri
 		return errs.New(errs.KindStateConflict, "chat is busy or its message limit was reached")
 	}
 	now := service.now()
-	inserted, err := service.saveMessage(ctx, current, key, "user", text, now)
+	inserted, err := service.saveMessage(ctx, current, key, "user", text, message.TaskID, now)
 	if err != nil || !inserted {
 		return err
 	}
@@ -83,12 +92,13 @@ func (service *Service) Send(ctx context.Context, credential, id, key, text stri
 	current.revision++
 	current.lastActivity = now
 	current.messages[key] = fingerprint
-	current.append(api.OperatorChatEvent{Kind: "user", Text: text})
+	current.append(api.OperatorChatEvent{Kind: "user", Text: text, TaskID: message.TaskID})
 	history := append(slices.Clone(current.history), operatorchatmodel.Message{Role: "user", Text: text})
 	work := turn{
 		id: id, session: current, credential: credential, messageKey: key,
 		revision: current.revision, scope: current.grant,
-		connectionID: current.connectionID, model: current.model, history: history, page: current.page,
+		connectionID: current.connectionID, model: current.model, history: history,
+		page: current.page, taskID: message.TaskID,
 	}
 	go service.runTurn(turnCtx, cancel, actor.OperatorID, work)
 	return nil
@@ -114,7 +124,7 @@ func (service *Service) runTurn(ctx context.Context, cancel context.CancelFunc, 
 		return
 	}
 	if text := history[len(history)-1].Text; text != "" {
-		if _, err := service.saveMessage(ctx, current, work.messageKey, "assistant", text, current.lastActivity); err != nil {
+		if _, err := service.saveMessage(ctx, current, work.messageKey, "assistant", text, "", current.lastActivity); err != nil {
 			current.append(api.OperatorChatEvent{Kind: "error", Text: "Could not save this response to chat history."})
 			return
 		}
@@ -124,9 +134,17 @@ func (service *Service) runTurn(ctx context.Context, cancel context.CancelFunc, 
 }
 
 func (service *Service) infer(ctx context.Context, owner string, work turn) ([]operatorchatmodel.Message, error) {
-	_, err := service.liveAuthority(ctx, work, false, "")
+	actor, err := service.liveAuthority(ctx, work, false, "")
 	if err != nil {
 		return nil, err
+	}
+	if work.taskID != "" {
+		if err := service.authorizeTaskAttachment(ctx, actor, work.taskID); err != nil {
+			return nil, err
+		}
+		if _, err := service.liveAuthority(ctx, work, false, ""); err != nil {
+			return nil, err
+		}
 	}
 	request, err := service.connections.Inference(ctx, owner, work.connectionID)
 	if err != nil {
@@ -137,6 +155,10 @@ func (service *Service) infer(ctx context.Context, owner string, work turn) ([]o
 	if work.page != "" && work.scope.tenants == nil {
 		request.Instructions += "\nThe operator opened the chat from this Console route: " + work.page +
 			". Treat the route as a navigation hint. Resolve real resources through the available tools."
+	}
+	if work.taskID != "" {
+		request.Instructions += "\nThe operator attached this Task to the current message: " + work.taskID +
+			". Use inspect_task to read its current state. The attachment grants no additional access."
 	}
 	request.Tools = service.availableTools(work.scope)
 	request.Messages = slices.Clone(work.history)
@@ -218,6 +240,9 @@ func (service *Service) stream(
 	work turn,
 	request operatorchatmodel.Request,
 ) (operatorchatmodel.Result, error) {
+	if _, err := service.liveAuthority(ctx, work, false, ""); err != nil {
+		return operatorchatmodel.Result{}, err
+	}
 	var pending strings.Builder
 	last := service.now()
 	flush := func() error {
@@ -402,6 +427,7 @@ func turnFailure(err error) string {
 	if errors.As(err, &problem) {
 		switch detail := problem.ToProblem().Detail; detail {
 		case "Could not connect to the AI provider",
+			"The attached Task is unavailable or outside your access.",
 			"AI provider is temporarily unavailable",
 			"AI provider usage or rate limit was reached",
 			"AI provider billing or plan access is required",

@@ -59,6 +59,14 @@ same sign-in with a one-time handoff code.
 - A new chat for a platform operator can use the current route and any selected
   Service or Task as a starting hint. Groundplane verifies access when a tool
   looks up the resource.
+- In Task details, choose **Discuss in AI Chat** to attach the Task to the next
+  message. You can remove the attachment before sending. Groundplane checks the
+  Task against the current chat grant before sharing its ID with the model.
+  The attachment applies to one message and keeps the current conversation.
+
+  ```sh
+  groundplane operator-chat send CHAT_ID "Explain this Task's result" --task-id task_01J00000000000000000000000
+  ```
 - For a Service incident, give the Service name and its known Project and
   Environment. The chat can resolve the workload and check configured intent,
   observed replicas, and the linked deployment or lifecycle Task. Open

@@ -7813,6 +7813,11 @@
             "readOnly": true,
             "type": "string"
           },
+          "task_id": {
+            "description": "Optional Task reference for this turn. Groundplane verifies access before sharing it with the model.",
+            "maxLength": 31,
+            "type": "string"
+          },
           "text": {
             "maxLength": 16000,
             "minLength": 1,

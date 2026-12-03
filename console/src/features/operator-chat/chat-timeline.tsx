@@ -132,6 +132,17 @@ function TimelineEntry({
           aria-label="You"
         >
           {entry.text}
+          {entry.task_id && (
+            <div className="mt-1">
+              <TaskLink
+                taskId={entry.task_id}
+                label={`Open attached Task ${entry.task_id}`}
+                onClick={revealTask}
+              >
+                Attached Task
+              </TaskLink>
+            </div>
+          )}
         </article>
       );
     case "text":

@@ -26,6 +26,7 @@ import { ChatAccessForm, hostScopeLabel } from "./chat-access";
 import { ChatComposerModel } from "./chat-composer-model";
 import { ChatConnections } from "./chat-connections";
 import { ChatHistory } from "./chat-history";
+import { ChatMessageRetry } from "./chat-message-retry";
 import type { useOperatorChat } from "./use-operator-chat";
 import "./operator-chat.css";
 
@@ -92,14 +93,18 @@ export function ChatPanel({
     !chat.operation &&
     chat.stream === "connected",
   );
+  const attachment = chat.attachment;
 
   useEffect(() => {
     if (!open) return;
-    if (composer.current && !composer.current.disabled)
-      composer.current.focus();
-    else if (!panel.current?.contains(document.activeElement))
-      (providerButton.current ?? closeButton.current)?.focus();
-  }, [open, browserReady, chat.session?.id]);
+    const frame = requestAnimationFrame(() => {
+      if (composer.current && !composer.current.disabled)
+        composer.current.focus();
+      else if (!panel.current?.contains(document.activeElement))
+        (providerButton.current ?? closeButton.current)?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, browserReady, chat.session?.id, attachment]);
 
   function persistWidth(value: number) {
     try {
@@ -420,6 +425,13 @@ export function ChatPanel({
                   {chat.requestError}
                 </p>
               )}
+              {chat.retryPending && (
+                <ChatMessageRetry
+                  pendingTaskID={chat.retryTaskID}
+                  draftTaskID={attachment?.taskId}
+                  retry={() => void chat.retryMessage()}
+                />
+              )}
               {activeComposerAccount &&
                 !chat.entries.length &&
                 !chat.running && (
@@ -502,6 +514,29 @@ export function ChatPanel({
                     void chat.connect(composerAccount.id, model);
                 }}
               />
+              {attachment && (
+                <div
+                  aria-label="Task attached to the next message"
+                  className="flex items-center gap-2 rounded-md border border-border bg-muted px-2 py-1 text-xs"
+                >
+                  <span className="shrink-0 font-medium">Task</span>
+                  <code className="min-w-0 flex-1 break-all">
+                    {attachment.taskId}
+                  </code>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="Remove Task attachment"
+                    onClick={() => {
+                      chat.setAttachment(undefined);
+                      composer.current?.focus();
+                    }}
+                  >
+                    <X aria-hidden />
+                  </Button>
+                </div>
+              )}
               <div className="flex items-end gap-2">
                 <Textarea
                   ref={composer}

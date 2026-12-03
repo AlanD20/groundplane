@@ -47,7 +47,7 @@ func TestNamedTenantGrantOmitsPageAndRejectsAnUnmarkedTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := chat.Send(t.Context(), "session", created.ID, "named-chat-message", "Review incidents"); err != nil {
+	if err := chat.Send(t.Context(), "session", created.ID, "named-chat-message", api.OperatorChatMessage{Text: "Review incidents"}); err != nil {
 		t.Fatal(err)
 	}
 	untilEvent(t, chat, created.ID, 0, func(event api.OperatorChatEvent) bool {
@@ -101,7 +101,7 @@ func TestGlobalChatForwardsOnlyTypedConsoleSelection(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := chat.Send(t.Context(), "session", created.ID, "global-chat-message", "Review this page"); err != nil {
+			if err := chat.Send(t.Context(), "session", created.ID, "global-chat-message", api.OperatorChatMessage{Text: "Review this page"}); err != nil {
 				t.Fatal(err)
 			}
 			untilEvent(t, chat, created.ID, 0, func(event api.OperatorChatEvent) bool { return event.Kind == "done" })

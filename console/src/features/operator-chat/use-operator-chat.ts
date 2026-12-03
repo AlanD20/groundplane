@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ControllerRequestError } from "@/lib/controller-request-errors";
 import { newULID } from "@/lib/utils";
 import {
@@ -19,9 +19,18 @@ import {
   type ChatEvent,
   type ChatSession,
 } from "./api";
+import type { ChatTaskAttachment } from "./task-chat-handoff";
 
 type LinkStatus = "connecting" | "connected" | "reconnecting" | "disconnected";
 type Decision = "approved" | "declined";
+type ChatDraft = {
+  text: string;
+  attachment?: ChatTaskAttachment;
+};
+type MessageIntent = ChatDraft & {
+  key: string;
+  after: number;
+};
 
 function description(error: unknown) {
   return error instanceof Error ? error.message : "The request failed.";
@@ -33,7 +42,14 @@ export function useOperatorChat(page: string, open: boolean) {
   const [entries, setEntries] = useState<ChatEvent[]>([]);
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [invalidatedThrough, setInvalidatedThrough] = useState(0);
-  const [draft, setDraft] = useState("");
+  const [composer, setComposer] = useState<ChatDraft>({ text: "" });
+  const { text: draft, attachment } = composer;
+  const setDraft = useCallback((text: string) => {
+    setComposer((current) => ({ ...current, text }));
+  }, []);
+  const setAttachment = useCallback((attachment?: ChatTaskAttachment) => {
+    setComposer((current) => ({ ...current, attachment }));
+  }, []);
   const [operation, setOperation] = useState("");
   const [waiting, setWaiting] = useState(false);
   const [requestError, setRequestError] = useState("");
@@ -47,11 +63,9 @@ export function useOperatorChat(page: string, open: boolean) {
   const cursor = useRef(0);
   const generation = useRef(0);
   const pending = useRef(false);
-  const drafts = useRef(new Map<string, string>());
+  const drafts = useRef(new Map<string, ChatDraft>());
   const intent = useRef<{ action: string; key: string } | undefined>(undefined);
-  const messageIntent = useRef<{ text: string; key: string } | undefined>(
-    undefined,
-  );
+  const messageIntent = useRef<MessageIntent | undefined>(undefined);
   const id = session?.id;
   const browserReady = capability?.available && capability.authenticated;
   const proposalFloor = entries.reduce(
@@ -71,6 +85,15 @@ export function useOperatorChat(page: string, open: boolean) {
 
   function refreshConnections() {
     setRefreshKey((key) => key + 1);
+  }
+
+  function acceptMessage(message: MessageIntent) {
+    if (messageIntent.current !== message) return;
+    messageIntent.current = undefined;
+    setComposer((current) => {
+      if (current.attachment !== message.attachment) return current;
+      return { text: current.text.trim() === message.text ? "" : current.text };
+    });
   }
 
   useEffect(() => {
@@ -158,13 +181,15 @@ export function useOperatorChat(page: string, open: boolean) {
               setWaiting(false);
             }
             const sent = messageIntent.current;
-            if (event.kind === "user" && sent && sent.text === event.text) {
-              const accepted = sent.text;
-              messageIntent.current = undefined;
+            if (
+              event.kind === "user" &&
+              sent &&
+              event.sequence > sent.after &&
+              sent.text === event.text &&
+              sent.attachment?.taskId === event.task_id
+            ) {
+              acceptMessage(sent);
               setRequestError("");
-              setDraft((current) =>
-                current.trim() === accepted ? "" : current,
-              );
             }
           },
         );
@@ -284,34 +309,46 @@ export function useOperatorChat(page: string, open: boolean) {
     );
   }
 
-  async function send() {
+  async function send(retry = false) {
+    if (!id || pending.current || waiting || lastActivity === "user") return;
     const text = draft.trim();
-    if (!id || !text || pending.current || waiting || lastActivity === "user")
+    const pendingMessage = messageIntent.current;
+    if (retry && !pendingMessage) return;
+    if (!retry && !text) return;
+    if (
+      !retry &&
+      pendingMessage &&
+      (pendingMessage.text !== text ||
+        pendingMessage.attachment?.taskId !== attachment?.taskId)
+    ) {
+      setRequestError(
+        "Retry the previous message before sending a different one.",
+      );
       return;
-    if (messageIntent.current?.text !== text) {
-      // Reusing the key for an uncertain submission cannot replay a turn.
-      if (messageIntent.current) {
-        setRequestError(
-          "Retry the previous message before sending a different one.",
-        );
-        return;
-      }
-      messageIntent.current = { text, key: newULID() };
     }
-    const message = messageIntent.current;
+
+    // Both text and Task identity stay fixed for an uncertain submission.
+    const message = pendingMessage ?? {
+      text,
+      attachment,
+      key: newULID(),
+      after: cursor.current,
+    };
+    messageIntent.current = message;
     setWaiting(true);
     await action("Sending…", `message:${message.key}`, async () => {
       try {
-        await sendMessage(id, message.text, message.key);
-        setDraft((current) => (current.trim() === text ? "" : current));
-        messageIntent.current = undefined;
+        await sendMessage(
+          id,
+          { text: message.text, task_id: message.attachment?.taskId },
+          message.key,
+        );
+        acceptMessage(message);
       } catch (error) {
         if (messageIntent.current !== message) return;
         setWaiting(false);
         if (error instanceof ControllerRequestError && error.status < 500) {
           messageIntent.current = undefined;
-        } else {
-          setDraft(text);
         }
         throw error;
       }
@@ -346,8 +383,8 @@ export function useOperatorChat(page: string, open: boolean) {
     return action("Opening chat…", `open:${target}`, async () => {
       const next = await reopenChat(target);
       if (id === target && stream === "connected") return;
-      if (id) drafts.current.set(id, draft);
-      setDraft(drafts.current.get(target) ?? "");
+      if (id) drafts.current.set(id, composer);
+      setComposer(drafts.current.get(target) ?? { text: "" });
       reset(next);
       setResumeKey((key) => key + 1);
     });
@@ -360,7 +397,7 @@ export function useOperatorChat(page: string, open: boolean) {
       drafts.current.delete(target);
       if (target === id) {
         reset();
-        setDraft("");
+        setComposer({ text: "" });
       }
     });
   }
@@ -391,6 +428,10 @@ export function useOperatorChat(page: string, open: boolean) {
     pendingApproval,
     draft,
     setDraft,
+    attachment,
+    setAttachment,
+    retryPending: Boolean(messageIntent.current && !waiting && !operation),
+    retryTaskID: messageIntent.current?.attachment?.taskId,
     operation,
     requestError,
     stream,
@@ -403,6 +444,7 @@ export function useOperatorChat(page: string, open: boolean) {
     connect,
     changeAccess,
     send,
+    retryMessage: () => send(true),
     decide,
     stop,
     openConversation,

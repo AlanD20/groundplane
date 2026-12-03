@@ -62,6 +62,13 @@ var taskCandidateSchema = []string{
 		(owner, conversation_id, created_at, approval_id)`,
 }
 
+// Keep the v1 message table readable by older Controllers after rollback.
+const taskAttachmentSchema = `CREATE TABLE IF NOT EXISTS operator_chat_task_attachments (
+	message_sequence INTEGER PRIMARY KEY,
+	task_id TEXT NOT NULL,
+	FOREIGN KEY (message_sequence) REFERENCES operator_chat_messages (sequence) ON DELETE CASCADE
+)`
+
 // The receipt extension leaves the v1 conversation and message tables intact,
 // so the previous Controller can reopen the same database after rollback.
 func migrate(ctx context.Context, database *sql.DB) error {
@@ -108,6 +115,9 @@ func migrate(ctx context.Context, database *sql.DB) error {
 		if _, err := tx.ExecContext(ctx, statement); err != nil {
 			return storageError(err)
 		}
+	}
+	if _, err := tx.ExecContext(ctx, taskAttachmentSchema); err != nil {
+		return storageError(err)
 	}
 	if err := tx.Commit(); err != nil {
 		return storageError(err)

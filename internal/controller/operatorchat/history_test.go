@@ -61,7 +61,7 @@ func (store testHistory) Append(
 		if prior.Key != message.Key {
 			continue
 		}
-		if prior.Role != message.Role || prior.Text != message.Text {
+		if prior.Role != message.Role || prior.Text != message.Text || prior.TaskID != message.TaskID {
 			return false, errs.New(errs.KindStateConflict, "message key mismatch")
 		}
 		return false, nil
@@ -105,7 +105,7 @@ func TestSavedConversationResumesWithoutRestoringAuthorityOrProviderContext(t *t
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := chat.Send(ctx, "session", initial.ID, "send-history-message", question); err != nil {
+	if err := chat.Send(ctx, "session", initial.ID, "send-history-message", api.OperatorChatMessage{Text: question}); err != nil {
 		t.Fatal(err)
 	}
 	untilEvent(t, chat, initial.ID, 0, func(event api.OperatorChatEvent) bool { return event.Kind == "done" })
@@ -133,14 +133,14 @@ func TestSavedConversationResumesWithoutRestoringAuthorityOrProviderContext(t *t
 	}) {
 		t.Fatalf("restored transcript included other events or lost dialogue: %+v, %v", replay, err)
 	}
-	if err := restarted.Send(ctx, "session", reopened.ID, "send-history-message", question); err != nil {
+	if err := restarted.Send(ctx, "session", reopened.ID, "send-history-message", api.OperatorChatMessage{Text: question}); err != nil {
 		t.Fatal(err)
 	}
-	if err := restarted.Send(ctx, "session", reopened.ID, "send-history-message", "different intent"); err == nil {
+	if err := restarted.Send(ctx, "session", reopened.ID, "send-history-message", api.OperatorChatMessage{Text: "different intent"}); err == nil {
 		t.Fatal("accepted a different message with a previously persisted key")
 	}
 	const next = "Continue with fresh context"
-	if err := restarted.Send(ctx, "session", reopened.ID, "send-fresh-message", next); err != nil {
+	if err := restarted.Send(ctx, "session", reopened.ID, "send-fresh-message", api.OperatorChatMessage{Text: next}); err != nil {
 		t.Fatal(err)
 	}
 	untilEvent(t, restarted, reopened.ID, 3, func(event api.OperatorChatEvent) bool { return event.Kind == "done" })

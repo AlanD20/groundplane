@@ -85,7 +85,8 @@ type OperatorChatHistoryItem struct {
 }
 
 type OperatorChatMessage struct {
-	Text string `json:"text" minLength:"1" maxLength:"16000"`
+	Text   string `json:"text" minLength:"1" maxLength:"16000"`
+	TaskID string `json:"task_id,omitempty" maxLength:"31" doc:"Optional Task reference for this turn. Groundplane verifies access before sharing it with the model."`
 }
 
 type OperatorChatApprovalDecision struct {

@@ -109,9 +109,9 @@ func (c OperatorChatClient) Disconnect(ctx context.Context, id string) error {
 	return c.client.chatJSON(ctx, c.credential, http.MethodDelete, path, nil, http.StatusNoContent, nil)
 }
 
-func (c OperatorChatClient) Send(ctx context.Context, id string, text string) error {
+func (c OperatorChatClient) Send(ctx context.Context, id string, message api.OperatorChatMessage) error {
 	return c.client.chatJSON(ctx, c.credential, http.MethodPost, chatSessionPath(id)+"/messages",
-		api.OperatorChatMessage{Text: text}, http.StatusAccepted, nil)
+		message, http.StatusAccepted, nil)
 }
 
 func (c OperatorChatClient) Stop(ctx context.Context, id string) error {

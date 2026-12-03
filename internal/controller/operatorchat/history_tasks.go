@@ -57,6 +57,21 @@ func canReadTaskCandidate(actor Authority, candidate operatorchathistory.TaskCan
 	return actor.GlobalResources() || actor.RequireTenant(candidate.Scope.TenantID) == nil
 }
 
+func (service *Service) authorizeTaskAttachment(ctx context.Context, actor Authority, id string) error {
+	if service.readNativeTasks == nil {
+		return errs.New(errs.KindRequestUnavailable, "Task lookup is unavailable")
+	}
+	tasks, err := service.readNativeTasks(ctx, []string{id})
+	if err != nil {
+		return err
+	}
+	if len(tasks) != 1 || tasks[0].ID != id ||
+		(!actor.GlobalResources() && actor.RequireTenant(tasks[0].Scope.TenantID) != nil) {
+		return errs.New(errs.KindRequestForbidden, "The attached Task is unavailable or outside your access.")
+	}
+	return nil
+}
+
 type archivedTaskEvent struct {
 	event api.OperatorChatEvent
 	at    time.Time

@@ -80,7 +80,7 @@ func TestChatRestrictedCommandReviewUsesExactGrant(t *testing.T) {
 			if _, err := chat.SetAccess(ctx, "session", id, "grant-for-command", access); err != nil {
 				t.Fatal(err)
 			}
-			if err := chat.Send(ctx, "session", id, "send-host-command-001", "Check the selected host"); err != nil {
+			if err := chat.Send(ctx, "session", id, "send-host-command-001", api.OperatorChatMessage{Text: "Check the selected host"}); err != nil {
 				t.Fatal(err)
 			}
 			done := untilEvent(t, chat, id, 0, func(event api.OperatorChatEvent) bool {

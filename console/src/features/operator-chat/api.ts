@@ -1,5 +1,6 @@
 import { controllerRequest } from "@/lib/controller-json-request";
 import { controllerResponseError } from "@/lib/controller-request-errors";
+import type { components } from "@/lib/api.generated";
 
 export type AccessMode = "read_only" | "read_write";
 export type HostScope = "all" | "controller" | "agents";
@@ -170,7 +171,7 @@ export function saveAccess(
 
 export async function sendMessage(
   id: string,
-  text: string,
+  message: components["schemas"]["OperatorChatMessage"],
   idempotencyKey: string,
 ) {
   // The Controller accepts a turn with an empty 202 response. The durable
@@ -183,7 +184,7 @@ export async function sendMessage(
       "Content-Type": "application/json",
       "Idempotency-Key": idempotencyKey,
     },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(message),
     redirect: "error",
   });
   if (response.status !== 202)

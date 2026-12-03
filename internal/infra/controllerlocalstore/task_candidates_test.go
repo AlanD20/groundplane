@@ -116,14 +116,16 @@ func writeVersionOneHistory(t *testing.T, path string) {
 	if id != applicationID || version != 1 {
 		t.Fatalf("database would be rejected by the v1 Controller: application ID=%d, version=%d", id, version)
 	}
-	legacy := &Store{database: database}
-	_, messages, err := legacy.Load(ctx, "alice", "chat")
-	if err != nil || len(messages) != 1 || messages[0].Text != "Keep this conversation" {
-		t.Fatalf("v1 history read: %+v %v", messages, err)
+	var message string
+	if err := database.QueryRowContext(ctx, `
+		SELECT text FROM operator_chat_messages WHERE owner = 'alice' AND conversation_id = 'chat'
+		ORDER BY sequence`).Scan(&message); err != nil || message != "Keep this conversation" {
+		t.Fatalf("v1 history read: %q %v", message, err)
 	}
-	if _, err := legacy.Append(ctx, "alice", "chat", operatorchathistory.Message{
-		Key: "user:after-rollback", Role: "user", Text: "Written after rollback", CreatedAt: baseTime.Add(time.Second),
-	}); err != nil {
+	if _, err := database.ExecContext(ctx, `
+		INSERT INTO operator_chat_messages (owner, conversation_id, message_key, role, text, created_at)
+		VALUES ('alice', 'chat', 'user:after-rollback', 'user', 'Written after rollback', ?)`,
+		baseTime.Add(time.Second).UnixNano()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -149,10 +151,14 @@ func seedVersionOneHistory(t *testing.T, path string) {
 	}
 	legacy := &Store{database: database}
 	saveConversation(t, legacy, "alice", "chat")
-	_, err = legacy.Append(ctx, "alice", "chat", operatorchathistory.Message{
-		Key: "user:in-v1", Role: "user", Text: "Keep this conversation", CreatedAt: baseTime,
-	})
+	_, err = database.ExecContext(ctx, `
+		INSERT INTO operator_chat_messages (owner, conversation_id, message_key, role, text, created_at)
+		VALUES ('alice', 'chat', 'user:in-v1', 'user', 'Keep this conversation', ?)`, baseTime.UnixNano())
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `
+		UPDATE operator_chat_conversations SET title = 'Keep this conversation' WHERE owner = 'alice' AND id = 'chat'`); err != nil {
 		t.Fatal(err)
 	}
 }

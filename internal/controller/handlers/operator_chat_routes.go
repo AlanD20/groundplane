@@ -358,7 +358,7 @@ func (routes operatorChatRoutes) models(
 }
 
 func (routes operatorChatRoutes) send(ctx context.Context, input *operatorChatMessageInput) (*struct{}, error) {
-	return nil, routes.Chat.Send(ctx, input.chatCredential(), input.ID, input.Key, input.Body.Text)
+	return nil, routes.Chat.Send(ctx, input.chatCredential(), input.ID, input.Key, input.Body)
 }
 
 func (routes operatorChatRoutes) approve(ctx context.Context, input *operatorChatApprovalInput) (*struct{}, error) {

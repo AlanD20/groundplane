@@ -9,6 +9,7 @@ import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HostTerminalPanel } from "@/features/host-terminal/terminal-panel";
 import { HostTerminalProvider } from "@/features/host-terminal/terminal-provider";
+import { TaskChatHandoffProvider } from "@/features/operator-chat/task-chat-handoff";
 import { TaskNotifications } from "@/features/task/task-access";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -49,6 +50,14 @@ function useProjectSlug(
 }
 
 export function AppFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <TaskChatHandoffProvider>
+      <AppFrameContent>{children}</AppFrameContent>
+    </TaskChatHandoffProvider>
+  );
+}
+
+function AppFrameContent({ children }: { children: React.ReactNode }) {
   const { pathname, search } = useLocation();
   const workspace = useWorkspace(pathname);
   const hasLocalNavigation = hasWorkspaceNavigation(pathname);

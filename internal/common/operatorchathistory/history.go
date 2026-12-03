@@ -32,6 +32,7 @@ type Message struct {
 	Key       string
 	Role      string
 	Text      string
+	TaskID    string
 	CreatedAt time.Time
 }
 
@@ -41,7 +42,7 @@ type Store interface {
 	List(ctx context.Context, owner string, offset, limit int) ([]Conversation, error)
 	// Load returns the most recently accepted messages in their original order.
 	Load(ctx context.Context, owner, id string) (Conversation, []Message, error)
-	// Append returns false on an exact replay of the saved role and text.
+	// Append returns false on an exact replay of the saved role, text and Task attachment.
 	Append(ctx context.Context, owner, id string, message Message) (bool, error)
 	Delete(ctx context.Context, owner, id string) error
 }

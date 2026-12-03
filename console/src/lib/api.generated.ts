@@ -5252,6 +5252,8 @@ export interface components {
              * @example /api/v1/OperatorChatMessage.json
              */
             readonly $schema?: string;
+            /** @description Optional Task reference for this turn. Groundplane verifies access before sharing it with the model. */
+            task_id?: string;
             text: string;
         };
         OperatorChatModel: {

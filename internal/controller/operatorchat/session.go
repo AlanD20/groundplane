@@ -3,7 +3,6 @@ package operatorchat
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"log/slog"
 	"net/url"
@@ -139,7 +138,7 @@ type session struct {
 	changed          chan struct{}
 	approvals        map[string]approval
 	decisions        map[string]bool
-	messages         map[string][sha256.Size]byte
+	messages         map[string]messageReceipt
 	controls         map[string]controlReceipt
 }
 
@@ -296,7 +295,7 @@ func newSession(id, owner, connectionID, model string, access grant, now time.Ti
 		created: now, lastActivity: now, changed: make(chan struct{}),
 		approvals: make(map[string]approval),
 		decisions: make(map[string]bool),
-		messages:  make(map[string][sha256.Size]byte),
+		messages:  make(map[string]messageReceipt),
 		controls:  make(map[string]controlReceipt),
 	}
 }

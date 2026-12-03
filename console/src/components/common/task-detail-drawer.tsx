@@ -6,6 +6,7 @@ import { Inspector } from "@/components/common/inspector";
 import { CompactReference } from "@/components/common/compact-reference";
 import { StatusBadge } from "@/components/common/status-badge";
 import { Button } from "@/components/ui/button";
+import { useTaskChatHandoff } from "@/features/operator-chat/task-chat-handoff";
 import { requestTask, abortTask, type TaskResponse } from "@/features/task/api";
 import { TaskExecution } from "@/features/task/task-execution";
 import { Disclosure } from "@/components/common/disclosure";
@@ -14,6 +15,7 @@ import { taskPresentation } from "@/features/task/task-overview";
 import { taskDuration } from "@/features/task/task-duration";
 import { createTaskDetailRefresh } from "@/features/task/task-detail-refresh";
 import { useStore } from "@/lib/store";
+import { Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import type {
   ActivityEntry,
@@ -34,6 +36,7 @@ export function TaskDetailDrawer({
 )) {
   const id = taskId ?? entry!.id;
   const store = useStore();
+  const chatHandoff = useTaskChatHandoff();
   const { watchTaskEvents } = store;
   const [detail, setDetail] = useState<TaskResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -115,6 +118,20 @@ export function TaskDetailDrawer({
       status={task && <StatusBadge status={task.status} />}
       footer={
         <>
+          {task && chatHandoff?.available && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                chatHandoff.setRequest({ taskId: task.id });
+                onOpenChange(false);
+              }}
+            >
+              <Sparkles aria-hidden />
+              Discuss in AI Chat
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"

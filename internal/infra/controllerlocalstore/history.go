@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/operatorchathistory"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -97,12 +98,14 @@ func (store *Store) Load(
 
 func loadMessages(ctx context.Context, tx *sql.Tx, owner, id string) ([]operatorchathistory.Message, error) {
 	rows, err := tx.QueryContext(ctx, `
-		SELECT message_key, role, text, created_at FROM (
+		SELECT message_key, role, text, created_at, coalesce(task_id, '') FROM (
 			SELECT sequence, message_key, role, text, created_at
 			  FROM operator_chat_messages
 			  WHERE owner = ? AND conversation_id = ?
 			  ORDER BY sequence DESC LIMIT ?
-		) ORDER BY sequence`, owner, id, operatorchathistory.MaxMessages)
+		) AS message LEFT JOIN operator_chat_task_attachments AS attachment
+		ON attachment.message_sequence = message.sequence
+		ORDER BY sequence`, owner, id, operatorchathistory.MaxMessages)
 	if err != nil {
 		return nil, storageError(err)
 	}
@@ -111,7 +114,7 @@ func loadMessages(ctx context.Context, tx *sql.Tx, owner, id string) ([]operator
 	for rows.Next() {
 		var message operatorchathistory.Message
 		var created int64
-		if err := rows.Scan(&message.Key, &message.Role, &message.Text, &created); err != nil {
+		if err := rows.Scan(&message.Key, &message.Role, &message.Text, &created, &message.TaskID); err != nil {
 			return nil, storageError(err)
 		}
 		message.CreatedAt = time.Unix(0, created).UTC()
@@ -126,7 +129,8 @@ func loadMessages(ctx context.Context, tx *sql.Tx, owner, id string) ([]operator
 func (store *Store) Append(ctx context.Context, owner, id string, message operatorchathistory.Message) (bool, error) {
 	if message.Key == "" || len(message.Key) > maxMessageKeyBytes || !utf8.ValidString(message.Key) ||
 		(message.Role != "user" && message.Role != "assistant") || !utf8.ValidString(message.Text) ||
-		!validTimestamp(message.CreatedAt) {
+		!validTimestamp(message.CreatedAt) ||
+		(message.TaskID != "" && (message.Role != "user" || ids.Validate(ids.KindTask, message.TaskID) != nil)) {
 		return false, errs.New(errs.KindValidationFailed, "saved conversation message is invalid")
 	}
 	tx, err := store.database.BeginTx(ctx, nil)
@@ -148,6 +152,17 @@ func (store *Store) Append(ctx context.Context, owner, id string, message operat
 	}
 	if count == 0 {
 		return false, validateReplay(ctx, tx, owner, id, message)
+	}
+	if message.TaskID != "" {
+		sequence, err := result.LastInsertId()
+		if err != nil {
+			return false, storageError(err)
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO operator_chat_task_attachments (message_sequence, task_id) VALUES (?, ?)`,
+			sequence, message.TaskID); err != nil {
+			return false, storageError(err)
+		}
 	}
 	var title string
 	if message.Role == "user" {
@@ -171,13 +186,15 @@ func (store *Store) Append(ctx context.Context, owner, id string, message operat
 }
 
 func validateReplay(ctx context.Context, tx *sql.Tx, owner, id string, message operatorchathistory.Message) error {
-	var role, text string
+	var role, text, taskID string
 	if err := tx.QueryRowContext(ctx, `
-		SELECT role, text FROM operator_chat_messages WHERE owner = ? AND conversation_id = ? AND message_key = ?`,
-		owner, id, message.Key).Scan(&role, &text); err != nil {
+		SELECT role, text, coalesce(task_id, '') FROM operator_chat_messages AS message
+		LEFT JOIN operator_chat_task_attachments AS attachment ON attachment.message_sequence = message.sequence
+		WHERE owner = ? AND conversation_id = ? AND message_key = ?`,
+		owner, id, message.Key).Scan(&role, &text, &taskID); err != nil {
 		return lookupError(err)
 	}
-	if role != message.Role || text != message.Text {
+	if role != message.Role || text != message.Text || taskID != message.TaskID {
 		return errs.New(errs.KindStateConflict, "saved message key was already used for different content")
 	}
 	return nil

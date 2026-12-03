@@ -96,7 +96,7 @@ func (service *Service) OpenHistory(ctx context.Context, credential, id string) 
 		if message.Role == "assistant" {
 			kind = "text"
 		}
-		reopened.append(api.OperatorChatEvent{Kind: kind, Text: message.Text})
+		reopened.append(api.OperatorChatEvent{Kind: kind, Text: message.Text, TaskID: message.TaskID})
 	}
 	for _, task := range taskEvents {
 		reopened.append(task.event)
@@ -123,12 +123,12 @@ func (service *Service) saveSession(ctx context.Context, current *session, now t
 }
 
 func (service *Service) saveMessage(
-	ctx context.Context, current *session, key, role, text string, now time.Time,
+	ctx context.Context, current *session, key, role, text, taskID string, now time.Time,
 ) (bool, error) {
 	if service.history == nil {
 		return true, nil
 	}
 	return service.history.Append(ctx, current.owner, current.id, operatorchathistory.Message{
-		Key: role + ":" + key, Role: role, Text: text, CreatedAt: now,
+		Key: role + ":" + key, Role: role, Text: text, TaskID: taskID, CreatedAt: now,
 	})
 }

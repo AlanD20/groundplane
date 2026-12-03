@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/cli/apiclient"
+	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/pkg/api"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/spf13/cobra"
@@ -140,8 +141,19 @@ func addOperatorChatSessionCommands(root *cobra.Command) {
 		})
 	connect.Flags().StringVar(&provider, "provider", "", "openai or anthropic")
 	connect.Flags().StringVar(&model, "model", "", "Provider model identifier")
+	var taskID string
+	send := command("send <chat-id> <message>", "Send a message to the chat", 2,
+		func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
+			if cmd.Flags().Changed("task-id") {
+				if err := ids.Validate(ids.KindTask, taskID); err != nil {
+					return err
+				}
+			}
+			return client.Send(cmd.Context(), args[0], api.OperatorChatMessage{Text: args[1], TaskID: taskID})
+		})
+	send.Flags().StringVar(&taskID, "task-id", "", "Attach a Task ID to this turn for server-side verification")
 	root.AddCommand(
-		start, models, update, events, decide, connect, history,
+		start, models, update, events, decide, connect, history, send,
 		command("open <chat-id>", "Reopen a saved chat", 1,
 			func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
 				session, err := client.OpenHistory(cmd.Context(), args[0])
@@ -151,10 +163,6 @@ func addOperatorChatSessionCommands(root *cobra.Command) {
 				return renderChatSession(cmd, session)
 			}),
 		command("status", "Show chat access, host inventory, and model connections", 0, renderChatStatus),
-		command("send <chat-id> <message>", "Send a message to the chat", 2,
-			func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
-				return client.Send(cmd.Context(), args[0], args[1])
-			}),
 		command("stop <chat-id>", "Stop an active turn and invalidate pending proposals", 1,
 			func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
 				return client.Stop(cmd.Context(), args[0])

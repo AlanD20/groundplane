@@ -80,7 +80,7 @@ func TestTurnSummarizesCompletedToolsAtBudget(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := chat.Send(ctx, "session", view.ID, "send-budget-test", "Check service health"); err != nil {
+			if err := chat.Send(ctx, "session", view.ID, "send-budget-test", api.OperatorChatMessage{Text: "Check service health"}); err != nil {
 				t.Fatal(err)
 			}
 			terminal := untilEvent(t, chat, view.ID, 0, func(event api.OperatorChatEvent) bool {

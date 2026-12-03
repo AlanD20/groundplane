@@ -6058,6 +6058,9 @@ type OperatorChatMessage struct {
 	//
 	// Examples: /api/v1/OperatorChatMessage.json
 	Schema *string `json:"$schema,omitempty"`
+
+	// TaskId Optional Task reference for this turn. Groundplane verifies access before sharing it with the model.
+	TaskId *string `json:"task_id,omitempty"`
 	Text   string  `json:"text"`
 }
 

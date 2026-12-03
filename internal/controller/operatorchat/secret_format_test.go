@@ -125,7 +125,7 @@ func TestSecretConsentIsSeparateFromCommandReviewAndBoundToDestination(t *testin
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if err := chat.Send(ctx, "session", view.ID, "send-secret-format", "Check format"); err != nil {
+			if err := chat.Send(ctx, "session", view.ID, "send-secret-format", api.OperatorChatMessage{Text: "Check format"}); err != nil {
 				t.Fatal(err)
 			}
 			proposal := untilEvent(t, chat, view.ID, 0, func(event api.OperatorChatEvent) bool {
