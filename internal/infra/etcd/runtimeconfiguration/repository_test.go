@@ -19,6 +19,22 @@ import (
 
 var fixtureTime = time.Date(2026, 9, 14, 10, 0, 0, 0, time.UTC)
 
+func TestEmptySnapshotConditionRejectsNonemptyAndMissingSources(t *testing.T) {
+	store := newMemoryStore()
+	repository := mustRepository(t, store)
+	reference, err := repository.Stage(t.Context(), fixtureSnapshot(1, fixtureRecords()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repository.EmptySnapshotCondition(t.Context(), reference, store.currentRevision()); err == nil {
+		t.Fatal("nonempty snapshot authorized stateless cleanup")
+	}
+	reference.ID = fixtureID(ids.KindConfig, 97)
+	if _, err := repository.EmptySnapshotCondition(t.Context(), reference, store.currentRevision()); err == nil {
+		t.Fatal("missing snapshot authorized stateless cleanup")
+	}
+}
+
 // Rationale: the etcd SVC-15/JOURNEY-02 owner must retain the exact acknowledged
 // byte identity, metadata, and source generations after the earlier Task is removed.
 func TestSnapshotSurvivesEarlierTaskRemoval(t *testing.T) {

@@ -57,8 +57,13 @@ func (input Input) Validate() error {
 		input.HeadRevision < 0 || input.Generation == 0 || !recordcodec.IsCanonicalUTC(input.CreatedAt) {
 		return errs.New(errs.KindValidationFailed, "Service removal capture identity is invalid")
 	}
-	if input.ConfigurationRevision < 0 || (input.Configuration == nil) != (input.ConfigurationRevision == 0) {
+	if input.ConfigurationRevision < 0 || (input.Configuration == nil && input.ConfigurationRevision != 0) {
 		return errs.New(errs.KindValidationFailed, "Service removal configuration capture is incomplete")
+	}
+	if input.Configuration != nil && input.ConfigurationRevision == 0 &&
+		(input.Runtime == nil || input.Runtime.Configuration == nil ||
+			*input.Configuration != *input.Runtime.Configuration || input.ConfigurationPins != nil) {
+		return errs.New(errs.KindValidationFailed, "Service removal without a file head requires its acknowledged configuration")
 	}
 	if pins := input.ConfigurationPins; pins != nil && (pins.Validate() != nil ||
 		input.Configuration == nil || pins.TaskID != input.TaskID || pins.WorkItemID != input.WorkItemID ||

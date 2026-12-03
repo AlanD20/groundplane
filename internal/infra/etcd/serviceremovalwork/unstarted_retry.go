@@ -87,6 +87,10 @@ func (repository *Repository) prepareRetryFence(
 			},
 		)
 	}
+	conditions, err = repository.appendEmptyConfigurationGuard(ctx, input, view.ReadRevision, conditions)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
 	if view.Task.Task.Action == workexecution.ActionRemove {
 		conditions = append(
 			conditions,

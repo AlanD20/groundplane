@@ -75,27 +75,9 @@ func (repository *Repository) Load(
 	reference Reference,
 	fixedRevision int64,
 ) (Snapshot, error) {
-	if ctx == nil || fixedRevision <= 0 {
-		return Snapshot{}, errs.New(errs.KindValidationFailed, "runtime configuration load authority is invalid")
-	}
-	if err := ValidateReference(reference); err != nil {
-		return Snapshot{}, err
-	}
-	rootKey := publishedRootKey(reference.ID)
-	read, err := repository.read(ctx, []string{rootKey}, fixedRevision)
+	manifest, _, err := repository.loadManifest(ctx, reference, fixedRevision)
 	if err != nil {
 		return Snapshot{}, err
-	}
-	if read.Values[0] == nil {
-		return Snapshot{}, corrupt("runtime configuration root is missing")
-	}
-	manifest, err := decodeManifest(read.Values[0].Value)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	if digest(read.Values[0].Value) != reference.SHA256 || manifest.ID != reference.ID ||
-		manifest.EnvironmentID != reference.EnvironmentID || manifest.Generation != reference.Generation {
-		return Snapshot{}, corrupt("runtime configuration root does not match its reference")
 	}
 	files := make([]taskmaterialization.Record, 0, len(manifest.Members))
 	for start := 0; start < len(manifest.Members); start += readBatchSize {
@@ -132,6 +114,36 @@ func (repository *Repository) Load(
 		ID: reference.ID, EnvironmentID: reference.EnvironmentID,
 		Generation: reference.Generation, Files: taskmaterialization.Clone(files),
 	}, nil
+}
+
+func (repository *Repository) loadManifest(ctx context.Context, reference Reference,
+	revision int64,
+) (manifestRecord, Condition, error) {
+	if ctx == nil || revision <= 0 {
+		return manifestRecord{}, Condition{}, errs.New(errs.KindValidationFailed, "runtime configuration load authority is invalid")
+	}
+	if err := ValidateReference(reference); err != nil {
+		return manifestRecord{}, Condition{}, err
+	}
+	key := publishedRootKey(reference.ID)
+	read, err := repository.read(ctx, []string{key}, revision)
+	if err != nil {
+		return manifestRecord{}, Condition{}, err
+	}
+	defer clearKeyValues(read.Values)
+	root := read.Values[0]
+	if root == nil {
+		return manifestRecord{}, Condition{}, corrupt("runtime configuration root is missing")
+	}
+	manifest, err := decodeManifest(root.Value)
+	if err != nil {
+		return manifestRecord{}, Condition{}, err
+	}
+	if digest(root.Value) != reference.SHA256 || manifest.ID != reference.ID ||
+		manifest.EnvironmentID != reference.EnvironmentID || manifest.Generation != reference.Generation {
+		return manifestRecord{}, Condition{}, corrupt("runtime configuration root does not match its reference")
+	}
+	return manifest, Condition{Key: key, ModRevision: root.ModRevision}, nil
 }
 
 func (repository *Repository) ensureManifest(

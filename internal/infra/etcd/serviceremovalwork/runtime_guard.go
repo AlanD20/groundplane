@@ -73,6 +73,10 @@ func (repository *Repository) RuntimeGuards(
 			}
 		}
 	}
+	conditions, err = repository.appendEmptyConfigurationGuard(ctx, input, revision, conditions)
+	if err != nil {
+		return nil, err
+	}
 	if stored := read.Values[1]; stored != nil {
 		runtime, err := services.DecodeServiceRuntimeRecord(stored.Value)
 		if err != nil {
@@ -87,4 +91,21 @@ func (repository *Repository) RuntimeGuards(
 		return nil, err
 	}
 	return append(conditions, pins...), nil
+}
+
+func (repository *Repository) appendEmptyConfigurationGuard(ctx context.Context, input Input, revision int64,
+	guards []keyvalue.Condition,
+) ([]keyvalue.Condition, error) {
+	if input.Configuration == nil || input.ConfigurationRevision != 0 {
+		return guards, nil
+	}
+	sources, err := runtimeconfiguration.New(repository.store)
+	if err != nil {
+		return nil, err
+	}
+	root, err := sources.EmptySnapshotCondition(ctx, *input.Configuration, revision)
+	if err != nil {
+		return nil, err
+	}
+	return append(guards, keyvalue.Condition{Key: root.Key, ModRevision: root.ModRevision}), nil
 }
