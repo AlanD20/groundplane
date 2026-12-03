@@ -1,11 +1,20 @@
-import { BrandMark } from "@/components/common/brand-mark";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import {
   Activity,
-  Database,
   Braces,
+  Check,
+  ChevronDown,
+  Database,
   Layers,
+  Plus,
   Server,
   Settings,
   Workflow,
@@ -14,92 +23,132 @@ import { Link } from "react-router-dom";
 
 export function PlatformNavigation({
   pathname,
-  compact = true,
+  onNewTenant,
 }: {
   pathname: string;
-  compact?: boolean;
+  onNewTenant: () => void;
 }) {
-  const links = [
+  const groups = [
     {
-      label: "Overview",
-      href: "/platform/overview",
+      label: "Workspaces",
       icon: Layers,
-      active: pathname === "/platform/overview",
+      action: onNewTenant,
+      scopeActive: pathname.startsWith("/t/"),
+      links: [
+        {
+          label: "Overview",
+          href: "/platform/overview",
+          icon: Layers,
+          active: pathname === "/platform/overview",
+        },
+        {
+          label: "Backing Services",
+          href: "/platform/backing-services",
+          icon: Database,
+          active: pathname.startsWith("/platform/backing-services"),
+        },
+      ],
     },
     {
-      label: "Backing Services",
-      href: "/platform/backing-services",
-      icon: Database,
-      active: pathname.startsWith("/platform/backing-services"),
-    },
-    {
-      label: "Host",
-      href: "/platform/host",
+      label: "Infrastructure",
       icon: Server,
-      active:
-        pathname.startsWith("/platform/host") ||
-        pathname.startsWith("/platform/components"),
+      links: [
+        {
+          label: "Host",
+          href: "/platform/host",
+          icon: Server,
+          active:
+            pathname.startsWith("/platform/host") ||
+            pathname.startsWith("/platform/components"),
+        },
+        {
+          label: "Agents",
+          href: "/platform/agents",
+          icon: Workflow,
+          active: pathname.startsWith("/platform/agents"),
+        },
+      ],
     },
     {
-      label: "Agents",
-      href: "/platform/agents",
-      icon: Workflow,
-      active: pathname.startsWith("/platform/agents"),
-    },
-    {
-      label: "Tasks",
-      href: "/platform/activity",
+      label: "Operations",
       icon: Activity,
-      active: pathname === "/platform/activity",
-    },
-    {
-      label: "Configuration",
-      href: "/platform/secrets",
-      icon: Braces,
-      active: pathname === "/platform/secrets",
-    },
-    {
-      label: "Settings",
-      href: "/platform/settings",
-      icon: Settings,
-      active: pathname.startsWith("/platform/settings"),
+      links: [
+        {
+          label: "Tasks",
+          href: "/platform/activity",
+          icon: Activity,
+          active: pathname === "/platform/activity",
+        },
+        {
+          label: "Configuration",
+          href: "/platform/secrets",
+          icon: Braces,
+          active: pathname === "/platform/secrets",
+        },
+        {
+          label: "Settings",
+          href: "/platform/settings",
+          icon: Settings,
+          active: pathname.startsWith("/platform/settings"),
+        },
+      ],
     },
   ];
+
   return (
     <nav
       aria-label="Platform navigation"
-      className={cn(
-        "flex shrink-0 flex-col gap-3 overflow-y-auto bg-sidebar py-4",
-        compact ? "w-16 items-center border-r border-border" : "w-full px-4",
-      )}
+      className="flex shrink-0 items-center gap-1"
     >
-      {compact && (
-        <div
-          aria-hidden="true"
-          className="mb-5 flex size-10 shrink-0 items-center justify-center text-primary"
-        >
-          <BrandMark className="size-7" />
-        </div>
-      )}
-      {links.map(({ label, href, icon: Icon, active }) => (
-        <Tooltip key={href} content={label} side="right">
-          <Link
-            aria-label={label}
-            to={href}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "flex min-h-10 shrink-0 items-center gap-3 rounded-lg outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring",
-              compact ? "size-10 justify-center" : "px-3 text-sm",
-              active
-                ? "bg-accent text-primary"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Icon aria-hidden="true" className="size-5 shrink-0" />
-            {!compact && <span>{label}</span>}
-          </Link>
-        </Tooltip>
-      ))}
+      {groups.map(({ label, icon: Icon, action, scopeActive, links }) => {
+        const active = scopeActive || links.some((link) => link.active);
+
+        return (
+          <DropdownMenu key={label}>
+            <Tooltip content={label} side="bottom">
+              <DropdownMenuTrigger
+                aria-label={label}
+                className={cn(
+                  "flex size-9 shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-muted @min-[820px]/header:w-auto @min-[820px]/header:px-3",
+                  active ? "bg-accent text-primary" : "text-muted-foreground",
+                )}
+              >
+                <Icon aria-hidden="true" className="size-4 shrink-0" />
+                <span className="hidden @min-[820px]/header:inline">
+                  {label}
+                </span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="hidden size-3.5 shrink-0 @min-[820px]/header:block"
+                />
+              </DropdownMenuTrigger>
+            </Tooltip>
+            <DropdownMenuContent align="start" className="min-w-52">
+              {links.map(({ label, href, icon: ItemIcon, active }) => (
+                <DropdownMenuItem
+                  key={href}
+                  render={<Link to={href} />}
+                  aria-current={active ? "page" : undefined}
+                  className={cn("cursor-pointer", active && "font-medium")}
+                >
+                  <ItemIcon aria-hidden="true" />
+                  <span className="flex-1">{label}</span>
+                  {active && <Check aria-hidden="true" />}
+                </DropdownMenuItem>
+              ))}
+              {action && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={action}>
+                    <Plus aria-hidden="true" />
+                    New tenant
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        );
+      })}
     </nav>
   );
 }

@@ -181,7 +181,7 @@
   }
   .console-shell:has(.workspace-fullscreen) [data-workspace-header] {
     position: fixed;
-    top: 0;
+    top: var(--global-header-height);
     left: 0;
     right: 0;
     z-index: 30;
@@ -199,7 +199,7 @@
     position: fixed;
     z-index: 25;
     margin: 0;
-    top: 64px;
+    top: calc(var(--global-header-height) + var(--workspace-header-height));
     bottom: calc(
       var(--viewport-actions-height, 0px) + var(--terminal-dock-height, 0px)
     );
@@ -210,7 +210,7 @@
     .console-shell:has(.workspace-fullscreen) [data-workspace-header],
     #console-main .form-actions[data-viewport-actions],
     .workspace-fullscreen {
-      left: var(--desktop-navigation-width, 64px);
+      left: var(--desktop-navigation-width, 0px);
     }
   }
   :is([data-slot="dialog-content"], [data-slot="drawer-content"]) {

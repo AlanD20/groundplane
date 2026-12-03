@@ -18,15 +18,16 @@ Controller and Agent management; Components owns integration settings.
 An Environment opens on Services, with Cards and Table display options, runtime
 state and direct access to each workload. Backing-connection links on either
 display open the Service’s connections within the Environment. Activity and backup
-management remain in Tasks and Backups & restore. A compact vertical icon rail
-provides Platform navigation beside a labeled secondary menu for the selected resource’s
-destinations. Global pages without local sections, such as the Backing Services
-list, show only the Platform rail. Environment destinations are visible links
+management remain in Tasks and Backups & restore. The header groups Platform
+navigation into Workspaces, Infrastructure, and Operations. Create a Tenant from
+**Workspaces → New tenant** or the Tenants card on Platform overview. The sidebar
+shows destinations for the selected resource when it has its own sections.
+Environment destinations are visible links
 under headings, including Variables & files, backing connections
 and their Connection values, Deployments, Backup destinations, and Identity &
 encryption key. Headings organize links without adding intermediate pages.
 Breadcrumbs switch Tenant, Project, Environment and Service scope. On narrow
-screens, Navigate opens the same scrollable navigation.
+screens, **Open workspace navigation** opens the secondary menu.
 
 Opening a Service replaces Environment navigation with that Service’s destinations:
 Overview, Logs, Deployments, Variables & files, Storage, Backing connections,

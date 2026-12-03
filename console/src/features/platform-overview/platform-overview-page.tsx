@@ -26,6 +26,7 @@ import {
   HardDrive,
   Layers,
   MemoryStick,
+  Plus,
   RefreshCw,
 } from "lucide-react";
 import { useVisibleRefresh } from "@/lib/use-visible-refresh";
@@ -108,6 +109,19 @@ export default function PlatformOverviewPage() {
     ...backingProjects.flatMap((g) => (g.status ? [g.status] : [])),
     ...allEnvs.map((e) => e.env.status),
   ]);
+  const tenantFormOpen = search.get("create") === "tenant";
+
+  function setTenantForm(open: boolean) {
+    setSearch(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (open) next.set("create", "tenant");
+        else if (next.get("create") === "tenant") next.delete("create");
+        return next;
+      },
+      { replace: !open, preventScrollReset: true },
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -136,20 +150,6 @@ export default function PlatformOverviewPage() {
         </p>
       )}
 
-      {search.get("create") === "tenant" && (
-        <TenantCreateForm
-          onClose={() =>
-            setSearch(
-              (current) => {
-                const next = new URLSearchParams(current);
-                next.delete("create");
-                return next;
-              },
-              { replace: true },
-            )
-          }
-        />
-      )}
       <SummaryStrip>
         <SummaryItem label="Tenants">
           {tenants.length}
@@ -192,8 +192,20 @@ export default function PlatformOverviewPage() {
                 <Building2 className="size-4 text-muted-foreground" />
                 Tenants
               </CardTitle>
+              <Button
+                type="button"
+                size="sm"
+                variant={tenantFormOpen ? "secondary" : "default"}
+                aria-expanded={tenantFormOpen}
+                onClick={() => setTenantForm(!tenantFormOpen)}
+              >
+                <Plus aria-hidden /> New tenant
+              </Button>
             </CardHeader>
             <CardContent className="flex flex-col gap-2">
+              {tenantFormOpen && (
+                <TenantCreateForm onClose={() => setTenantForm(false)} />
+              )}
               {tenants.map((t) => {
                 const projects = tenantProjects.filter(
                   (p) => p.tenantId === t.id,

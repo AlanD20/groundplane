@@ -475,9 +475,10 @@ secondary text uses 12–13px, section headings 18–20px and page titles 28px.
 Use regular, medium and semibold weights for text, controls and headings. Prefer
 these shared sizes over tiny local overrides; check wrapping in narrow layouts.
 
-Use persistent labels for resource navigation and important controls. The global
-Platform navigation uses a compact vertical icon rail with accessible names and
-labels on hover and keyboard focus. In the secondary navigation, pair destination
+Use persistent labels for resource navigation and important controls. The header
+groups Platform navigation into Workspaces, Infrastructure, and Operations. On
+narrow screens, the group buttons use icons with accessible names and labels on
+hover and keyboard focus. In the secondary navigation, pair destination
 labels with icons, separate groups with space and rules, and distinguish section
 headings from links. Mark the selected destination with shape and weight as well
 as color. Support keyboard
