@@ -8,11 +8,12 @@ import {
 import { TaskLink } from "@/components/common/task-link";
 import { Button } from "@/components/ui/button";
 import type { ChatEvent } from "./api";
+import { ChatMarkdown } from "./chat-markdown";
 import type { useOperatorChat } from "./use-operator-chat";
 
 type Chat = ReturnType<typeof useOperatorChat>;
 
-export function ChatTimeline({
+export default function ChatTimeline({
   chat,
   open,
   revealTask,
@@ -128,9 +129,7 @@ function TimelineEntry({
           <h3 className="text-xs font-medium text-muted-foreground">
             Groundplane AI
           </h3>
-          <p className="text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
-            {entry.text}
-          </p>
+          <ChatMarkdown text={entry.text ?? ""} />
         </article>
       );
     case "tool_started":

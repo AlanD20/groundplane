@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   History,
   LockKeyhole,
@@ -19,10 +26,10 @@ import { ChatAccessForm, hostScopeLabel } from "./chat-access";
 import { ChatComposerModel } from "./chat-composer-model";
 import { ChatConnections } from "./chat-connections";
 import { ChatHistory } from "./chat-history";
-import { ChatTimeline } from "./chat-timeline";
 import type { useOperatorChat } from "./use-operator-chat";
 import "./operator-chat.css";
 
+const ChatTimeline = lazy(() => import("./chat-timeline"));
 const widthKey = "groundplane.operator-chat.width";
 const minWidth = 360;
 const maxWidth = 720;
@@ -390,11 +397,13 @@ export function ChatPanel({
               Earlier events are outside the retained chat history.
             </p>
           )}
-          <ChatTimeline
-            chat={chat}
-            open={open}
-            revealTask={() => setFull(false)}
-          />
+          <Suspense fallback={<div className="min-h-0 flex-1" />}>
+            <ChatTimeline
+              chat={chat}
+              open={open}
+              revealTask={() => setFull(false)}
+            />
+          </Suspense>
           <footer className="shrink-0 border-t border-border bg-card">
             <form
               className="mx-auto max-w-3xl space-y-2 px-4 py-3 sm:px-5"

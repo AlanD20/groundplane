@@ -9,6 +9,106 @@
   visibility: hidden;
 }
 
+.operator-chat-markdown {
+  min-width: 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.operator-chat-markdown > * + * {
+  margin-block-start: 0.65rem;
+}
+
+.operator-chat-markdown :is(h1, h2, h3, h4, h5, h6, strong) {
+  font-weight: 600;
+}
+
+.operator-chat-markdown h1 {
+  font-size: 1.125rem;
+}
+
+.operator-chat-markdown h2 {
+  font-size: 1rem;
+}
+
+.operator-chat-markdown :is(ul, ol) {
+  padding-inline-start: 1.25rem;
+}
+
+.operator-chat-markdown ul {
+  list-style-type: disc;
+}
+
+.operator-chat-markdown ol {
+  list-style-type: decimal;
+}
+
+.operator-chat-markdown li + li {
+  margin-block-start: 0.2rem;
+}
+
+.operator-chat-markdown .task-list-item {
+  list-style-type: none;
+}
+
+.operator-chat-markdown blockquote {
+  border-inline-start: 2px solid var(--border);
+  padding-inline-start: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.operator-chat-markdown a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.operator-chat-markdown code {
+  border-radius: 0.25rem;
+  background: var(--muted);
+  padding: 0.1em 0.25em;
+  font-size: 0.88em;
+}
+
+.operator-chat-markdown pre,
+.operator-chat-markdown-table {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.operator-chat-markdown pre {
+  background: var(--muted);
+  padding: 0.65rem 0.75rem;
+}
+
+.operator-chat-markdown pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.operator-chat-markdown table {
+  min-width: 100%;
+  font-size: 0.8125rem;
+  overflow-wrap: normal;
+}
+
+.operator-chat-markdown :is(th, td) {
+  border-block-end: 1px solid var(--border);
+  padding: 0.32rem 0.6rem;
+}
+
+.operator-chat-markdown th {
+  background: var(--muted);
+  font-weight: 600;
+}
+
+.operator-chat-markdown tbody tr:last-child td {
+  border-block-end: 0;
+}
+
 @media (min-width: 80rem) {
   .console-shell > .operator-chat[data-open="true"][data-expanded="false"] {
     position: relative;
