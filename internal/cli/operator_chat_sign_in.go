@@ -70,6 +70,8 @@ type chatSignInProvider interface {
 	Revoke(context.Context, operatorchatlink.Credentials) error
 }
 
+const chatSignInRevocationNotice = ". ChatGPT grant revocation could not be confirmed. Revoke the grant in your OpenAI account."
+
 func prepareChatSignInModel(
 	ctx context.Context,
 	provider chatSignInProvider,
@@ -93,8 +95,7 @@ func prepareChatSignInModel(
 		if errors.As(err, &failure) {
 			kind, detail = failure.Kind(), failure.ToProblem().Detail
 		}
-		return operatorchatlink.Model{}, errs.Newf(kind,
-			"%s. ChatGPT grant revocation could not be confirmed. Revoke the grant in your OpenAI account.", detail)
+		return operatorchatlink.Model{}, errs.New(kind, detail+chatSignInRevocationNotice)
 	}
 	return operatorchatlink.Model{}, err
 }

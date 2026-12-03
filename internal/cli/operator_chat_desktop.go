@@ -15,6 +15,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -351,14 +353,26 @@ func chatDesktopProviderFailure(err error, fallback string) string {
 	if !errors.As(err, &problem) {
 		return fallback
 	}
-	switch detail := problem.ToProblem().Detail; detail {
+	detail, cleanupFailed := strings.CutSuffix(problem.ToProblem().Detail, chatSignInRevocationNotice)
+	switch detail {
 	case "ChatGPT plan usage was not granted", "OpenAI denied access to ChatGPT plan usage",
 		"OpenAI rejected the registered ChatGPT client", "Could not connect to OpenAI",
-		"OpenAI usage or request limit was reached", "OpenAI is temporarily unavailable":
-		return fallback + " " + detail + "."
+		"OpenAI usage or request limit was reached", "OpenAI is temporarily unavailable",
+		"OpenAI returned an unexpected response", "OpenAI's response did not include a ChatGPT model catalog",
+		"The OpenAI model catalog exceeded the response size limit",
+		"this ChatGPT account has no available models", "requested model is unavailable for this ChatGPT account":
+		fallback += " " + detail + "."
 	default:
-		return fallback
+		if number, ok := strings.CutPrefix(detail, "OpenAI returned HTTP "); ok && len(number) == 3 {
+			if status, err := strconv.Atoi(number); err == nil && status >= 100 && status <= 599 {
+				fallback += fmt.Sprintf(" OpenAI returned HTTP %d.", status)
+			}
+		}
 	}
+	if cleanupFailed {
+		return fallback + " ChatGPT grant revocation could not be confirmed."
+	}
+	return fallback
 }
 
 func (desktop *chatDesktop) result(w http.ResponseWriter, request *http.Request) {

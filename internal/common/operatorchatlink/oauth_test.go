@@ -40,6 +40,34 @@ func newTestClient(handler http.HandlerFunc) *Client {
 	}))
 }
 
+func TestModelCatalogAllowsLargeMetadataAndKeepsUsableVisibleModels(t *testing.T) {
+	for _, test := range []struct {
+		name, padding, wantError string
+	}{
+		{name: "catalog larger than a token response", padding: strings.Repeat("x", maxProviderReply+1)},
+		{name: "catalog over dedicated limit", padding: strings.Repeat("x", maxModelCatalogReply), wantError: "catalog exceeded the response size limit"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := newTestClient(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.String() != modelsURL || r.Header.Get("Authorization") != "Bearer "+testAccess {
+					t.Fatal("requested the catalog outside the authorized provider path")
+				}
+				_, _ = fmt.Fprintf(w, `{"models":[{"slug":"bad slug","visibility":"list"},{"slug":"hidden","visibility":"hide"},{"slug":"visible","visibility":"list","metadata":%q}]}`, test.padding)
+			})
+			models, err := client.Models(t.Context(), testAccess)
+			if test.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), test.wantError) || len(models) != 0 {
+					t.Fatalf("oversized model catalog did not fail safely: %v", err)
+				}
+				return
+			}
+			if err != nil || len(models) != 1 || models[0] != (Model{Slug: "visible", DisplayName: "visible"}) {
+				t.Fatalf("model discovery did not retain the usable visible model: %#v, %v", models, err)
+			}
+		})
+	}
+}
+
 func TestSignInTransferRotationModelsAndRevoke(t *testing.T) {
 	ctx := t.Context()
 	host := NewHostID()

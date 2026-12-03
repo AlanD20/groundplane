@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	maxProviderReply = 512 << 10
-	maxErrorReply    = 16 << 10
+	maxProviderReply     = 512 << 10
+	maxModelCatalogReply = 4 << 20
+	maxErrorReply        = 16 << 10
 )
 
 type HTTPDoer interface {
@@ -170,15 +171,15 @@ func (client *Client) Models(ctx context.Context, accessToken string) ([]Model, 
 		return nil, err
 	}
 	if response.Models == nil {
-		return nil, invalidProviderResponse()
+		return nil, errs.New(errs.KindRequestUnavailable, "OpenAI's response did not include a ChatGPT model catalog")
 	}
 	models := make([]Model, 0, len(response.Models))
 	for _, item := range response.Models {
-		if item.Visibility != "list" {
+		if item.Visibility != "list" || !validOpaque(item.Slug, 256) {
 			continue
 		}
-		if !validOpaque(item.Slug, 256) || !validDisplay(item.DisplayName, 256) {
-			return nil, invalidProviderResponse()
+		if !validDisplay(item.DisplayName, 256) {
+			item.DisplayName = item.Slug
 		}
 		models = append(models, item.Model)
 	}
@@ -227,8 +228,15 @@ func (client *Client) request(
 	if result == nil {
 		return nil
 	}
-	raw, err := io.ReadAll(io.LimitReader(response.Body, maxProviderReply+1))
-	if err != nil || len(raw) > maxProviderReply || json.Unmarshal(raw, result) != nil {
+	limit := maxProviderReply
+	if endpoint == modelsURL {
+		limit = maxModelCatalogReply
+	}
+	raw, err := io.ReadAll(io.LimitReader(response.Body, int64(limit)+1))
+	if len(raw) > limit && endpoint == modelsURL {
+		return errs.New(errs.KindRequestUnavailable, "The OpenAI model catalog exceeded the response size limit")
+	}
+	if err != nil || len(raw) > limit || json.Unmarshal(raw, result) != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -275,7 +283,7 @@ func providerError(status int, raw []byte) error {
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return errs.New(errs.KindRequestForbidden, "OpenAI denied access to ChatGPT plan usage")
 	default:
-		return invalidProviderResponse()
+		return errs.Newf(errs.KindRequestUnavailable, "OpenAI returned HTTP %d", status)
 	}
 }
 
