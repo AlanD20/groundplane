@@ -2,7 +2,6 @@ package agent
 
 import (
 	"bytes"
-	"context"
 	"encoding/hex"
 	"path/filepath"
 	"strings"
@@ -22,8 +21,7 @@ import (
 // Real exchange/disk journal, supplied reports/Controller replies; no Script
 // execution or Controller storage settlement is simulated as successful work.
 func TestNativeReportRejectionRetainsEvidenceAndOtherExchanges(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
+	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "journal")
 	journal, err := agentworkjournal.Open(path)
 	if err != nil {
@@ -51,7 +49,7 @@ func TestNativeReportRejectionRetainsEvidenceAndOtherExchanges(t *testing.T) {
 		)
 		firstResult <- nativeResponse{message: message, err: err}
 	}()
-	nativeReportSent(t, ctx, exchange, first)
+	nativeReportSent(t, exchange, first)
 	go func() {
 		message, err := exchange.request(
 			ctx,
@@ -62,7 +60,7 @@ func TestNativeReportRejectionRetainsEvidenceAndOtherExchanges(t *testing.T) {
 		)
 		secondResult <- nativeResponse{message: message, err: err}
 	}()
-	nativeReportSent(t, ctx, exchange, second)
+	nativeReportSent(t, exchange, second)
 	rejection, err := workreceipt.Reject(first, "state.conflict", "captured operation state changed")
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +87,7 @@ func TestNativeReportRejectionRetainsEvidenceAndOtherExchanges(t *testing.T) {
 		if result.err == nil || result.message != nil {
 			t.Fatal("rejected report was returned as successful settlement")
 		}
-	case <-ctx.Done():
+	case <-time.After(nativeReportWait):
 		t.Fatal("refusal did not wake its own caller")
 	}
 	secondAck := &agentpb.ControllerMessage{Payload: &agentpb.ControllerMessage_ScriptWorkCompletionAck{
@@ -105,7 +103,7 @@ func TestNativeReportRejectionRetainsEvidenceAndOtherExchanges(t *testing.T) {
 		if result.err != nil || !proto.Equal(result.message, secondAck) {
 			t.Fatalf("unrelated caller received incorrect settlement: %v", result.err)
 		}
-	case <-ctx.Done():
+	case <-time.After(nativeReportWait):
 		t.Fatal("unrelated result was blocked")
 	}
 	if err := journal.Close(); err != nil {
@@ -137,14 +135,17 @@ func TestNativeReportRejectionRetainsEvidenceAndOtherExchanges(t *testing.T) {
 	}
 }
 
-func nativeReportSent(t *testing.T, ctx context.Context, exchange *nativeExchange, expected *agentpb.AgentMessage) {
+// Measure each observed exchange separately from journal setup and earlier syncs.
+const nativeReportWait = 20 * time.Second
+
+func nativeReportSent(t *testing.T, exchange *nativeExchange, expected *agentpb.AgentMessage) {
 	t.Helper()
 	select {
 	case actual := <-exchange.outgoing:
 		if !proto.Equal(actual, expected) {
 			t.Fatal("sent result differs from captured report")
 		}
-	case <-ctx.Done():
+	case <-time.After(nativeReportWait):
 		t.Fatal("report was not sent")
 	}
 }
