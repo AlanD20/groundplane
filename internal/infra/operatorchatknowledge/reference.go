@@ -50,7 +50,7 @@ func New(files fs.FS, version string) (*Reference, error) {
 		return nil, err
 	}
 	if len(reference.sections) == 0 {
-		return nil, fmt.Errorf("Groundplane operator reference is empty")
+		return nil, fmt.Errorf("embedded Groundplane operator reference is empty")
 	}
 	return reference, nil
 }

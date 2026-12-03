@@ -215,7 +215,7 @@ func readRegistrationSecret(input io.Reader) ([]byte, error) {
 	if ended {
 		secret = bytes.TrimSuffix(secret, []byte("\r"))
 	}
-	if len(secret) == 0 || len(secret) > maximumRegistrationToken || bytes.IndexAny(secret, "\r\n") != -1 {
+	if len(secret) == 0 || len(secret) > maximumRegistrationToken || bytes.ContainsAny(secret, "\r\n") {
 		clear(buffer)
 		return nil, errs.New(errs.KindValidationFailed, "Provide one registration secret on standard input")
 	}
