@@ -37,6 +37,7 @@ type Authorization interface {
 
 type ConnectionSource interface {
 	Inference(ctx context.Context, operatorID, connectionID string) (operatorchatmodel.Request, error)
+	Delete(ctx context.Context, operatorID, connectionID string) error
 }
 
 type Model interface {
@@ -86,8 +87,14 @@ type Service struct {
 	now         func() time.Time
 	audit       *slog.Logger
 
-	mu       sync.Mutex
-	sessions map[string]*session
+	mu            sync.Mutex
+	sessions      map[string]*session
+	disconnecting map[ownedConnection]struct{}
+}
+
+type ownedConnection struct {
+	owner string
+	id    string
 }
 
 type session struct {
@@ -104,6 +111,7 @@ type session struct {
 	scopeVersion uint64
 	cancel       context.CancelFunc
 	busy         bool
+	disconnected bool
 	history      []operatorchatmodel.Message
 	events       []api.OperatorChatEvent
 	nextSequence uint64
@@ -167,6 +175,7 @@ func New(auth Authorization, connections ConnectionSource, model Model, knowledg
 	return &Service{
 		auth: auth, connections: connections, model: model, knowledge: knowledge,
 		tools: index, toolNames: names, now: time.Now, audit: slog.Default(), sessions: make(map[string]*session),
+		disconnecting: make(map[ownedConnection]struct{}),
 	}
 }
 
@@ -206,12 +215,22 @@ func (service *Service) Create(
 		input.Page = ""
 	}
 	input.OperatorChatAccess = resolved.request
+	connection := ownedConnection{owner: actor.OperatorID, id: input.ConnectionID}
+	service.mu.Lock()
+	_, disconnecting := service.disconnecting[connection]
+	service.mu.Unlock()
+	if disconnecting {
+		return api.OperatorChatSession{}, errs.New(errs.KindStateConflict, "model connection is disconnecting")
+	}
 	if _, err := service.connections.Inference(ctx, actor.OperatorID, input.ConnectionID); err != nil {
 		return api.OperatorChatSession{}, err
 	}
 	now := service.now()
 	service.mu.Lock()
 	defer service.mu.Unlock()
+	if _, disconnecting := service.disconnecting[connection]; disconnecting {
+		return api.OperatorChatSession{}, errs.New(errs.KindStateConflict, "model connection is disconnecting")
+	}
 	for id, existing := range service.sessions {
 		if existing.expired(now) {
 			existing.invalidate()
@@ -324,11 +343,17 @@ func (service *Service) Delete(ctx context.Context, credential, id string) error
 	return nil
 }
 
-func (service *Service) Disconnect(owner, connectionID string) {
+func (service *Service) Disconnect(ctx context.Context, owner, connectionID string) error {
+	connection := ownedConnection{owner: owner, id: connectionID}
 	service.mu.Lock()
-	defer service.mu.Unlock()
+	if _, inProgress := service.disconnecting[connection]; inProgress {
+		service.mu.Unlock()
+		return errs.New(errs.KindStateConflict, "model connection is disconnecting")
+	}
+	service.disconnecting[connection] = struct{}{}
 	for _, current := range service.sessions {
-		if current.owner == owner && current.connectionID == connectionID {
+		if current.owner == owner && current.connectionID == connectionID && !current.disconnected {
+			current.disconnected = true
 			current.invalidate()
 			current.history = nil
 			service.record(
@@ -337,6 +362,13 @@ func (service *Service) Disconnect(owner, connectionID string) {
 			)
 		}
 	}
+	service.mu.Unlock()
+	defer func() {
+		service.mu.Lock()
+		delete(service.disconnecting, connection)
+		service.mu.Unlock()
+	}()
+	return service.connections.Delete(ctx, owner, connectionID)
 }
 
 // Events returns a bounded replay plus a channel closed whenever the view

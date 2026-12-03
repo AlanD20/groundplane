@@ -304,8 +304,7 @@ func (routes operatorChatRoutes) disconnect(
 	if err != nil {
 		return nil, err
 	}
-	routes.Chat.Disconnect(actor.OperatorID, input.ID)
-	return nil, routes.Connections.Delete(ctx, actor.OperatorID, input.ID)
+	return nil, routes.Chat.Disconnect(ctx, actor.OperatorID, input.ID)
 }
 
 func (routes operatorChatRoutes) send(ctx context.Context, input *operatorChatMessageInput) (*struct{}, error) {

@@ -29,6 +29,24 @@ func (testConnections) Inference(context.Context, string, string) (operatorchatm
 	return operatorchatmodel.Request{Provider: operatorchatmodel.OpenAI, Model: "fixture"}, nil
 }
 
+func (testConnections) Delete(context.Context, string, string) error { return nil }
+
+type blockingConnectionDelete struct {
+	testConnections
+	started chan struct{}
+	release chan struct{}
+}
+
+func (connection blockingConnectionDelete) Delete(ctx context.Context, _, _ string) error {
+	close(connection.started)
+	select {
+	case <-connection.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 type testKnowledge struct{}
 
 func (testKnowledge) Primer() string { return "Installed Groundplane reference fixture" }
@@ -410,4 +428,53 @@ func TestReadOnlyTurnRejectsProviderWriteAndUnselectedHost(t *testing.T) {
 	}) {
 		t.Fatalf("expected both calls to be denied without execution, got %+v", results)
 	}
+}
+
+func TestDisconnectCancelsTurnAndFencesConcurrentMessages(t *testing.T) {
+	modelStarted, cancelled := make(chan struct{}), make(chan struct{})
+	model := func(ctx context.Context, _ operatorchatmodel.Request, _ func(string) error) (operatorchatmodel.Result, error) {
+		close(modelStarted)
+		<-ctx.Done()
+		close(cancelled)
+		return operatorchatmodel.Result{}, ctx.Err()
+	}
+	chat, _, id := testSession(t, model, nil)
+	connection := blockingConnectionDelete{started: make(chan struct{}), release: make(chan struct{})}
+	chat.connections = connection
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	wait := func(signal <-chan struct{}, label string) {
+		t.Helper()
+		select {
+		case <-signal:
+		case <-ctx.Done():
+			t.Fatalf("timed out waiting for %s", label)
+		}
+	}
+	if err := chat.Send(ctx, "session", id, "start-before-disconnect", "Inspect the Agent"); err != nil {
+		t.Fatal(err)
+	}
+	wait(modelStarted, "model stream")
+	disconnected := make(chan error, 1)
+	go func() { disconnected <- chat.Disconnect(ctx, "operator", "connection") }()
+	wait(connection.started, "connection deletion")
+	wait(cancelled, "model cancellation")
+
+	assertConflict := func(err error) {
+		t.Helper()
+		if kind, ok := errs.KindOf(err); !ok || kind != errs.KindStateConflict {
+			t.Fatalf("expected the disconnected connection to reject work, got %v", err)
+		}
+	}
+	assertConflict(chat.Send(ctx, "session", id, "send-during-disconnect", "New message"))
+	_, err := chat.Create(ctx, "session", "create-during-disconnect", api.OperatorChatCreateSession{
+		ConnectionID:       "connection",
+		OperatorChatAccess: api.OperatorChatAccess{Mode: ReadOnly, Hosts: Agents},
+	})
+	assertConflict(err)
+	close(connection.release)
+	if err := <-disconnected; err != nil {
+		t.Fatal(err)
+	}
+	assertConflict(chat.Send(ctx, "session", id, "send-after-disconnect", "New message"))
 }

@@ -41,6 +41,9 @@ func (service *Service) Send(ctx context.Context, credential, id, key, text stri
 	if err != nil {
 		return err
 	}
+	if current.disconnected {
+		return errs.New(errs.KindStateConflict, "model connection was disconnected")
+	}
 	if err := current.grant.authorize(actor, false, ""); err != nil {
 		return err
 	}
