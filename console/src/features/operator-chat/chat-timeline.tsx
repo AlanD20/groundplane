@@ -280,7 +280,9 @@ function ToolActivity({
                 {target}
               </p>
             )}
-            {result?.text && <ToolOutput text={result.text} />}
+            {result?.text && (
+              <ToolOutput text={formatToolResult(result.text)} />
+            )}
             {!target && !result?.text && !task && (
               <p className="text-xs text-muted-foreground">
                 {active
@@ -347,4 +349,13 @@ function ToolOutput({ text }: { text: string }) {
       {text}
     </pre>
   );
+}
+
+function formatToolResult(text: string) {
+  if (!/^[\s]*[\[{]/.test(text)) return text;
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
 }

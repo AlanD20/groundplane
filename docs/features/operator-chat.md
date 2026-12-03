@@ -56,6 +56,10 @@ same sign-in with a one-time handoff code.
 ## Work in a chat
 
 - **Read only** allows reference lookup and authorized diagnostics.
+- For a Service incident, give the Service name and its known Project and
+  Environment. The chat can resolve the workload and check configured intent,
+  observed replicas, and the linked deployment or lifecycle Task. Open
+  **Tool activity** to inspect what Groundplane checked.
 - **Read + write** lets the chat propose a change for operator approval.
   Review the action, target, and exact inputs before approving.
 - **All**, **Controller**, and **Agents** control Linux host access.

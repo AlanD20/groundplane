@@ -41,6 +41,7 @@ type ServiceObserver interface {
 
 type ReleaseReader interface {
 	List(context.Context, releasequeries.ReleasePageRequest) (releasequeries.ReleasePage, error)
+	ResolveServing(context.Context, string, string, int64) (releasequeries.ServingRelease, error)
 }
 
 type pageInput struct {
@@ -128,6 +129,7 @@ func Tools(
 		})
 	tenants.TenantSafe = true
 	return []operatorchat.Tool{
+		serviceDiagnosisTool(hierarchyReader, environments, serviceReader, observer, releases),
 		tenants,
 		scope.guard(readTool(
 			"list_projects",
@@ -206,18 +208,7 @@ func Tools(
 				if err != nil {
 					return serviceHealth{}, err
 				}
-				current := serviceHealth{
-					serviceEntry: projectService(stored.Record),
-					State:        api.ServiceObservationUnavailable,
-				}
-				if reports := observer.ObserveServices(ctx, []keyvalue.Versioned[services.ServiceRecord]{stored}); len(
-					reports,
-				) == 1 {
-					report := reports[0]
-					current.State, current.ObservedAt, current.ExpiresAt = report.State, report.ObservedAt, report.ExpiresAt
-					current.ServingReleaseID, current.ExpectedReplicas, current.Replicas = report.ServingReleaseID, report.ExpectedReplicas, report.Replicas
-				}
-				return current, ctx.Err()
+				return observeService(ctx, observer, stored), ctx.Err()
 			},
 		)),
 		scope.guard(readTool(
@@ -238,6 +229,19 @@ func Tools(
 			},
 		), ids.KindService, "scope_id"),
 	}
+}
+
+func observeService(ctx context.Context, observer ServiceObserver, stored keyvalue.Versioned[services.ServiceRecord]) serviceHealth {
+	current := serviceHealth{
+		serviceEntry: projectService(stored.Record),
+		State:        api.ServiceObservationUnavailable,
+	}
+	if reports := observer.ObserveServices(ctx, []keyvalue.Versioned[services.ServiceRecord]{stored}); len(reports) == 1 {
+		report := reports[0]
+		current.State, current.ObservedAt, current.ExpiresAt = report.State, report.ObservedAt, report.ExpiresAt
+		current.ServingReleaseID, current.ExpectedReplicas, current.Replicas = report.ServingReleaseID, report.ExpectedReplicas, report.Replicas
+	}
+	return current
 }
 
 func readTool[I, O any](
