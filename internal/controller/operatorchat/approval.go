@@ -48,7 +48,7 @@ func (service *Service) Decide(
 	current, err := service.owned(actor, id)
 	if err != nil {
 		service.mu.Unlock()
-		return err
+		return service.archivedApproval(ctx, actor, id, approvalID, approve, err)
 	}
 	if prior, exists := current.decisions[approvalID]; exists {
 		service.mu.Unlock()
@@ -60,7 +60,8 @@ func (service *Service) Decide(
 	pending, exists := current.approvals[approvalID]
 	if !exists || pending.scopeVersion != current.scopeVersion || !service.now().Before(pending.expiresAt) {
 		service.mu.Unlock()
-		return errs.New(errs.KindStateConflict, "approval is no longer available")
+		return service.archivedApproval(ctx, actor, id, approvalID, approve,
+			errs.New(errs.KindStateConflict, "approval is no longer available"))
 	}
 	if !approve {
 		delete(current.approvals, approvalID)
@@ -146,5 +147,6 @@ func (service *Service) executeApproved(ctx context.Context, work turn, id strin
 	if err != nil {
 		return Outcome{}, err
 	}
-	return tool.Execute(ctx, actor, previous, id)
+	ctx, key := service.recordTaskCandidate(ctx, actor.OperatorID, work.id, id, pending.tool)
+	return tool.Execute(ctx, actor, previous, key)
 }

@@ -76,10 +76,12 @@ selected and a fresh model context. You can continue on the original model
 when its connection is still available.
 
 The Controller saves prompts and completed replies locally. History shows
-the latest 512 saved messages per chat. Live tool events and approval controls
-are available while the live session is active. Use **Delete** in history to
-remove a saved chat and revoke pending proposals. Accepted Tasks and action
-audit records retain their own lifecycle.
+the latest 512 saved messages per chat. Links to recent accepted Tasks
+reappear after a restart once the Controller verifies the native Task still
+exists. An interrupted approval never resubmits the Task. Live tool output
+and pending approval controls expire with the live session. Use **Delete**
+in history to remove a saved chat and revoke pending proposals. Accepted Tasks
+and action audit records retain their own lifecycle.
 
 The CLI can use a short-lived browser credential from **Model connections →
 CLI access**. Store it in an owner-only file and pass `--session-file`

@@ -4,6 +4,8 @@ package operatorchathistory
 import (
 	"context"
 	"time"
+
+	"github.com/AlanD20/groundplane/internal/common/workexecution"
 )
 
 const (
@@ -12,6 +14,8 @@ const (
 	MaxMessages = 512
 	// MaxListLimit bounds one page of conversation summaries.
 	MaxListLimit = 100
+	// MaxTaskCandidates bounds the Task candidates restored into a conversation.
+	MaxTaskCandidates = 128
 )
 
 type Conversation struct {
@@ -40,4 +44,41 @@ type Store interface {
 	// Append returns false on an exact replay of the saved role and text.
 	Append(ctx context.Context, owner, id string, message Message) (bool, error)
 	Delete(ctx context.Context, owner, id string) error
+}
+
+// TaskCandidate identifies the Task proposed for native acceptance. It is not
+// proof of acceptance and carries no authority to submit or resume work.
+type TaskCandidate struct {
+	ApprovalID string
+	TaskID     string
+	Tool       string
+	TargetID   string
+	Action     workexecution.Action
+	Scope      workexecution.Scope
+	CreatedAt  time.Time
+}
+
+// NativeAction identifies reviewed tools that submit durable native Tasks.
+func NativeAction(tool string) workexecution.Action {
+	switch tool {
+	case "apply_blueprint":
+		return workexecution.ActionApply
+	case "deploy_service":
+		return workexecution.ActionDeploy
+	case "rollback_service":
+		return workexecution.ActionRollback
+	case "move_service":
+		return workexecution.ActionMove
+	case "activate_prepared_software":
+		return workexecution.ActionActivate
+	default:
+		return ""
+	}
+}
+
+type TaskCandidateStore interface {
+	RecordTaskCandidate(ctx context.Context, owner, chat string, candidate TaskCandidate) error
+	FindTaskCandidate(ctx context.Context, owner, chat, approval string) (TaskCandidate, bool, error)
+	// ListTaskCandidates returns up to MaxTaskCandidates recent candidates in chronological order.
+	ListTaskCandidates(ctx context.Context, owner, chat string) ([]TaskCandidate, error)
 }

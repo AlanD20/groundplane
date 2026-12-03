@@ -42,8 +42,28 @@ var historySchema = []string{
 		WHERE role = 'user'`,
 }
 
-// This version covers the whole Controller-local file. Future migrations can
-// add unrelated Controller-local tables while preserving the original data.
+var taskCandidateSchema = []string{
+	`CREATE TABLE IF NOT EXISTS operator_chat_task_candidates (
+		owner TEXT NOT NULL,
+		conversation_id TEXT NOT NULL,
+		approval_id TEXT NOT NULL,
+		task_id TEXT NOT NULL,
+		tool TEXT NOT NULL,
+		target_id TEXT NOT NULL,
+		action TEXT NOT NULL,
+		tenant_id TEXT NOT NULL,
+		project_id TEXT NOT NULL,
+		environment_id TEXT NOT NULL,
+		created_at INTEGER NOT NULL,
+		PRIMARY KEY (owner, conversation_id, approval_id),
+		FOREIGN KEY (owner, conversation_id) REFERENCES operator_chat_conversations (owner, id) ON DELETE CASCADE
+	) WITHOUT ROWID`,
+	`CREATE INDEX IF NOT EXISTS operator_chat_task_candidate_order ON operator_chat_task_candidates
+		(owner, conversation_id, created_at, approval_id)`,
+}
+
+// The receipt extension leaves the v1 conversation and message tables intact,
+// so the previous Controller can reopen the same database after rollback.
 func migrate(ctx context.Context, database *sql.DB) error {
 	tx, err := database.BeginTx(ctx, nil)
 	if err != nil {
@@ -57,29 +77,37 @@ func migrate(ctx context.Context, database *sql.DB) error {
 	if err := tx.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		return storageError(err)
 	}
-	if id == applicationID && version == schemaVersion {
-		return nil
-	}
-	if id != 0 || version != 0 {
+	switch {
+	case id == 0 && version == 0:
+		var existingObjects int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_schema`).Scan(&existingObjects); err != nil {
+			return storageError(err)
+		}
+		if existingObjects != 0 {
+			return errs.New(
+				errs.KindStorageUnavailable,
+				"Controller-local database path contains an unrelated database",
+			)
+		}
+		for _, statement := range historySchema {
+			if _, err := tx.ExecContext(ctx, statement); err != nil {
+				return storageError(err)
+			}
+		}
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA application_id = %d`, applicationID)); err != nil {
+			return storageError(err)
+		}
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
+			return storageError(err)
+		}
+	case id == applicationID && version == schemaVersion:
+	default:
 		return errs.New(errs.KindStorageUnavailable, "Controller-local database schema is unsupported")
 	}
-	var existingObjects int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_schema`).Scan(&existingObjects); err != nil {
-		return storageError(err)
-	}
-	if existingObjects != 0 {
-		return errs.New(errs.KindStorageUnavailable, "Controller-local database path contains an unrelated database")
-	}
-	for _, statement := range historySchema {
+	for _, statement := range taskCandidateSchema {
 		if _, err := tx.ExecContext(ctx, statement); err != nil {
 			return storageError(err)
 		}
-	}
-	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA application_id = %d`, applicationID)); err != nil {
-		return storageError(err)
-	}
-	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
-		return storageError(err)
 	}
 	if err := tx.Commit(); err != nil {
 		return storageError(err)

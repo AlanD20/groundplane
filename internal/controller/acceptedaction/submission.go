@@ -136,6 +136,9 @@ func Submit[T any](ctx context.Context, submitter *Submitter, submission Submiss
 		}
 		defer keyvalue.ClearMutationValues(taskPublication.Mutations)
 	}
+	if err := recordTaskCandidate(ctx, submission.Locator.Key, task); err != nil {
+		return idempotency.IdempotencyResponse{}, err
+	}
 	result, err := submitter.replay.PublishAcceptedAction(
 		ctx,
 		marker,

@@ -12,6 +12,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/operatorchathistory"
 	"github.com/AlanD20/groundplane/internal/common/runner"
 	"github.com/AlanD20/groundplane/internal/common/version"
+	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/blueprint"
 	"github.com/AlanD20/groundplane/internal/controller/environment"
 	"github.com/AlanD20/groundplane/internal/controller/handlers"
@@ -37,10 +38,20 @@ import (
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
+type historyStore interface {
+	operatorchathistory.Store
+	operatorchathistory.TaskCandidateStore
+}
+
+type taskReader interface {
+	operatorchatworkloads.TaskReader
+	ReadNativeTask(context.Context, string) (workexecution.Task, error)
+}
+
 type Dependencies struct {
 	Origin       string
 	Store        keyvalue.Store
-	History      operatorchathistory.Store
+	History      historyStore
 	Host         handlers.HostReader
 	Remote       handlers.RemoteHostOperator
 	Disk         RemoteDisk
@@ -51,7 +62,7 @@ type Dependencies struct {
 	Services     operatorchatworkloads.ServiceReader
 	Observations operatorchatworkloads.ServiceObserver
 	Logs         *servicelogs.Service
-	Tasks        operatorchatworkloads.TaskReader
+	Tasks        taskReader
 	ReleaseReads operatorchatworkloads.ReleaseReader
 	Releases     *releaseoperation.Service
 	MoveReview   operatorchatmaintenance.MoveContext
@@ -69,10 +80,10 @@ func New(dependencies Dependencies) (handlers.OperatorChatOptions, *operatorchat
 	if origin == "" {
 		return handlers.OperatorChatOptions{}, nil, nil
 	}
-	if dependencies.History == nil {
+	if dependencies.History == nil || dependencies.Tasks == nil {
 		return handlers.OperatorChatOptions{}, nil, errs.New(
 			errs.KindInternal,
-			"AI Chat requires a local history store",
+			"AI Chat requires local history and native Task storage",
 		)
 	}
 	store := operatorchatstore.New(dependencies.Store)
@@ -107,9 +118,7 @@ func New(dependencies Dependencies) (handlers.OperatorChatOptions, *operatorchat
 	if dependencies.Logs != nil {
 		tools = append(tools, resources.Service(operatorchatlogs.Tool(dependencies.Logs)))
 	}
-	if dependencies.Tasks != nil {
-		tools = append(tools, operatorchatworkloads.TaskTool(dependencies.Tasks))
-	}
+	tools = append(tools, operatorchatworkloads.TaskTool(dependencies.Tasks))
 	tools = append(
 		tools,
 		resources.Service(operatorchatworkloads.DeployTool(dependencies.Releases)),
@@ -129,6 +138,7 @@ func New(dependencies Dependencies) (handlers.OperatorChatOptions, *operatorchat
 	tools = append(tools, operatorchatmaintenance.SoftwareTools(dependencies.Preparations, dependencies.Activation)...)
 	chat := operatorchat.New(auth, connections, model, reference, tools)
 	chat.AttachHistory(dependencies.History)
+	chat.AttachTaskCandidates(dependencies.History, dependencies.Tasks.ReadNativeTask)
 	chat.SetAuditLogger(dependencies.Logger)
 	return handlers.OperatorChatOptions{
 		Auth: auth, Chat: chat, Connections: connections,

@@ -25,7 +25,7 @@ const (
 	approvalLifetime  = 5 * time.Minute
 	maxSessions       = 128
 	maxEvents         = 512
-	maxReplayEvents   = max(maxEvents, operatorchathistory.MaxMessages+1) // Saved dialogue plus its done event.
+	maxReplayEvents   = max(maxEvents, operatorchathistory.MaxMessages+operatorchathistory.MaxTaskCandidates+1)
 	maxHistory        = 24
 	maxMessageBytes   = 16_000
 	maxToolOutput     = 12_000
@@ -81,15 +81,17 @@ type Tool struct {
 }
 
 type Service struct {
-	auth        Authorization
-	connections ConnectionSource
-	model       Model
-	knowledge   Knowledge
-	tools       map[string]Tool
-	toolNames   []string
-	now         func() time.Time
-	audit       *slog.Logger
-	history     operatorchathistory.Store
+	auth           Authorization
+	connections    ConnectionSource
+	model          Model
+	knowledge      Knowledge
+	tools          map[string]Tool
+	toolNames      []string
+	now            func() time.Time
+	audit          *slog.Logger
+	history        operatorchathistory.Store
+	taskCandidates operatorchathistory.TaskCandidateStore
+	readNativeTask nativeTaskLookup
 
 	mu            sync.Mutex
 	sessions      map[string]*session

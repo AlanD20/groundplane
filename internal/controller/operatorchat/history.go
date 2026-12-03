@@ -45,15 +45,29 @@ func (service *Service) OpenHistory(ctx context.Context, credential, id string) 
 		return api.OperatorChatSession{}, err
 	}
 	service.mu.Lock()
-	defer service.mu.Unlock()
 	now := service.now()
 	service.pruneExpiredLocked(now)
 	if current := service.sessions[id]; current != nil && current.owner == actor.OperatorID {
 		current.lastActivity = now
-		return current.view(), nil
+		view := current.view()
+		service.mu.Unlock()
+		return view, nil
 	}
+	service.mu.Unlock()
 	if service.history == nil {
 		return api.OperatorChatSession{}, errs.New(errs.KindRequestNotFound, "chat conversation is unavailable")
+	}
+	taskEvents, err := service.archivedTaskEvents(ctx, actor, id)
+	if err != nil {
+		return api.OperatorChatSession{}, err
+	}
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	now = service.now()
+	service.pruneExpiredLocked(now)
+	if current := service.sessions[id]; current != nil && current.owner == actor.OperatorID {
+		current.lastActivity = now
+		return current.view(), nil
 	}
 	saved, messages, err := service.history.Load(ctx, actor.OperatorID, id)
 	if err != nil {
@@ -70,11 +84,18 @@ func (service *Service) OpenHistory(ctx context.Context, credential, id string) 
 	// Saved dialogue belongs to the timeline only. It must not be used as provider
 	// context because the original privilege and Host scope are no longer active.
 	for _, message := range messages {
+		for len(taskEvents) > 0 && taskEvents[0].at.Before(message.CreatedAt) {
+			reopened.append(taskEvents[0].event)
+			taskEvents = taskEvents[1:]
+		}
 		kind := "user"
 		if message.Role == "assistant" {
 			kind = "text"
 		}
 		reopened.append(api.OperatorChatEvent{Kind: kind, Text: message.Text})
+	}
+	for _, task := range taskEvents {
+		reopened.append(task.event)
 	}
 	reopened.append(api.OperatorChatEvent{Kind: "done"})
 	service.sessions[id] = reopened
