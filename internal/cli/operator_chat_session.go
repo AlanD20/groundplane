@@ -30,16 +30,31 @@ func addOperatorChatSessionCommands(root *cobra.Command) {
 	}
 	var access api.OperatorChatAccess
 	var after uint64
+	var selectedModel string
 	start := command("start <connection-id>", "Start a read-only chat", 1,
 		func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
 			session, err := client.Start(cmd.Context(), api.OperatorChatCreateSession{
 				OperatorChatAccess: api.OperatorChatAccess{Mode: "read_only", Hosts: "agents", AgentIDs: []string{}},
 				ConnectionID:       args[0],
+				Model:              selectedModel,
 			})
 			if err != nil {
 				return err
 			}
 			return renderChatSession(cmd, session)
+		})
+	start.Flags().StringVar(&selectedModel, "model", "", "Model slug from the connection's catalog")
+	models := command("models <connection-id>", "List available models for a connection", 1,
+		func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
+			catalog, err := client.Models(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			rows := make([][]string, 0, len(catalog))
+			for _, model := range catalog {
+				rows = append(rows, []string{model.Slug, model.DisplayName})
+			}
+			return fromContext(cmd).Out.Render([]string{"MODEL", "DISPLAY NAME"}, rows, catalog)
 		})
 	update := command("access <chat-id>", "Set the chat's mode and host access", 1,
 		func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
@@ -92,7 +107,7 @@ func addOperatorChatSessionCommands(root *cobra.Command) {
 	connect.Flags().StringVar(&provider, "provider", "", "openai or anthropic")
 	connect.Flags().StringVar(&model, "model", "", "Provider model identifier")
 	root.AddCommand(
-		start, update, events, decide, connect,
+		start, models, update, events, decide, connect,
 		command("status", "Show chat access, host inventory, and model connections", 0, renderChatStatus),
 		command("send <chat-id> <message>", "Send a message to the chat", 2,
 			func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
@@ -163,6 +178,6 @@ func renderChatStatus(cmd *cobra.Command, client apiclient.OperatorChatClient, _
 
 func renderChatSession(cmd *cobra.Command, session api.OperatorChatSession) error {
 	return fromContext(cmd).Out.RenderOne(
-		[]string{"CHAT ID", "MODE", "HOST ACCESS"}, []string{session.ID, session.Mode, session.Hosts}, session,
+		[]string{"CHAT ID", "MODEL", "MODE", "HOST ACCESS"}, []string{session.ID, session.Model, session.Mode, session.Hosts}, session,
 	)
 }

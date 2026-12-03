@@ -7507,6 +7507,10 @@
             ],
             "type": "string"
           },
+          "model": {
+            "maxLength": 256,
+            "type": "string"
+          },
           "page": {
             "maxLength": 512,
             "type": "string"
@@ -7652,7 +7656,7 @@
             "writeOnly": true
           },
           "model": {
-            "maxLength": 100,
+            "maxLength": 256,
             "minLength": 1,
             "type": "string"
           }
@@ -7721,6 +7725,26 @@
         ],
         "type": "object"
       },
+      "OperatorChatModel": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "display_name"
+        ],
+        "type": "object"
+      },
       "OperatorChatSession": {
         "additionalProperties": false,
         "properties": {
@@ -7764,11 +7788,15 @@
               "read_write"
             ],
             "type": "string"
+          },
+          "model": {
+            "type": "string"
           }
         },
         "required": [
           "id",
           "connection_id",
+          "model",
           "mode",
           "hosts",
           "agent_ids"
@@ -23867,6 +23895,125 @@
           }
         },
         "summary": "Disconnect a model",
+        "tags": [
+          "Operator Chat"
+        ]
+      }
+    },
+    "/operator-chat/connections/{connection_id}/models": {
+      "get": {
+        "operationId": "operator-chat.connections.models",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Cookie",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OperatorChatModel"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "List available models for this connection",
         "tags": [
           "Operator Chat"
         ]

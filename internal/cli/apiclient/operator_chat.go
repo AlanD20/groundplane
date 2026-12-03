@@ -30,6 +30,13 @@ func (c OperatorChatClient) Status(ctx context.Context) (api.OperatorChatStatus,
 	return output, err
 }
 
+func (c OperatorChatClient) Models(ctx context.Context, id string) ([]api.OperatorChatModel, error) {
+	var models []api.OperatorChatModel
+	path := operatorChatBase + "/connections/" + url.PathEscape(id) + "/models"
+	err := c.client.chatJSON(ctx, c.credential, http.MethodGet, path, nil, http.StatusOK, &models)
+	return models, err
+}
+
 func (c OperatorChatClient) Start(
 	ctx context.Context,
 	input api.OperatorChatCreateSession,

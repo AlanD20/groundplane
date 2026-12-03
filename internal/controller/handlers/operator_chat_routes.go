@@ -81,6 +81,11 @@ type operatorChatConnectionDeleteInput struct {
 	ID string `path:"connection_id" pattern:"^[a-f0-9]{32}$"`
 }
 
+type operatorChatModelsInput struct {
+	OperatorChatHeaders
+	ID string `path:"connection_id" pattern:"^[a-f0-9]{32}$"`
+}
+
 type operatorChatMessageInput struct {
 	OperatorChatWrite
 	OperatorChatSessionPath
@@ -131,6 +136,8 @@ func (s *Server) registerOperatorChat(options OperatorChatOptions) {
 	)
 	huma.Register(s.API, routes.operation("operator-chat.connections.create", http.MethodPost,
 		base+"/connections", "Add a model connection", 201), routes.connect)
+	huma.Register(s.API, routes.operation("operator-chat.connections.models", http.MethodGet,
+		base+"/connections/{connection_id}/models", "List available models for this connection", 200), routes.models)
 	huma.Register(s.API, routes.operation("operator-chat.connections.remove", http.MethodDelete,
 		base+"/connections/{connection_id}", "Disconnect a model", 204), routes.disconnect)
 	huma.Register(
@@ -306,6 +313,17 @@ func (routes operatorChatRoutes) disconnect(
 		return nil, err
 	}
 	return nil, routes.Chat.Disconnect(ctx, actor.OperatorID, input.ID)
+}
+
+func (routes operatorChatRoutes) models(
+	ctx context.Context, input *operatorChatModelsInput,
+) (*operatorChatOutput[[]apiTypes.OperatorChatModel], error) {
+	actor, err := routes.Auth.Authorize(ctx, input.chatCredential())
+	if err != nil {
+		return nil, err
+	}
+	models, err := routes.Connections.Models(ctx, actor.OperatorID, input.ID)
+	return privateChatResponse(models), err
 }
 
 func (routes operatorChatRoutes) send(ctx context.Context, input *operatorChatMessageInput) (*struct{}, error) {

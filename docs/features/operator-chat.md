@@ -41,10 +41,14 @@ groundplane --host https://192.168.1.20:8443 operator-chat desktop
 ```
 
 With the helper running, choose **Continue with ChatGPT** and authorize
-access in the OpenAI tab. Return to the Console and select the connected
-account. The helper accepts requests on `127.0.0.1:14557` and checks each
-handoff against the configured Controller. The Controller stores the model
-connection encrypted. Usage depends on account eligibility and limits.
+access in the OpenAI tab. Return to the Console, choose a **Model** from the
+connected account's catalog, and start a chat. Your selection applies to that
+chat. To use a different model, start another chat with the same connection.
+Use **Add connection** to connect another account. The helper accepts requests
+on `127.0.0.1:14557` and checks each handoff against the configured Controller.
+The Controller encrypts connection credentials. Usage depends on account
+eligibility and limits. API-key connections use the model entered when you add
+the connection.
 
 If the helper is unavailable, choose **Use CLI instead** to complete the
 same sign-in with a one-time handoff code.
@@ -70,6 +74,9 @@ The CLI can use a short-lived browser credential from **Model connections →
 CLI access**. Store it in an owner-only file and pass `--session-file`
 to the operator-chat command. Use `groundplane operator-chat --help` for
 the installed command inventory.
+
+Use `groundplane operator-chat models <connection-id>` to list model slugs.
+Choose a slug with `groundplane operator-chat start <connection-id> --model <slug>`.
 
 See [Product scope](../mvp.md#supported-deployment-and-trust-boundary) for
 the trust boundary and [QA matrix](../qa-matrix.md#ai-operator-chat) for

@@ -29,7 +29,20 @@ func (testConnections) Inference(context.Context, string, string) (operatorchatm
 	return operatorchatmodel.Request{Provider: operatorchatmodel.OpenAI, Model: "fixture"}, nil
 }
 
+func (testConnections) ResolveModel(context.Context, string, string, string) (string, error) {
+	return "fixture", nil
+}
+
 func (testConnections) Delete(context.Context, string, string) error { return nil }
+
+type testModelSelection struct {
+	testConnections
+	selectModel func(context.Context, string) (string, error)
+}
+
+func (connection testModelSelection) ResolveModel(ctx context.Context, _, _, model string) (string, error) {
+	return connection.selectModel(ctx, model)
+}
 
 type blockingConnectionDelete struct {
 	testConnections
@@ -129,6 +142,91 @@ func TestChatControlRetriesDoNotReapply(t *testing.T) {
 	}
 	if _, _, err := chat.Events(ctx, "session", id, 0); err == nil {
 		t.Fatal("deleted transcript remains available")
+	}
+}
+
+func TestChatUsesSelectedModelAcrossCreationReplayAndTurns(t *testing.T) {
+	models := make(chan string, 1)
+	chat, _, _ := testSession(t, func(
+		_ context.Context, request operatorchatmodel.Request, _ func(string) error,
+	) (operatorchatmodel.Result, error) {
+		models <- request.Model
+		return operatorchatmodel.Result{Text: "fixture"}, nil
+	}, nil)
+	var catalogReads int
+	chat.connections = testModelSelection{selectModel: func(_ context.Context, model string) (string, error) {
+		catalogReads++
+		if catalogReads == 1 && model == "chosen" {
+			return model, nil
+		}
+		return "", errs.New(errs.KindRequestUnavailable, "fixture model catalog unavailable")
+	}}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	input := api.OperatorChatCreateSession{
+		ConnectionID: "connection", Model: "chosen",
+		OperatorChatAccess: api.OperatorChatAccess{Mode: ReadOnly, Hosts: Agents},
+	}
+	created, err := chat.Create(ctx, "session", "create-with-model", input)
+	if err != nil || created.Model != "chosen" {
+		t.Fatalf("create did not return selected model: %+v, %v", created, err)
+	}
+	replayed, err := chat.Create(ctx, "session", "create-with-model", input)
+	if err != nil || replayed.ID != created.ID || replayed.Model != created.Model || catalogReads != 1 {
+		t.Fatalf("creation replay changed model or consulted catalog again: %+v, %v", replayed, err)
+	}
+	input.Model = "changed"
+	_, err = chat.Create(ctx, "session", "create-with-model", input)
+	if kind, _ := errs.KindOf(err); kind != errs.KindStateConflict || catalogReads != 1 {
+		t.Fatalf("different model reused the same creation key: %v", err)
+	}
+	if err := chat.Send(ctx, "session", created.ID, "send-with-chosen", "Inspect the Agent"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case model := <-models:
+		if model != "chosen" {
+			t.Fatalf("inference used %q, want the session's chosen model", model)
+		}
+	case <-ctx.Done():
+		t.Fatalf("waiting for inference: %v", ctx.Err())
+	}
+}
+
+func TestDisconnectFencesCreationAfterCatalogLookup(t *testing.T) {
+	chat, _, _ := testSession(t, nil, nil)
+	started, release := make(chan struct{}), make(chan struct{})
+	chat.connections = testModelSelection{selectModel: func(ctx context.Context, model string) (string, error) {
+		close(started)
+		select {
+		case <-release:
+			return model, nil
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	created := make(chan error, 1)
+	go func() {
+		_, err := chat.Create(ctx, "session", "create-with-model", api.OperatorChatCreateSession{
+			ConnectionID: "connection", Model: "chosen",
+			OperatorChatAccess: api.OperatorChatAccess{Mode: ReadOnly, Hosts: Agents},
+		})
+		created <- err
+	}()
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatalf("waiting for catalog: %v", ctx.Err())
+	}
+	if err := chat.Disconnect(ctx, "operator", "connection"); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	err := <-created
+	if kind, _ := errs.KindOf(err); kind != errs.KindStateConflict {
+		t.Fatalf("in-flight catalog lookup created a session after a completed disconnect: %v", err)
 	}
 }
 

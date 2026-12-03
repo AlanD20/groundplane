@@ -5929,6 +5929,7 @@ type OperatorChatCreateSession struct {
 	ConnectionId string                         `json:"connection_id"`
 	Hosts        OperatorChatCreateSessionHosts `json:"hosts"`
 	Mode         OperatorChatCreateSessionMode  `json:"mode"`
+	Model        *string                        `json:"model,omitempty"`
 	Page         *string                        `json:"page,omitempty"`
 }
 
@@ -6010,6 +6011,12 @@ type OperatorChatMessage struct {
 	Text   string  `json:"text"`
 }
 
+// OperatorChatModel defines model for OperatorChatModel.
+type OperatorChatModel struct {
+	DisplayName string `json:"display_name"`
+	Slug        string `json:"slug"`
+}
+
 // OperatorChatSession defines model for OperatorChatSession.
 type OperatorChatSession struct {
 	// Schema A URL to the JSON Schema for this object.
@@ -6021,6 +6028,7 @@ type OperatorChatSession struct {
 	Hosts        OperatorChatSessionHosts `json:"hosts"`
 	Id           string                   `json:"id"`
 	Mode         OperatorChatSessionMode  `json:"mode"`
+	Model        string                   `json:"model"`
 }
 
 // OperatorChatSessionHosts defines model for OperatorChatSession.Hosts.
@@ -9132,6 +9140,12 @@ type OperatorChatConnectionsRemoveParams struct {
 	Cookie         *string `json:"Cookie,omitempty"`
 	Authorization  *string `json:"Authorization,omitempty"`
 	IdempotencyKey string  `json:"Idempotency-Key"`
+}
+
+// OperatorChatConnectionsModelsParams defines parameters for OperatorChatConnectionsModels.
+type OperatorChatConnectionsModelsParams struct {
+	Cookie        *string `json:"Cookie,omitempty"`
+	Authorization *string `json:"Authorization,omitempty"`
 }
 
 // OperatorChatCreateParams defines parameters for OperatorChatCreate.
@@ -12668,6 +12682,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /operator-chat/connections/{connection_id} (the `OperatorChatConnectionsRemove` operationId).
 	OperatorChatConnectionsRemove(ctx context.Context, connectionId string, params *OperatorChatConnectionsRemoveParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatConnectionsModels List available models for this connection
+	//
+	// Corresponds with GET /operator-chat/connections/{connection_id}/models (the `OperatorChatConnectionsModels` operationId).
+	OperatorChatConnectionsModels(ctx context.Context, connectionId string, params *OperatorChatConnectionsModelsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// OperatorChatCreateWithBody Start a read-only chat
 	//
@@ -16783,6 +16802,21 @@ func (c *Client) OperatorChatChatgptStart(ctx context.Context, params *OperatorC
 // Corresponds with DELETE /operator-chat/connections/{connection_id} (the `OperatorChatConnectionsRemove` operationId).
 func (c *Client) OperatorChatConnectionsRemove(ctx context.Context, connectionId string, params *OperatorChatConnectionsRemoveParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewOperatorChatConnectionsRemoveRequest(c.Server, connectionId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatConnectionsModels List available models for this connection
+//
+// Corresponds with GET /operator-chat/connections/{connection_id}/models (the `OperatorChatConnectionsModels` operationId).
+func (c *Client) OperatorChatConnectionsModels(ctx context.Context, connectionId string, params *OperatorChatConnectionsModelsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatConnectionsModelsRequest(c.Server, connectionId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -26975,6 +27009,66 @@ func NewOperatorChatConnectionsRemoveRequest(server string, connectionId string,
 	return req, nil
 }
 
+// NewOperatorChatConnectionsModelsRequest constructs an http.Request for the OperatorChatConnectionsModels method
+func NewOperatorChatConnectionsModelsRequest(server string, connectionId string, params *OperatorChatConnectionsModelsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "connection_id", connectionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/connections/%s/models", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.Cookie != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Cookie", *params.Cookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Cookie", headerParam0)
+		}
+
+		if params.Authorization != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Authorization", *params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Authorization", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewOperatorChatCreateRequest calls the generic OperatorChatCreate builder with application/json body
 func NewOperatorChatCreateRequest(server string, params *OperatorChatCreateParams, body OperatorChatCreateJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -36161,6 +36255,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /operator-chat/connections/{connection_id} (the `OperatorChatConnectionsRemove` operationId).
 	OperatorChatConnectionsRemoveWithResponse(ctx context.Context, connectionId string, params *OperatorChatConnectionsRemoveParams, reqEditors ...RequestEditorFn) (*OperatorChatConnectionsRemoveResponse, error)
 
+	// OperatorChatConnectionsModelsWithResponse List available models for this connection
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /operator-chat/connections/{connection_id}/models (the `OperatorChatConnectionsModels` operationId).
+	OperatorChatConnectionsModelsWithResponse(ctx context.Context, connectionId string, params *OperatorChatConnectionsModelsParams, reqEditors ...RequestEditorFn) (*OperatorChatConnectionsModelsResponse, error)
+
 	// OperatorChatCreateWithBodyWithResponse Start a read-only chat
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -44178,6 +44279,96 @@ func (r OperatorChatConnectionsRemoveResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r OperatorChatConnectionsRemoveResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OperatorChatConnectionsModelsResponse200Headers the declared response headers of an HTTP 200 response for OperatorChatConnectionsModels
+type OperatorChatConnectionsModelsResponse200Headers struct {
+	CacheControl *string
+}
+
+type OperatorChatConnectionsModelsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]OperatorChatModel
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *OperatorChatConnectionsModelsResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OperatorChatConnectionsModelsResponse) GetJSON200() *[]OperatorChatModel {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatConnectionsModelsResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatConnectionsModelsResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatConnectionsModelsResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatConnectionsModelsResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatConnectionsModelsResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatConnectionsModelsResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatConnectionsModelsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatConnectionsModelsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatConnectionsModelsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatConnectionsModelsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -53553,6 +53744,19 @@ func (c *ClientWithResponses) OperatorChatConnectionsRemoveWithResponse(ctx cont
 	return ParseOperatorChatConnectionsRemoveResponse(rsp)
 }
 
+// OperatorChatConnectionsModelsWithResponse List available models for this connection
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /operator-chat/connections/{connection_id}/models (the `OperatorChatConnectionsModels` operationId).
+func (c *ClientWithResponses) OperatorChatConnectionsModelsWithResponse(ctx context.Context, connectionId string, params *OperatorChatConnectionsModelsParams, reqEditors ...RequestEditorFn) (*OperatorChatConnectionsModelsResponse, error) {
+	rsp, err := c.OperatorChatConnectionsModels(ctx, connectionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatConnectionsModelsResponse(rsp)
+}
+
 // OperatorChatCreateWithBodyWithResponse Start a read-only chat
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -61396,6 +61600,87 @@ func ParseOperatorChatConnectionsRemoveResponse(rsp *http.Response) (*OperatorCh
 		}
 		response.ApplicationproblemJSON503 = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatConnectionsModelsResponse parses an HTTP response from a OperatorChatConnectionsModelsWithResponse call
+func ParseOperatorChatConnectionsModelsResponse(rsp *http.Response) (*OperatorChatConnectionsModelsResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatConnectionsModelsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []OperatorChatModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers OperatorChatConnectionsModelsResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil

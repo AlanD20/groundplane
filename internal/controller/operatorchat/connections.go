@@ -162,6 +162,51 @@ func (connections *Connections) Inference(ctx context.Context, owner, id string)
 	return operatorchatmodel.Request{}, errs.New(errs.KindRequestNotFound, "model connection is unavailable")
 }
 
+// Models returns the owning account's visible ChatGPT catalog. API-key
+// connections use only their configured model.
+func (connections *Connections) Models(ctx context.Context, owner, id string) ([]api.OperatorChatModel, error) {
+	request, err := connections.Inference(ctx, owner, id)
+	if err != nil {
+		return nil, err
+	}
+	if request.Provider != operatorchatmodel.ChatGPT {
+		return []api.OperatorChatModel{{Slug: request.Model, DisplayName: request.Model}}, nil
+	}
+	models, err := connections.signIn.Models(ctx, request.Secret)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]api.OperatorChatModel, 0, len(models))
+	for _, model := range models {
+		result = append(result, api.OperatorChatModel{Slug: model.Slug, DisplayName: model.DisplayName})
+	}
+	return result, nil
+}
+
+func (connections *Connections) ResolveModel(ctx context.Context, owner, id, selected string) (string, error) {
+	request, err := connections.Inference(ctx, owner, id)
+	if err != nil {
+		return "", err
+	}
+	if selected == "" {
+		return request.Model, nil
+	}
+	if request.Provider != operatorchatmodel.ChatGPT {
+		if selected == request.Model {
+			return selected, nil
+		}
+		return "", errs.New(errs.KindMalformedRequest, "this connection uses its configured model")
+	}
+	models, err := connections.signIn.Models(ctx, request.Secret)
+	if err != nil {
+		return "", err
+	}
+	if !slices.ContainsFunc(models, func(model operatorchatlink.Model) bool { return model.Slug == selected }) {
+		return "", errs.New(errs.KindMalformedRequest, "selected model is unavailable for this ChatGPT account")
+	}
+	return selected, nil
+}
+
 func (connections *Connections) load(ctx context.Context, owner string) ([]connectionRecord, int64, error) {
 	if owner == "" {
 		return nil, 0, errs.New(errs.KindRequestForbidden, "operator authentication required")

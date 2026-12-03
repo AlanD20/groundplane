@@ -176,12 +176,14 @@ export function ChatPanel({
               type="button"
               size="sm"
               variant="outline"
-              className="max-w-[42%]"
+              className="max-w-[58%] min-w-0"
               aria-expanded={showSettings === "provider"}
               onClick={() => toggleSettings("provider")}
             >
               <span className="min-w-0 truncate">
-                {selected?.label ?? "Connect model"}
+                {selected
+                  ? `${selected.label} · ${chat.session?.model ?? selected.model}`
+                  : "Connect model"}
               </span>
             </Button>
           )}

@@ -247,23 +247,27 @@ export function useOperatorChat(page: string, open: boolean) {
     setInvalidatedThrough(0);
   }
 
-  function connect(id: string) {
-    return action("Starting chat…", `new:${id}:${page}`, async (key) => {
-      if (session) {
-        try {
-          await stopChat(session.id, `${key}-stop`);
-        } catch (error) {
-          if (
-            !(error instanceof ControllerRequestError) ||
-            error.status !== 404
-          )
-            throw error;
+  function connect(id: string, model?: string) {
+    return action(
+      "Starting chat…",
+      `new:${JSON.stringify([id, page, model])}`,
+      async (key) => {
+        if (session) {
+          try {
+            await stopChat(session.id, `${key}-stop`);
+          } catch (error) {
+            if (
+              !(error instanceof ControllerRequestError) ||
+              error.status !== 404
+            )
+              throw error;
+          }
         }
-      }
-      const next = await startSession(id, page, key);
-      reset(next);
-      setDraft("");
-    });
+        const next = await startSession(id, page, key, model);
+        reset(next);
+        setDraft("");
+      },
+    );
   }
 
   function changeAccess(access: ChatAccess) {

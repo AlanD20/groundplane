@@ -37,6 +37,7 @@ type Authorization interface {
 
 type ConnectionSource interface {
 	Inference(ctx context.Context, operatorID, connectionID string) (operatorchatmodel.Request, error)
+	ResolveModel(ctx context.Context, operatorID, connectionID, selected string) (string, error)
 	Delete(ctx context.Context, operatorID, connectionID string) error
 }
 
@@ -90,11 +91,16 @@ type Service struct {
 	mu            sync.Mutex
 	sessions      map[string]*session
 	disconnecting map[ownedConnection]struct{}
+	creating      map[ownedConnection]*connectionCreations
 }
 
 type ownedConnection struct {
 	owner string
 	id    string
+}
+
+type connectionCreations struct {
+	count int
 }
 
 type session struct {
@@ -103,6 +109,7 @@ type session struct {
 	createKey    string
 	initial      api.OperatorChatCreateSession
 	connectionID string
+	model        string
 	page         string
 	grant        grant
 	created      time.Time
@@ -176,6 +183,7 @@ func New(auth Authorization, connections ConnectionSource, model Model, knowledg
 		auth: auth, connections: connections, model: model, knowledge: knowledge,
 		tools: index, toolNames: names, now: time.Now, audit: slog.Default(), sessions: make(map[string]*session),
 		disconnecting: make(map[ownedConnection]struct{}),
+		creating:      make(map[ownedConnection]*connectionCreations),
 	}
 }
 
@@ -205,6 +213,9 @@ func (service *Service) Create(
 	if input.Mode != ReadOnly {
 		return api.OperatorChatSession{}, errs.New(errs.KindRequestForbidden, "new chats start in read-only mode")
 	}
+	if len(input.Model) > 256 {
+		return api.OperatorChatSession{}, errs.New(errs.KindMalformedRequest, "selected model is too long")
+	}
 	resolved, err := resolveGrant(input.OperatorChatAccess, actor)
 	if err != nil {
 		return api.OperatorChatSession{}, err
@@ -217,43 +228,47 @@ func (service *Service) Create(
 	input.OperatorChatAccess = resolved.request
 	connection := ownedConnection{owner: actor.OperatorID, id: input.ConnectionID}
 	service.mu.Lock()
-	_, disconnecting := service.disconnecting[connection]
-	service.mu.Unlock()
-	if disconnecting {
+	if _, disconnecting := service.disconnecting[connection]; disconnecting {
+		service.mu.Unlock()
 		return api.OperatorChatSession{}, errs.New(errs.KindStateConflict, "model connection is disconnecting")
 	}
-	if _, err := service.connections.Inference(ctx, actor.OperatorID, input.ConnectionID); err != nil {
-		return api.OperatorChatSession{}, err
+	if replay, found, err := service.findCreationLocked(service.now(), actor.OperatorID, key, input); found {
+		service.mu.Unlock()
+		return replay, err
 	}
-	now := service.now()
+	attempts := service.creating[connection]
+	if attempts == nil {
+		attempts = &connectionCreations{}
+		service.creating[connection] = attempts
+	}
+	attempts.count++
+	service.mu.Unlock()
+
+	model, modelErr := service.connections.ResolveModel(ctx, actor.OperatorID, input.ConnectionID, input.Model)
 	service.mu.Lock()
 	defer service.mu.Unlock()
-	if _, disconnecting := service.disconnecting[connection]; disconnecting {
-		return api.OperatorChatSession{}, errs.New(errs.KindStateConflict, "model connection is disconnecting")
+	// Disconnect removes the exact group of in-flight creations before starting
+	// deletion. A slow provider response cannot revive it after deletion ends.
+	if service.creating[connection] != attempts {
+		return api.OperatorChatSession{}, errs.New(errs.KindStateConflict, "model connection was disconnected")
 	}
-	for id, existing := range service.sessions {
-		if existing.expired(now) {
-			existing.invalidate()
-			delete(service.sessions, id)
-			continue
-		}
-		if existing.owner == actor.OperatorID && existing.createKey == key {
-			if existing.initial.ConnectionID == input.ConnectionID && existing.initial.Page == input.Page &&
-				sameAccess(existing.initial.OperatorChatAccess, input.OperatorChatAccess) {
-				return existing.view(), nil
-			}
-			return api.OperatorChatSession{}, errs.New(
-				errs.KindStateConflict,
-				"idempotency key was already used to start a chat",
-			)
-		}
+	attempts.count--
+	if attempts.count == 0 {
+		delete(service.creating, connection)
+	}
+	now := service.now()
+	if replay, found, err := service.findCreationLocked(now, actor.OperatorID, key, input); found {
+		return replay, err
+	}
+	if modelErr != nil {
+		return api.OperatorChatSession{}, modelErr
 	}
 	if len(service.sessions) >= maxSessions {
 		return api.OperatorChatSession{}, errs.New(errs.KindRequestUnavailable, "chat session capacity reached")
 	}
 	created := &session{
 		id: ids.NewULID(), owner: actor.OperatorID, createKey: key, initial: input,
-		connectionID: input.ConnectionID, page: input.Page,
+		connectionID: input.ConnectionID, model: model, page: input.Page,
 		grant: resolved, created: now, lastActivity: now, changed: make(chan struct{}),
 		approvals: make(map[string]approval),
 		decisions: make(map[string]bool),
@@ -262,6 +277,31 @@ func (service *Service) Create(
 	}
 	service.sessions[created.id] = created
 	return created.view(), nil
+}
+
+func (service *Service) findCreationLocked(
+	now time.Time, owner, key string, input api.OperatorChatCreateSession,
+) (api.OperatorChatSession, bool, error) {
+	for id, existing := range service.sessions {
+		if existing.expired(now) {
+			existing.invalidate()
+			delete(service.sessions, id)
+			continue
+		}
+		if existing.owner != owner || existing.createKey != key {
+			continue
+		}
+		if existing.initial.ConnectionID == input.ConnectionID && existing.initial.Page == input.Page &&
+			existing.initial.Model == input.Model &&
+			sameAccess(existing.initial.OperatorChatAccess, input.OperatorChatAccess) {
+			return existing.view(), true, nil
+		}
+		return api.OperatorChatSession{}, true, errs.New(
+			errs.KindStateConflict,
+			"idempotency key was already used to start a chat",
+		)
+	}
+	return api.OperatorChatSession{}, false, nil
 }
 
 func (service *Service) SetAccess(
@@ -351,6 +391,7 @@ func (service *Service) Disconnect(ctx context.Context, owner, connectionID stri
 		return errs.New(errs.KindStateConflict, "model connection is disconnecting")
 	}
 	service.disconnecting[connection] = struct{}{}
+	delete(service.creating, connection)
 	for _, current := range service.sessions {
 		if current.owner == owner && current.connectionID == connectionID && !current.disconnected {
 			current.disconnected = true
@@ -408,7 +449,7 @@ func (current *session) view() api.OperatorChatSession {
 		access.AgentIDs = []string{}
 	}
 	return api.OperatorChatSession{
-		ID: current.id, ConnectionID: current.connectionID, OperatorChatAccess: access,
+		ID: current.id, ConnectionID: current.connectionID, Model: current.model, OperatorChatAccess: access,
 	}
 }
 

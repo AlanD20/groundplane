@@ -20,6 +20,7 @@ export type ChatConnection = {
   label: string;
   model: string;
 };
+export type ChatModel = { slug: string; display_name: string };
 export type ChatHost = {
   id: string;
   name: string;
@@ -33,7 +34,11 @@ export type ChatAvailability = {
   hosts: ChatHost[];
   connections: ChatConnection[];
 };
-export type ChatSession = ChatAccess & { id: string; connection_id: string };
+export type ChatSession = ChatAccess & {
+  id: string;
+  connection_id: string;
+  model: string;
+};
 const eventKinds = [
   "user",
   "text",
@@ -92,12 +97,21 @@ export function startSession(
   connectionId: string,
   page: string,
   idempotencyKey: string,
+  model?: string,
 ) {
   return controllerRequest<ChatSession>(`${root}/sessions`, 201, {
     method: "POST",
-    body: { ...initialAccess, connection_id: connectionId, page },
+    body: { ...initialAccess, connection_id: connectionId, page, model },
     idempotencyKey,
   });
+}
+
+export function readConnectionModels(id: string, signal: AbortSignal) {
+  return controllerRequest<ChatModel[]>(
+    `${root}/connections/${encodeURIComponent(id)}/models`,
+    200,
+    { signal },
+  );
 }
 
 export function saveAccess(

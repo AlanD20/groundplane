@@ -22,6 +22,7 @@ type turn struct {
 	revision     uint64
 	scope        grant
 	connectionID string
+	model        string
 	history      []operatorchatmodel.Message
 	page         string
 }
@@ -73,7 +74,7 @@ func (service *Service) Send(ctx context.Context, credential, id, key, text stri
 	history := append(slices.Clone(current.history), operatorchatmodel.Message{Role: "user", Text: text})
 	work := turn{
 		id: id, credential: credential, revision: current.revision, scope: current.grant,
-		connectionID: current.connectionID, history: history, page: current.page,
+		connectionID: current.connectionID, model: current.model, history: history, page: current.page,
 	}
 	go service.runTurn(turnCtx, cancel, actor.OperatorID, work)
 	return nil
@@ -107,6 +108,7 @@ func (service *Service) infer(ctx context.Context, owner string, work turn) ([]o
 	if err != nil {
 		return nil, err
 	}
+	request.Model = work.model
 	request.Instructions = service.instructions(work.scope)
 	if work.page != "" && work.scope.tenants == nil {
 		request.Instructions += "\nThe operator opened the chat from this Console route: " + work.page +

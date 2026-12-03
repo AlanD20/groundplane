@@ -28,6 +28,11 @@ type OperatorChatConnection struct {
 	Model    string `json:"model"`
 }
 
+type OperatorChatModel struct {
+	Slug        string `json:"slug" minLength:"1" maxLength:"256"`
+	DisplayName string `json:"display_name" minLength:"1" maxLength:"256"`
+}
+
 type OperatorChatCreateConnection struct {
 	Provider string `json:"provider" enum:"openai,anthropic"`
 	Label    string `json:"label" minLength:"1" maxLength:"120"`
@@ -46,6 +51,7 @@ type OperatorChatStatus struct {
 type OperatorChatCreateSession struct {
 	OperatorChatAccess
 	ConnectionID string `json:"connection_id" minLength:"1" maxLength:"64"`
+	Model        string `json:"model,omitempty" maxLength:"256"`
 	Page         string `json:"page,omitempty" maxLength:"512"`
 }
 
@@ -53,6 +59,7 @@ type OperatorChatSession struct {
 	OperatorChatAccess
 	ID           string `json:"id"`
 	ConnectionID string `json:"connection_id"`
+	Model        string `json:"model"`
 }
 
 type OperatorChatMessage struct {
@@ -81,7 +88,7 @@ type OperatorChatLinkCheck struct {
 
 type OperatorChatLinkComplete struct {
 	Code        string                       `json:"code" minLength:"43" maxLength:"43" writeOnly:"true"`
-	Model       string                       `json:"model" minLength:"1" maxLength:"100"`
+	Model       string                       `json:"model" minLength:"1" maxLength:"256"`
 	Credentials operatorchatlink.Credentials `json:"credentials" writeOnly:"true"`
 }
 

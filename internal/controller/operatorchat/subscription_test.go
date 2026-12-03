@@ -78,6 +78,7 @@ func TestSubscriptionCompletePersistsExactOwnerConnectionForInference(t *testing
 	auth.authority.Store(&Authority{OperatorID: owner, Revision: "current"})
 	credentials, keySet := fixtureSubscriptionCredentials(t)
 	var identityReads, modelReads int
+	var dropDefault bool
 	client := operatorchatlink.NewClient(subscriptionTestDoer(func(request *http.Request) (*http.Response, error) {
 		var reply io.Reader
 		switch request.URL.String() {
@@ -89,7 +90,15 @@ func TestSubscriptionCompletePersistsExactOwnerConnectionForInference(t *testing
 			if request.Header.Get("Authorization") != "Bearer "+credentials.AccessToken {
 				t.Fatal("model discovery did not use the transferred plan token")
 			}
-			reply = strings.NewReader(`{"models":[{"slug":"fixture-visible-model","display_name":"Fixture model","visibility":"list"}]}`)
+			catalog := `{"models":[
+				{"slug":"fixture-visible-model","display_name":"Fixture model","visibility":"list"},
+				{"slug":"fixture-second-model","display_name":"Second model","visibility":"list"},
+				{"slug":"fixture-hidden-model","display_name":"Hidden model","visibility":"hidden"}
+			]}`
+			if dropDefault {
+				catalog = strings.Replace(catalog, `"Fixture model","visibility":"list"`, `"Fixture model","visibility":"hidden"`, 1)
+			}
+			reply = strings.NewReader(catalog)
 		default:
 			t.Fatal("subscription contacted an unexpected provider endpoint")
 		}
@@ -154,6 +163,34 @@ func TestSubscriptionCompletePersistsExactOwnerConnectionForInference(t *testing
 	_, err = links.Complete(ctx, input)
 	if kind, _ := errs.KindOf(err); kind != errs.KindRequestForbidden || identityReads != 1 || modelReads != 1 {
 		t.Fatal("a replay reached token validation or model discovery")
+	}
+	_, err = reopened.Models(ctx, foreign, saved.ID)
+	if kind, _ := errs.KindOf(err); kind != errs.KindRequestNotFound || modelReads != 1 {
+		t.Fatal("a different browser could reach the owner's model catalog")
+	}
+	models, err := reopened.Models(ctx, owner, saved.ID)
+	if err != nil || len(models) != 2 || models[1] != (api.OperatorChatModel{
+		Slug: "fixture-second-model", DisplayName: "Second model",
+	}) {
+		t.Fatalf("connection catalog did not expose exactly the visible models: %+v, %v", models, err)
+	}
+	selected, err := reopened.ResolveModel(ctx, owner, saved.ID, models[1].Slug)
+	if err != nil || selected != models[1].Slug {
+		t.Fatalf("could not select the second visible model: %q, %v", selected, err)
+	}
+	_, err = reopened.ResolveModel(ctx, owner, saved.ID, "fixture-hidden-model")
+	if kind, _ := errs.KindOf(err); kind != errs.KindMalformedRequest {
+		t.Fatalf("a nonvisible model was selectable: %v", err)
+	}
+	dropDefault = true
+	reads := modelReads
+	selected, err = reopened.ResolveModel(ctx, owner, saved.ID, "")
+	if err != nil || selected != model || modelReads != reads {
+		t.Fatalf("omitting the selection did not use the saved default without discovery: %q, %v", selected, err)
+	}
+	_, err = reopened.ResolveModel(ctx, owner, saved.ID, model)
+	if kind, _ := errs.KindOf(err); kind != errs.KindMalformedRequest || modelReads != reads+1 {
+		t.Fatalf("explicitly selecting the saved model bypassed catalog validation: %v", err)
 	}
 }
 
