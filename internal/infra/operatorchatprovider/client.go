@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"strings"
@@ -92,6 +93,7 @@ func (client *Client) Stream(ctx context.Context, input model.Request, emit func
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
+		slog.WarnContext(ctx, "AI provider rejected inference request", "provider", input.Provider, "status", response.StatusCode)
 		return model.Result{}, statusError(response.StatusCode)
 	}
 	mediaType, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type"))

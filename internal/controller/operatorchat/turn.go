@@ -323,6 +323,8 @@ func safeFailure(err error) string {
 			return "state changed, try again"
 		case errs.KindMalformedRequest:
 			return "invalid request"
+		case errs.KindValidationFailed:
+			return "The request did not pass validation."
 		}
 	}
 	return "chat operation failed"

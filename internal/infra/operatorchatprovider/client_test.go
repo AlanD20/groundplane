@@ -52,6 +52,7 @@ func writeTestSSE(response http.ResponseWriter, fragments ...string) {
 func TestChatGPTPlanStreamAndStatelessToolContinuation(t *testing.T) {
 	type inputItem struct {
 		Type   string `json:"type"`
+		Role   string `json:"role"`
 		CallID string `json:"call_id"`
 		Output string `json:"output"`
 		Tools  []struct {
@@ -77,8 +78,10 @@ func TestChatGPTPlanStreamAndStatelessToolContinuation(t *testing.T) {
 			t.Error("plan request used unsupported HTTP behavior")
 		}
 		tools := payload.Input[0]
-		if tools.Type != "additional_tools" || len(tools.Tools) != 1 || tools.Tools[0].Name != "get_status" {
-			t.Error("plan request omitted its available tool")
+		if tools.Type != "additional_tools" || tools.Role != "developer" || len(tools.Tools) != 1 || tools.Tools[0].Name != "get_status" {
+			t.Error("plan request must declare its available tool with the developer role")
+			response.WriteHeader(http.StatusBadRequest)
+			return
 		}
 		if len(payload.Input) > 2 {
 			output := payload.Input[len(payload.Input)-1]

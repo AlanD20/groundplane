@@ -61,7 +61,7 @@ func openAIRequest(input model.Request) ([]byte, error) {
 	if input.Provider == model.ChatGPT {
 		payload.MaxOutputTokens = 0
 		if len(payload.Tools) != 0 {
-			if err := toInput(openAIInput{Type: "additional_tools", Tools: payload.Tools}); err != nil {
+			if err := toInput(openAIInput{Type: "additional_tools", Role: "developer", Tools: payload.Tools}); err != nil {
 				return nil, err
 			}
 			payload.Tools = nil
