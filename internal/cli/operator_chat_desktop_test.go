@@ -151,6 +151,24 @@ func TestChatDesktopFreshHandoffReplacesAbandonedAuthorization(t *testing.T) {
 	}
 }
 
+func TestChatDesktopReportsControllerFailureWithoutReflectingTransfer(t *testing.T) {
+	fixture := &desktopSignInFixture{transferErr: errors.New("private transfer failure")}
+	desktop := testChatDesktop(t, fixture)
+	code := base64.RawURLEncoding.EncodeToString(make([]byte, 32))
+	authorization := desktopAuthorization(t, serveDesktopRequest(desktop, desktopHandoffRequest(code)))
+	callback := url.Values{"state": {authorization.Query().Get("state")}, "code": {"private-oauth-code"}}
+	returned := serveDesktopRequest(desktop, desktopRequest(http.MethodGet, operatorchatlink.CallbackPath+"?"+callback.Encode(), ""))
+	desktop.workers.Wait()
+	request := desktopRequest(http.MethodGet, "/result", "")
+	request.AddCookie(returned.Result().Cookies()[0])
+	result := serveDesktopRequest(desktop, request)
+	body := result.Body.String()
+	if result.Code != http.StatusOK || !strings.Contains(body, "Controller did not confirm that it saved the connection") ||
+		strings.Contains(body, "private transfer failure") || strings.Contains(body, fixture.transfer.Credentials.AccessToken) {
+		t.Fatal("the failure page did not identify the failed stage safely")
+	}
+}
+
 func desktopAuthorization(t *testing.T, response *httptest.ResponseRecorder) *url.URL {
 	t.Helper()
 	if response.Code != http.StatusOK {
@@ -171,6 +189,7 @@ func desktopAuthorization(t *testing.T, response *httptest.ResponseRecorder) *ur
 
 type desktopSignInFixture struct {
 	checkErr     error
+	transferErr  error
 	checked      string
 	checks       int
 	completed    string
@@ -186,7 +205,7 @@ func (fixture *desktopSignInFixture) CheckOperatorChatLink(_ context.Context, co
 
 func (fixture *desktopSignInFixture) CompleteOperatorChatLink(_ context.Context, input api.OperatorChatLinkComplete) (api.OperatorChatConnection, error) {
 	fixture.transfer = input
-	return api.OperatorChatConnection{}, nil
+	return api.OperatorChatConnection{}, fixture.transferErr
 }
 
 func (fixture *desktopSignInFixture) Complete(ctx context.Context, _ *operatorchatlink.Attempt, callback url.Values) (operatorchatlink.Credentials, error) {

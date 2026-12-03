@@ -111,7 +111,7 @@ type chatDesktopAttempt struct {
 	resultID  string
 	finishing bool
 	done      bool
-	success   bool
+	failure   string
 }
 
 type chatDesktop struct {
@@ -312,39 +312,65 @@ func (desktop *chatDesktop) callback(w http.ResponseWriter, request *http.Reques
 func (desktop *chatDesktop) finish(attempt *chatDesktopAttempt, callback url.Values) {
 	defer desktop.workers.Done()
 	defer attempt.cancel()
-	success := desktop.transfer(attempt, callback)
+	failure := desktop.transfer(attempt, callback)
 	desktop.mu.Lock()
 	attempt.code, attempt.state, attempt.oauth = "", "", nil
-	attempt.success, attempt.done = success, true
+	attempt.failure, attempt.done = failure, true
 	desktop.mu.Unlock()
 }
 
-func (desktop *chatDesktop) transfer(attempt *chatDesktopAttempt, callback url.Values) bool {
+func (desktop *chatDesktop) transfer(attempt *chatDesktopAttempt, callback url.Values) string {
 	credentials, err := desktop.provider.Complete(attempt.ctx, attempt.oauth, callback)
 	if err != nil {
-		return false
+		if callback.Get("error") == "access_denied" {
+			return "OpenAI authorization was declined."
+		}
+		return chatDesktopProviderFailure(err, "The Desktop Helper could not verify the OpenAI sign-in.")
 	}
 	model, err := prepareChatSignInModel(attempt.ctx, desktop.provider, credentials, desktop.model)
 	if err != nil {
-		return false
+		return chatDesktopProviderFailure(err, "The Desktop Helper could not select a model for this ChatGPT account.")
 	}
 	_, err = desktop.controller.CompleteOperatorChatLink(attempt.ctx, api.OperatorChatLinkComplete{
 		Code: attempt.code, Model: model.Slug, Credentials: credentials,
 	})
 	// A failed response may follow a successful durable delivery. An ambiguous
 	// transfer cannot revoke credentials the Controller may already own.
-	return err == nil
+	if err != nil {
+		var problem *errs.Error
+		if errors.As(err, &problem) {
+			return fmt.Sprintf("The Controller did not confirm that it saved the connection (%s).", problem.ToProblem().Code)
+		}
+		return "The Controller did not confirm that it saved the connection."
+	}
+	return ""
+}
+
+func chatDesktopProviderFailure(err error, fallback string) string {
+	var problem *errs.Error
+	if !errors.As(err, &problem) {
+		return fallback
+	}
+	switch detail := problem.ToProblem().Detail; detail {
+	case "ChatGPT plan usage was not granted", "OpenAI denied access to ChatGPT plan usage",
+		"OpenAI rejected the registered ChatGPT client", "Could not connect to OpenAI",
+		"OpenAI usage or request limit was reached", "OpenAI is temporarily unavailable":
+		return fallback + " " + detail + "."
+	default:
+		return fallback
+	}
 }
 
 func (desktop *chatDesktop) result(w http.ResponseWriter, request *http.Request) {
 	cookie, err := request.Cookie(chatDesktopCookie)
 	desktop.mu.Lock()
 	attempt := desktop.current
-	var pending, success bool
+	var pending bool
+	var failure string
 	valid := err == nil && attempt != nil && attempt.resultID != "" &&
 		subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(attempt.resultID)) == 1
 	if valid {
-		pending, success = !attempt.done, attempt.success
+		pending, failure = !attempt.done, attempt.failure
 	}
 	desktop.mu.Unlock()
 	switch {
@@ -353,10 +379,10 @@ func (desktop *chatDesktop) result(w http.ResponseWriter, request *http.Request)
 	case pending:
 		w.Header().Set("Refresh", "1")
 		desktop.page(w, http.StatusOK, "Connecting ChatGPT", "Keep this tab open while Groundplane finishes the connection.")
-	case success:
+	case failure == "":
 		desktop.page(w, http.StatusOK, "ChatGPT connected", "Return to Groundplane to use this connection in AI Chat.")
 	default:
-		desktop.page(w, http.StatusOK, "The connection could not be confirmed", "Check your connections in Groundplane before trying again.")
+		desktop.page(w, http.StatusOK, "The connection could not be confirmed", failure+" Check Model connections in Groundplane before trying again.")
 	}
 }
 
