@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"log/slog"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -516,9 +517,12 @@ func (current *session) append(event api.OperatorChatEvent) {
 }
 
 func contextPath(page string) string {
-	path, _, _ := strings.Cut(page, "?")
-	path, _, _ = strings.Cut(path, "#")
-	if len(path) > 512 || !(strings.HasPrefix(path, "/t/") || strings.HasPrefix(path, "/platform/")) ||
+	if len(page) > 512 {
+		return ""
+	}
+	page, _, _ = strings.Cut(page, "#")
+	path, query, _ := strings.Cut(page, "?")
+	if !(strings.HasPrefix(path, "/t/") || strings.HasPrefix(path, "/platform/")) ||
 		strings.Contains(path, "//") {
 		return ""
 	}
@@ -528,5 +532,23 @@ func contextPath(page string) string {
 			return ""
 		}
 	}
-	return path
+	if strings.HasPrefix(path, "/platform/agents/") {
+		// Agent identity comes from the current host grant, rather than a URI.
+		path = "/platform/agents"
+	}
+	values, err := url.ParseQuery(query)
+	if err != nil {
+		return path
+	}
+	selected := url.Values{}
+	if service := values["service"]; len(service) == 1 && ids.Validate(ids.KindService, service[0]) == nil {
+		selected.Set("service", service[0])
+	}
+	if task := values["task"]; len(task) == 1 && ids.Validate(ids.KindTask, task[0]) == nil {
+		selected.Set("task", task[0])
+	}
+	if len(selected) == 0 {
+		return path
+	}
+	return path + "?" + selected.Encode()
 }
