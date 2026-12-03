@@ -11,6 +11,15 @@
 !component-sdk/**
 !console/
 !console/*.go
+!docs/
+!docs/operatorchat_reference.go
+!docs/mvp.md
+!docs/api-cli.md
+!docs/blueprint.md
+!docs/deployment.md
+!docs/console-ux.md
+!docs/features/
+!docs/features/*.md
 !internal/
 !internal/**
 !pkg/
