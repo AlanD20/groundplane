@@ -39,7 +39,6 @@ Tenant grants are set at invitation and apply to every chat for that operator.
 Platform-wide actions require global resource access. Host permissions are
 separate.
 
-Open **AI Chat**, enter the one-time invitation, and enroll a passkey.
 Add `--agent-host HOST_ID` for one or more enrolled Agent hosts or
 `--all-hosts` for the Controller and currently enrolled Agent hosts.
 Use `--agent-host controller` for the local Agent on the Controller host
@@ -47,6 +46,12 @@ after it enrolls.
 Add `--allow-write` if that operator may approve changes. Revoke a
 credential and any active access with
 `sudo groundplane operator-chat revoke-operator OPERATOR_ID`.
+
+Open **AI Chat** and choose **Use an invitation**. Set an 8–12 digit PIN for
+this browser, or enroll a passkey. On later visits, enter the PIN to unlock
+the enrolled browser. Its enrollment lasts up to 90 days. If you clear site
+data, forget your PIN, or switch browsers, ask an administrator for a new
+invitation. An administrator can revoke the old operator access.
 
 ## Connect a model
 

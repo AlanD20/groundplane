@@ -232,8 +232,12 @@ func operatorChatHTTPS(request *http.Request) bool {
 }
 
 func operatorChatCookieCredential(header string) string {
+	return operatorChatNamedCookie(header, operatorChatCookie)
+}
+
+func operatorChatNamedCookie(header, name string) string {
 	request := http.Request{Header: http.Header{"Cookie": []string{header}}}
-	cookie, err := request.Cookie(operatorChatCookie)
+	cookie, err := request.Cookie(name)
 	if err != nil {
 		return ""
 	}

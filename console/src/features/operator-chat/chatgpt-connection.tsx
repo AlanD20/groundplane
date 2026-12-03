@@ -1,36 +1,82 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CopyButton } from "@/components/common/copy-button";
 import { Button } from "@/components/ui/button";
 import { formatTimestamp } from "@/lib/format-timestamp";
 import { newULID } from "@/lib/utils";
-import { startChatGPTHandoff, type ChatGPTHandoff } from "./api";
+import {
+  startChatGPTHandoff,
+  type ChatConnection,
+  type ChatGPTHandoff,
+} from "./api";
+
+type Handoff =
+  | { kind: "pending"; offer: ChatGPTHandoff }
+  | { kind: "expired"; connectionId: string }
+  | { kind: "linked"; connectionId: string; label: string };
 
 export function ChatGPTConnection({
+  connections,
   refresh,
   disabled,
 }: {
+  connections: ChatConnection[];
   refresh: () => void;
   disabled: boolean;
 }) {
-  const [handoff, setHandoff] = useState<ChatGPTHandoff>();
+  const [handoff, setHandoff] = useState<Handoff>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const latestRefresh = useRef(refresh);
+  latestRefresh.current = refresh;
+  const checking = handoff?.kind === "pending" || handoff?.kind === "expired";
 
   useEffect(() => {
-    if (!handoff) return;
+    if (handoff?.kind !== "pending") return;
     const timer = setTimeout(
-      () => {
-        setHandoff(undefined);
-        setError(
-          "The one-time code expired. Start sign-in again if you still need to connect.",
-        );
-      },
-      Math.max(0, Date.parse(handoff.expires_at) - Date.now()),
+      () =>
+        setHandoff((current) =>
+          current === handoff
+            ? { kind: "expired", connectionId: handoff.offer.connection_id }
+            : current,
+        ),
+      Math.max(0, Date.parse(handoff.offer.expires_at) - Date.now()),
     );
     return () => clearTimeout(timer);
   }, [handoff]);
 
+  useEffect(() => {
+    if (!handoff) return;
+    const connectionId =
+      handoff.kind === "pending"
+        ? handoff.offer.connection_id
+        : handoff.connectionId;
+    const linked = connections.find(({ id }) => id === connectionId);
+    if (handoff.kind === "linked") {
+      if (!linked) setHandoff(undefined);
+    } else if (linked) {
+      setHandoff({ kind: "linked", connectionId, label: linked.label });
+    }
+  }, [handoff, connections]);
+
+  useEffect(() => {
+    if (!checking) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function checkOnReturn() {
+      if (document.visibilityState !== "visible") return;
+      clearTimeout(timer);
+      timer = setTimeout(() => latestRefresh.current(), 100);
+    }
+    window.addEventListener("focus", checkOnReturn);
+    document.addEventListener("visibilitychange", checkOnReturn);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", checkOnReturn);
+      document.removeEventListener("visibilitychange", checkOnReturn);
+    };
+  }, [checking]);
+
   async function begin() {
+    if (pending) return;
     setPending(true);
     setError("");
     try {
@@ -45,10 +91,14 @@ export function ChatGPTConnection({
           "The Controller returned an unexpected sign-in address.",
         );
       }
-      if (!offered.code || !Number.isFinite(Date.parse(offered.expires_at))) {
+      if (
+        !offered.code ||
+        !offered.connection_id ||
+        !Number.isFinite(Date.parse(offered.expires_at))
+      ) {
         throw new Error("The Controller returned an invalid sign-in code.");
       }
-      setHandoff(offered);
+      setHandoff({ kind: "pending", offer: offered });
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -71,16 +121,35 @@ export function ChatGPTConnection({
           {error}
         </p>
       )}
-      {handoff && (
+      {handoff?.kind === "linked" && (
+        <p role="status" className="text-sm text-success">
+          {handoff.label} is connected. Choose it under Model connections to
+          start a chat.
+        </p>
+      )}
+      {handoff?.kind === "expired" && (
+        <p role="status" className="text-xs text-muted-foreground">
+          The one-time code expired. Start sign-in again if you still need to
+          connect.
+        </p>
+      )}
+      {handoff?.kind === "pending" && (
         <div className="space-y-2">
           <CopyLine
             label="Run on your computer"
-            value={`groundplane --host ${handoff.origin} operator-chat connect-chatgpt`}
+            value={`groundplane --host ${handoff.offer.origin} operator-chat connect-chatgpt`}
           />
-          <CopyLine label="Enter at the CLI prompt" value={handoff.code} />
+          <CopyLine
+            label="Enter at the CLI prompt"
+            value={handoff.offer.code}
+          />
           <p className="text-xs text-muted-foreground">
             One-time code expires{" "}
-            {formatTimestamp(handoff.expires_at, "at the displayed deadline")}.
+            {formatTimestamp(
+              handoff.offer.expires_at,
+              "at the displayed deadline",
+            )}
+            .
           </p>
         </div>
       )}
@@ -93,7 +162,7 @@ export function ChatGPTConnection({
         >
           {pending
             ? "Creating code…"
-            : handoff
+            : handoff?.kind === "pending"
               ? "Get another code"
               : "Start ChatGPT sign-in"}
         </Button>

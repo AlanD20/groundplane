@@ -64,7 +64,9 @@ func (links *SubscriptionLinks) Start(ctx context.Context, credential string) (a
 	digest := sha256.Sum256([]byte(code))
 	expires := now.Add(transferLifetime)
 	links.transfers[digest] = subscriptionTransfer{owner: actor.OperatorID, credential: credential, expires: expires}
-	return api.OperatorChatLinkStart{Origin: links.origin, Code: code, ExpiresAt: expires}, nil
+	return api.OperatorChatLinkStart{
+		Origin: links.origin, Code: code, ExpiresAt: expires, ConnectionID: connectionID(actor.OperatorID, code),
+	}, nil
 }
 
 func (links *SubscriptionLinks) Complete(

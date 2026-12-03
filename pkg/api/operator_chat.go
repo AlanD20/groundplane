@@ -66,6 +66,15 @@ type OperatorChatInvitation struct {
 	Invitation string `json:"invitation" minLength:"32" maxLength:"128" format:"password" writeOnly:"true"`
 }
 
+type OperatorChatPIN struct {
+	PIN string `json:"pin" minLength:"8" maxLength:"12" pattern:"^[0-9]{8,12}$" format:"password" writeOnly:"true"`
+}
+
+type OperatorChatPINEnrollment struct {
+	OperatorChatInvitation
+	OperatorChatPIN
+}
+
 type OperatorChatCeremony struct {
 	ID        string    `json:"id"`
 	Options   string    `json:"options" description:"JSON-encoded public key options"`
@@ -83,9 +92,10 @@ type OperatorChatCLISession struct {
 }
 
 type OperatorChatLinkStart struct {
-	Origin    string    `json:"origin"`
-	Code      string    `json:"code"`
-	ExpiresAt time.Time `json:"expires_at"`
+	ConnectionID string    `json:"connection_id"`
+	Origin       string    `json:"origin"`
+	Code         string    `json:"code"`
+	ExpiresAt    time.Time `json:"expires_at"`
 }
 
 type OperatorChatLinkComplete struct {

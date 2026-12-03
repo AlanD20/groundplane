@@ -76,6 +76,7 @@ type Service struct {
 	hosts   HostInventory
 	origin  string
 	passkey *webauthn.WebAuthn
+	pinWork chan struct{}
 	now     func() time.Time
 
 	mu       sync.Mutex
@@ -97,6 +98,7 @@ type operator struct {
 	Hosts          []hostBinding        `json:"hosts,omitempty"`
 	TenantIDs      []string             `json:"tenant_ids"`
 	Credential     *webauthn.Credential `json:"credential,omitempty"`
+	PIN            *pinCredential       `json:"pin,omitempty"`
 	Revoked        bool                 `json:"revoked,omitempty"`
 }
 
@@ -131,7 +133,8 @@ func New(rawOrigin string, store Store, hosts HostInventory) (*Service, error) {
 	}
 	return &Service{
 		store: store, hosts: hosts, origin: origin, passkey: passkey, now: time.Now,
-		enroll: make(map[string]ceremonyRecord), logins: make(map[string]ceremonyRecord),
+		pinWork: make(chan struct{}, maxPINComputes),
+		enroll:  make(map[string]ceremonyRecord), logins: make(map[string]ceremonyRecord),
 		sessions: make(map[[sha256.Size]byte]sessionRecord),
 	}, nil
 }

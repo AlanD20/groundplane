@@ -13,7 +13,7 @@ func newOperatorChatCmd(deps Dependencies) *cobra.Command {
 	var input operatorchatadmin.InviteRequest
 	var grantResources bool
 	invite := &cobra.Command{
-		Use: "invite <operator-name>", Short: "Issue a single-use passkey invitation on the Controller",
+		Use: "invite <operator-name>", Short: "Issue a single-use AI Chat invitation on the Controller",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !grantResources {

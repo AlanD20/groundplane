@@ -46,7 +46,7 @@ func (service *Service) newSession(id string) Session {
 	return session
 }
 
-// IssueCLISession grants short-lived CLI access while the passkey session
+// IssueCLISession grants short-lived CLI access while the browser session
 // remains active. A CLI token cannot mint a fresh CLI token.
 func (service *Service) IssueCLISession(ctx context.Context, parentCredential string) (Session, error) {
 	authority, err := service.Authorize(ctx, parentCredential)
@@ -110,7 +110,7 @@ func (service *Service) Authorize(ctx context.Context, credential string) (opera
 	if err != nil {
 		return operatorchat.Authority{}, err
 	}
-	if revision == 0 || !user.active(session.OperatorID) {
+	if revision == 0 || !user.active(session.OperatorID, service.now()) {
 		_ = service.RevokeSession(ctx, credential)
 		return operatorchat.Authority{}, authenticationRequired()
 	}
@@ -201,6 +201,9 @@ func (service *Service) RevokeOperator(ctx context.Context, operatorID string) e
 		}
 		changes := make(map[string][]byte)
 		if operatorRevision != 0 && !user.Revoked {
+			if user.PIN != nil {
+				changes[pinBrowserScope+user.PIN.BrowserHash] = nil
+			}
 			user = operator{ID: user.ID, Revoked: true}
 			changes[key], err = encodeRecord(user)
 			if err != nil {

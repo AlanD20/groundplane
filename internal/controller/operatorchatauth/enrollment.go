@@ -27,7 +27,7 @@ type ceremonyRecord struct {
 	Passkey    webauthn.SessionData
 }
 
-func invitationKey(secret string) string {
+func opaqueTokenHash(secret string) string {
 	fingerprint := sha256.Sum256([]byte(secret))
 	return hex.EncodeToString(fingerprint[:])
 }
@@ -49,7 +49,7 @@ func (service *Service) IssueInvite(ctx context.Context, label string, grant Gra
 		return Invite{}, err
 	}
 	invite := Invite{Secret: opaqueToken(), OperatorID: opaqueToken(), ExpiresAt: service.now().Add(inviteLifetime)}
-	key := invitationKey(invite.Secret)
+	key := opaqueTokenHash(invite.Secret)
 	for range maxCASAttempts {
 		records, revision, err := readRecord[map[string]invitationRecord](ctx, service.store, invitesKey)
 		if err != nil {
@@ -101,7 +101,7 @@ func (service *Service) BeginRegistration(ctx context.Context, invitation string
 	if !validToken(invitation) {
 		return Ceremony{}, invalidInvitation()
 	}
-	key := invitationKey(invitation)
+	key := opaqueTokenHash(invitation)
 	invitations, _, err := readRecord[map[string]invitationRecord](ctx, service.store, invitesKey)
 	if err != nil {
 		return Ceremony{}, err
@@ -277,7 +277,8 @@ func (service *Service) FinishLogin(ctx context.Context, ceremonyID string, requ
 		if err != nil {
 			return Session{}, err
 		}
-		if revision == 0 || !user.active(id) || !service.now().Before(ceremony.ExpiresAt) {
+		now := service.now()
+		if revision == 0 || !user.active(id, now) || user.Credential == nil || !now.Before(ceremony.ExpiresAt) {
 			return Session{}, invalidPasskey()
 		}
 		_, credential, err := service.passkey.ValidatePasskeyLogin(func(_, _ []byte) (webauthn.User, error) {
@@ -308,8 +309,8 @@ func boundedRequest(ctx context.Context, request *http.Request) *http.Request {
 	return limited
 }
 
-func (user operator) active(id string) bool {
-	return user.ID == id && user.AllowResources && user.Credential != nil && !user.Revoked
+func (user operator) active(id string, now time.Time) bool {
+	return user.ID == id && user.AllowResources && !user.Revoked && (user.Credential != nil || user.PIN.active(now))
 }
 
 func minTime(first, second time.Time) time.Time {

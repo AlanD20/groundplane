@@ -33,7 +33,8 @@ not authenticate operators. See [Host terminal](features/platform.md#host-termin
 for session lifetime and cleanup behavior.
 
 The opt-in AI Operator Chat uses a separate authenticated operator session on
-the private HTTPS Console. Provider authentication gives access to model
+the private HTTPS Console. Operators can unlock an enrolled browser with a
+Groundplane PIN or sign in with a passkey. Provider authentication gives access to model
 inference. Groundplane grants access to its resources and Hosts independently.
 Chat starts read-only and uses typed tools for inspections. Every proposed
 mutation or Linux command requires separate operator approval of the exact

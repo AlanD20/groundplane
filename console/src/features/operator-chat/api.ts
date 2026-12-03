@@ -65,7 +65,17 @@ export type ChatGPTHandoff = {
   origin: string;
   code: string;
   expires_at: string;
+  connection_id: string;
 };
+
+export function signInWithPIN(pin: string, invitation?: string) {
+  const action = invitation === undefined ? "login" : "register";
+  return controllerRequest<undefined>(`${root}/auth/pin/${action}`, 204, {
+    method: "POST",
+    body: invitation === undefined ? { pin } : { invitation, pin },
+    consoleOrigin: window.location.origin,
+  });
+}
 
 export function startPasskey(kind: "register" | "login", invitation?: string) {
   return controllerRequest<PasskeyChallenge>(

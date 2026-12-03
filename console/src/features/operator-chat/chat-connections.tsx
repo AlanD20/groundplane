@@ -36,7 +36,10 @@ export function ChatConnections({
   const busy = Boolean(chat.operation);
   useEffect(() => {
     if (!cliSession) return;
-    const expiresIn = Math.max(0, Date.parse(cliSession.expires_at) - Date.now());
+    const expiresIn = Math.max(
+      0,
+      Date.parse(cliSession.expires_at) - Date.now(),
+    );
     const expiry = setTimeout(() => setCLISession(undefined), expiresIn);
     return () => clearTimeout(expiry);
   }, [cliSession]);
@@ -128,7 +131,15 @@ export function ChatConnections({
         />
       </div>
       {provider === "chatgpt" ? (
-        <ChatGPTConnection disabled={busy} refresh={chat.refreshConnections} />
+        <ChatGPTConnection
+          connections={
+            chat.capability?.connections?.filter(
+              ({ provider }) => provider === "chatgpt",
+            ) ?? []
+          }
+          disabled={busy}
+          refresh={chat.refreshConnections}
+        />
       ) : (
         <form
           className="grid gap-2"

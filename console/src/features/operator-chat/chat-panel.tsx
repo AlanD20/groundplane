@@ -56,6 +56,7 @@ export function ChatPanel({
   const pointer = useRef<{ x: number; width: number } | null>(null);
   const panel = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const providerButton = useRef<HTMLButtonElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const access = chat.session ?? initialAccess;
   const selected = chat.capability?.connections?.find(
@@ -74,12 +75,12 @@ export function ChatPanel({
   );
 
   useEffect(() => {
-    if (open)
-      (composer.current && !composer.current.disabled
-        ? composer.current
-        : closeButton.current
-      )?.focus();
-  }, [open, chat.session?.id]);
+    if (!open) return;
+    if (composer.current && !composer.current.disabled)
+      composer.current.focus();
+    else if (!panel.current?.contains(document.activeElement))
+      (providerButton.current ?? closeButton.current)?.focus();
+  }, [open, authenticated, chat.session?.id]);
 
   function persistWidth(value: number) {
     try {
@@ -171,6 +172,7 @@ export function ChatPanel({
           <h2 className="min-w-0 flex-1 text-sm font-semibold">AI Chat</h2>
           {authenticated && (
             <Button
+              ref={providerButton}
               type="button"
               size="sm"
               variant="outline"
