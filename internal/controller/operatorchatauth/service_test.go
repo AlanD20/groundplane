@@ -13,6 +13,26 @@ import (
 
 const testOrigin = "https://console.example.com"
 
+func TestAIChatAcceptsIPOriginsWithinControllerTrustBoundary(t *testing.T) {
+	for input, expected := range map[string]string{
+		"https://127.0.0.1:55443/": "https://127.0.0.1:55443",
+		"https://172.30.246.2:443": "https://172.30.246.2",
+		"https://100.70.0.1:8443":  "https://100.70.0.1:8443",
+		"https://Console.Internal": "https://console.internal",
+	} {
+		if origin, err := canonicalHTTPSOrigin(input); err != nil || origin != expected {
+			t.Errorf("configured Console address %q resolved to %q, want %q (%v)", input, origin, expected, err)
+		}
+	}
+	for _, input := range []string{
+		"http://127.0.0.1:55443", "https://0.0.0.0", "https://8.8.8.8", "https://[::1]",
+	} {
+		if _, err := canonicalHTTPSOrigin(input); err == nil {
+			t.Errorf("accepted unsupported Console address %q", input)
+		}
+	}
+}
+
 type memoryItem struct {
 	raw      []byte
 	revision int64

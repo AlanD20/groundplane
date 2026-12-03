@@ -8,13 +8,14 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"net"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/AlanD20/groundplane/internal/common/controllerendpoint"
 	"github.com/AlanD20/groundplane/internal/controller/operatorchat"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -70,24 +71,18 @@ func New(rawOrigin string, store Store, hosts HostInventory) (*Service, error) {
 
 func canonicalHTTPSOrigin(raw string) (origin string, err error) {
 	parsed, err := url.Parse(raw)
-	if err != nil || parsed.Scheme != "https" || parsed.User != nil || parsed.Host == "" ||
+	if err != nil || parsed.Scheme != "https" || parsed.User != nil || parsed.Host == "" || strings.HasPrefix(parsed.Host, "[") ||
 		parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || strings.Contains(raw, "#") ||
 		parsed.RawPath != "" || (parsed.Path != "" && parsed.Path != "/") {
 		return "", invalidOrigin()
 	}
 	hostname := strings.ToLower(parsed.Hostname())
-	if hostname == "" || len(hostname) > 253 || net.ParseIP(hostname) != nil {
+	if address, err := netip.ParseAddr(hostname); err == nil {
+		if !address.Is4() || !(address.IsPrivate() || address.IsLoopback() || controllerendpoint.IsTailnet(address)) {
+			return "", invalidOrigin()
+		}
+	} else if !validOriginHostname(hostname) {
 		return "", invalidOrigin()
-	}
-	for _, label := range strings.Split(hostname, ".") {
-		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
-			return "", invalidOrigin()
-		}
-	}
-	for _, character := range hostname {
-		if !(character >= 'a' && character <= 'z' || character >= '0' && character <= '9' || character == '.' || character == '-') {
-			return "", invalidOrigin()
-		}
 	}
 	origin = "https://" + hostname
 	if port := parsed.Port(); port != "" {
@@ -102,10 +97,27 @@ func canonicalHTTPSOrigin(raw string) (origin string, err error) {
 	return origin, nil
 }
 
+func validOriginHostname(hostname string) bool {
+	if hostname == "" || len(hostname) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(hostname, ".") {
+		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+	}
+	for _, character := range hostname {
+		if !(character >= 'a' && character <= 'z' || character >= '0' && character <= '9' || character == '.' || character == '-') {
+			return false
+		}
+	}
+	return true
+}
+
 func invalidOrigin() error {
 	return errs.New(
 		errs.KindValidationFailed,
-		"AI Chat requires a configured private HTTPS Console origin with a DNS hostname",
+		"AI Chat requires a private HTTPS Console origin with a hostname or a supported private IPv4 address",
 	)
 }
 

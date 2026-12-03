@@ -8,15 +8,17 @@ gives a model a Controller, Runner, or Host credential.
 ## Enable private access
 
 Configure the private HTTPS Console origin in the Controller's local
-configuration. Use the same HTTPS hostname that the operator opens in the
-browser. Keep the existing Console listener on a private interface and
-terminate TLS through the installed private access path. A reverse proxy must
-connect to the Controller over loopback, preserve the public-facing Host
-header, and replace `X-Forwarded-Proto` with `https` for TLS requests.
+configuration. Use the exact HTTPS address the operator opens in the browser.
+You can use a private hostname, a private LAN or Tailscale IPv4 address, or
+loopback. For an IP address, use a certificate trusted by the browser with that
+address in its IP subject alternative names. Terminate TLS on the private
+access path. A reverse proxy must connect to the Controller over loopback,
+preserve the browser's Host header, and set `X-Forwarded-Proto` to `https`
+for TLS requests.
 
 ```yaml
 operator_chat:
-  origin: "https://gp.example.internal"
+  origin: "https://192.168.1.20:8443"
 ```
 
 After the Controller loads the configuration, open **AI Chat**. Access is
@@ -35,7 +37,7 @@ Desktop Helper once on the computer running your browser. Use the same
 private HTTPS Console address you open in that browser.
 
 ```sh
-groundplane --host https://gp.example.internal operator-chat desktop
+groundplane --host https://192.168.1.20:8443 operator-chat desktop
 ```
 
 With the helper running, choose **Continue with ChatGPT** and authorize
