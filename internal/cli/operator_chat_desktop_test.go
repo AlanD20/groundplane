@@ -178,7 +178,8 @@ func TestChatDesktopReportsControllerFailureWithoutReflectingTransfer(t *testing
 	request.AddCookie(returned.Result().Cookies()[0])
 	result := serveDesktopRequest(desktop, request)
 	body := result.Body.String()
-	if result.Code != http.StatusOK || !strings.Contains(body, "Controller did not confirm that it saved the connection") ||
+	if result.Code != http.StatusOK ||
+		!strings.Contains(body, "Controller did not confirm that it saved the connection") ||
 		strings.Contains(body, "private transfer failure") ||
 		strings.Contains(body, fixture.transfer.Credentials.AccessToken) {
 		t.Fatal("the failure page did not identify the failed stage safely")
