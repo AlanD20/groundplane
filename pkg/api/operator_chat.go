@@ -98,6 +98,10 @@ type OperatorChatLinkStart struct {
 	ExpiresAt    time.Time `json:"expires_at"`
 }
 
+type OperatorChatLinkCheck struct {
+	Code string `json:"code" pattern:"^[A-Za-z0-9_-]{43}$" writeOnly:"true"`
+}
+
 type OperatorChatLinkComplete struct {
 	Code        string                       `json:"code" minLength:"43" maxLength:"43" writeOnly:"true"`
 	Model       string                       `json:"model" minLength:"1" maxLength:"100"`

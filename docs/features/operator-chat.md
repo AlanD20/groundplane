@@ -47,8 +47,9 @@ Add `--allow-write` if that operator may approve changes. Revoke a
 credential and any active access with
 `sudo groundplane operator-chat revoke-operator OPERATOR_ID`.
 
-Open **AI Chat** and choose **Use an invitation**. Set an 8–12 digit PIN for
-this browser, or enroll a passkey. On later visits, enter the PIN to unlock
+Open the one-time setup link to go straight to PIN enrollment. You can also
+open **AI Chat** and choose **Use an invitation** to enter a code. Set an
+8–12 digit PIN for this browser, or enroll a passkey. On later visits, enter the PIN to unlock
 the enrolled browser. Its enrollment lasts up to 90 days. If you clear site
 data, forget your PIN, or switch browsers, ask an administrator for a new
 invitation. An administrator can revoke the old operator access.
@@ -56,12 +57,22 @@ invitation. An administrator can revoke the old operator access.
 ## Connect a model
 
 In **Model connections**, choose an OpenAI or Anthropic API key, or
-**Sign in with ChatGPT** for eligible plan usage. For ChatGPT, copy the
-private HTTPS command and use the one-time handoff code when prompted.
-Complete OpenAI's authorization in the browser on the same computer that
-runs the CLI. The Controller stores the resulting connection encrypted.
-Its use of model APIs depends on the selected account's eligibility and
-provider limits.
+**Continue with ChatGPT** for eligible plan usage. Set up the Groundplane
+Desktop Helper once on the computer running your browser. Use the same
+private HTTPS Console address you open in that browser.
+
+```sh
+groundplane --host https://gp.example.internal operator-chat desktop
+```
+
+With the helper running, choose **Continue with ChatGPT** and authorize
+access in the OpenAI tab. Return to the Console and select the connected
+account. The helper accepts requests on `127.0.0.1:14557` and checks each
+handoff against the configured Controller. The Controller stores the model
+connection encrypted. Usage depends on account eligibility and limits.
+
+If the helper is unavailable, choose **Use CLI instead** to complete the
+same sign-in with a one-time handoff code.
 
 ## Work in a chat
 

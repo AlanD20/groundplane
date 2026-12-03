@@ -32,6 +32,11 @@ func (c *Client) CompleteOperatorChatLink(
 	return result, err
 }
 
+func (c *Client) CheckOperatorChatLink(ctx context.Context, code string) error {
+	return c.chatJSON(ctx, "", http.MethodPost, operatorChatBase+"/connections/chatgpt/check",
+		api.OperatorChatLinkCheck{Code: code}, http.StatusNoContent, nil)
+}
+
 func (c *Client) chatJSON(
 	ctx context.Context, credential, method, path string, input any, expected int, output any,
 ) error {

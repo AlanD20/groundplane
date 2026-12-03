@@ -10,7 +10,12 @@ import {
 } from "./api";
 
 type Handoff =
-  | { kind: "pending"; offer: ChatGPTHandoff }
+  | {
+      kind: "pending";
+      connectionId: string;
+      expiresAt: string;
+      cli?: ChatGPTHandoff;
+    }
   | { kind: "expired"; connectionId: string }
   | { kind: "linked"; connectionId: string; label: string };
 
@@ -26,9 +31,18 @@ export function ChatGPTConnection({
   const [handoff, setHandoff] = useState<Handoff>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const popup = useRef<Window | null>(null);
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
   const checking = handoff?.kind === "pending" || handoff?.kind === "expired";
+
+  useEffect(
+    () => () => {
+      popup.current?.close();
+      popup.current = null;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (handoff?.kind !== "pending") return;
@@ -36,20 +50,17 @@ export function ChatGPTConnection({
       () =>
         setHandoff((current) =>
           current === handoff
-            ? { kind: "expired", connectionId: handoff.offer.connection_id }
+            ? { kind: "expired", connectionId: handoff.connectionId }
             : current,
         ),
-      Math.max(0, Date.parse(handoff.offer.expires_at) - Date.now()),
+      Math.max(0, Date.parse(handoff.expiresAt) - Date.now()),
     );
     return () => clearTimeout(timer);
   }, [handoff]);
 
   useEffect(() => {
     if (!handoff) return;
-    const connectionId =
-      handoff.kind === "pending"
-        ? handoff.offer.connection_id
-        : handoff.connectionId;
+    const { connectionId } = handoff;
     const linked = connections.find(({ id }) => id === connectionId);
     if (handoff.kind === "linked") {
       if (!linked) setHandoff(undefined);
@@ -75,8 +86,20 @@ export function ChatGPTConnection({
     };
   }, [checking]);
 
-  async function begin() {
-    if (pending) return;
+  async function begin(method: "desktop" | "cli") {
+    if (pending || disabled) return;
+    const tab =
+      method === "desktop" ? window.open("about:blank", "_blank") : null;
+    if (method === "desktop" && !tab) {
+      setError(
+        "The browser blocked the new tab. Allow pop-ups for this Console and try again, or use the CLI.",
+      );
+      return;
+    }
+    if (tab) {
+      tab.opener = null;
+      popup.current = tab;
+    }
     setPending(true);
     setError("");
     try {
@@ -91,15 +114,31 @@ export function ChatGPTConnection({
           "The Controller returned an unexpected sign-in address.",
         );
       }
+      const expiry = Date.parse(offered.expires_at);
       if (
-        !offered.code ||
+        typeof offered.code !== "string" ||
+        !/^[A-Za-z0-9_-]{43}$/.test(offered.code) ||
         !offered.connection_id ||
-        !Number.isFinite(Date.parse(offered.expires_at))
+        !Number.isFinite(expiry) ||
+        expiry <= Date.now()
       ) {
         throw new Error("The Controller returned an invalid sign-in code.");
       }
-      setHandoff({ kind: "pending", offer: offered });
+      if (tab) {
+        if (tab.closed)
+          throw new Error("The sign-in tab was closed. Try again to continue.");
+        tab.location.replace(`http://127.0.0.1:14557/connect#${offered.code}`);
+        popup.current = null;
+      }
+      setHandoff({
+        kind: "pending",
+        connectionId: offered.connection_id,
+        expiresAt: offered.expires_at,
+        cli: method === "cli" ? offered : undefined,
+      });
     } catch (cause) {
+      tab?.close();
+      popup.current = null;
       setError(
         cause instanceof Error
           ? cause.message
@@ -113,8 +152,7 @@ export function ChatGPTConnection({
   return (
     <div className="space-y-2">
       <p className="text-sm text-muted-foreground">
-        Link an eligible ChatGPT account using the Groundplane CLI on your
-        computer.
+        Sign in on your computer to link an eligible ChatGPT account.
       </p>
       {error && (
         <p role="alert" className="text-xs text-destructive">
@@ -133,23 +171,21 @@ export function ChatGPTConnection({
           connect.
         </p>
       )}
-      {handoff?.kind === "pending" && (
+      {handoff?.kind === "pending" && !handoff.cli && (
+        <p role="status" className="text-xs text-muted-foreground">
+          Finish sign-in in the new tab, then return here.
+        </p>
+      )}
+      {handoff?.kind === "pending" && handoff.cli && (
         <div className="space-y-2">
           <CopyLine
             label="Run on your computer"
-            value={`groundplane --host ${handoff.offer.origin} operator-chat connect-chatgpt`}
+            value={`groundplane --host '${handoff.cli.origin}' operator-chat connect-chatgpt`}
           />
-          <CopyLine
-            label="Enter at the CLI prompt"
-            value={handoff.offer.code}
-          />
+          <CopyLine label="Enter at the CLI prompt" value={handoff.cli.code} />
           <p className="text-xs text-muted-foreground">
             One-time code expires{" "}
-            {formatTimestamp(
-              handoff.offer.expires_at,
-              "at the displayed deadline",
-            )}
-            .
+            {formatTimestamp(handoff.expiresAt, "at the displayed deadline")}.
           </p>
         </div>
       )}
@@ -158,18 +194,38 @@ export function ChatGPTConnection({
           type="button"
           size="sm"
           disabled={disabled || pending}
-          onClick={() => void begin()}
+          onClick={() => void begin("desktop")}
         >
-          {pending
-            ? "Creating code…"
-            : handoff?.kind === "pending"
-              ? "Get another code"
-              : "Start ChatGPT sign-in"}
+          {pending ? "Starting sign-in…" : "Continue with ChatGPT"}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={disabled || pending}
+          onClick={() => void begin("cli")}
+        >
+          Use CLI instead
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={refresh}>
           Check connections
         </Button>
       </div>
+      <details className="rounded-md border border-border p-2 text-xs">
+        <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
+          Set up the Desktop Helper
+        </summary>
+        <div className="mt-2 space-y-2">
+          <p className="text-muted-foreground">
+            If the new tab cannot reach the helper, run this once on your
+            computer. Keep it running while you try again.
+          </p>
+          <CopyLine
+            label="Start the Desktop Helper"
+            value={`groundplane --host '${window.location.origin}' operator-chat desktop`}
+          />
+        </div>
+      </details>
     </div>
   );
 }

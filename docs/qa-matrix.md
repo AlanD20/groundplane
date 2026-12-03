@@ -1434,3 +1434,4 @@ automation is a visible gap, not permission to create another harness or skip QA
 | CHAT-01 | Read-only sessions reject model-requested writes. Write access creates an exact proposal, and a retried approval executes at most once. |
 | CHAT-02 | Narrowing access during a tool call cancels its result and removes revoked Host context from subsequent provider requests. |
 | CHAT-03 | An operator can enroll with an invitation and a PIN and unlock the same browser after signing out. A different browser, reused invitation, and expired or revoked enrollment cannot sign in. Failed PIN guesses are throttled across a Controller restart. |
+| CHAT-04 | With a workstation helper running, Continue with ChatGPT opens OpenAI after a valid Controller handoff. A forged, expired, replaced, or signed-out handoff cannot open authorization. OAuth denial leaves the connection list intact. Successful consent returns to the Console with the exact connected account. |

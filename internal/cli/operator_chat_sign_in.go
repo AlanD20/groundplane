@@ -36,6 +36,9 @@ func newOperatorChatConnectCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := client.CheckOperatorChatLink(cmd.Context(), code); err != nil {
+				return err
+			}
 			oauth := operatorchatlink.NewClient(nil)
 			credentials, err := signInChatGPT(cmd.Context(), cmd.ErrOrStderr(), oauth)
 			if err != nil {

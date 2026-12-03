@@ -5999,6 +5999,15 @@ type OperatorChatInvitation struct {
 	Invitation *string `json:"invitation,omitempty"`
 }
 
+// OperatorChatLinkCheck defines model for OperatorChatLinkCheck.
+type OperatorChatLinkCheck struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/OperatorChatLinkCheck.json
+	Schema *string `json:"$schema,omitempty"`
+	Code   *string `json:"code,omitempty"`
+}
+
 // OperatorChatLinkComplete defines model for OperatorChatLinkComplete.
 type OperatorChatLinkComplete struct {
 	// Schema A URL to the JSON Schema for this object.
@@ -9998,6 +10007,9 @@ type OperatorChatAuthRegisterStartJSONRequestBody = OperatorChatInvitation
 // OperatorChatConnectionsCreateJSONRequestBody defines body for OperatorChatConnectionsCreate for application/json ContentType.
 type OperatorChatConnectionsCreateJSONRequestBody = OperatorChatCreateConnection
 
+// OperatorChatChatgptCheckJSONRequestBody defines body for OperatorChatChatgptCheck for application/json ContentType.
+type OperatorChatChatgptCheckJSONRequestBody = OperatorChatLinkCheck
+
 // OperatorChatChatgptCompleteJSONRequestBody defines body for OperatorChatChatgptComplete for application/json ContentType.
 type OperatorChatChatgptCompleteJSONRequestBody = OperatorChatLinkComplete
 
@@ -12751,14 +12763,28 @@ type ClientInterface interface {
 	// Corresponds with POST /operator-chat/connections (the `OperatorChatConnectionsCreate` operationId).
 	OperatorChatConnectionsCreate(ctx context.Context, params *OperatorChatConnectionsCreateParams, body OperatorChatConnectionsCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// OperatorChatChatgptCompleteWithBody Complete a ChatGPT connection handoff from the local CLI
+	// OperatorChatChatgptCheckWithBody Verify a ChatGPT handoff before opening the provider
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /operator-chat/connections/chatgpt/check (the `OperatorChatChatgptCheck` operationId).
+	OperatorChatChatgptCheckWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatChatgptCheck Verify a ChatGPT handoff before opening the provider
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /operator-chat/connections/chatgpt/check (the `OperatorChatChatgptCheck` operationId).
+	OperatorChatChatgptCheck(ctx context.Context, body OperatorChatChatgptCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OperatorChatChatgptCompleteWithBody Complete a ChatGPT connection handoff from the workstation
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /operator-chat/connections/chatgpt/complete (the `OperatorChatChatgptComplete` operationId).
 	OperatorChatChatgptCompleteWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// OperatorChatChatgptComplete Complete a ChatGPT connection handoff from the local CLI
+	// OperatorChatChatgptComplete Complete a ChatGPT connection handoff from the workstation
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -16971,7 +16997,41 @@ func (c *Client) OperatorChatConnectionsCreate(ctx context.Context, params *Oper
 	return c.Client.Do(req)
 }
 
-// OperatorChatChatgptCompleteWithBody Complete a ChatGPT connection handoff from the local CLI
+// OperatorChatChatgptCheckWithBody Verify a ChatGPT handoff before opening the provider
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /operator-chat/connections/chatgpt/check (the `OperatorChatChatgptCheck` operationId).
+func (c *Client) OperatorChatChatgptCheckWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatChatgptCheckRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatChatgptCheck Verify a ChatGPT handoff before opening the provider
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /operator-chat/connections/chatgpt/check (the `OperatorChatChatgptCheck` operationId).
+func (c *Client) OperatorChatChatgptCheck(ctx context.Context, body OperatorChatChatgptCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatChatgptCheckRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OperatorChatChatgptCompleteWithBody Complete a ChatGPT connection handoff from the workstation
 //
 // Takes any type of body and a specified content type.
 //
@@ -16988,7 +17048,7 @@ func (c *Client) OperatorChatChatgptCompleteWithBody(ctx context.Context, conten
 	return c.Client.Do(req)
 }
 
-// OperatorChatChatgptComplete Complete a ChatGPT connection handoff from the local CLI
+// OperatorChatChatgptComplete Complete a ChatGPT connection handoff from the workstation
 //
 // Takes a body of the `application/json` content type.
 //
@@ -27204,6 +27264,46 @@ func NewOperatorChatConnectionsCreateRequestWithBody(server string, params *Oper
 	return req, nil
 }
 
+// NewOperatorChatChatgptCheckRequest calls the generic OperatorChatChatgptCheck builder with application/json body
+func NewOperatorChatChatgptCheckRequest(server string, body OperatorChatChatgptCheckJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOperatorChatChatgptCheckRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewOperatorChatChatgptCheckRequestWithBody constructs an http.Request for the OperatorChatChatgptCheck method, with any body, and a specified content type
+func NewOperatorChatChatgptCheckRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/operator-chat/connections/chatgpt/check")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewOperatorChatChatgptCompleteRequest calls the generic OperatorChatChatgptComplete builder with application/json body
 func NewOperatorChatChatgptCompleteRequest(server string, body OperatorChatChatgptCompleteJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -36580,14 +36680,28 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /operator-chat/connections (the `OperatorChatConnectionsCreate` operationId).
 	OperatorChatConnectionsCreateWithResponse(ctx context.Context, params *OperatorChatConnectionsCreateParams, body OperatorChatConnectionsCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatConnectionsCreateResponse, error)
 
-	// OperatorChatChatgptCompleteWithBodyWithResponse Complete a ChatGPT connection handoff from the local CLI
+	// OperatorChatChatgptCheckWithBodyWithResponse Verify a ChatGPT handoff before opening the provider
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/connections/chatgpt/check (the `OperatorChatChatgptCheck` operationId).
+	OperatorChatChatgptCheckWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatChatgptCheckResponse, error)
+
+	// OperatorChatChatgptCheckWithResponse Verify a ChatGPT handoff before opening the provider
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /operator-chat/connections/chatgpt/check (the `OperatorChatChatgptCheck` operationId).
+	OperatorChatChatgptCheckWithResponse(ctx context.Context, body OperatorChatChatgptCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatChatgptCheckResponse, error)
+
+	// OperatorChatChatgptCompleteWithBodyWithResponse Complete a ChatGPT connection handoff from the workstation
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /operator-chat/connections/chatgpt/complete (the `OperatorChatChatgptComplete` operationId).
 	OperatorChatChatgptCompleteWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatChatgptCompleteResponse, error)
 
-	// OperatorChatChatgptCompleteWithResponse Complete a ChatGPT connection handoff from the local CLI
+	// OperatorChatChatgptCompleteWithResponse Complete a ChatGPT connection handoff from the workstation
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -44726,6 +44840,82 @@ func (r OperatorChatConnectionsCreateResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r OperatorChatConnectionsCreateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OperatorChatChatgptCheckResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Error
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Error
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OperatorChatChatgptCheckResponse) GetApplicationproblemJSON403() *Error {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OperatorChatChatgptCheckResponse) GetApplicationproblemJSON404() *Error {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OperatorChatChatgptCheckResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r OperatorChatChatgptCheckResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r OperatorChatChatgptCheckResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OperatorChatChatgptCheckResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r OperatorChatChatgptCheckResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OperatorChatChatgptCheckResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OperatorChatChatgptCheckResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OperatorChatChatgptCheckResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -54409,7 +54599,33 @@ func (c *ClientWithResponses) OperatorChatConnectionsCreateWithResponse(ctx cont
 	return ParseOperatorChatConnectionsCreateResponse(rsp)
 }
 
-// OperatorChatChatgptCompleteWithBodyWithResponse Complete a ChatGPT connection handoff from the local CLI
+// OperatorChatChatgptCheckWithBodyWithResponse Verify a ChatGPT handoff before opening the provider
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/connections/chatgpt/check (the `OperatorChatChatgptCheck` operationId).
+func (c *ClientWithResponses) OperatorChatChatgptCheckWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatChatgptCheckResponse, error) {
+	rsp, err := c.OperatorChatChatgptCheckWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatChatgptCheckResponse(rsp)
+}
+
+// OperatorChatChatgptCheckWithResponse Verify a ChatGPT handoff before opening the provider
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /operator-chat/connections/chatgpt/check (the `OperatorChatChatgptCheck` operationId).
+func (c *ClientWithResponses) OperatorChatChatgptCheckWithResponse(ctx context.Context, body OperatorChatChatgptCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatChatgptCheckResponse, error) {
+	rsp, err := c.OperatorChatChatgptCheck(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOperatorChatChatgptCheckResponse(rsp)
+}
+
+// OperatorChatChatgptCompleteWithBodyWithResponse Complete a ChatGPT connection handoff from the workstation
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -54422,7 +54638,7 @@ func (c *ClientWithResponses) OperatorChatChatgptCompleteWithBodyWithResponse(ct
 	return ParseOperatorChatChatgptCompleteResponse(rsp)
 }
 
-// OperatorChatChatgptCompleteWithResponse Complete a ChatGPT connection handoff from the local CLI
+// OperatorChatChatgptCompleteWithResponse Complete a ChatGPT connection handoff from the workstation
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -62441,6 +62657,70 @@ func ParseOperatorChatConnectionsCreateResponse(rsp *http.Response) (*OperatorCh
 			headers.CacheControl = &value
 		}
 		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOperatorChatChatgptCheckResponse parses an HTTP response from a OperatorChatChatgptCheckWithResponse call
+func ParseOperatorChatChatgptCheckResponse(rsp *http.Response) (*OperatorChatChatgptCheckResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OperatorChatChatgptCheckResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
 	}
 
 	return response, nil

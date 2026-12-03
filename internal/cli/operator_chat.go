@@ -30,15 +30,17 @@ func newOperatorChatCmd(deps Dependencies) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			setupURL := issued.Origin + "/#ai-chat-invite=" + issued.Secret
 			return fromContext(cmd).Out.RenderOne(
-				[]string{"OPERATOR ID", "INVITATION", "CONSOLE", "EXPIRES"},
-				[]string{issued.OperatorID, issued.Secret, issued.Origin, issued.ExpiresAt.Format(time.RFC3339)},
+				[]string{"OPERATOR ID", "SETUP LINK", "EXPIRES"},
+				[]string{issued.OperatorID, setupURL, issued.ExpiresAt.Format(time.RFC3339)},
 				struct {
 					ID        string    `json:"operator_id"`
 					Secret    string    `json:"invitation"`
 					Origin    string    `json:"console"`
+					SetupURL  string    `json:"setup_url"`
 					ExpiresAt time.Time `json:"expires_at"`
-				}{issued.OperatorID, issued.Secret, issued.Origin, issued.ExpiresAt},
+				}{issued.OperatorID, issued.Secret, issued.Origin, setupURL, issued.ExpiresAt},
 			)
 		},
 	}
@@ -64,6 +66,7 @@ func newOperatorChatCmd(deps Dependencies) *cobra.Command {
 		withExecutionClass(invite, executionLocal),
 		withExecutionClass(revoke, executionLocal),
 		newOperatorChatConnectCmd(),
+		newOperatorChatDesktopCmd(),
 	)
 	addOperatorChatSessionCommands(root)
 	return root

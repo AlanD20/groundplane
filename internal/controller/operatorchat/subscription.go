@@ -69,16 +69,47 @@ func (links *SubscriptionLinks) Start(ctx context.Context, credential string) (a
 	}, nil
 }
 
+func (links *SubscriptionLinks) handoff(ctx context.Context, code string, consume bool) (subscriptionTransfer, error) {
+	digest := sha256.Sum256([]byte(code))
+	links.mu.Lock()
+	transfer, ok := links.transfers[digest]
+	if consume {
+		delete(links.transfers, digest)
+	}
+	links.mu.Unlock()
+	if !ok || !time.Now().Before(transfer.expires) {
+		return subscriptionTransfer{}, errs.New(errs.KindRequestForbidden, "chat connection code is unavailable")
+	}
+	if err := links.authorizeHandoff(ctx, transfer); err != nil {
+		return subscriptionTransfer{}, err
+	}
+	return transfer, nil
+}
+
+func (links *SubscriptionLinks) authorizeHandoff(ctx context.Context, transfer subscriptionTransfer) error {
+	actor, err := links.auth.Authorize(ctx, transfer.credential)
+	if err != nil {
+		return err
+	}
+	if actor.OperatorID != transfer.owner {
+		return errs.New(errs.KindRequestForbidden, "chat connection code has no active operator")
+	}
+	return nil
+}
+
+// Check verifies the Console handoff before the workstation opens OpenAI.
+// Only completion consumes the handoff, and it rechecks the operator grant.
+func (links *SubscriptionLinks) Check(ctx context.Context, code string) error {
+	_, err := links.handoff(ctx, code, false)
+	return err
+}
+
 func (links *SubscriptionLinks) Complete(
 	ctx context.Context, input api.OperatorChatLinkComplete,
 ) (api.OperatorChatConnection, error) {
-	digest := sha256.Sum256([]byte(input.Code))
-	links.mu.Lock()
-	transfer, ok := links.transfers[digest]
-	delete(links.transfers, digest)
-	links.mu.Unlock()
-	if !ok || !time.Now().Before(transfer.expires) {
-		return api.OperatorChatConnection{}, errs.New(errs.KindRequestForbidden, "chat connection code is unavailable")
+	transfer, err := links.handoff(ctx, input.Code, true)
+	if err != nil {
+		return api.OperatorChatConnection{}, err
 	}
 	if err := links.connections.signIn.ValidateTransfer(ctx, input.Credentials); err != nil {
 		return api.OperatorChatConnection{}, err
@@ -93,15 +124,8 @@ func (links *SubscriptionLinks) Complete(
 			"selected model is unavailable for this account",
 		)
 	}
-	actor, err := links.auth.Authorize(ctx, transfer.credential)
-	if err != nil {
+	if err := links.authorizeHandoff(ctx, transfer); err != nil {
 		return api.OperatorChatConnection{}, err
-	}
-	if actor.OperatorID != transfer.owner {
-		return api.OperatorChatConnection{}, errs.New(
-			errs.KindRequestForbidden,
-			"chat connection code has no active operator",
-		)
 	}
 	raw, err := json.Marshal(input.Credentials)
 	defer clear(raw)
@@ -114,11 +138,11 @@ func (links *SubscriptionLinks) Complete(
 	}
 	view := api.OperatorChatConnection{
 		ID: connectionID(
-			actor.OperatorID,
+			transfer.owner,
 			input.Code,
 		), Provider: operatorchatmodel.ChatGPT, Label: label, Model: input.Model,
 	}
-	return links.connections.create(ctx, actor.OperatorID, view, string(raw))
+	return links.connections.create(ctx, transfer.owner, view, string(raw))
 }
 
 func (connections *Connections) subscriptionInference(

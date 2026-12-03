@@ -1515,6 +1515,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/operator-chat/connections/chatgpt/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify a ChatGPT handoff before opening the provider */
+        post: operations["operator-chat.chatgpt.check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/operator-chat/connections/chatgpt/complete": {
         parameters: {
             query?: never;
@@ -1524,7 +1541,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Complete a ChatGPT connection handoff from the local CLI */
+        /** Complete a ChatGPT connection handoff from the workstation */
         post: operations["operator-chat.chatgpt.complete"];
         delete?: never;
         options?: never;
@@ -5236,6 +5253,15 @@ export interface components {
             readonly $schema?: string;
             /** Format: password */
             invitation: string;
+        };
+        OperatorChatLinkCheck: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/OperatorChatLinkCheck.json
+             */
+            readonly $schema?: string;
+            code: string;
         };
         OperatorChatLinkComplete: {
             /**
@@ -12724,6 +12750,82 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["OperatorChatConnection"];
                 };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "operator-chat.chatgpt.check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperatorChatLinkCheck"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Forbidden */
             403: {

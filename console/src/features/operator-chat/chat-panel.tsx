@@ -42,11 +42,15 @@ export function ChatPanel({
   chat,
   open,
   close,
+  invitation,
+  clearInvitation,
 }: {
   id: string;
   chat: ReturnType<typeof useOperatorChat>;
   open: boolean;
   close: () => void;
+  invitation?: string;
+  clearInvitation: () => void;
 }) {
   const [full, setFull] = useState(false);
   const [width, setWidth] = useState(readWidth);
@@ -256,9 +260,31 @@ export function ChatPanel({
           Open the private HTTPS Console to use AI Chat.
         </div>
       ) : !authenticated ? (
-        open && <ChatSignIn refresh={chat.refreshConnections} />
+        open && (
+          <ChatSignIn
+            refresh={chat.refreshConnections}
+            offeredInvitation={invitation}
+            clearOfferedInvitation={clearInvitation}
+          />
+        )
       ) : (
         <>
+          {invitation && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-2 text-xs">
+              <p role="status">
+                You’re signed in. To enroll with this invitation, sign out
+                first.
+              </p>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={clearInvitation}
+              >
+                Dismiss invitation
+              </Button>
+            </div>
+          )}
           {showSettings && (
             <section
               aria-label={

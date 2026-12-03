@@ -7690,6 +7690,29 @@
         ],
         "type": "object"
       },
+      "OperatorChatLinkCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/OperatorChatLinkCheck.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
       "OperatorChatLinkComplete": {
         "additionalProperties": false,
         "properties": {
@@ -24072,6 +24095,90 @@
         ]
       }
     },
+    "/operator-chat/connections/chatgpt/check": {
+      "post": {
+        "operationId": "operator-chat.chatgpt.check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperatorChatLinkCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Verify a ChatGPT handoff before opening the provider",
+        "tags": [
+          "Operator Chat"
+        ]
+      }
+    },
     "/operator-chat/connections/chatgpt/complete": {
       "post": {
         "operationId": "operator-chat.chatgpt.complete",
@@ -24164,7 +24271,7 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Complete a ChatGPT connection handoff from the local CLI",
+        "summary": "Complete a ChatGPT connection handoff from the workstation",
         "tags": [
           "Operator Chat"
         ]

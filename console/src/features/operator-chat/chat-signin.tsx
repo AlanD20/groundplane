@@ -35,11 +35,19 @@ async function signInWithPasskey(invitation?: string) {
   await finishPasskey(kind, challenge.id, credential.toJSON());
 }
 
-export function ChatSignIn({ refresh }: { refresh: () => void }) {
+export function ChatSignIn({
+  refresh,
+  offeredInvitation,
+  clearOfferedInvitation,
+}: {
+  refresh: () => void;
+  offeredInvitation?: string;
+  clearOfferedInvitation: () => void;
+}) {
   const id = useId();
   const [method, setMethod] = useState<"pin" | "passkey">("pin");
-  const [enrolling, setEnrolling] = useState(false);
-  const [invitation, setInvitation] = useState("");
+  const [enrolling, setEnrolling] = useState(Boolean(offeredInvitation));
+  const [invitation, setInvitation] = useState(offeredInvitation ?? "");
   const [pin, setPIN] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -62,9 +70,21 @@ export function ChatSignIn({ refresh }: { refresh: () => void }) {
       };
 
   useEffect(() => {
-    const first = enrolling ? inviteField.current : pinField.current;
+    if (!offeredInvitation) return;
+    setMethod("pin");
+    setEnrolling(true);
+    setInvitation(offeredInvitation);
+    setPIN("");
+    setError("");
+  }, [offeredInvitation]);
+
+  useEffect(() => {
+    const first =
+      enrolling && (!offeredInvitation || !usePIN)
+        ? inviteField.current
+        : pinField.current;
     (first ?? submitButton.current ?? methodButton.current)?.focus();
-  }, [method, enrolling]);
+  }, [usePIN, enrolling, offeredInvitation]);
 
   function changeMethod() {
     setMethod(usePIN ? "passkey" : "pin");
@@ -75,6 +95,7 @@ export function ChatSignIn({ refresh }: { refresh: () => void }) {
   function changeEnrollment() {
     setEnrolling(!enrolling);
     setInvitation("");
+    if (offeredInvitation) clearOfferedInvitation();
     setPIN("");
     setError("");
   }
@@ -93,6 +114,7 @@ export function ChatSignIn({ refresh }: { refresh: () => void }) {
       if (usePIN) await signInWithPIN(pin, invite);
       else await signInWithPasskey(invite);
       setInvitation("");
+      clearOfferedInvitation();
     } catch (cause) {
       setError(
         cause instanceof DOMException && cause.name === "NotAllowedError"
@@ -136,14 +158,18 @@ export function ChatSignIn({ refresh }: { refresh: () => void }) {
                   autoComplete="off"
                   disabled={pending}
                   aria-describedby={`${id}-invitation-help`}
-                  onChange={(event) => setInvitation(event.target.value)}
+                  onChange={(event) => {
+                    if (offeredInvitation) clearOfferedInvitation();
+                    setInvitation(event.target.value);
+                  }}
                 />
                 <p
                   id={`${id}-invitation-help`}
                   className="text-xs text-muted-foreground"
                 >
-                  Get a single-use invitation from your Controller
-                  administrator.
+                  {offeredInvitation
+                    ? "The invitation was filled in from your link."
+                    : "Get a single-use invitation from your Controller administrator."}
                 </p>
               </div>
             )}
