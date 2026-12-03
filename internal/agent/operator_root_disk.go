@@ -16,11 +16,6 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-type operatorDiskStream struct{ agentStream }
-
-func (s operatorDiskStream) managedGitReady() bool { return sessionManagedGitReady(s.agentStream) }
-func (operatorDiskStream) operatorRootDiskReady()  {}
-
 type operatorDiskSession struct {
 	ctx     context.Context
 	cancel  context.CancelFunc

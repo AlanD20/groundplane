@@ -275,6 +275,11 @@ function ToolActivity({
             />
           </summary>
           <div className="space-y-2 px-3 pb-3">
+            {start?.status === "automatic" && (
+              <p className="text-xs text-muted-foreground">
+                Allowed by this chat’s command review policy.
+              </p>
+            )}
             {target && (
               <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                 {target}

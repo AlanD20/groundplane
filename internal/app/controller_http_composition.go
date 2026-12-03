@@ -31,7 +31,6 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/taskdependencies"
 	"github.com/AlanD20/groundplane/internal/controller/taskinspection"
 	taskoperations "github.com/AlanD20/groundplane/internal/controller/tasks"
-	"github.com/AlanD20/groundplane/internal/infra/controllerlocalstore"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/agentoperations"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/componentwork"
@@ -296,34 +295,30 @@ func newControllerHTTPComposition(
 	}()
 	remoteHostOperator := remote.HostOperator(dependencies.registration, dependencies.registrationOrigin,
 		dependencies.registrationPin, dependencies.agentRuntime.Registry)
-	var localState *controllerlocalstore.Store
-	defer func() {
-		if controller == nil && localState != nil {
-			_ = localState.Close()
-		}
-	}()
-	if dependencies.bootstrap.config.OperatorChat.Origin != "" {
-		localState, err = controllerlocalstore.Open(ctx, "/var/lib/groundplane/controller/state.sqlite")
-		if err != nil {
-			return nil, fmt.Errorf("controller: open local state: %w", err)
-		}
-	}
-	operatorChat, operatorReference, err := operatorchatplatform.New(operatorchatplatform.Dependencies{
-		Origin: dependencies.bootstrap.config.OperatorChat.Origin, Store: dependencies.store,
-		History: localState,
-		Host:    dependencies.platform.Host, Remote: remoteHostOperator,
-		Key: dependencies.authority.controllerKey, Logger: dependencies.bootstrap.logger,
-		Disk:      dependencies.agentRuntime.Registry,
-		Hierarchy: dependencies.authority.hierarchyService, Environments: serviceReads.Environments,
-		Services: serviceReads.Services, Observations: serviceReads.Observations,
-		Logs: serviceReads.Logs, Tasks: taskInspection,
-		ReleaseReads: dependencies.authority.releaseLedger, Releases: dependencies.releaseOperations,
-		MoveReview: serviceReads.Services, Blueprints: dependencies.environmentBlueprints,
-		Preparations: dependencies.software.Preparations, Activation: dependencies.software.Activations,
-	})
+	operatorChat, operatorReference, chatResources, err := operatorchatplatform.Open(
+		ctx,
+		operatorchatplatform.Dependencies{
+			Origin: dependencies.bootstrap.config.OperatorChat.Origin, Store: dependencies.store,
+			Host: dependencies.platform.Host, Remote: remoteHostOperator,
+			Key: dependencies.authority.controllerKey, Logger: dependencies.bootstrap.logger,
+			Disk:      dependencies.agentRuntime.Registry,
+			Hierarchy: dependencies.authority.hierarchyService, Environments: serviceReads.Environments,
+			Services: serviceReads.Services, Observations: serviceReads.Observations,
+			Logs: serviceReads.Logs, Tasks: taskInspection,
+			ReleaseReads: dependencies.authority.releaseLedger, Releases: dependencies.releaseOperations,
+			MoveReview: serviceReads.Services, Blueprints: dependencies.environmentBlueprints,
+			Preparations: dependencies.software.Preparations, Activation: dependencies.software.Activations,
+		},
+		dependencies.agentRuntime.Registry,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("controller: initialize operator chat: %w", err)
 	}
+	defer func() {
+		if controller == nil {
+			_ = chatResources.Close()
+		}
+	}()
 	options := handlers.Options{
 		OperatorChat:               operatorChat,
 		RemoteAgentSetup:           dependencies.bootstrap.agentSetup.WithReleases(dependencies.software.Releases),
@@ -466,6 +461,6 @@ func newControllerHTTPComposition(
 		container:       dependencies.platform,
 		etcdContainer:   dependencies.bootstrap.etcdLifecycle,
 		store:           dependencies.store,
-		localState:      localState,
+		chatResources:   chatResources,
 	}, nil
 }

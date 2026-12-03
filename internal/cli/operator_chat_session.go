@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -30,6 +31,7 @@ func addOperatorChatSessionCommands(root *cobra.Command) {
 		}
 	}
 	var access api.OperatorChatAccess
+	var hostCommandPolicyFile string
 	var after uint64
 	var selectedModel string
 	var historyLimit, historyOffset int
@@ -77,7 +79,18 @@ func addOperatorChatSessionCommands(root *cobra.Command) {
 		})
 	update := command("access <chat-id>", "Set the chat's mode and host access", 1,
 		func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
-			session, err := client.Access(cmd.Context(), args[0], access)
+			request := access
+			if hostCommandPolicyFile != "" {
+				if access.Mode != "read_write" {
+					return errs.New(errs.KindValidationFailed, "host command policy requires read_write chat access")
+				}
+				policy, err := loadChatHostCommandPolicy(cmd, hostCommandPolicyFile)
+				if err != nil {
+					return err
+				}
+				request.HostCommandPolicy = policy
+			}
+			session, err := client.Access(cmd.Context(), args[0], request)
 			if err != nil {
 				return err
 			}
@@ -86,6 +99,8 @@ func addOperatorChatSessionCommands(root *cobra.Command) {
 	update.Flags().StringVar(&access.Mode, "mode", "read_only", "read_only or read_write")
 	update.Flags().StringVar(&access.Hosts, "hosts", "agents", "all, controller, or agents")
 	update.Flags().StringSliceVar(&access.AgentIDs, "agent-host", []string{}, "Agent host IDs when hosts=agents")
+	update.Flags().
+		StringVar(&hostCommandPolicyFile, "host-command-policy-file", "", "Read restricted-command review policy from a JSON file (or - for stdin); mode is ask, auto, or no_approval")
 	events := command("events <chat-id>", "Replay and follow chat events", 1,
 		func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
 			encoder := json.NewEncoder(cmd.OutOrStdout())
@@ -159,6 +174,22 @@ func addOperatorChatSessionCommands(root *cobra.Command) {
 	)
 }
 
+func loadChatHostCommandPolicy(cmd *cobra.Command, path string) (*api.OperatorChatHostCommandPolicy, error) {
+	// This accommodates 32 exact rules with each command fully JSON-escaped.
+	const maximumPolicyFileBytes = 512 << 10
+	content, err := readValueFile(path, cmd.InOrStdin(), maximumPolicyFileBytes, "Host command policy")
+	if err != nil {
+		return nil, err
+	}
+	decoder := json.NewDecoder(strings.NewReader(content))
+	decoder.DisallowUnknownFields()
+	var policy *api.OperatorChatHostCommandPolicy
+	if decoder.Decode(&policy) != nil || policy == nil || decoder.Decode(&struct{}{}) != io.EOF {
+		return nil, errs.New(errs.KindValidationFailed, "host command policy file must contain one policy JSON object")
+	}
+	return policy, nil
+}
+
 func chatCLICredential(file string) (string, error) {
 	credential := strings.TrimSpace(os.Getenv("GROUNDPLANE_OPERATOR_CHAT_SESSION"))
 	if file != "" {
@@ -204,14 +235,21 @@ func renderChatStatus(cmd *cobra.Command, client apiclient.OperatorChatClient, _
 }
 
 func renderChatSession(cmd *cobra.Command, session api.OperatorChatSession) error {
+	commandReview := "ask"
+	if session.Mode == "read_only" {
+		commandReview = "—"
+	} else if policy := session.HostCommandPolicy; policy != nil && policy.Mode != "" {
+		commandReview = policy.Mode
+	}
 	return fromContext(cmd).Out.RenderOne(
 		[]string{
 			"CHAT ID",
 			"MODEL",
 			"MODE",
 			"HOST ACCESS",
+			"COMMAND REVIEW",
 		},
-		[]string{session.ID, session.Model, session.Mode, session.Hosts},
+		[]string{session.ID, session.Model, session.Mode, session.Hosts, commandReview},
 		session,
 	)
 }

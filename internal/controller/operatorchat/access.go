@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/common/operatorhostpolicy"
 	"github.com/AlanD20/groundplane/pkg/api"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -24,6 +25,7 @@ type Host struct {
 	Generation       uint64
 	PlacementID      string
 	ColocatedAgentID string
+	CommandID        string
 }
 
 func (host Host) IsAgentHost() bool {
@@ -59,10 +61,11 @@ func (actor Authority) RequireTenant(id string) error {
 }
 
 type grant struct {
-	request  api.OperatorChatAccess
-	revision string
-	hosts    map[string]Host
-	tenants  []string
+	request       api.OperatorChatAccess
+	revision      string
+	hosts         map[string]Host
+	tenants       []string
+	commandReview operatorhostpolicy.Policy
 }
 
 func resolveGrant(request api.OperatorChatAccess, authority Authority) (grant, error) {
@@ -103,6 +106,11 @@ func resolveGrant(request api.OperatorChatAccess, authority Authority) (grant, e
 	if request.Hosts == Control && len(result.hosts) != 1 {
 		return grant{}, errs.New(errs.KindRequestForbidden, "Controller access is outside the operator's grant")
 	}
+	policy, normalized, err := resolveHostCommandPolicy(request.Mode, request.HostCommandPolicy, result.hosts)
+	if err != nil {
+		return grant{}, err
+	}
+	result.commandReview, result.request.HostCommandPolicy = policy, normalized
 	return result, nil
 }
 

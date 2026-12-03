@@ -7311,6 +7311,9 @@
             ],
             "uniqueItems": true
           },
+          "host_command_policy": {
+            "$ref": "#/components/schemas/OperatorChatHostCommandPolicy"
+          },
           "hosts": {
             "enum": [
               "all",
@@ -7492,6 +7495,9 @@
             "minLength": 1,
             "type": "string"
           },
+          "host_command_policy": {
+            "$ref": "#/components/schemas/OperatorChatHostCommandPolicy"
+          },
           "hosts": {
             "enum": [
               "all",
@@ -7641,6 +7647,65 @@
           "id",
           "name",
           "kind"
+        ],
+        "type": "object"
+      },
+      "OperatorChatHostCommandPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "enum": [
+              "ask",
+              "auto",
+              "no_approval"
+            ],
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/OperatorChatHostCommandRule"
+            },
+            "maxItems": 32,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      "OperatorChatHostCommandRule": {
+        "additionalProperties": false,
+        "properties": {
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "executable": {
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "host_id": {
+            "maxLength": 31,
+            "minLength": 1,
+            "type": "string"
+          },
+          "script": {
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "required": [
+          "host_id"
         ],
         "type": "object"
       },
@@ -7804,6 +7869,9 @@
           },
           "connection_id": {
             "type": "string"
+          },
+          "host_command_policy": {
+            "$ref": "#/components/schemas/OperatorChatHostCommandPolicy"
           },
           "hosts": {
             "enum": [

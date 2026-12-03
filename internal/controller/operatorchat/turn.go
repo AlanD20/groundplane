@@ -13,6 +13,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/operatorchatmodel"
+	"github.com/AlanD20/groundplane/internal/common/operatorhostpolicy"
 	"github.com/AlanD20/groundplane/pkg/api"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -275,7 +276,20 @@ func (service *Service) dispatch(
 		return service.denied(work, tool.Name, "the target is outside the current access grant")
 	}
 	if tool.Writes {
-		return service.propose(work, tool.Name, plan, call.Arguments)
+		if !tool.restrictedCommand {
+			return service.propose(work, tool.Name, plan, call.Arguments)
+		}
+		if plan.command == nil {
+			return service.denied(work, tool.Name, "restricted command target is not authorized")
+		}
+		decision, err := work.scope.commandReview.Decide(plan.command.entry, operatorhostpolicy.RestrictedShell)
+		if err != nil {
+			return service.denied(work, tool.Name, safeFailure(err))
+		}
+		if decision == operatorhostpolicy.Review {
+			return service.propose(work, tool.Name, plan, call.Arguments)
+		}
+		return service.dispatchAutomaticCommand(ctx, work, actor, tool, plan)
 	}
 	if err := service.emit(work, api.OperatorChatEvent{Kind: "tool_started", Tool: tool.Name, Target: plan.Target}); err != nil {
 		return "", err

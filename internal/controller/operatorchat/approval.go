@@ -30,7 +30,7 @@ func (service *Service) propose(
 	}
 	service.record(current, api.OperatorChatEvent{
 		Kind: "approval", Tool: tool, Target: action.Target, ApprovalID: id,
-		Text: bounded(action.Title, 500), Command: bounded(action.Command, 2_500), Status: "pending",
+		Text: bounded(action.Title, 500), Command: bounded(action.Command, maxReviewCommandBytes), Status: "pending",
 	})
 	service.audit.Info("operator chat proposal", "operator", current.owner, "conversation", current.id,
 		"approval", id, "tool", tool, "host", action.HostID, "resource", action.ResourceID, "revision", action.Revision)
@@ -122,6 +122,9 @@ func (service *Service) runApproved(
 	}
 	if err != nil {
 		event.Text, event.Status = safeFailure(err), "failed"
+		if pending.action.command != nil && service.tools[pending.tool].restrictedCommand {
+			event.Text = restrictedCommandFailure(err)
+		}
 	}
 	service.record(current, event)
 	current.append(api.OperatorChatEvent{Kind: "done"})
@@ -146,6 +149,9 @@ func (service *Service) executeApproved(ctx context.Context, work turn, id strin
 	actor, err = service.liveAuthority(ctx, work, true, previous.HostID)
 	if err != nil {
 		return Outcome{}, err
+	}
+	if tool.restrictedCommand {
+		return service.executeRestrictedCommand(ctx, work, actor, tool, fresh, id)
 	}
 	ctx, key := service.recordTaskCandidate(ctx, actor.OperatorID, work.id, id, pending.tool)
 	return tool.Execute(ctx, actor, previous, key)

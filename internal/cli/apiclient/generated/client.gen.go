@@ -1690,6 +1690,27 @@ func (e OperatorChatHostKind) Valid() bool {
 	}
 }
 
+// Defines values for OperatorChatHostCommandPolicyMode.
+const (
+	Ask        OperatorChatHostCommandPolicyMode = "ask"
+	Auto       OperatorChatHostCommandPolicyMode = "auto"
+	NoApproval OperatorChatHostCommandPolicyMode = "no_approval"
+)
+
+// Valid indicates whether the value is a known member of the OperatorChatHostCommandPolicyMode enum.
+func (e OperatorChatHostCommandPolicyMode) Valid() bool {
+	switch e {
+	case Ask:
+		return true
+	case Auto:
+		return true
+	case NoApproval:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OperatorChatSessionHosts.
 const (
 	OperatorChatSessionHostsAgents     OperatorChatSessionHosts = "agents"
@@ -5858,10 +5879,11 @@ type OperatorChatAccess struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: /api/v1/OperatorChatAccess.json
-	Schema   *string                 `json:"$schema,omitempty"`
-	AgentIds *[]string               `json:"agent_ids"`
-	Hosts    OperatorChatAccessHosts `json:"hosts"`
-	Mode     OperatorChatAccessMode  `json:"mode"`
+	Schema            *string                        `json:"$schema,omitempty"`
+	AgentIds          *[]string                      `json:"agent_ids"`
+	HostCommandPolicy *OperatorChatHostCommandPolicy `json:"host_command_policy,omitempty"`
+	Hosts             OperatorChatAccessHosts        `json:"hosts"`
+	Mode              OperatorChatAccessMode         `json:"mode"`
 }
 
 // OperatorChatAccessHosts defines model for OperatorChatAccess.Hosts.
@@ -5924,13 +5946,14 @@ type OperatorChatCreateSession struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: /api/v1/OperatorChatCreateSession.json
-	Schema       *string                        `json:"$schema,omitempty"`
-	AgentIds     *[]string                      `json:"agent_ids"`
-	ConnectionId string                         `json:"connection_id"`
-	Hosts        OperatorChatCreateSessionHosts `json:"hosts"`
-	Mode         OperatorChatCreateSessionMode  `json:"mode"`
-	Model        *string                        `json:"model,omitempty"`
-	Page         *string                        `json:"page,omitempty"`
+	Schema            *string                        `json:"$schema,omitempty"`
+	AgentIds          *[]string                      `json:"agent_ids"`
+	ConnectionId      string                         `json:"connection_id"`
+	HostCommandPolicy *OperatorChatHostCommandPolicy `json:"host_command_policy,omitempty"`
+	Hosts             OperatorChatCreateSessionHosts `json:"hosts"`
+	Mode              OperatorChatCreateSessionMode  `json:"mode"`
+	Model             *string                        `json:"model,omitempty"`
+	Page              *string                        `json:"page,omitempty"`
 }
 
 // OperatorChatCreateSessionHosts defines model for OperatorChatCreateSession.Hosts.
@@ -5979,6 +6002,23 @@ type OperatorChatHost struct {
 
 // OperatorChatHostKind defines model for OperatorChatHost.Kind.
 type OperatorChatHostKind string
+
+// OperatorChatHostCommandPolicy defines model for OperatorChatHostCommandPolicy.
+type OperatorChatHostCommandPolicy struct {
+	Mode  OperatorChatHostCommandPolicyMode `json:"mode"`
+	Rules *[]OperatorChatHostCommandRule    `json:"rules,omitempty"`
+}
+
+// OperatorChatHostCommandPolicyMode defines model for OperatorChatHostCommandPolicy.Mode.
+type OperatorChatHostCommandPolicyMode string
+
+// OperatorChatHostCommandRule defines model for OperatorChatHostCommandRule.
+type OperatorChatHostCommandRule struct {
+	Args       *[]string `json:"args,omitempty"`
+	Executable *string   `json:"executable,omitempty"`
+	HostId     string    `json:"host_id"`
+	Script     *string   `json:"script,omitempty"`
+}
 
 // OperatorChatLinkCheck defines model for OperatorChatLinkCheck.
 type OperatorChatLinkCheck struct {
@@ -6032,13 +6072,14 @@ type OperatorChatSession struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: /api/v1/OperatorChatSession.json
-	Schema       *string                  `json:"$schema,omitempty"`
-	AgentIds     *[]string                `json:"agent_ids"`
-	ConnectionId string                   `json:"connection_id"`
-	Hosts        OperatorChatSessionHosts `json:"hosts"`
-	Id           string                   `json:"id"`
-	Mode         OperatorChatSessionMode  `json:"mode"`
-	Model        string                   `json:"model"`
+	Schema            *string                        `json:"$schema,omitempty"`
+	AgentIds          *[]string                      `json:"agent_ids"`
+	ConnectionId      string                         `json:"connection_id"`
+	HostCommandPolicy *OperatorChatHostCommandPolicy `json:"host_command_policy,omitempty"`
+	Hosts             OperatorChatSessionHosts       `json:"hosts"`
+	Id                string                         `json:"id"`
+	Mode              OperatorChatSessionMode        `json:"mode"`
+	Model             string                         `json:"model"`
 }
 
 // OperatorChatSessionHosts defines model for OperatorChatSession.Hosts.

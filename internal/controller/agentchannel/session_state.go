@@ -53,6 +53,9 @@ type sessionState struct {
 	operatorDiskReady     bool
 	operatorDiskCommands  chan *operatorDiskCommand
 	activeOperatorDisk    *operatorDiskCommand
+	operatorCommandReady  bool
+	operatorCommandEvents chan operatorHostCommandEvent
+	activeOperatorCommand *operatorHostCommand
 }
 
 func newSessionState(
@@ -77,6 +80,7 @@ func newSessionState(
 		edgeCheckCommands:     make(chan *edgeCheckCommand),
 		quiescenceCommands:    make(chan *executionQuiescenceCommand),
 		operatorDiskCommands:  make(chan *operatorDiskCommand),
+		operatorCommandEvents: make(chan operatorHostCommandEvent),
 	}
 	if stopped {
 		state.fenceAssignmentSendsLocked()

@@ -1,6 +1,7 @@
 package agentchannel
 
 import (
+	"github.com/AlanD20/groundplane/internal/common/agentprotocol"
 	"github.com/AlanD20/groundplane/internal/common/operatorrootdisk"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/grpc/metadata"
@@ -13,7 +14,10 @@ func (s *Server) sendChannelStartup(
 ) error {
 	s.advertisePublicIngressDiagnostics(stream)
 	if remote {
-		if err := stream.SetHeader(metadata.Pairs(operatorrootdisk.Header, operatorrootdisk.Version)); err != nil {
+		if err := stream.SetHeader(metadata.Pairs(
+			operatorrootdisk.Header, operatorrootdisk.Version,
+			agentprotocol.OperatorHostCommandHeader, agentprotocol.OperatorHostCommandVersion,
+		)); err != nil {
 			return err
 		}
 	}

@@ -5095,6 +5095,7 @@ export interface components {
              */
             readonly $schema?: string;
             agent_ids: string[] | null;
+            host_command_policy?: components["schemas"]["OperatorChatHostCommandPolicy"];
             /** @enum {string} */
             hosts: "all" | "controller" | "agents";
             /** @enum {string} */
@@ -5156,6 +5157,7 @@ export interface components {
             readonly $schema?: string;
             agent_ids: string[] | null;
             connection_id: string;
+            host_command_policy?: components["schemas"]["OperatorChatHostCommandPolicy"];
             /** @enum {string} */
             hosts: "all" | "controller" | "agents";
             /** @enum {string} */
@@ -5198,6 +5200,17 @@ export interface components {
             /** @enum {string} */
             kind: "controller" | "agent";
             name: string;
+        };
+        OperatorChatHostCommandPolicy: {
+            /** @enum {string} */
+            mode: "ask" | "auto" | "no_approval";
+            rules?: components["schemas"]["OperatorChatHostCommandRule"][] | null;
+        };
+        OperatorChatHostCommandRule: {
+            args?: string[] | null;
+            executable?: string;
+            host_id: string;
+            script?: string;
         };
         OperatorChatLinkCheck: {
             /**
@@ -5254,6 +5267,7 @@ export interface components {
             readonly $schema?: string;
             agent_ids: string[] | null;
             connection_id: string;
+            host_command_policy?: components["schemas"]["OperatorChatHostCommandPolicy"];
             /** @enum {string} */
             hosts: "all" | "controller" | "agents";
             id: string;

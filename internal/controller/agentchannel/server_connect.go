@@ -188,6 +188,10 @@ func (s *Server) connect(stream agentpb.AgentChannel_ConnectServer, remote *remo
 			if err := session.sendOperatorDiskCommand(stream, event.operatorDisk); err != nil {
 				return err
 			}
+		case connectOperatorHostCommand:
+			if err := session.sendOperatorHostCommand(stream, event.operatorHost); err != nil {
+				return err
+			}
 		case connectExecutionQuiescenceCommand:
 			command := event.quiescence
 			if !session.executionQuiescenceCommandCurrent(command) {
@@ -340,15 +344,9 @@ func (s *Server) connect(stream agentpb.AgentChannel_ConnectServer, remote *remo
 				}
 				continue
 			}
-			if event := result.message.GetContainerTerminalEvent(); event != nil {
-				if err := session.RecordContainerTerminal(event); err != nil {
-					return status.Error(codes.InvalidArgument, "agent container terminal event is invalid")
-				}
-				continue
-			}
-			if result.message.GetOperatorRootDiskResult() != nil {
-				if err := session.acceptOperatorRootDiskResult(result.message); err != nil {
-					return status.Error(codes.InvalidArgument, "agent root filesystem result is invalid")
+			if handled, err := session.receiveInteractiveResult(result.message); handled {
+				if err != nil {
+					return err
 				}
 				continue
 			}
@@ -430,6 +428,7 @@ func (s *Server) connect(stream agentpb.AgentChannel_ConnectServer, remote *remo
 					return status.Error(codes.FailedPrecondition, "agent session is not current")
 				}
 				session.recordOperatorDiskReady(ready.GetOperatorRootDiskReady() && configCurrent)
+				session.recordOperatorCommandReady(ready.GetOperatorHostCommandReady() && configCurrent)
 				if !configCurrent {
 					// A config replacement drains under the old worker limit. The
 					// Agent applies it only when every reservation has completed,

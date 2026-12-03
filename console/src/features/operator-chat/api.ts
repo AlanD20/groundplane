@@ -3,10 +3,22 @@ import { controllerResponseError } from "@/lib/controller-request-errors";
 
 export type AccessMode = "read_only" | "read_write";
 export type HostScope = "all" | "controller" | "agents";
+export type HostCommandPolicyMode = "ask" | "auto" | "no_approval";
+export type HostCommandRule = {
+  host_id: string;
+  executable?: string;
+  args?: string[];
+  script?: string;
+};
+export type HostCommandPolicy = {
+  mode: HostCommandPolicyMode;
+  rules?: HostCommandRule[];
+};
 export type ChatAccess = {
   mode: AccessMode;
   hosts: HostScope;
   agent_ids: string[];
+  host_command_policy?: HostCommandPolicy;
 };
 export const initialAccess: ChatAccess = {
   mode: "read_only",

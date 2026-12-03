@@ -90,8 +90,8 @@ func (c *Client) runSession(
 		return false, err
 	}
 	native.ingressFailureDiagnostics = supportsIngressFailureDiagnostics(stream)
-	operatorDisk := c.openOperatorDisk(streamCtx, stream)
-	defer operatorDisk.close()
+	operatorSessions := c.openOperatorSessions(streamCtx, stream)
+	defer operatorSessions.close()
 	if err := c.replayWorkJournal(streamCtx, stream); err != nil {
 		return agentChannelTransportResult(ctx, err, "agent: replay retained native results", false)
 	}
@@ -132,9 +132,7 @@ func (c *Client) runSession(
 		c.executionWorkers = nil
 	}()
 	stream = c.withManagedGitProof(streamCtx, stream, connection)
-	if operatorDisk != nil {
-		stream = operatorDiskStream{stream}
-	}
+	stream = operatorSessions.withReadiness(stream)
 	if err := c.sendReady(stream); err != nil {
 		return agentChannelTransportResult(ctx, err, "agent: send readiness", false)
 	}
@@ -570,7 +568,7 @@ func (c *Client) runSession(
 				continue
 			}
 
-			if handled, err := c.handleInteractiveRequest(terminals, operatorDisk, native, result.message); handled {
+			if handled, err := c.handleInteractiveRequest(terminals, operatorSessions, native, result.message); handled {
 				if err != nil {
 					return false, err
 				}

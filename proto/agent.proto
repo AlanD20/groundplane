@@ -1306,6 +1306,7 @@ message AgentMessage {
     PrivateOriginResultRequest private_origin_result_request = 118;
     PublicIngressFailureDiagnostic public_ingress_failure_diagnostic = 119;
     OperatorRootDiskResult operator_root_disk_result = 120;
+    OperatorHostCommandResult operator_host_command_result = 121;
   }
 }
 
@@ -1335,6 +1336,7 @@ message Ready {
   PrivateOriginPeer private_origin_peer = 11;
   bool remote_git_image_ready = 12;
   bool operator_root_disk_ready = 13;
+  bool operator_host_command_ready = 14;
 }
 
 message BuildProvenance {
@@ -1882,6 +1884,8 @@ message ControllerMessage {
     PrivateOriginAssignment private_origin_assignment = 143;
     PrivateOriginResultAck private_origin_result_ack = 144;
     OperatorRootDiskRequest operator_root_disk_request = 145;
+    OperatorHostCommandRequest operator_host_command_request = 146;
+    OperatorHostCommandCancel operator_host_command_cancel = 147;
   }
 }
 
@@ -1899,6 +1903,30 @@ message OperatorRootDiskResult {
   uint64 size_bytes = 3;
   uint64 used_bytes = 4;
   uint64 free_bytes = 5;
+}
+
+// A transient restricted command on one enrolled Agent session.
+message OperatorHostCommandRequest {
+  string request_id = 1;
+  string host_id = 2;
+  string agent_id = 3;
+  uint64 enrollment_generation = 4;
+  string executable = 5;
+  repeated string arguments = 6;
+  string script = 7;
+}
+
+message OperatorHostCommandCancel {
+  string request_id = 1;
+}
+
+message OperatorHostCommandResult {
+  string request_id = 1;
+  bool available = 2;
+  bytes stdout = 3;
+  bytes stderr = 4;
+  int64 exit_code = 5;
+  bool truncated = 6;
 }
 
 message CheckExecutionQuiescence {

@@ -6,10 +6,10 @@ import (
 	"os"
 
 	"github.com/AlanD20/groundplane/internal/app/controllerlifecycle"
+	"github.com/AlanD20/groundplane/internal/app/operatorchatplatform"
 	"github.com/AlanD20/groundplane/internal/common/config"
 	"github.com/AlanD20/groundplane/internal/controller/agentbootstrap"
 	"github.com/AlanD20/groundplane/internal/controller/attachments"
-	"github.com/AlanD20/groundplane/internal/infra/controllerlocalstore"
 )
 
 const DefaultControllerConfigPath = "/etc/groundplane/controller.yaml"
@@ -57,7 +57,7 @@ type Controller struct {
 	container             ownedStore
 	etcdContainer         controllerEtcdLifecycle
 	store                 ownedStore
-	localState            *controllerlocalstore.Store
+	chatResources         *operatorchatplatform.Resources
 }
 
 type controllerServer interface {

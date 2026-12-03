@@ -9,6 +9,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/docker/backingaccesscheck"
 	"github.com/AlanD20/groundplane/internal/infra/docker/executionquiescence"
 	"github.com/AlanD20/groundplane/internal/infra/docker/monitoringreader"
+	"github.com/AlanD20/groundplane/internal/infra/docker/operatorhostexec"
 	"github.com/AlanD20/groundplane/internal/infra/docker/serviceobserver"
 	"github.com/AlanD20/groundplane/internal/infra/docker/workloadimages"
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -22,6 +23,7 @@ func ConfigureDockerReads(
 	target *agent.Client,
 	componentActions *componentaction.Runtime,
 	volumeRoot string,
+	remote bool,
 ) (*client.Client, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -64,6 +66,15 @@ func ConfigureDockerReads(
 	}
 	if err := target.SetBackingAccessChecker(checks); err != nil {
 		return engine, err
+	}
+	if remote {
+		executor, err := operatorhostexec.New(engine, operatorhostexec.ShellImage)
+		if err != nil {
+			return engine, err
+		}
+		if err := target.SetOperatorHostExecutor(executor); err != nil {
+			return engine, err
+		}
 	}
 	edgeChecks, err := componentaction.NewEdgeConnectionChecker(componentActions, engine)
 	if err != nil {

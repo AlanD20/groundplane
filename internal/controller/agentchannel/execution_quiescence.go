@@ -169,7 +169,7 @@ func (registry *Registry) hasActiveAuxiliaryLocked(state *sessionState) bool {
 	if state.activeImage != nil || state.activeObservation != nil || state.activeMonitoring != nil ||
 		state.activeBackingAccess != nil ||
 		state.activeDNSCheck != nil ||
-		state.activeEdgeCheck != nil || state.activeOperatorDisk != nil {
+		state.activeEdgeCheck != nil || state.activeOperatorDisk != nil || state.activeOperatorCommand != nil {
 		return true
 	}
 	for _, process := range registry.terminals {

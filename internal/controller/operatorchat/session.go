@@ -59,6 +59,7 @@ type Action struct {
 	Command    string
 	Revision   string
 	Input      json.RawMessage
+	command    *hostCommandPlan
 }
 
 type Outcome struct {
@@ -71,8 +72,9 @@ type Outcome struct {
 // must fence the planned revision and reuse the supplied idempotency key.
 type Tool struct {
 	operatorchatmodel.Tool
-	Writes bool
-	Host   bool
+	Writes            bool
+	Host              bool
+	restrictedCommand bool
 	// TenantSafe opts a tool into named Tenant grants only after the tool
 	// enforces tenancy or its authority is independent and already scoped.
 	TenantSafe bool
@@ -141,7 +143,8 @@ type controlReceipt struct {
 }
 
 func sameAccess(a, b api.OperatorChatAccess) bool {
-	return a.Mode == b.Mode && a.Hosts == b.Hosts && slices.Equal(a.AgentIDs, b.AgentIDs)
+	return a.Mode == b.Mode && a.Hosts == b.Hosts && slices.Equal(a.AgentIDs, b.AgentIDs) &&
+		sameHostCommandPolicy(a.HostCommandPolicy, b.HostCommandPolicy)
 }
 
 // acceptControl records the request before it changes the session. A retry
@@ -470,6 +473,7 @@ func (service *Service) owned(actor Authority, id string) (*session, error) {
 func (current *session) view() api.OperatorChatSession {
 	access := current.grant.request
 	access.AgentIDs = slices.Clone(access.AgentIDs)
+	access.HostCommandPolicy = cloneHostCommandPolicy(access.HostCommandPolicy)
 	if access.AgentIDs == nil {
 		access.AgentIDs = []string{}
 	}

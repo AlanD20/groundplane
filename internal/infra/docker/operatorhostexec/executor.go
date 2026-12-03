@@ -23,13 +23,14 @@ import (
 )
 
 const (
-	maxOutput       = 4096
-	executionLimit  = 20 * time.Second
-	cleanupLimit    = 10 * time.Second
-	managedLabel    = "com.groundplane.managed"
-	kindLabel       = "com.groundplane.kind"
-	operatorKind    = "operator-host-command"
-	processIdentity = "65532:65532"
+	MaximumOutputBytes = 4096
+	ShellImage         = "docker.io/library/busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec"
+	executionLimit     = 20 * time.Second
+	cleanupLimit       = 10 * time.Second
+	managedLabel       = "com.groundplane.managed"
+	kindLabel          = "com.groundplane.kind"
+	operatorKind       = "operator-host-command"
+	processIdentity    = "65532:65532"
 )
 
 type Engine interface {
@@ -53,6 +54,29 @@ type Executor struct {
 	engine Engine
 	image  string
 	slots  chan struct{}
+	close  func() error
+}
+
+// OpenLocal opens the local daemon without inheriting Docker client settings
+// or registry credentials from the environment.
+func OpenLocal() (*Executor, error) {
+	engine, err := client.New(client.WithHost("unix:///var/run/docker.sock"))
+	if err != nil {
+		return nil, errs.Wrap(errs.KindInternal, err)
+	}
+	executor, err := New(engine, ShellImage)
+	if err != nil {
+		return nil, errors.Join(err, engine.Close())
+	}
+	executor.close = engine.Close
+	return executor, nil
+}
+
+func (executor *Executor) Close() error {
+	if executor == nil || executor.close == nil {
+		return nil
+	}
+	return executor.close()
 }
 
 // New takes the installation's trusted, preloaded shell image. Model input
@@ -221,7 +245,7 @@ type limitedOutput struct {
 }
 
 func (output *limitedOutput) Write(value []byte) (int, error) {
-	kept := min(len(value), maxOutput-output.Len())
+	kept := min(len(value), MaximumOutputBytes-output.Len())
 	output.truncated = output.truncated || kept < len(value)
 	_, _ = output.Buffer.Write(value[:kept])
 	return len(value), nil

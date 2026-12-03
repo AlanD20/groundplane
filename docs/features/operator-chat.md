@@ -65,11 +65,28 @@ same sign-in with a one-time handoff code.
 - **All**, **Controller**, and **Agents** control Linux host access.
   **Agents** lets you select individual enrolled hosts or all eligible
   Agents. Groundplane checks the selected identities on tool calls.
+- In **Read + write**, select **Ask every time**, **Auto-approve exact rules**,
+  or **No approval** for restricted host commands. Each auto-approval rule
+  matches one selected host and the exact executable with literal arguments
+  or the exact script. Other commands in that mode still prompt for review.
+  The policy applies only to restricted commands. Groundplane mutations and
+  privileged diagnostics follow their own approvals.
+- Restricted commands run as a dedicated unprivileged user in a temporary
+  workspace on the selected host. The workspace exposes no host mounts,
+  credentials, Docker socket, or network peers. The command result includes
+  the exit status and bounded output. The host needs the pinned shell image
+  preloaded and a current Agent for remote execution.
 - When access changes, Groundplane builds a fresh model context.
   The earlier transcript stays visible. The narrowed model context starts fresh.
 - Accepted Groundplane work appears as a normal Task. **Stop** cancels
   model work and invalidates pending proposals. Running native Tasks keep
   their own lifecycle.
+
+Preload the restricted shell image on each host where you want to run commands.
+
+```sh
+sudo docker pull docker.io/library/busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+```
 
 ## Find a saved chat
 
@@ -96,6 +113,10 @@ Use `groundplane operator-chat models <connection-id>` to list model slugs.
 Choose a slug with `groundplane operator-chat start <connection-id> --model <slug>`.
 Use `groundplane operator-chat history` to list saved chats and
 `groundplane operator-chat open <chat-id>` to reopen one.
+Use `groundplane operator-chat access <chat-id> --mode read_write --hosts controller`
+with `--host-command-policy-file` to supply a restricted-command review
+policy. The default is to ask every time. The file uses the same
+`host_command_policy` fields documented by the installed API.
 
 See [Product scope](../mvp.md#supported-deployment-and-trust-boundary) for
 the trust boundary and [QA matrix](../qa-matrix.md#ai-operator-chat) for

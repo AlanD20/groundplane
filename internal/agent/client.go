@@ -123,6 +123,7 @@ type Client struct {
 	executionQuiescence     ExecutionQuiescenceChecker
 	logs                    *logstream.Subscriptions
 	containerTerminals      containerterminal.Opener
+	operatorCommands        OperatorHostExecutor
 	stagingJournal          *agentstagingjournal.Journal
 	staging                 *backupStagingState
 }

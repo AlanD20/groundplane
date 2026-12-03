@@ -9,6 +9,7 @@ import (
 
 	"github.com/AlanD20/groundplane/docs"
 	"github.com/AlanD20/groundplane/internal/cli"
+	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/operatorchathistory"
 	"github.com/AlanD20/groundplane/internal/common/runner"
 	"github.com/AlanD20/groundplane/internal/common/version"
@@ -55,6 +56,7 @@ type Dependencies struct {
 	Host         handlers.HostReader
 	Remote       handlers.RemoteHostOperator
 	Disk         RemoteDisk
+	Commands     operatorchat.RestrictedHostExecutor
 	Key          *ageinfra.ControllerKey
 	Logger       *slog.Logger
 	Hierarchy    *hierarchy.Service
@@ -91,8 +93,15 @@ func New(dependencies Dependencies) (handlers.OperatorChatOptions, *operatorchat
 		local: dependencies.Host, remote: dependencies.Remote, runner: runner.New(dependencies.Logger),
 		disk: dependencies.Disk,
 	}
+	// Controller-only installs have no Agent placement record. Bind their
+	// volatile chat grants to this serving Controller instance.
+	controllerCommandID := ids.New(ids.KindHost)
 	inventory := func(ctx context.Context) ([]operatorchat.Host, error) {
-		return operatorChatHosts(ctx, dependencies.Store)
+		hosts, err := operatorChatHosts(ctx, dependencies.Store)
+		if err == nil && len(hosts) > 0 {
+			hosts[0].CommandID = controllerCommandID
+		}
+		return hosts, err
 	}
 	auth, err := operatorchatauth.New(origin, store, inventory)
 	if err != nil {
@@ -115,6 +124,9 @@ func New(dependencies Dependencies) (handlers.OperatorChatOptions, *operatorchat
 		dependencies.Observations,
 		dependencies.ReleaseReads,
 	)...)
+	if dependencies.Commands != nil {
+		tools = append(tools, operatorchat.RestrictedHostCommandTool(dependencies.Commands))
+	}
 	if dependencies.Logs != nil {
 		tools = append(tools, resources.Service(operatorchatlogs.Tool(dependencies.Logs)))
 	}

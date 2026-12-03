@@ -336,7 +336,13 @@ func NewAgent(ctx context.Context, configPath string) (result *Agent, resultErr 
 	if err := client.SetVolumeExecutor(volumeExecutor); err != nil {
 		return nil, preferAgentComposeCleanup(err, runtimeResources.Close())
 	}
-	runtimeResources.dockerReads, err = agentplatform.ConfigureDockerReads(ctx, client, actions, cfg.Storage.VolumeRoot)
+	runtimeResources.dockerReads, err = agentplatform.ConfigureDockerReads(
+		ctx,
+		client,
+		actions,
+		cfg.Storage.VolumeRoot,
+		remoteConnection != nil,
+	)
 	if err != nil {
 		return nil, preferAgentComposeCleanup(err, runtimeResources.Close())
 	}

@@ -36,8 +36,10 @@ The opt-in AI Operator Chat follows the trusted private HTTPS Console boundary.
 It opens directly and scopes model connections and saved conversations to the
 browser's own AI Chat identity. Saved transcripts survive Controller restart.
 Provider authorization grants model inference. Chat starts
-read-only and uses typed tools for inspections. Every proposed mutation or Linux
-command requires separate operator approval of the exact target and inputs. See
+read-only and uses typed tools for inspections. Groundplane mutations and
+privileged host operations require separate operator approval of the exact
+target and inputs. Restricted host commands use the operator's per-chat review
+policy on selected hosts. This policy grants no access to secrets. See
 [AI Operator Chat](features/operator-chat.md).
 
 Tenant and credential ownership is enforced, but shared backing bridges permit

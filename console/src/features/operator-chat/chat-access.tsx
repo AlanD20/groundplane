@@ -1,9 +1,19 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { initialAccess, type ChatAccess, type ChatHost } from "./api";
+import {
+  initialAccess,
+  type ChatAccess,
+  type ChatHost,
+  type HostCommandPolicyMode,
+} from "./api";
+import { HostCommandPolicyFields } from "./host-command-policy";
+import {
+  commandRuleDraft,
+  resolveCommandPolicy,
+} from "./host-command-policy-model";
 
 const modes = [
   { value: "read_only", label: "Read only" },
@@ -31,25 +41,47 @@ export function ChatAccessForm({
   const id = useId();
   const [values, setValues] = useState(access ?? initialAccess);
   const [confirmed, setConfirmed] = useState(false);
+  const [commandMode, setCommandMode] = useState<HostCommandPolicyMode>(
+    access?.host_command_policy?.mode ?? "ask",
+  );
+  const [rules, setRules] = useState(() =>
+    (access?.host_command_policy?.rules ?? []).map((rule, index) =>
+      commandRuleDraft(index, rule),
+    ),
+  );
+  const nextRule = useRef(rules.length);
   const agents = hosts.filter(
     ({ kind, colocated_agent }) => kind === "agent" || colocated_agent,
   );
   const selected = agents.filter(({ id }) => values.agent_ids.includes(id));
   const allSelected = agents.length > 0 && selected.length === agents.length;
-  const grantWrite =
-    values.mode === "read_write" && access?.mode !== "read_write";
+  const ruleHosts =
+    values.hosts === "all"
+      ? hosts
+      : values.hosts === "controller"
+        ? hosts.filter(({ kind }) => kind === "controller")
+        : selected;
+  const write = values.mode === "read_write";
+  const grantWrite = write && access?.mode !== "read_write";
+  const { policy, invalid } = resolveCommandPolicy(
+    write ? commandMode : "ask",
+    rules,
+    ruleHosts,
+  );
+  const cannotSave = busy || invalid || (grantWrite && !confirmed);
 
   return (
     <form
       className="space-y-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy || (grantWrite && !confirmed)) return;
+        if (cannotSave) return;
         void save({
           mode: values.mode,
           hosts: values.hosts,
           agent_ids:
             values.hosts === "agents" ? selected.map(({ id }) => id) : [],
+          ...(policy ? { host_command_policy: policy } : {}),
         }).then((saved) => {
           if (saved) close();
         });
@@ -137,6 +169,28 @@ export function ChatAccessForm({
         ) : (
           <p className="text-xs text-muted-foreground">No eligible Agents.</p>
         ))}
+      {write && (
+        <HostCommandPolicyFields
+          mode={commandMode}
+          rules={rules}
+          hosts={ruleHosts}
+          disabled={busy}
+          onModeChange={setCommandMode}
+          onAdd={() => {
+            const draft = commandRuleDraft(nextRule.current++);
+            draft.host = ruleHosts.length === 1 ? ruleHosts[0].id : "";
+            setRules((current) => [...current, draft]);
+          }}
+          onRemove={(ruleID) =>
+            setRules((current) => current.filter(({ id }) => id !== ruleID))
+          }
+          onRuleChange={(rule) =>
+            setRules((current) =>
+              current.map((item) => (item.id === rule.id ? rule : item)),
+            )
+          }
+        />
+      )}
       {grantWrite && (
         <label className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-2 text-sm">
           <Checkbox
@@ -146,8 +200,8 @@ export function ChatAccessForm({
             onChange={(event) => setConfirmed(event.target.checked)}
           />
           <span>
-            Allow this chat to propose changes. Each action still requires
-            approval.
+            Allow this chat to propose changes and run restricted host commands
+            under the selected review policy.
           </span>
         </label>
       )}
@@ -156,11 +210,7 @@ export function ChatAccessForm({
         need a new grant.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="submit"
-          size="sm"
-          disabled={busy || (grantWrite && !confirmed)}
-        >
+        <Button type="submit" size="sm" disabled={cannotSave}>
           Apply access
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={close}>

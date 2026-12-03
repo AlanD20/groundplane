@@ -9,9 +9,22 @@ import (
 // OperatorChatAccess is the operator's requested access for one conversation.
 // The Controller resolves the request into an exact, bounded host grant.
 type OperatorChatAccess struct {
-	Mode     string   `json:"mode" enum:"read_only,read_write"`
-	Hosts    string   `json:"hosts" enum:"all,controller,agents"`
-	AgentIDs []string `json:"agent_ids" maxItems:"128" uniqueItems:"true"`
+	Mode              string                         `json:"mode" enum:"read_only,read_write"`
+	Hosts             string                         `json:"hosts" enum:"all,controller,agents"`
+	AgentIDs          []string                       `json:"agent_ids" maxItems:"128" uniqueItems:"true"`
+	HostCommandPolicy *OperatorChatHostCommandPolicy `json:"host_command_policy,omitempty"`
+}
+
+type OperatorChatHostCommandPolicy struct {
+	Mode  string                        `json:"mode" enum:"ask,auto,no_approval"`
+	Rules []OperatorChatHostCommandRule `json:"rules,omitempty" maxItems:"32"`
+}
+
+type OperatorChatHostCommandRule struct {
+	HostID     string   `json:"host_id" minLength:"1" maxLength:"31"`
+	Executable string   `json:"executable,omitempty" maxLength:"2048"`
+	Args       []string `json:"args,omitempty" maxItems:"32"`
+	Script     string   `json:"script,omitempty" maxLength:"2048"`
 }
 
 type OperatorChatHost struct {
