@@ -96,23 +96,31 @@ func (repository *EnvironmentBlueprintRepository) PrepareBlueprintDNS(
 	if err != nil {
 		return BlueprintDNSPreparation{}, err
 	}
-	conditions = append(conditions, ack.conditions...)
 	withdrawn := unit.Removal && (ack.state.Applied == nil || !ack.state.Applied.Desired.Enabled)
 	if !ready ||
 		!withdrawn &&
 			(ack.state.Applied == nil || !blueprintDNSBindingAcknowledged(*ack.state.Applied, unit.Target.ID, binding)) {
-		failedTaskID, _, err := failedResolverConfigurationRequest(ctx, repository.store, snapshot.ReadRevision, ack)
+		failedTaskID, failureGuards, err := failedResolverConfigurationRequest(
+			ctx,
+			repository.store,
+			snapshot.ReadRevision,
+			ack,
+		)
 		if err != nil {
 			return BlueprintDNSPreparation{}, err
 		}
 		if failedTaskID != "" {
-			return BlueprintDNSPreparation{}, errs.New(
-				errs.KindValidationFailed,
-				"CoreDNS update Task "+failedTaskID+" failed; inspect it, repair the configuration and submit a new Blueprint Apply",
-			)
+			change, err := blueprintunits.PrepareDNSWorkFailure(work, failedTaskID, at)
+			if err != nil {
+				return BlueprintDNSPreparation{}, err
+			}
+			change.Conditions = append(change.Conditions, conditions...)
+			change.Conditions = append(change.Conditions, failureGuards...)
+			return BlueprintDNSPreparation{Change: change, Complete: true}, nil
 		}
 		return BlueprintDNSPreparation{}, nil
 	}
+	conditions = append(conditions, ack.conditions...)
 	keepHostname := ""
 	if binding != nil {
 		keepHostname = binding.Record.Hostname()
