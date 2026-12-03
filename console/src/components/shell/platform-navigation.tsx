@@ -98,7 +98,7 @@ export function PlatformNavigation({
   return (
     <nav
       aria-label="Platform navigation"
-      className="flex shrink-0 items-center gap-1"
+      className="flex shrink-0 items-center gap-0.5 sm:gap-1"
     >
       {groups.map(({ label, icon: Icon, action, scopeActive, links }) => {
         const active = scopeActive || links.some((link) => link.active);
@@ -109,7 +109,7 @@ export function PlatformNavigation({
               <DropdownMenuTrigger
                 aria-label={label}
                 className={cn(
-                  "flex size-9 shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-muted @min-[980px]/header:w-auto @min-[980px]/header:px-3",
+                  "flex size-8 shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-muted sm:size-9 @min-[980px]/header:w-auto @min-[980px]/header:px-3",
                   active ? "bg-accent text-primary" : "text-muted-foreground",
                 )}
               >

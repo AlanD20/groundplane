@@ -119,7 +119,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
             )}
           >
             <div className="@container/header flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-              <header className="relative z-30 flex h-[var(--global-header-height)] shrink-0 items-center gap-2 border-b border-border bg-background px-2.5 sm:gap-4 sm:px-5">
+              <header className="relative z-30 flex h-[var(--global-header-height)] shrink-0 items-center gap-1 border-b border-border bg-background px-2 sm:gap-4 sm:px-5">
                 <Brand compact />
                 <PlatformNavigation
                   pathname={pathname}
