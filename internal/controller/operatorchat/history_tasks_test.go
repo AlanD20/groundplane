@@ -63,6 +63,12 @@ func TestRestartRecoversOnlyPublishedTaskWithoutReapproving(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := chat.now()
+	if _, err := history.Append(
+		ctx, "operator", opened.ID,
+		operatorchathistory.Message{Key: "user:deploy", Role: "user", Text: "Deploy the reviewed image", CreatedAt: now},
+	); err != nil {
+		t.Fatal(err)
+	}
 	candidate := operatorchathistory.TaskCandidate{
 		ApprovalID: ids.NewULID(), TaskID: "task_" + ids.NewULID(), Tool: "deploy_service",
 		Action: workexecution.ActionDeploy, TargetID: "svc_" + ids.NewULID(), CreatedAt: now,
@@ -84,15 +90,24 @@ func TestRestartRecoversOnlyPublishedTaskWithoutReapproving(t *testing.T) {
 	}
 	restarted := New(auth, testConnections{}, model, testKnowledge{}, nil)
 	restarted.AttachHistory(history)
+	lookupUnavailable := false
+	lastBatchSize := 0
 	restarted.AttachTaskCandidates(&candidateFixture{
 		owner: "operator", chat: opened.ID, rows: []operatorchathistory.TaskCandidate{
 			candidate, unpublished, mismatched,
 		},
-	}, func(_ context.Context, id string) (workexecution.Task, error) {
-		if task, ok := tasks[id]; ok {
-			return task, nil
+	}, func(_ context.Context, ids []string) ([]workexecution.Task, error) {
+		lastBatchSize = len(ids)
+		if lookupUnavailable {
+			return nil, errs.New(errs.KindStorageUnavailable, "temporary Task read failure")
 		}
-		return workexecution.Task{}, errs.New(errs.KindTaskNotFound, "task was not published")
+		result := make([]workexecution.Task, 0, len(ids))
+		for _, id := range ids {
+			if task, ok := tasks[id]; ok {
+				result = append(result, task)
+			}
+		}
+		return result, nil
 	})
 
 	// A repeated approval may arrive before the browser reopens the chat.
@@ -112,15 +127,31 @@ func TestRestartRecoversOnlyPublishedTaskWithoutReapproving(t *testing.T) {
 	if err := restarted.Decide(ctx, "another-session", opened.ID, candidate.ApprovalID, true); err == nil {
 		t.Fatal("a different browser used an archived approval")
 	}
+	restricted := *owner
+	restricted.TenantIDs = []string{"tnt_" + ids.NewULID()}
+	auth.authority.Store(&restricted)
+	if err := restarted.Decide(ctx, "session", opened.ID, candidate.ApprovalID, true); err == nil {
+		t.Fatal("an archived approval disclosed a Task outside the current Tenant grant")
+	}
 	auth.authority.Store(owner)
+	lookupUnavailable = true
 	view, err := restarted.OpenHistory(ctx, "session", opened.ID)
 	if err != nil || view.Mode != ReadOnly || len(view.AgentIDs) != 0 {
 		t.Fatalf("restore changed authority: %+v, %v", view, err)
 	}
 	replay, _, err := restarted.Events(ctx, "session", opened.ID, 0)
-	if err != nil || len(replay) != 2 || replay[0].Kind != "tool_result" ||
-		replay[0].TaskID != candidate.TaskID || replay[0].ApprovalID != candidate.ApprovalID || replay[1].Kind != "done" {
-		t.Fatalf("expected one inert accepted Task link and an idle chat: %+v, %v", replay, err)
+	if err != nil || len(replay) != 3 || replay[0].Text != "Deploy the reviewed image" ||
+		replay[1].Kind != "error" || replay[2].Kind != "done" {
+		t.Fatalf("Task lookup failure hid the saved transcript or attached a Task: %+v, %v", replay, err)
+	}
+	lookupUnavailable = false
+	if _, err := restarted.OpenHistory(ctx, "session", opened.ID); err != nil {
+		t.Fatal(err)
+	}
+	restored, _, err := restarted.Events(ctx, "session", opened.ID, replay[2].Sequence)
+	if err != nil || lastBatchSize != 3 || len(restored) != 1 || restored[0].Kind != "tool_result" ||
+		restored[0].TaskID != candidate.TaskID || restored[0].ApprovalID != candidate.ApprovalID {
+		t.Fatalf("expected one inert accepted Task link from the batched retry: %+v, %v", restored, err)
 	}
 	// The native transaction may become visible after the initial restore.
 	tasks[unpublished.TaskID] = workexecution.Task{
@@ -132,7 +163,7 @@ func TestRestartRecoversOnlyPublishedTaskWithoutReapproving(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	added, _, err := restarted.Events(ctx, "session", opened.ID, replay[1].Sequence)
+	added, _, err := restarted.Events(ctx, "session", opened.ID, restored[0].Sequence)
 	if err != nil || len(added) != 1 || added[0].TaskID != unpublished.TaskID {
 		t.Fatalf("retry should surface the newly visible Task exactly once: %+v, %v", added, err)
 	}

@@ -45,7 +45,7 @@ type historyStore interface {
 
 type taskReader interface {
 	operatorchatworkloads.TaskReader
-	ReadNativeTask(context.Context, string) (workexecution.Task, error)
+	ReadNativeTasks(context.Context, []string) ([]workexecution.Task, error)
 }
 
 type Dependencies struct {
@@ -138,7 +138,7 @@ func New(dependencies Dependencies) (handlers.OperatorChatOptions, *operatorchat
 	tools = append(tools, operatorchatmaintenance.SoftwareTools(dependencies.Preparations, dependencies.Activation)...)
 	chat := operatorchat.New(auth, connections, model, reference, tools)
 	chat.AttachHistory(dependencies.History)
-	chat.AttachTaskCandidates(dependencies.History, dependencies.Tasks.ReadNativeTask)
+	chat.AttachTaskCandidates(dependencies.History, dependencies.Tasks.ReadNativeTasks)
 	chat.SetAuditLogger(dependencies.Logger)
 	return handlers.OperatorChatOptions{
 		Auth: auth, Chat: chat, Connections: connections,

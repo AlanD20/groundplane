@@ -81,17 +81,17 @@ type Tool struct {
 }
 
 type Service struct {
-	auth           Authorization
-	connections    ConnectionSource
-	model          Model
-	knowledge      Knowledge
-	tools          map[string]Tool
-	toolNames      []string
-	now            func() time.Time
-	audit          *slog.Logger
-	history        operatorchathistory.Store
-	taskCandidates operatorchathistory.TaskCandidateStore
-	readNativeTask nativeTaskLookup
+	auth            Authorization
+	connections     ConnectionSource
+	model           Model
+	knowledge       Knowledge
+	tools           map[string]Tool
+	toolNames       []string
+	now             func() time.Time
+	audit           *slog.Logger
+	history         operatorchathistory.Store
+	taskCandidates  operatorchathistory.TaskCandidateStore
+	readNativeTasks nativeTaskLookup
 
 	mu            sync.Mutex
 	sessions      map[string]*session
@@ -109,29 +109,30 @@ type connectionCreations struct {
 }
 
 type session struct {
-	id           string
-	owner        string
-	createKey    string
-	initial      api.OperatorChatCreateSession
-	connectionID string
-	model        string
-	page         string
-	grant        grant
-	created      time.Time
-	lastActivity time.Time
-	revision     uint64
-	scopeVersion uint64
-	cancel       context.CancelFunc
-	busy         bool
-	disconnected bool
-	history      []operatorchatmodel.Message
-	events       []api.OperatorChatEvent
-	nextSequence uint64
-	changed      chan struct{}
-	approvals    map[string]approval
-	decisions    map[string]bool
-	messages     map[string][sha256.Size]byte
-	controls     map[string]controlReceipt
+	id               string
+	owner            string
+	createKey        string
+	initial          api.OperatorChatCreateSession
+	connectionID     string
+	model            string
+	page             string
+	grant            grant
+	created          time.Time
+	lastActivity     time.Time
+	revision         uint64
+	scopeVersion     uint64
+	cancel           context.CancelFunc
+	busy             bool
+	disconnected     bool
+	refreshTaskLinks bool
+	history          []operatorchatmodel.Message
+	events           []api.OperatorChatEvent
+	nextSequence     uint64
+	changed          chan struct{}
+	approvals        map[string]approval
+	decisions        map[string]bool
+	messages         map[string][sha256.Size]byte
+	controls         map[string]controlReceipt
 }
 
 type controlReceipt struct {

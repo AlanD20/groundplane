@@ -20,6 +20,8 @@ type Store interface {
 
 type Repository struct{ store Store }
 
+const maxTaskRootRead = 128
+
 func NewRepository(store Store) (*Repository, error) {
 	if store == nil {
 		return nil, errs.New(errs.KindInternal, "execution store is required")
@@ -50,14 +52,56 @@ func (repository *Repository) ReadTask(
 	if read.Values[0] == nil {
 		return TaskSnapshot{}, read.ReadRevision, errs.New(errs.KindTaskNotFound, "task was not found")
 	}
-	task, err := DecodeTask(read.Values[0].Value)
+	task, err := decodeTaskRoot(taskID, read.Values[0].Value)
 	if err != nil {
 		return TaskSnapshot{}, 0, err
 	}
-	if task.ID != taskID {
-		return TaskSnapshot{}, 0, corrupt()
-	}
 	return TaskSnapshot{Task: task, Revision: read.Values[0].ModRevision}, read.ReadRevision, nil
+}
+
+// ReadTaskRoots reads up to 128 Task roots from one current snapshot. Missing
+// roots are omitted, and the remaining roots keep their requested order.
+func (repository *Repository) ReadTaskRoots(ctx context.Context, taskIDs []string) ([]workexecution.Task, error) {
+	if len(taskIDs) > maxTaskRootRead {
+		return nil, invalid("too many Task roots requested")
+	}
+	tasks := make([]workexecution.Task, 0, len(taskIDs))
+	if len(taskIDs) == 0 {
+		return tasks, nil
+	}
+	keys := make([]string, len(taskIDs))
+	for index, id := range taskIDs {
+		if ids.Validate(ids.KindTask, id) != nil {
+			return nil, invalid("task read identity is invalid")
+		}
+		keys[index] = TaskKey(id)
+	}
+	read, err := repository.read(ctx, keys, 0)
+	if err != nil {
+		return nil, err
+	}
+	for index, value := range read.Values {
+		if value == nil {
+			continue
+		}
+		task, err := decodeTaskRoot(taskIDs[index], value.Value)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+	return tasks, nil
+}
+
+func decodeTaskRoot(id string, value []byte) (workexecution.Task, error) {
+	task, err := DecodeTask(value)
+	if err != nil {
+		return workexecution.Task{}, err
+	}
+	if task.ID != id {
+		return workexecution.Task{}, corrupt()
+	}
+	return task, nil
 }
 
 func (repository *Repository) ReadWork(ctx context.Context, taskID, workID string, revision int64) (View, error) {

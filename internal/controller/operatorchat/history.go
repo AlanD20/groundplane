@@ -47,7 +47,8 @@ func (service *Service) OpenHistory(ctx context.Context, credential, id string) 
 	service.mu.Lock()
 	now := service.now()
 	service.pruneExpiredLocked(now)
-	if current := service.sessions[id]; current != nil && current.owner == actor.OperatorID {
+	if current := service.sessions[id]; current != nil && current.owner == actor.OperatorID &&
+		!current.refreshTaskLinks {
 		current.lastActivity = now
 		view := current.view()
 		service.mu.Unlock()
@@ -57,16 +58,19 @@ func (service *Service) OpenHistory(ctx context.Context, credential, id string) 
 	if service.history == nil {
 		return api.OperatorChatSession{}, errs.New(errs.KindRequestNotFound, "chat conversation is unavailable")
 	}
-	taskEvents, err := service.archivedTaskEvents(ctx, actor, id)
-	if err != nil {
-		return api.OperatorChatSession{}, err
-	}
+	taskEvents, taskLookupError := service.archivedTaskEvents(ctx, actor, id)
 	service.mu.Lock()
 	defer service.mu.Unlock()
 	now = service.now()
 	service.pruneExpiredLocked(now)
 	if current := service.sessions[id]; current != nil && current.owner == actor.OperatorID {
 		current.lastActivity = now
+		if current.refreshTaskLinks && taskLookupError == nil {
+			for _, task := range taskEvents {
+				current.appendTaskLink(task.event)
+			}
+			current.refreshTaskLinks = false
+		}
 		return current.view(), nil
 	}
 	saved, messages, err := service.history.Load(ctx, actor.OperatorID, id)
@@ -96,6 +100,12 @@ func (service *Service) OpenHistory(ctx context.Context, credential, id string) 
 	}
 	for _, task := range taskEvents {
 		reopened.append(task.event)
+	}
+	if taskLookupError != nil {
+		reopened.refreshTaskLinks = true
+		reopened.append(api.OperatorChatEvent{
+			Kind: "error", Text: "Saved Task links could not be verified. Reopen this chat to retry.",
+		})
 	}
 	reopened.append(api.OperatorChatEvent{Kind: "done"})
 	service.sessions[id] = reopened

@@ -13,15 +13,15 @@ import (
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
-type nativeTaskLookup func(context.Context, string) (workexecution.Task, error)
+type nativeTaskLookup func(context.Context, []string) ([]workexecution.Task, error)
 
 // AttachTaskCandidates binds local chat receipts to the native Task read.
 // Call once before exposing the service.
 func (service *Service) AttachTaskCandidates(
 	store operatorchathistory.TaskCandidateStore,
-	lookup func(context.Context, string) (workexecution.Task, error),
+	lookup func(context.Context, []string) ([]workexecution.Task, error),
 ) {
-	service.taskCandidates, service.readNativeTask = store, lookup
+	service.taskCandidates, service.readNativeTasks = store, lookup
 }
 
 func (service *Service) recordTaskCandidate(
@@ -46,25 +46,15 @@ func (service *Service) recordTaskCandidate(
 	), key
 }
 
-func (service *Service) taskCandidateAccepted(
-	ctx context.Context,
-	actor Authority,
-	candidate operatorchathistory.TaskCandidate,
-) (bool, error) {
-	if !actor.GlobalResources() && actor.RequireTenant(candidate.Scope.TenantID) != nil {
-		return false, nil
-	}
-	task, err := service.readNativeTask(ctx, candidate.TaskID)
-	if err != nil {
-		if kind, _ := errs.KindOf(err); kind == errs.KindTaskNotFound || kind == errs.KindRequestNotFound {
-			return false, nil
-		}
-		return false, err
-	}
+func taskMatchesCandidate(task workexecution.Task, candidate operatorchathistory.TaskCandidate) bool {
 	return task.ID == candidate.TaskID && task.Actor == workexecution.OperatorActor &&
 		task.Action == candidate.Action && task.Action == operatorchathistory.NativeAction(candidate.Tool) &&
 		task.Scope == candidate.Scope && task.TargetID == candidate.TargetID &&
-		task.CreatedAt.Equal(candidate.CreatedAt), nil
+		task.CreatedAt.Equal(candidate.CreatedAt)
+}
+
+func canReadTaskCandidate(actor Authority, candidate operatorchathistory.TaskCandidate) bool {
+	return actor.GlobalResources() || actor.RequireTenant(candidate.Scope.TenantID) == nil
 }
 
 type archivedTaskEvent struct {
@@ -79,6 +69,14 @@ func taskLinkEvent(row operatorchathistory.TaskCandidate) api.OperatorChatEvent 
 	}
 }
 
+func (current *session) appendTaskLink(event api.OperatorChatEvent) {
+	if !slices.ContainsFunc(current.events, func(existing api.OperatorChatEvent) bool {
+		return existing.ApprovalID == event.ApprovalID && existing.TaskID == event.TaskID
+	}) {
+		current.append(event)
+	}
+}
+
 func (service *Service) archivedTaskEvents(
 	ctx context.Context, actor Authority, id string,
 ) ([]archivedTaskEvent, error) {
@@ -89,13 +87,26 @@ func (service *Service) archivedTaskEvents(
 	if err != nil {
 		return nil, err
 	}
+	candidates := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if canReadTaskCandidate(actor, row) {
+			candidates = append(candidates, row.TaskID)
+		}
+	}
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	tasks, err := service.readNativeTasks(ctx, candidates)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]workexecution.Task, len(tasks))
+	for _, task := range tasks {
+		byID[task.ID] = task
+	}
 	events := make([]archivedTaskEvent, 0, len(rows))
 	for _, row := range rows {
-		accepted, err := service.taskCandidateAccepted(ctx, actor, row)
-		if err != nil {
-			return nil, err
-		}
-		if accepted {
+		if task, ok := byID[row.TaskID]; ok && canReadTaskCandidate(actor, row) && taskMatchesCandidate(task, row) {
 			events = append(events, archivedTaskEvent{at: row.CreatedAt, event: taskLinkEvent(row)})
 		}
 	}
@@ -116,14 +127,14 @@ func (service *Service) archivedApproval(
 	if err != nil {
 		return err
 	}
-	if !found {
+	if !found || !canReadTaskCandidate(actor, candidate) {
 		return unavailable
 	}
-	accepted, err := service.taskCandidateAccepted(ctx, actor, candidate)
+	tasks, err := service.readNativeTasks(ctx, []string{candidate.TaskID})
 	if err != nil {
 		return err
 	}
-	if !accepted {
+	if len(tasks) != 1 || !taskMatchesCandidate(tasks[0], candidate) {
 		return unavailable
 	}
 	if !approve {
@@ -131,13 +142,8 @@ func (service *Service) archivedApproval(
 	}
 	service.mu.Lock()
 	defer service.mu.Unlock()
-	if current, err := service.owned(actor, id); err == nil && !slices.ContainsFunc(
-		current.events,
-		func(event api.OperatorChatEvent) bool {
-			return event.ApprovalID == approvalID && event.TaskID == candidate.TaskID
-		},
-	) {
-		current.append(taskLinkEvent(candidate))
+	if current, err := service.owned(actor, id); err == nil {
+		current.appendTaskLink(taskLinkEvent(candidate))
 	}
 	return nil
 }

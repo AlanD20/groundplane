@@ -343,9 +343,9 @@ export function useOperatorChat(page: string, open: boolean) {
   }
 
   function openConversation(target: string) {
-    if (id === target && stream === "connected") return Promise.resolve(true);
     return action("Opening chat…", `open:${target}`, async () => {
       const next = await reopenChat(target);
+      if (id === target && stream === "connected") return;
       if (id) drafts.current.set(id, draft);
       setDraft(drafts.current.get(target) ?? "");
       reset(next);

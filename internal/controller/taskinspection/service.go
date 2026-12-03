@@ -134,11 +134,10 @@ type Page struct {
 	Revision    int64
 }
 
-// ReadNativeTask obtains the durable Task root, including accepted Tasks
+// ReadNativeTasks obtains durable Task roots, including accepted Tasks
 // whose work graph has not been materialized yet.
-func (service *Service) ReadNativeTask(ctx context.Context, taskID string) (workexecution.Task, error) {
-	snapshot, _, err := service.queue.ReadTask(ctx, taskID, 0)
-	return snapshot.Task, err
+func (service *Service) ReadNativeTasks(ctx context.Context, taskIDs []string) ([]workexecution.Task, error) {
+	return service.queue.ReadTaskRoots(ctx, taskIDs)
 }
 
 // WorkPage uses the Task read revision for membership and state. Later pages
