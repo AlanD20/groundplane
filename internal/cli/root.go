@@ -16,7 +16,6 @@ import (
 	clicommon "github.com/AlanD20/groundplane/internal/cli/common"
 	"github.com/AlanD20/groundplane/internal/common/config"
 	"github.com/AlanD20/groundplane/internal/common/localdiag"
-	"github.com/AlanD20/groundplane/internal/common/operatorchatadmin"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
@@ -53,11 +52,9 @@ type ControllerEtcdInspector func(context.Context) ([]localdiag.EtcdEndpoint, er
 // Dependencies are the local process operations available to the CLI. Human
 // API commands continue to construct their REST client in PersistentPreRunE.
 type Dependencies struct {
-	RunController              ControllerRunner
-	InspectControllerKey       ControllerKeyInspector
-	InspectControllerEtcd      ControllerEtcdInspector
-	IssueOperatorChatInvite    func(context.Context, operatorchatadmin.InviteRequest) (operatorchatadmin.Invite, error)
-	RevokeOperatorChatOperator func(context.Context, string) error
+	RunController         ControllerRunner
+	InspectControllerKey  ControllerKeyInspector
+	InspectControllerEtcd ControllerEtcdInspector
 }
 
 type executionClass string

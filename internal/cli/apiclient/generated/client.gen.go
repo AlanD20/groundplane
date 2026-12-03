@@ -5889,27 +5889,6 @@ type OperatorChatCLISession struct {
 	ExpiresAt  time.Time `json:"expires_at"`
 }
 
-// OperatorChatCeremony defines model for OperatorChatCeremony.
-type OperatorChatCeremony struct {
-	// Schema A URL to the JSON Schema for this object.
-	//
-	// Examples: /api/v1/OperatorChatCeremony.json
-	Schema    *string   `json:"$schema,omitempty"`
-	ExpiresAt time.Time `json:"expires_at"`
-	Id        string    `json:"id"`
-	Options   string    `json:"options"`
-}
-
-// OperatorChatCeremonyResponse defines model for OperatorChatCeremonyResponse.
-type OperatorChatCeremonyResponse struct {
-	// Schema A URL to the JSON Schema for this object.
-	//
-	// Examples: /api/v1/OperatorChatCeremonyResponse.json
-	Schema     *string `json:"$schema,omitempty"`
-	Credential *string `json:"credential,omitempty"`
-	Id         string  `json:"id"`
-}
-
 // OperatorChatConnection defines model for OperatorChatConnection.
 type OperatorChatConnection struct {
 	// Schema A URL to the JSON Schema for this object.
@@ -5990,15 +5969,6 @@ type OperatorChatHost struct {
 // OperatorChatHostKind defines model for OperatorChatHost.Kind.
 type OperatorChatHostKind string
 
-// OperatorChatInvitation defines model for OperatorChatInvitation.
-type OperatorChatInvitation struct {
-	// Schema A URL to the JSON Schema for this object.
-	//
-	// Examples: /api/v1/OperatorChatInvitation.json
-	Schema     *string `json:"$schema,omitempty"`
-	Invitation *string `json:"invitation,omitempty"`
-}
-
 // OperatorChatLinkCheck defines model for OperatorChatLinkCheck.
 type OperatorChatLinkCheck struct {
 	// Schema A URL to the JSON Schema for this object.
@@ -6040,25 +6010,6 @@ type OperatorChatMessage struct {
 	Text   string  `json:"text"`
 }
 
-// OperatorChatPIN defines model for OperatorChatPIN.
-type OperatorChatPIN struct {
-	// Schema A URL to the JSON Schema for this object.
-	//
-	// Examples: /api/v1/OperatorChatPIN.json
-	Schema *string `json:"$schema,omitempty"`
-	Pin    *string `json:"pin,omitempty"`
-}
-
-// OperatorChatPINEnrollment defines model for OperatorChatPINEnrollment.
-type OperatorChatPINEnrollment struct {
-	// Schema A URL to the JSON Schema for this object.
-	//
-	// Examples: /api/v1/OperatorChatPINEnrollment.json
-	Schema     *string `json:"$schema,omitempty"`
-	Invitation *string `json:"invitation,omitempty"`
-	Pin        *string `json:"pin,omitempty"`
-}
-
 // OperatorChatSession defines model for OperatorChatSession.
 type OperatorChatSession struct {
 	// Schema A URL to the JSON Schema for this object.
@@ -6085,6 +6036,7 @@ type OperatorChatStatus struct {
 	// Examples: /api/v1/OperatorChatStatus.json
 	Schema        *string                   `json:"$schema,omitempty"`
 	Authenticated bool                      `json:"authenticated"`
+	Available     bool                      `json:"available"`
 	Connections   *[]OperatorChatConnection `json:"connections"`
 	Enabled       bool                      `json:"enabled"`
 	Hosts         *[]OperatorChatHost       `json:"hosts"`
@@ -9156,9 +9108,10 @@ type OperatorChatAuthLogoutParams struct {
 	Authorization *string `json:"Authorization,omitempty"`
 }
 
-// OperatorChatAuthPinLoginParams defines parameters for OperatorChatAuthPinLogin.
-type OperatorChatAuthPinLoginParams struct {
-	Cookie *string `json:"Cookie,omitempty"`
+// OperatorChatBrowserParams defines parameters for OperatorChatBrowser.
+type OperatorChatBrowserParams struct {
+	Cookie        *string `json:"Cookie,omitempty"`
+	Authorization *string `json:"Authorization,omitempty"`
 }
 
 // OperatorChatConnectionsCreateParams defines parameters for OperatorChatConnectionsCreate.
@@ -9988,21 +9941,6 @@ type ImageFetchJSONRequestBody = ImageFetchRequest
 
 // ImageRemoveJSONRequestBody defines body for ImageRemove for application/json ContentType.
 type ImageRemoveJSONRequestBody = TaskRunAfterRequest
-
-// OperatorChatAuthLoginFinishJSONRequestBody defines body for OperatorChatAuthLoginFinish for application/json ContentType.
-type OperatorChatAuthLoginFinishJSONRequestBody = OperatorChatCeremonyResponse
-
-// OperatorChatAuthPinLoginJSONRequestBody defines body for OperatorChatAuthPinLogin for application/json ContentType.
-type OperatorChatAuthPinLoginJSONRequestBody = OperatorChatPIN
-
-// OperatorChatAuthPinRegisterJSONRequestBody defines body for OperatorChatAuthPinRegister for application/json ContentType.
-type OperatorChatAuthPinRegisterJSONRequestBody = OperatorChatPINEnrollment
-
-// OperatorChatAuthRegisterFinishJSONRequestBody defines body for OperatorChatAuthRegisterFinish for application/json ContentType.
-type OperatorChatAuthRegisterFinishJSONRequestBody = OperatorChatCeremonyResponse
-
-// OperatorChatAuthRegisterStartJSONRequestBody defines body for OperatorChatAuthRegisterStart for application/json ContentType.
-type OperatorChatAuthRegisterStartJSONRequestBody = OperatorChatInvitation
 
 // OperatorChatConnectionsCreateJSONRequestBody defines body for OperatorChatConnectionsCreate for application/json ContentType.
 type OperatorChatConnectionsCreateJSONRequestBody = OperatorChatCreateConnection
@@ -12664,90 +12602,20 @@ type ClientInterface interface {
 	// Corresponds with GET /operator-chat (the `OperatorChatStatus` operationId).
 	OperatorChatStatus(ctx context.Context, params *OperatorChatStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// OperatorChatAuthCli Issue a short-lived CLI credential from an active browser session
+	// OperatorChatAuthCli Issue a short-lived AI Chat CLI credential
 	//
 	// Corresponds with POST /operator-chat/auth/cli (the `OperatorChatAuthCli` operationId).
 	OperatorChatAuthCli(ctx context.Context, params *OperatorChatAuthCliParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// OperatorChatAuthLoginFinishWithBody Verify an operator passkey and sign in
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /operator-chat/auth/login/finish (the `OperatorChatAuthLoginFinish` operationId).
-	OperatorChatAuthLoginFinishWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// OperatorChatAuthLoginFinish Verify an operator passkey and sign in
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /operator-chat/auth/login/finish (the `OperatorChatAuthLoginFinish` operationId).
-	OperatorChatAuthLoginFinish(ctx context.Context, body OperatorChatAuthLoginFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// OperatorChatAuthLoginStart Start operator passkey sign-in
-	//
-	// Corresponds with POST /operator-chat/auth/login/start (the `OperatorChatAuthLoginStart` operationId).
-	OperatorChatAuthLoginStart(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// OperatorChatAuthLogout End the operator session
+	// OperatorChatAuthLogout Revoke the current AI Chat CLI credential
 	//
 	// Corresponds with POST /operator-chat/auth/logout (the `OperatorChatAuthLogout` operationId).
 	OperatorChatAuthLogout(ctx context.Context, params *OperatorChatAuthLogoutParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// OperatorChatAuthPinLoginWithBody Unlock an enrolled browser with its Groundplane PIN
+	// OperatorChatBrowser Open AI Chat for this private Console browser
 	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /operator-chat/auth/pin/login (the `OperatorChatAuthPinLogin` operationId).
-	OperatorChatAuthPinLoginWithBody(ctx context.Context, params *OperatorChatAuthPinLoginParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// OperatorChatAuthPinLogin Unlock an enrolled browser with its Groundplane PIN
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /operator-chat/auth/pin/login (the `OperatorChatAuthPinLogin` operationId).
-	OperatorChatAuthPinLogin(ctx context.Context, params *OperatorChatAuthPinLoginParams, body OperatorChatAuthPinLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// OperatorChatAuthPinRegisterWithBody Enroll this browser with a Groundplane PIN
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /operator-chat/auth/pin/register (the `OperatorChatAuthPinRegister` operationId).
-	OperatorChatAuthPinRegisterWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// OperatorChatAuthPinRegister Enroll this browser with a Groundplane PIN
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /operator-chat/auth/pin/register (the `OperatorChatAuthPinRegister` operationId).
-	OperatorChatAuthPinRegister(ctx context.Context, body OperatorChatAuthPinRegisterJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// OperatorChatAuthRegisterFinishWithBody Verify and enroll an operator passkey
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /operator-chat/auth/register/finish (the `OperatorChatAuthRegisterFinish` operationId).
-	OperatorChatAuthRegisterFinishWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// OperatorChatAuthRegisterFinish Verify and enroll an operator passkey
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /operator-chat/auth/register/finish (the `OperatorChatAuthRegisterFinish` operationId).
-	OperatorChatAuthRegisterFinish(ctx context.Context, body OperatorChatAuthRegisterFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// OperatorChatAuthRegisterStartWithBody Start operator passkey registration
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /operator-chat/auth/register/start (the `OperatorChatAuthRegisterStart` operationId).
-	OperatorChatAuthRegisterStartWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// OperatorChatAuthRegisterStart Start operator passkey registration
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /operator-chat/auth/register/start (the `OperatorChatAuthRegisterStart` operationId).
-	OperatorChatAuthRegisterStart(ctx context.Context, body OperatorChatAuthRegisterStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /operator-chat/browser (the `OperatorChatBrowser` operationId).
+	OperatorChatBrowser(ctx context.Context, params *OperatorChatBrowserParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// OperatorChatConnectionsCreateWithBody Add a model connection
 	//
@@ -16748,7 +16616,7 @@ func (c *Client) OperatorChatStatus(ctx context.Context, params *OperatorChatSta
 	return c.Client.Do(req)
 }
 
-// OperatorChatAuthCli Issue a short-lived CLI credential from an active browser session
+// OperatorChatAuthCli Issue a short-lived AI Chat CLI credential
 //
 // Corresponds with POST /operator-chat/auth/cli (the `OperatorChatAuthCli` operationId).
 func (c *Client) OperatorChatAuthCli(ctx context.Context, params *OperatorChatAuthCliParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -16763,56 +16631,7 @@ func (c *Client) OperatorChatAuthCli(ctx context.Context, params *OperatorChatAu
 	return c.Client.Do(req)
 }
 
-// OperatorChatAuthLoginFinishWithBody Verify an operator passkey and sign in
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /operator-chat/auth/login/finish (the `OperatorChatAuthLoginFinish` operationId).
-func (c *Client) OperatorChatAuthLoginFinishWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOperatorChatAuthLoginFinishRequestWithBody(c.Server, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// OperatorChatAuthLoginFinish Verify an operator passkey and sign in
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /operator-chat/auth/login/finish (the `OperatorChatAuthLoginFinish` operationId).
-func (c *Client) OperatorChatAuthLoginFinish(ctx context.Context, body OperatorChatAuthLoginFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOperatorChatAuthLoginFinishRequest(c.Server, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// OperatorChatAuthLoginStart Start operator passkey sign-in
-//
-// Corresponds with POST /operator-chat/auth/login/start (the `OperatorChatAuthLoginStart` operationId).
-func (c *Client) OperatorChatAuthLoginStart(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOperatorChatAuthLoginStartRequest(c.Server)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// OperatorChatAuthLogout End the operator session
+// OperatorChatAuthLogout Revoke the current AI Chat CLI credential
 //
 // Corresponds with POST /operator-chat/auth/logout (the `OperatorChatAuthLogout` operationId).
 func (c *Client) OperatorChatAuthLogout(ctx context.Context, params *OperatorChatAuthLogoutParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -16827,132 +16646,11 @@ func (c *Client) OperatorChatAuthLogout(ctx context.Context, params *OperatorCha
 	return c.Client.Do(req)
 }
 
-// OperatorChatAuthPinLoginWithBody Unlock an enrolled browser with its Groundplane PIN
+// OperatorChatBrowser Open AI Chat for this private Console browser
 //
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /operator-chat/auth/pin/login (the `OperatorChatAuthPinLogin` operationId).
-func (c *Client) OperatorChatAuthPinLoginWithBody(ctx context.Context, params *OperatorChatAuthPinLoginParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOperatorChatAuthPinLoginRequestWithBody(c.Server, params, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// OperatorChatAuthPinLogin Unlock an enrolled browser with its Groundplane PIN
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /operator-chat/auth/pin/login (the `OperatorChatAuthPinLogin` operationId).
-func (c *Client) OperatorChatAuthPinLogin(ctx context.Context, params *OperatorChatAuthPinLoginParams, body OperatorChatAuthPinLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOperatorChatAuthPinLoginRequest(c.Server, params, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// OperatorChatAuthPinRegisterWithBody Enroll this browser with a Groundplane PIN
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /operator-chat/auth/pin/register (the `OperatorChatAuthPinRegister` operationId).
-func (c *Client) OperatorChatAuthPinRegisterWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOperatorChatAuthPinRegisterRequestWithBody(c.Server, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// OperatorChatAuthPinRegister Enroll this browser with a Groundplane PIN
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /operator-chat/auth/pin/register (the `OperatorChatAuthPinRegister` operationId).
-func (c *Client) OperatorChatAuthPinRegister(ctx context.Context, body OperatorChatAuthPinRegisterJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOperatorChatAuthPinRegisterRequest(c.Server, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// OperatorChatAuthRegisterFinishWithBody Verify and enroll an operator passkey
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /operator-chat/auth/register/finish (the `OperatorChatAuthRegisterFinish` operationId).
-func (c *Client) OperatorChatAuthRegisterFinishWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOperatorChatAuthRegisterFinishRequestWithBody(c.Server, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// OperatorChatAuthRegisterFinish Verify and enroll an operator passkey
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /operator-chat/auth/register/finish (the `OperatorChatAuthRegisterFinish` operationId).
-func (c *Client) OperatorChatAuthRegisterFinish(ctx context.Context, body OperatorChatAuthRegisterFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOperatorChatAuthRegisterFinishRequest(c.Server, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// OperatorChatAuthRegisterStartWithBody Start operator passkey registration
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /operator-chat/auth/register/start (the `OperatorChatAuthRegisterStart` operationId).
-func (c *Client) OperatorChatAuthRegisterStartWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOperatorChatAuthRegisterStartRequestWithBody(c.Server, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// OperatorChatAuthRegisterStart Start operator passkey registration
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /operator-chat/auth/register/start (the `OperatorChatAuthRegisterStart` operationId).
-func (c *Client) OperatorChatAuthRegisterStart(ctx context.Context, body OperatorChatAuthRegisterStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOperatorChatAuthRegisterStartRequest(c.Server, body)
+// Corresponds with POST /operator-chat/browser (the `OperatorChatBrowser` operationId).
+func (c *Client) OperatorChatBrowser(ctx context.Context, params *OperatorChatBrowserParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOperatorChatBrowserRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -26894,73 +26592,6 @@ func NewOperatorChatAuthCliRequest(server string, params *OperatorChatAuthCliPar
 	return req, nil
 }
 
-// NewOperatorChatAuthLoginFinishRequest calls the generic OperatorChatAuthLoginFinish builder with application/json body
-func NewOperatorChatAuthLoginFinishRequest(server string, body OperatorChatAuthLoginFinishJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewOperatorChatAuthLoginFinishRequestWithBody(server, "application/json", bodyReader)
-}
-
-// NewOperatorChatAuthLoginFinishRequestWithBody constructs an http.Request for the OperatorChatAuthLoginFinish method, with any body, and a specified content type
-func NewOperatorChatAuthLoginFinishRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/operator-chat/auth/login/finish")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewOperatorChatAuthLoginStartRequest constructs an http.Request for the OperatorChatAuthLoginStart method
-func NewOperatorChatAuthLoginStartRequest(server string) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/operator-chat/auth/login/start")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
 // NewOperatorChatAuthLogoutRequest constructs an http.Request for the OperatorChatAuthLogout method
 func NewOperatorChatAuthLogoutRequest(server string, params *OperatorChatAuthLogoutParams) (*http.Request, error) {
 	var err error
@@ -27014,19 +26645,8 @@ func NewOperatorChatAuthLogoutRequest(server string, params *OperatorChatAuthLog
 	return req, nil
 }
 
-// NewOperatorChatAuthPinLoginRequest calls the generic OperatorChatAuthPinLogin builder with application/json body
-func NewOperatorChatAuthPinLoginRequest(server string, params *OperatorChatAuthPinLoginParams, body OperatorChatAuthPinLoginJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewOperatorChatAuthPinLoginRequestWithBody(server, params, "application/json", bodyReader)
-}
-
-// NewOperatorChatAuthPinLoginRequestWithBody constructs an http.Request for the OperatorChatAuthPinLogin method, with any body, and a specified content type
-func NewOperatorChatAuthPinLoginRequestWithBody(server string, params *OperatorChatAuthPinLoginParams, contentType string, body io.Reader) (*http.Request, error) {
+// NewOperatorChatBrowserRequest constructs an http.Request for the OperatorChatBrowser method
+func NewOperatorChatBrowserRequest(server string, params *OperatorChatBrowserParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -27034,7 +26654,7 @@ func NewOperatorChatAuthPinLoginRequestWithBody(server string, params *OperatorC
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/operator-chat/auth/pin/login")
+	operationPath := fmt.Sprintf("/operator-chat/browser")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27044,12 +26664,10 @@ func NewOperatorChatAuthPinLoginRequestWithBody(server string, params *OperatorC
 		return nil, err
 	}
 
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
-
-	req.Header.Add("Content-Type", contentType)
 
 	if params != nil {
 
@@ -27064,127 +26682,18 @@ func NewOperatorChatAuthPinLoginRequestWithBody(server string, params *OperatorC
 			req.Header.Set("Cookie", headerParam0)
 		}
 
+		if params.Authorization != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Authorization", *params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Authorization", headerParam1)
+		}
+
 	}
-
-	return req, nil
-}
-
-// NewOperatorChatAuthPinRegisterRequest calls the generic OperatorChatAuthPinRegister builder with application/json body
-func NewOperatorChatAuthPinRegisterRequest(server string, body OperatorChatAuthPinRegisterJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewOperatorChatAuthPinRegisterRequestWithBody(server, "application/json", bodyReader)
-}
-
-// NewOperatorChatAuthPinRegisterRequestWithBody constructs an http.Request for the OperatorChatAuthPinRegister method, with any body, and a specified content type
-func NewOperatorChatAuthPinRegisterRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/operator-chat/auth/pin/register")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewOperatorChatAuthRegisterFinishRequest calls the generic OperatorChatAuthRegisterFinish builder with application/json body
-func NewOperatorChatAuthRegisterFinishRequest(server string, body OperatorChatAuthRegisterFinishJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewOperatorChatAuthRegisterFinishRequestWithBody(server, "application/json", bodyReader)
-}
-
-// NewOperatorChatAuthRegisterFinishRequestWithBody constructs an http.Request for the OperatorChatAuthRegisterFinish method, with any body, and a specified content type
-func NewOperatorChatAuthRegisterFinishRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/operator-chat/auth/register/finish")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewOperatorChatAuthRegisterStartRequest calls the generic OperatorChatAuthRegisterStart builder with application/json body
-func NewOperatorChatAuthRegisterStartRequest(server string, body OperatorChatAuthRegisterStartJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewOperatorChatAuthRegisterStartRequestWithBody(server, "application/json", bodyReader)
-}
-
-// NewOperatorChatAuthRegisterStartRequestWithBody constructs an http.Request for the OperatorChatAuthRegisterStart method, with any body, and a specified content type
-func NewOperatorChatAuthRegisterStartRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/operator-chat/auth/register/start")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -36575,96 +36084,26 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /operator-chat (the `OperatorChatStatus` operationId).
 	OperatorChatStatusWithResponse(ctx context.Context, params *OperatorChatStatusParams, reqEditors ...RequestEditorFn) (*OperatorChatStatusResponse, error)
 
-	// OperatorChatAuthCliWithResponse Issue a short-lived CLI credential from an active browser session
+	// OperatorChatAuthCliWithResponse Issue a short-lived AI Chat CLI credential
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /operator-chat/auth/cli (the `OperatorChatAuthCli` operationId).
 	OperatorChatAuthCliWithResponse(ctx context.Context, params *OperatorChatAuthCliParams, reqEditors ...RequestEditorFn) (*OperatorChatAuthCliResponse, error)
 
-	// OperatorChatAuthLoginFinishWithBodyWithResponse Verify an operator passkey and sign in
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /operator-chat/auth/login/finish (the `OperatorChatAuthLoginFinish` operationId).
-	OperatorChatAuthLoginFinishWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAuthLoginFinishResponse, error)
-
-	// OperatorChatAuthLoginFinishWithResponse Verify an operator passkey and sign in
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /operator-chat/auth/login/finish (the `OperatorChatAuthLoginFinish` operationId).
-	OperatorChatAuthLoginFinishWithResponse(ctx context.Context, body OperatorChatAuthLoginFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAuthLoginFinishResponse, error)
-
-	// OperatorChatAuthLoginStartWithResponse Start operator passkey sign-in
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /operator-chat/auth/login/start (the `OperatorChatAuthLoginStart` operationId).
-	OperatorChatAuthLoginStartWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OperatorChatAuthLoginStartResponse, error)
-
-	// OperatorChatAuthLogoutWithResponse End the operator session
+	// OperatorChatAuthLogoutWithResponse Revoke the current AI Chat CLI credential
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /operator-chat/auth/logout (the `OperatorChatAuthLogout` operationId).
 	OperatorChatAuthLogoutWithResponse(ctx context.Context, params *OperatorChatAuthLogoutParams, reqEditors ...RequestEditorFn) (*OperatorChatAuthLogoutResponse, error)
 
-	// OperatorChatAuthPinLoginWithBodyWithResponse Unlock an enrolled browser with its Groundplane PIN
+	// OperatorChatBrowserWithResponse Open AI Chat for this private Console browser
 	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /operator-chat/auth/pin/login (the `OperatorChatAuthPinLogin` operationId).
-	OperatorChatAuthPinLoginWithBodyWithResponse(ctx context.Context, params *OperatorChatAuthPinLoginParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAuthPinLoginResponse, error)
-
-	// OperatorChatAuthPinLoginWithResponse Unlock an enrolled browser with its Groundplane PIN
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /operator-chat/auth/pin/login (the `OperatorChatAuthPinLogin` operationId).
-	OperatorChatAuthPinLoginWithResponse(ctx context.Context, params *OperatorChatAuthPinLoginParams, body OperatorChatAuthPinLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAuthPinLoginResponse, error)
-
-	// OperatorChatAuthPinRegisterWithBodyWithResponse Enroll this browser with a Groundplane PIN
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /operator-chat/auth/pin/register (the `OperatorChatAuthPinRegister` operationId).
-	OperatorChatAuthPinRegisterWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAuthPinRegisterResponse, error)
-
-	// OperatorChatAuthPinRegisterWithResponse Enroll this browser with a Groundplane PIN
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /operator-chat/auth/pin/register (the `OperatorChatAuthPinRegister` operationId).
-	OperatorChatAuthPinRegisterWithResponse(ctx context.Context, body OperatorChatAuthPinRegisterJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAuthPinRegisterResponse, error)
-
-	// OperatorChatAuthRegisterFinishWithBodyWithResponse Verify and enroll an operator passkey
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /operator-chat/auth/register/finish (the `OperatorChatAuthRegisterFinish` operationId).
-	OperatorChatAuthRegisterFinishWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAuthRegisterFinishResponse, error)
-
-	// OperatorChatAuthRegisterFinishWithResponse Verify and enroll an operator passkey
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /operator-chat/auth/register/finish (the `OperatorChatAuthRegisterFinish` operationId).
-	OperatorChatAuthRegisterFinishWithResponse(ctx context.Context, body OperatorChatAuthRegisterFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAuthRegisterFinishResponse, error)
-
-	// OperatorChatAuthRegisterStartWithBodyWithResponse Start operator passkey registration
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /operator-chat/auth/register/start (the `OperatorChatAuthRegisterStart` operationId).
-	OperatorChatAuthRegisterStartWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAuthRegisterStartResponse, error)
-
-	// OperatorChatAuthRegisterStartWithResponse Start operator passkey registration
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /operator-chat/auth/register/start (the `OperatorChatAuthRegisterStart` operationId).
-	OperatorChatAuthRegisterStartWithResponse(ctx context.Context, body OperatorChatAuthRegisterStartJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAuthRegisterStartResponse, error)
+	// Corresponds with POST /operator-chat/browser (the `OperatorChatBrowser` operationId).
+	OperatorChatBrowserWithResponse(ctx context.Context, params *OperatorChatBrowserParams, reqEditors ...RequestEditorFn) (*OperatorChatBrowserResponse, error)
 
 	// OperatorChatConnectionsCreateWithBodyWithResponse Add a model connection
 	//
@@ -44163,179 +43602,6 @@ func (r OperatorChatAuthCliResponse) ContentType() string {
 	return ""
 }
 
-// OperatorChatAuthLoginFinishResponse204Headers the declared response headers of an HTTP 204 response for OperatorChatAuthLoginFinish
-type OperatorChatAuthLoginFinishResponse204Headers struct {
-	CacheControl *string
-	SetCookie    *string
-}
-
-type OperatorChatAuthLoginFinishResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *Error
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Error
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Error
-	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
-	ApplicationproblemJSON422 *Error
-	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
-	ApplicationproblemJSON500 *Error
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Error
-	// Headers204 the parsed response headers for an HTTP 204 response
-	Headers204 *OperatorChatAuthLoginFinishResponse204Headers
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r OperatorChatAuthLoginFinishResponse) GetApplicationproblemJSON403() *Error {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r OperatorChatAuthLoginFinishResponse) GetApplicationproblemJSON404() *Error {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r OperatorChatAuthLoginFinishResponse) GetApplicationproblemJSON409() *Error {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
-func (r OperatorChatAuthLoginFinishResponse) GetApplicationproblemJSON422() *Error {
-	return r.ApplicationproblemJSON422
-}
-
-// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r OperatorChatAuthLoginFinishResponse) GetApplicationproblemJSON500() *Error {
-	return r.ApplicationproblemJSON500
-}
-
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r OperatorChatAuthLoginFinishResponse) GetApplicationproblemJSON503() *Error {
-	return r.ApplicationproblemJSON503
-}
-
-// GetBody returns the raw response body bytes
-func (r OperatorChatAuthLoginFinishResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r OperatorChatAuthLoginFinishResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r OperatorChatAuthLoginFinishResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r OperatorChatAuthLoginFinishResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-// OperatorChatAuthLoginStartResponse200Headers the declared response headers of an HTTP 200 response for OperatorChatAuthLoginStart
-type OperatorChatAuthLoginStartResponse200Headers struct {
-	CacheControl *string
-}
-
-type OperatorChatAuthLoginStartResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *OperatorChatCeremony
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *Error
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Error
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Error
-	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
-	ApplicationproblemJSON500 *Error
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Error
-	// Headers200 the parsed response headers for an HTTP 200 response
-	Headers200 *OperatorChatAuthLoginStartResponse200Headers
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r OperatorChatAuthLoginStartResponse) GetJSON200() *OperatorChatCeremony {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r OperatorChatAuthLoginStartResponse) GetApplicationproblemJSON403() *Error {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r OperatorChatAuthLoginStartResponse) GetApplicationproblemJSON404() *Error {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r OperatorChatAuthLoginStartResponse) GetApplicationproblemJSON409() *Error {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r OperatorChatAuthLoginStartResponse) GetApplicationproblemJSON500() *Error {
-	return r.ApplicationproblemJSON500
-}
-
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r OperatorChatAuthLoginStartResponse) GetApplicationproblemJSON503() *Error {
-	return r.ApplicationproblemJSON503
-}
-
-// GetBody returns the raw response body bytes
-func (r OperatorChatAuthLoginStartResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r OperatorChatAuthLoginStartResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r OperatorChatAuthLoginStartResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r OperatorChatAuthLoginStartResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-// OperatorChatAuthLogoutResponse204Headers the declared response headers of an HTTP 204 response for OperatorChatAuthLogout
-type OperatorChatAuthLogoutResponse204Headers struct {
-	CacheControl *string
-	SetCookie    *string
-}
-
 type OperatorChatAuthLogoutResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -44351,8 +43617,6 @@ type OperatorChatAuthLogoutResponse struct {
 	ApplicationproblemJSON500 *Error
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
 	ApplicationproblemJSON503 *Error
-	// Headers204 the parsed response headers for an HTTP 204 response
-	Headers204 *OperatorChatAuthLogoutResponse204Headers
 }
 
 // GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
@@ -44414,13 +43678,13 @@ func (r OperatorChatAuthLogoutResponse) ContentType() string {
 	return ""
 }
 
-// OperatorChatAuthPinLoginResponse204Headers the declared response headers of an HTTP 204 response for OperatorChatAuthPinLogin
-type OperatorChatAuthPinLoginResponse204Headers struct {
+// OperatorChatBrowserResponse204Headers the declared response headers of an HTTP 204 response for OperatorChatBrowser
+type OperatorChatBrowserResponse204Headers struct {
 	CacheControl *string
 	SetCookie    *string
 }
 
-type OperatorChatAuthPinLoginResponse struct {
+type OperatorChatBrowserResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
@@ -44436,46 +43700,46 @@ type OperatorChatAuthPinLoginResponse struct {
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
 	ApplicationproblemJSON503 *Error
 	// Headers204 the parsed response headers for an HTTP 204 response
-	Headers204 *OperatorChatAuthPinLoginResponse204Headers
+	Headers204 *OperatorChatBrowserResponse204Headers
 }
 
 // GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r OperatorChatAuthPinLoginResponse) GetApplicationproblemJSON403() *Error {
+func (r OperatorChatBrowserResponse) GetApplicationproblemJSON403() *Error {
 	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r OperatorChatAuthPinLoginResponse) GetApplicationproblemJSON404() *Error {
+func (r OperatorChatBrowserResponse) GetApplicationproblemJSON404() *Error {
 	return r.ApplicationproblemJSON404
 }
 
 // GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r OperatorChatAuthPinLoginResponse) GetApplicationproblemJSON409() *Error {
+func (r OperatorChatBrowserResponse) GetApplicationproblemJSON409() *Error {
 	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
-func (r OperatorChatAuthPinLoginResponse) GetApplicationproblemJSON422() *Error {
+func (r OperatorChatBrowserResponse) GetApplicationproblemJSON422() *Error {
 	return r.ApplicationproblemJSON422
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r OperatorChatAuthPinLoginResponse) GetApplicationproblemJSON500() *Error {
+func (r OperatorChatBrowserResponse) GetApplicationproblemJSON500() *Error {
 	return r.ApplicationproblemJSON500
 }
 
 // GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r OperatorChatAuthPinLoginResponse) GetApplicationproblemJSON503() *Error {
+func (r OperatorChatBrowserResponse) GetApplicationproblemJSON503() *Error {
 	return r.ApplicationproblemJSON503
 }
 
 // GetBody returns the raw response body bytes
-func (r OperatorChatAuthPinLoginResponse) GetBody() []byte {
+func (r OperatorChatBrowserResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r OperatorChatAuthPinLoginResponse) Status() string {
+func (r OperatorChatBrowserResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -44483,7 +43747,7 @@ func (r OperatorChatAuthPinLoginResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r OperatorChatAuthPinLoginResponse) StatusCode() int {
+func (r OperatorChatBrowserResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -44491,265 +43755,7 @@ func (r OperatorChatAuthPinLoginResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r OperatorChatAuthPinLoginResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-// OperatorChatAuthPinRegisterResponse204Headers the declared response headers of an HTTP 204 response for OperatorChatAuthPinRegister
-type OperatorChatAuthPinRegisterResponse204Headers struct {
-	CacheControl *string
-	SetCookie    *string
-}
-
-type OperatorChatAuthPinRegisterResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *Error
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Error
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Error
-	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
-	ApplicationproblemJSON422 *Error
-	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
-	ApplicationproblemJSON500 *Error
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Error
-	// Headers204 the parsed response headers for an HTTP 204 response
-	Headers204 *OperatorChatAuthPinRegisterResponse204Headers
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r OperatorChatAuthPinRegisterResponse) GetApplicationproblemJSON403() *Error {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r OperatorChatAuthPinRegisterResponse) GetApplicationproblemJSON404() *Error {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r OperatorChatAuthPinRegisterResponse) GetApplicationproblemJSON409() *Error {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
-func (r OperatorChatAuthPinRegisterResponse) GetApplicationproblemJSON422() *Error {
-	return r.ApplicationproblemJSON422
-}
-
-// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r OperatorChatAuthPinRegisterResponse) GetApplicationproblemJSON500() *Error {
-	return r.ApplicationproblemJSON500
-}
-
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r OperatorChatAuthPinRegisterResponse) GetApplicationproblemJSON503() *Error {
-	return r.ApplicationproblemJSON503
-}
-
-// GetBody returns the raw response body bytes
-func (r OperatorChatAuthPinRegisterResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r OperatorChatAuthPinRegisterResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r OperatorChatAuthPinRegisterResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r OperatorChatAuthPinRegisterResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-// OperatorChatAuthRegisterFinishResponse204Headers the declared response headers of an HTTP 204 response for OperatorChatAuthRegisterFinish
-type OperatorChatAuthRegisterFinishResponse204Headers struct {
-	CacheControl *string
-	SetCookie    *string
-}
-
-type OperatorChatAuthRegisterFinishResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *Error
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Error
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Error
-	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
-	ApplicationproblemJSON422 *Error
-	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
-	ApplicationproblemJSON500 *Error
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Error
-	// Headers204 the parsed response headers for an HTTP 204 response
-	Headers204 *OperatorChatAuthRegisterFinishResponse204Headers
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r OperatorChatAuthRegisterFinishResponse) GetApplicationproblemJSON403() *Error {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r OperatorChatAuthRegisterFinishResponse) GetApplicationproblemJSON404() *Error {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r OperatorChatAuthRegisterFinishResponse) GetApplicationproblemJSON409() *Error {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
-func (r OperatorChatAuthRegisterFinishResponse) GetApplicationproblemJSON422() *Error {
-	return r.ApplicationproblemJSON422
-}
-
-// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r OperatorChatAuthRegisterFinishResponse) GetApplicationproblemJSON500() *Error {
-	return r.ApplicationproblemJSON500
-}
-
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r OperatorChatAuthRegisterFinishResponse) GetApplicationproblemJSON503() *Error {
-	return r.ApplicationproblemJSON503
-}
-
-// GetBody returns the raw response body bytes
-func (r OperatorChatAuthRegisterFinishResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r OperatorChatAuthRegisterFinishResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r OperatorChatAuthRegisterFinishResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r OperatorChatAuthRegisterFinishResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-// OperatorChatAuthRegisterStartResponse200Headers the declared response headers of an HTTP 200 response for OperatorChatAuthRegisterStart
-type OperatorChatAuthRegisterStartResponse200Headers struct {
-	CacheControl *string
-}
-
-type OperatorChatAuthRegisterStartResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *OperatorChatCeremony
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *Error
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Error
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Error
-	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
-	ApplicationproblemJSON422 *Error
-	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
-	ApplicationproblemJSON500 *Error
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Error
-	// Headers200 the parsed response headers for an HTTP 200 response
-	Headers200 *OperatorChatAuthRegisterStartResponse200Headers
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r OperatorChatAuthRegisterStartResponse) GetJSON200() *OperatorChatCeremony {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r OperatorChatAuthRegisterStartResponse) GetApplicationproblemJSON403() *Error {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r OperatorChatAuthRegisterStartResponse) GetApplicationproblemJSON404() *Error {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r OperatorChatAuthRegisterStartResponse) GetApplicationproblemJSON409() *Error {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
-func (r OperatorChatAuthRegisterStartResponse) GetApplicationproblemJSON422() *Error {
-	return r.ApplicationproblemJSON422
-}
-
-// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r OperatorChatAuthRegisterStartResponse) GetApplicationproblemJSON500() *Error {
-	return r.ApplicationproblemJSON500
-}
-
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r OperatorChatAuthRegisterStartResponse) GetApplicationproblemJSON503() *Error {
-	return r.ApplicationproblemJSON503
-}
-
-// GetBody returns the raw response body bytes
-func (r OperatorChatAuthRegisterStartResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r OperatorChatAuthRegisterStartResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r OperatorChatAuthRegisterStartResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r OperatorChatAuthRegisterStartResponse) ContentType() string {
+func (r OperatorChatBrowserResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -54404,7 +53410,7 @@ func (c *ClientWithResponses) OperatorChatStatusWithResponse(ctx context.Context
 	return ParseOperatorChatStatusResponse(rsp)
 }
 
-// OperatorChatAuthCliWithResponse Issue a short-lived CLI credential from an active browser session
+// OperatorChatAuthCliWithResponse Issue a short-lived AI Chat CLI credential
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -54417,46 +53423,7 @@ func (c *ClientWithResponses) OperatorChatAuthCliWithResponse(ctx context.Contex
 	return ParseOperatorChatAuthCliResponse(rsp)
 }
 
-// OperatorChatAuthLoginFinishWithBodyWithResponse Verify an operator passkey and sign in
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /operator-chat/auth/login/finish (the `OperatorChatAuthLoginFinish` operationId).
-func (c *ClientWithResponses) OperatorChatAuthLoginFinishWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAuthLoginFinishResponse, error) {
-	rsp, err := c.OperatorChatAuthLoginFinishWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOperatorChatAuthLoginFinishResponse(rsp)
-}
-
-// OperatorChatAuthLoginFinishWithResponse Verify an operator passkey and sign in
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /operator-chat/auth/login/finish (the `OperatorChatAuthLoginFinish` operationId).
-func (c *ClientWithResponses) OperatorChatAuthLoginFinishWithResponse(ctx context.Context, body OperatorChatAuthLoginFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAuthLoginFinishResponse, error) {
-	rsp, err := c.OperatorChatAuthLoginFinish(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOperatorChatAuthLoginFinishResponse(rsp)
-}
-
-// OperatorChatAuthLoginStartWithResponse Start operator passkey sign-in
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /operator-chat/auth/login/start (the `OperatorChatAuthLoginStart` operationId).
-func (c *ClientWithResponses) OperatorChatAuthLoginStartWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OperatorChatAuthLoginStartResponse, error) {
-	rsp, err := c.OperatorChatAuthLoginStart(ctx, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOperatorChatAuthLoginStartResponse(rsp)
-}
-
-// OperatorChatAuthLogoutWithResponse End the operator session
+// OperatorChatAuthLogoutWithResponse Revoke the current AI Chat CLI credential
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -54469,108 +53436,17 @@ func (c *ClientWithResponses) OperatorChatAuthLogoutWithResponse(ctx context.Con
 	return ParseOperatorChatAuthLogoutResponse(rsp)
 }
 
-// OperatorChatAuthPinLoginWithBodyWithResponse Unlock an enrolled browser with its Groundplane PIN
+// OperatorChatBrowserWithResponse Open AI Chat for this private Console browser
 //
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+// Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /operator-chat/auth/pin/login (the `OperatorChatAuthPinLogin` operationId).
-func (c *ClientWithResponses) OperatorChatAuthPinLoginWithBodyWithResponse(ctx context.Context, params *OperatorChatAuthPinLoginParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAuthPinLoginResponse, error) {
-	rsp, err := c.OperatorChatAuthPinLoginWithBody(ctx, params, contentType, body, reqEditors...)
+// Corresponds with POST /operator-chat/browser (the `OperatorChatBrowser` operationId).
+func (c *ClientWithResponses) OperatorChatBrowserWithResponse(ctx context.Context, params *OperatorChatBrowserParams, reqEditors ...RequestEditorFn) (*OperatorChatBrowserResponse, error) {
+	rsp, err := c.OperatorChatBrowser(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseOperatorChatAuthPinLoginResponse(rsp)
-}
-
-// OperatorChatAuthPinLoginWithResponse Unlock an enrolled browser with its Groundplane PIN
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /operator-chat/auth/pin/login (the `OperatorChatAuthPinLogin` operationId).
-func (c *ClientWithResponses) OperatorChatAuthPinLoginWithResponse(ctx context.Context, params *OperatorChatAuthPinLoginParams, body OperatorChatAuthPinLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAuthPinLoginResponse, error) {
-	rsp, err := c.OperatorChatAuthPinLogin(ctx, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOperatorChatAuthPinLoginResponse(rsp)
-}
-
-// OperatorChatAuthPinRegisterWithBodyWithResponse Enroll this browser with a Groundplane PIN
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /operator-chat/auth/pin/register (the `OperatorChatAuthPinRegister` operationId).
-func (c *ClientWithResponses) OperatorChatAuthPinRegisterWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAuthPinRegisterResponse, error) {
-	rsp, err := c.OperatorChatAuthPinRegisterWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOperatorChatAuthPinRegisterResponse(rsp)
-}
-
-// OperatorChatAuthPinRegisterWithResponse Enroll this browser with a Groundplane PIN
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /operator-chat/auth/pin/register (the `OperatorChatAuthPinRegister` operationId).
-func (c *ClientWithResponses) OperatorChatAuthPinRegisterWithResponse(ctx context.Context, body OperatorChatAuthPinRegisterJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAuthPinRegisterResponse, error) {
-	rsp, err := c.OperatorChatAuthPinRegister(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOperatorChatAuthPinRegisterResponse(rsp)
-}
-
-// OperatorChatAuthRegisterFinishWithBodyWithResponse Verify and enroll an operator passkey
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /operator-chat/auth/register/finish (the `OperatorChatAuthRegisterFinish` operationId).
-func (c *ClientWithResponses) OperatorChatAuthRegisterFinishWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAuthRegisterFinishResponse, error) {
-	rsp, err := c.OperatorChatAuthRegisterFinishWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOperatorChatAuthRegisterFinishResponse(rsp)
-}
-
-// OperatorChatAuthRegisterFinishWithResponse Verify and enroll an operator passkey
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /operator-chat/auth/register/finish (the `OperatorChatAuthRegisterFinish` operationId).
-func (c *ClientWithResponses) OperatorChatAuthRegisterFinishWithResponse(ctx context.Context, body OperatorChatAuthRegisterFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAuthRegisterFinishResponse, error) {
-	rsp, err := c.OperatorChatAuthRegisterFinish(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOperatorChatAuthRegisterFinishResponse(rsp)
-}
-
-// OperatorChatAuthRegisterStartWithBodyWithResponse Start operator passkey registration
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /operator-chat/auth/register/start (the `OperatorChatAuthRegisterStart` operationId).
-func (c *ClientWithResponses) OperatorChatAuthRegisterStartWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OperatorChatAuthRegisterStartResponse, error) {
-	rsp, err := c.OperatorChatAuthRegisterStartWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOperatorChatAuthRegisterStartResponse(rsp)
-}
-
-// OperatorChatAuthRegisterStartWithResponse Start operator passkey registration
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /operator-chat/auth/register/start (the `OperatorChatAuthRegisterStart` operationId).
-func (c *ClientWithResponses) OperatorChatAuthRegisterStartWithResponse(ctx context.Context, body OperatorChatAuthRegisterStartJSONRequestBody, reqEditors ...RequestEditorFn) (*OperatorChatAuthRegisterStartResponse, error) {
-	rsp, err := c.OperatorChatAuthRegisterStart(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOperatorChatAuthRegisterStartResponse(rsp)
+	return ParseOperatorChatBrowserResponse(rsp)
 }
 
 // OperatorChatConnectionsCreateWithBodyWithResponse Add a model connection
@@ -62006,164 +60882,6 @@ func ParseOperatorChatAuthCliResponse(rsp *http.Response) (*OperatorChatAuthCliR
 	return response, nil
 }
 
-// ParseOperatorChatAuthLoginFinishResponse parses an HTTP response from a OperatorChatAuthLoginFinishWithResponse call
-func ParseOperatorChatAuthLoginFinishResponse(rsp *http.Response) (*OperatorChatAuthLoginFinishResponse, error) {
-	defer func() { _ = rsp.Body.Close() }()
-	bodyBytes, err := problemresponse.Read(rsp)
-	if err != nil {
-		return nil, err
-	}
-
-	response := &OperatorChatAuthLoginFinishResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case rsp.StatusCode == 204:
-		break // No content-type
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON409 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON422 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON500 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON503 = &dest
-
-	}
-
-	switch {
-	case rsp.StatusCode == 204:
-		var headers OperatorChatAuthLoginFinishResponse204Headers
-		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
-			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			}
-			headers.CacheControl = &value
-		}
-		if values := rsp.Header.Values("Set-Cookie"); len(values) > 0 {
-			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Set-Cookie", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			}
-			headers.SetCookie = &value
-		}
-		response.Headers204 = &headers
-	}
-
-	return response, nil
-}
-
-// ParseOperatorChatAuthLoginStartResponse parses an HTTP response from a OperatorChatAuthLoginStartWithResponse call
-func ParseOperatorChatAuthLoginStartResponse(rsp *http.Response) (*OperatorChatAuthLoginStartResponse, error) {
-	defer func() { _ = rsp.Body.Close() }()
-	bodyBytes, err := problemresponse.Read(rsp)
-	if err != nil {
-		return nil, err
-	}
-
-	response := &OperatorChatAuthLoginStartResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest OperatorChatCeremony
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON409 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON500 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON503 = &dest
-
-	}
-
-	switch {
-	case rsp.StatusCode == 200:
-		var headers OperatorChatAuthLoginStartResponse200Headers
-		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
-			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			}
-			headers.CacheControl = &value
-		}
-		response.Headers200 = &headers
-	}
-
-	return response, nil
-}
-
 // ParseOperatorChatAuthLogoutResponse parses an HTTP response from a OperatorChatAuthLogoutWithResponse call
 func ParseOperatorChatAuthLogoutResponse(rsp *http.Response) (*OperatorChatAuthLogoutResponse, error) {
 	defer func() { _ = rsp.Body.Close() }()
@@ -62225,38 +60943,18 @@ func ParseOperatorChatAuthLogoutResponse(rsp *http.Response) (*OperatorChatAuthL
 
 	}
 
-	switch {
-	case rsp.StatusCode == 204:
-		var headers OperatorChatAuthLogoutResponse204Headers
-		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
-			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			}
-			headers.CacheControl = &value
-		}
-		if values := rsp.Header.Values("Set-Cookie"); len(values) > 0 {
-			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Set-Cookie", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			}
-			headers.SetCookie = &value
-		}
-		response.Headers204 = &headers
-	}
-
 	return response, nil
 }
 
-// ParseOperatorChatAuthPinLoginResponse parses an HTTP response from a OperatorChatAuthPinLoginWithResponse call
-func ParseOperatorChatAuthPinLoginResponse(rsp *http.Response) (*OperatorChatAuthPinLoginResponse, error) {
+// ParseOperatorChatBrowserResponse parses an HTTP response from a OperatorChatBrowserWithResponse call
+func ParseOperatorChatBrowserResponse(rsp *http.Response) (*OperatorChatBrowserResponse, error) {
 	defer func() { _ = rsp.Body.Close() }()
 	bodyBytes, err := problemresponse.Read(rsp)
 	if err != nil {
 		return nil, err
 	}
 
-	response := &OperatorChatAuthPinLoginResponse{
+	response := &OperatorChatBrowserResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -62311,7 +61009,7 @@ func ParseOperatorChatAuthPinLoginResponse(rsp *http.Response) (*OperatorChatAut
 
 	switch {
 	case rsp.StatusCode == 204:
-		var headers OperatorChatAuthPinLoginResponse204Headers
+		var headers OperatorChatBrowserResponse204Headers
 		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
@@ -62327,255 +61025,6 @@ func ParseOperatorChatAuthPinLoginResponse(rsp *http.Response) (*OperatorChatAut
 			headers.SetCookie = &value
 		}
 		response.Headers204 = &headers
-	}
-
-	return response, nil
-}
-
-// ParseOperatorChatAuthPinRegisterResponse parses an HTTP response from a OperatorChatAuthPinRegisterWithResponse call
-func ParseOperatorChatAuthPinRegisterResponse(rsp *http.Response) (*OperatorChatAuthPinRegisterResponse, error) {
-	defer func() { _ = rsp.Body.Close() }()
-	bodyBytes, err := problemresponse.Read(rsp)
-	if err != nil {
-		return nil, err
-	}
-
-	response := &OperatorChatAuthPinRegisterResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case rsp.StatusCode == 204:
-		break // No content-type
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON409 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON422 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON500 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON503 = &dest
-
-	}
-
-	switch {
-	case rsp.StatusCode == 204:
-		var headers OperatorChatAuthPinRegisterResponse204Headers
-		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
-			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			}
-			headers.CacheControl = &value
-		}
-		if values := rsp.Header.Values("Set-Cookie"); len(values) > 0 {
-			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Set-Cookie", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			}
-			headers.SetCookie = &value
-		}
-		response.Headers204 = &headers
-	}
-
-	return response, nil
-}
-
-// ParseOperatorChatAuthRegisterFinishResponse parses an HTTP response from a OperatorChatAuthRegisterFinishWithResponse call
-func ParseOperatorChatAuthRegisterFinishResponse(rsp *http.Response) (*OperatorChatAuthRegisterFinishResponse, error) {
-	defer func() { _ = rsp.Body.Close() }()
-	bodyBytes, err := problemresponse.Read(rsp)
-	if err != nil {
-		return nil, err
-	}
-
-	response := &OperatorChatAuthRegisterFinishResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case rsp.StatusCode == 204:
-		break // No content-type
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON409 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON422 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON500 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON503 = &dest
-
-	}
-
-	switch {
-	case rsp.StatusCode == 204:
-		var headers OperatorChatAuthRegisterFinishResponse204Headers
-		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
-			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			}
-			headers.CacheControl = &value
-		}
-		if values := rsp.Header.Values("Set-Cookie"); len(values) > 0 {
-			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Set-Cookie", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			}
-			headers.SetCookie = &value
-		}
-		response.Headers204 = &headers
-	}
-
-	return response, nil
-}
-
-// ParseOperatorChatAuthRegisterStartResponse parses an HTTP response from a OperatorChatAuthRegisterStartWithResponse call
-func ParseOperatorChatAuthRegisterStartResponse(rsp *http.Response) (*OperatorChatAuthRegisterStartResponse, error) {
-	defer func() { _ = rsp.Body.Close() }()
-	bodyBytes, err := problemresponse.Read(rsp)
-	if err != nil {
-		return nil, err
-	}
-
-	response := &OperatorChatAuthRegisterStartResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest OperatorChatCeremony
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON409 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON422 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON500 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON503 = &dest
-
-	}
-
-	switch {
-	case rsp.StatusCode == 200:
-		var headers OperatorChatAuthRegisterStartResponse200Headers
-		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
-			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			}
-			headers.CacheControl = &value
-		}
-		response.Headers200 = &headers
 	}
 
 	return response, nil

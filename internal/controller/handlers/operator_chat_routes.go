@@ -161,7 +161,7 @@ func (s *Server) registerOperatorChat(options OperatorChatOptions) {
 	s.setRoutePolicy("PUT /api/v1"+session+"/access", routePolicy{body: jsonBody})
 	s.setRoutePolicy("POST /api/v1"+session+"/stop", routePolicy{body: bodyless})
 	s.setRoutePolicy("DELETE /api/v1"+session, routePolicy{body: bodyless})
-	routes.registerAuthentication()
+	routes.registerBrowser()
 	routes.registerSubscriptionLinks()
 }
 
@@ -232,12 +232,8 @@ func operatorChatHTTPS(request *http.Request) bool {
 }
 
 func operatorChatCookieCredential(header string) string {
-	return operatorChatNamedCookie(header, operatorChatCookie)
-}
-
-func operatorChatNamedCookie(header, name string) string {
 	request := http.Request{Header: http.Header{"Cookie": []string{header}}}
-	cookie, err := request.Cookie(name)
+	cookie, err := request.Cookie(operatorChatCookie)
 	if err != nil {
 		return ""
 	}
@@ -259,6 +255,7 @@ func (routes operatorChatRoutes) status(
 	if !status.Enabled || !privateOrigin {
 		return privateChatResponse(status), nil
 	}
+	status.Available = true
 	actor, err := routes.Auth.Authorize(ctx, input.chatCredential())
 	if err != nil {
 		kind, recognized := errs.KindOf(err)

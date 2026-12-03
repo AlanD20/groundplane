@@ -32,13 +32,12 @@ Same-origin checks and session ownership protect browser connections; they do
 not authenticate operators. See [Host terminal](features/platform.md#host-terminal)
 for session lifetime and cleanup behavior.
 
-The opt-in AI Operator Chat uses a separate authenticated operator session on
-the private HTTPS Console. Operators can unlock an enrolled browser with a
-Groundplane PIN or sign in with a passkey. Provider authentication gives access to model
-inference. Groundplane grants access to its resources and Hosts independently.
-Chat starts read-only and uses typed tools for inspections. Every proposed
-mutation or Linux command requires separate operator approval of the exact
-target and inputs. See [AI Operator Chat](features/operator-chat.md).
+The opt-in AI Operator Chat follows the trusted private HTTPS Console boundary.
+It opens directly and keeps model connections and conversations in the browser's
+own AI Chat session. Provider authorization grants model inference. Chat starts
+read-only and uses typed tools for inspections. Every proposed mutation or Linux
+command requires separate operator approval of the exact target and inputs. See
+[AI Operator Chat](features/operator-chat.md).
 
 Tenant and credential ownership is enforced, but shared backing bridges permit
 peer reachability. The MVP makes no hostile-tenant network-isolation guarantee.

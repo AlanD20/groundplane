@@ -37,6 +37,7 @@ type OperatorChatCreateConnection struct {
 
 type OperatorChatStatus struct {
 	Enabled       bool                     `json:"enabled"`
+	Available     bool                     `json:"available"`
 	Authenticated bool                     `json:"authenticated"`
 	Hosts         []OperatorChatHost       `json:"hosts"`
 	Connections   []OperatorChatConnection `json:"connections"`
@@ -60,30 +61,6 @@ type OperatorChatMessage struct {
 
 type OperatorChatApprovalDecision struct {
 	Approve bool `json:"approve"`
-}
-
-type OperatorChatInvitation struct {
-	Invitation string `json:"invitation" minLength:"32" maxLength:"128" format:"password" writeOnly:"true"`
-}
-
-type OperatorChatPIN struct {
-	PIN string `json:"pin" minLength:"8" maxLength:"12" pattern:"^[0-9]{8,12}$" format:"password" writeOnly:"true"`
-}
-
-type OperatorChatPINEnrollment struct {
-	OperatorChatInvitation
-	OperatorChatPIN
-}
-
-type OperatorChatCeremony struct {
-	ID        string    `json:"id"`
-	Options   string    `json:"options" description:"JSON-encoded public key options"`
-	ExpiresAt time.Time `json:"expires_at"`
-}
-
-type OperatorChatCeremonyResponse struct {
-	ID         string `json:"id" minLength:"16" maxLength:"128"`
-	Credential string `json:"credential" maxLength:"32768" writeOnly:"true"`
 }
 
 type OperatorChatCLISession struct {

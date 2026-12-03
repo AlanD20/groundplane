@@ -4,13 +4,13 @@ import { newULID } from "@/lib/utils";
 import {
   addConnection,
   deleteChat,
+  openBrowserSession,
   readAvailability,
   readChatEvents,
   removeConnection,
   replyToApproval,
   saveAccess,
   sendMessage,
-  signOut,
   startSession,
   stopChat,
   type ChatAccess,
@@ -26,7 +26,7 @@ function description(error: unknown) {
   return error instanceof Error ? error.message : "The request failed.";
 }
 
-export function useOperatorChat(page: string) {
+export function useOperatorChat(page: string, open: boolean) {
   const [capability, setCapability] = useState<ChatAvailability>();
   const [session, setSession] = useState<ChatSession>();
   const [entries, setEntries] = useState<ChatEvent[]>([]);
@@ -39,6 +39,7 @@ export function useOperatorChat(page: string) {
   const [stream, setStream] = useState<LinkStatus>("connecting");
   const [streamError, setStreamError] = useState("");
   const [historyGap, setHistoryGap] = useState(false);
+  const [browserError, setBrowserError] = useState("");
   const [resumeKey, setResumeKey] = useState(0);
   const [refreshKey, setRefreshKey] = useState(0);
   const [lastActivity, setLastActivity] = useState<ChatEvent["kind"]>();
@@ -50,6 +51,7 @@ export function useOperatorChat(page: string) {
     undefined,
   );
   const id = session?.id;
+  const browserReady = capability?.available && capability.authenticated;
   const proposalFloor = entries.reduce(
     (sequence, entry) =>
       entry.kind === "scope" || entry.kind === "stopped"
@@ -71,23 +73,39 @@ export function useOperatorChat(page: string) {
 
   useEffect(() => {
     const request = new AbortController();
-    void readAvailability(request.signal)
-      .then((response) => {
+    setBrowserError("");
+
+    async function readBrowserStatus() {
+      try {
+        const status = await readAvailability(request.signal);
         if (request.signal.aborted) return;
-        if (!response.authenticated) {
-          reset();
-          setDraft("");
+        setCapability(status);
+        if (
+          open &&
+          status.enabled &&
+          status.available &&
+          !status.authenticated &&
+          window.location.protocol === "https:"
+        ) {
+          await openBrowserSession(request.signal);
+          const opened = await readAvailability(request.signal);
+          if (request.signal.aborted) return;
+          setCapability(opened);
+          if (opened.available && !opened.authenticated)
+            setBrowserError("The Console could not open an AI Chat session.");
         }
-        setCapability(response);
-      })
-      .catch(() => {
-        // A missing feature route is the normal result for older Controllers.
-      });
+      } catch {
+        if (open && !request.signal.aborted)
+          setBrowserError("The Console could not open an AI Chat session.");
+      }
+    }
+
+    void readBrowserStatus();
     return () => request.abort();
-  }, [refreshKey]);
+  }, [open, refreshKey]);
 
   useEffect(() => {
-    if (!id || !capability?.authenticated) return;
+    if (!id || !browserReady) return;
     const request = new AbortController();
     const observedGeneration = generation.current;
     const active = () =>
@@ -182,7 +200,7 @@ export function useOperatorChat(page: string) {
       request.abort();
       clearTimeout(reconnect);
     };
-  }, [id, capability?.authenticated, resumeKey]);
+  }, [id, browserReady, resumeKey]);
 
   async function action(
     label: string,
@@ -345,24 +363,6 @@ export function useOperatorChat(page: string) {
     });
   }
 
-  function logout() {
-    return action("Signing out…", "logout", async (key) => {
-      await signOut(key);
-      reset();
-      setDraft("");
-      setCapability(
-        (current) =>
-          current && {
-            ...current,
-            authenticated: false,
-            connections: [],
-            hosts: [],
-          },
-      );
-      refreshConnections();
-    });
-  }
-
   return {
     capability,
     session,
@@ -377,6 +377,7 @@ export function useOperatorChat(page: string) {
     stream,
     streamError,
     historyGap,
+    browserError,
     running: waiting || lastActivity === "user",
     refreshConnections,
     resume: () => setResumeKey((key) => key + 1),
@@ -388,7 +389,6 @@ export function useOperatorChat(page: string) {
     deleteConversation,
     createConnection,
     disconnect,
-    logout,
   };
 }
 

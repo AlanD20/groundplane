@@ -37,7 +37,7 @@ func addCommands(root *cobra.Command, deps Dependencies) {
 		newActivityCmd(),
 		newHostCmd(),
 		newRemoteHostCmd(),
-		newOperatorChatCmd(deps),
+		newOperatorChatCmd(),
 		newPublicIngressCmd(),
 		newMonitoringCmd(),
 		newImageCmd(),

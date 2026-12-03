@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"slices"
 	"strings"
 	"time"
@@ -12,238 +13,167 @@ import (
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
-type sessionRecord struct {
-	OperatorID string
-	ExpiresAt  time.Time
-	LastSeen   time.Time
-	Parent     [sha256.Size]byte
+type cliSession struct {
+	parent    string
+	expiresAt time.Time
 }
 
-func (session sessionRecord) active(now time.Time) bool {
-	return now.Before(session.ExpiresAt) && now.Before(session.LastSeen.Add(idleLifetime))
-}
-
-func (service *Service) newSession(id string) Session {
-	now := service.now()
-	session := Session{Credential: opaqueToken(), OperatorID: id, ExpiresAt: now.Add(sessionLifetime)}
-	fingerprint := sha256.Sum256([]byte(session.Credential))
-
-	service.mu.Lock()
-	defer service.mu.Unlock()
-	var oldest [sha256.Size]byte
-	var lastSeen time.Time
-	for hash, record := range service.sessions {
-		if !record.active(now) {
-			delete(service.sessions, hash)
-		} else if lastSeen.IsZero() || record.LastSeen.Before(lastSeen) {
-			oldest, lastSeen = hash, record.LastSeen
+// OpenBrowser establishes isolated ownership for a browser using the trusted
+// private Console. The durable registry holds only fingerprints and expiries.
+func (service *Service) OpenBrowser(ctx context.Context) (Session, error) {
+	credential := opaqueToken()
+	id := sessionFingerprint(credential)
+	now := service.now().UTC()
+	expires := now.Add(BrowserLifetime)
+	for range maxCASAttempts {
+		if err := ctx.Err(); err != nil {
+			return Session{}, err
+		}
+		browsers, revision, err := readBrowsers(ctx, service.store)
+		if err != nil {
+			return Session{}, err
+		}
+		for hash, expiry := range browsers {
+			if !now.Before(expiry) {
+				delete(browsers, hash)
+			}
+		}
+		if len(browsers) >= maxBrowsers {
+			return Session{}, errs.New(errs.KindRequestUnavailable, "AI Chat browser session capacity reached")
+		}
+		if _, exists := browsers[id]; exists {
+			return Session{}, errs.New(errs.KindStateConflict, "AI Chat could not allocate a unique browser session")
+		}
+		browsers[id] = expires
+		raw, err := json.Marshal(browsers)
+		if err != nil {
+			return Session{}, errs.New(errs.KindInternal, "AI Chat browser session state could not be encoded")
+		}
+		written, err := service.store.Apply(ctx,
+			map[string]int64{browsersKey: revision},
+			map[string][]byte{browsersKey: raw},
+		)
+		if err != nil {
+			return Session{}, err
+		}
+		if written {
+			return Session{Credential: credential, OperatorID: id, ExpiresAt: expires}, nil
 		}
 	}
-	if len(service.sessions) >= maxSessions {
-		delete(service.sessions, oldest)
-	}
-	service.sessions[fingerprint] = sessionRecord{OperatorID: id, ExpiresAt: session.ExpiresAt, LastSeen: now}
-	return session
+	return Session{}, errs.New(errs.KindRequestUnavailable, "AI Chat browser session state changed. Try again.")
 }
 
-// IssueCLISession grants short-lived CLI access while the browser session
-// remains active. A CLI token cannot mint a fresh CLI token.
+// ValidateBrowser confirms a durable browser credential without granting a
+// CLI bearer access to browser session bootstrap or reading host inventory.
+func (service *Service) ValidateBrowser(ctx context.Context, credential string) error {
+	_, err := service.browserExpiry(ctx, sessionFingerprint(credential))
+	return err
+}
+
+// IssueCLISession allows the CLI to use only the parent browser ownership. A
+// CLI credential is never a browser credential and cannot issue another token.
 func (service *Service) IssueCLISession(ctx context.Context, parentCredential string) (Session, error) {
-	authority, err := service.Authorize(ctx, parentCredential)
+	parent := sessionFingerprint(parentCredential)
+	parentExpiry, err := service.browserExpiry(ctx, parent)
 	if err != nil {
 		return Session{}, err
 	}
-	parent := sha256.Sum256([]byte(parentCredential))
 	service.mu.Lock()
 	defer service.mu.Unlock()
-	record, ok := service.sessions[parent]
 	now := service.now()
-	if !ok || !record.active(now) || record.Parent != [sha256.Size]byte{} {
-		return Session{}, authenticationRequired()
+	if !now.Before(parentExpiry) {
+		return Session{}, sessionRequired()
 	}
-	if len(service.sessions) >= maxSessions {
-		return Session{}, errs.New(errs.KindRequestUnavailable, "chat authentication capacity reached")
+	for hash, session := range service.cliSessions {
+		if !now.Before(session.expiresAt) {
+			delete(service.cliSessions, hash)
+		}
 	}
-	session := Session{
-		Credential: opaqueToken(),
-		OperatorID: authority.OperatorID,
-		ExpiresAt:  minTime(record.ExpiresAt, now.Add(15*time.Minute)),
+	if len(service.cliSessions) >= maxCLISessions {
+		return Session{}, errs.New(errs.KindRequestUnavailable, "AI Chat CLI session capacity reached")
 	}
-	fingerprint := sha256.Sum256([]byte(session.Credential))
-	service.sessions[fingerprint] = sessionRecord{
-		OperatorID: session.OperatorID,
-		ExpiresAt:  session.ExpiresAt,
-		LastSeen:   now,
-		Parent:     parent,
+	credential := opaqueToken()
+	hash := sessionFingerprint(credential)
+	if _, exists := service.cliSessions[hash]; exists {
+		return Session{}, errs.New(errs.KindStateConflict, "AI Chat could not allocate a unique CLI session")
 	}
-	return session, nil
-}
-
-func (service *Service) sessionActive(record sessionRecord, now time.Time) bool {
-	if !record.active(now) {
-		return false
+	expires := now.Add(cliLifetime)
+	if parentExpiry.Before(expires) {
+		expires = parentExpiry
 	}
-	if record.Parent == [sha256.Size]byte{} {
-		return true
-	}
-	parent, ok := service.sessions[record.Parent]
-	return ok && parent.active(now)
+	service.cliSessions[hash] = cliSession{parent: parent, expiresAt: expires}
+	return Session{Credential: credential, OperatorID: parent, ExpiresAt: expires}, nil
 }
 
 func (service *Service) Authorize(ctx context.Context, credential string) (operatorchat.Authority, error) {
-	if !validToken(credential) {
-		return operatorchat.Authority{}, authenticationRequired()
+	hash := sessionFingerprint(credential)
+	if hash == "" {
+		return operatorchat.Authority{}, sessionRequired()
 	}
-	fingerprint := sha256.Sum256([]byte(credential))
-
 	service.mu.Lock()
-	session, ok := service.sessions[fingerprint]
-	if ok && !service.sessionActive(session, service.now()) {
-		delete(service.sessions, fingerprint)
-		ok = false
-	}
+	child, isCLI := service.cliSessions[hash]
 	service.mu.Unlock()
-	if !ok {
-		return operatorchat.Authority{}, authenticationRequired()
+	owner := hash
+	if isCLI {
+		owner = child.parent
 	}
-	user, revision, err := readRecord[operator](ctx, service.store, operatorKey(session.OperatorID))
-	if err != nil {
+	if _, err := service.browserExpiry(ctx, owner); err != nil {
 		return operatorchat.Authority{}, err
 	}
-	if revision == 0 || !user.active(session.OperatorID, service.now()) {
-		_ = service.RevokeSession(ctx, credential)
-		return operatorchat.Authority{}, authenticationRequired()
+	if isCLI {
+		service.mu.Lock()
+		current, exists := service.cliSessions[hash]
+		active := exists && current == child && service.now().Before(child.expiresAt)
+		service.mu.Unlock()
+		if !active {
+			return operatorchat.Authority{}, sessionRequired()
+		}
 	}
-	authority, err := service.effectiveAuthority(ctx, user)
-	if err != nil {
-		return operatorchat.Authority{}, err
-	}
-
-	service.mu.Lock()
-	defer service.mu.Unlock()
-	current, ok := service.sessions[fingerprint]
-	now := service.now()
-	if !ok || !service.sessionActive(current, now) {
-		delete(service.sessions, fingerprint)
-		return operatorchat.Authority{}, authenticationRequired()
-	}
-	current.LastSeen = now
-	service.sessions[fingerprint] = current
-	return authority, nil
+	return service.authority(ctx, owner)
 }
 
-func (service *Service) effectiveAuthority(ctx context.Context, user operator) (operatorchat.Authority, error) {
-	tenants, err := canonicalTenantGrant(user.TenantIDs)
-	if err != nil {
-		return operatorchat.Authority{}, errs.New(errs.KindRequestForbidden, "Operator Tenant grant is invalid")
-	}
-	authority := operatorchat.Authority{OperatorID: user.ID, CanWrite: user.CanWrite, TenantIDs: tenants}
-	var effective []operatorchat.Host
-	if len(user.Hosts) != 0 {
-		inventory, err := service.hosts(ctx)
-		if err != nil {
-			return operatorchat.Authority{}, err
-		}
-		for _, host := range inventory {
-			binding := hostBinding{ID: host.ID, Generation: host.Generation}
-			if slices.Contains(user.Hosts, binding) {
-				effective = append(effective, host)
-				authority.Hosts = append(authority.Hosts, host)
-			}
-		}
-	}
-	slices.SortFunc(
-		effective,
-		func(first, second operatorchat.Host) int { return strings.Compare(first.ID, second.ID) },
-	)
-	raw, err := encodeRecord(struct {
-		Operator string
-		Writes   bool
-		Hosts    []operatorchat.Host
-		Tenants  []string
-	}{user.ID, user.CanWrite, effective, tenants})
+func (service *Service) authority(ctx context.Context, owner string) (operatorchat.Authority, error) {
+	hosts, err := service.hosts(ctx)
 	if err != nil {
 		return operatorchat.Authority{}, err
 	}
-	fingerprint := sha256.Sum256(raw)
-	authority.Revision = hex.EncodeToString(fingerprint[:])
-	return authority, nil
+	hosts = slices.Clone(hosts)
+	slices.SortFunc(hosts, func(a, b operatorchat.Host) int { return strings.Compare(a.ID, b.ID) })
+	scope, err := json.Marshal(struct {
+		Browser string
+		Hosts   []operatorchat.Host
+	}{owner, hosts})
+	if err != nil {
+		return operatorchat.Authority{}, errs.New(errs.KindInternal, "AI Chat access state is invalid")
+	}
+	revision := sha256.Sum256(scope)
+	return operatorchat.Authority{
+		OperatorID: owner, CanWrite: true, Revision: hex.EncodeToString(revision[:]), Hosts: hosts,
+	}, nil
 }
 
-func (service *Service) RevokeSession(_ context.Context, credential string) error {
-	fingerprint := sha256.Sum256([]byte(credential))
-	service.mu.Lock()
-	delete(service.sessions, fingerprint)
-	for hash, record := range service.sessions {
-		if record.Parent == fingerprint {
-			delete(service.sessions, hash)
-		}
+func (service *Service) RevokeCLISession(_ context.Context, credential string) error {
+	hash := sessionFingerprint(credential)
+	if hash == "" {
+		return nil
 	}
+	service.mu.Lock()
+	delete(service.cliSessions, hash)
 	service.mu.Unlock()
 	return nil
 }
 
-// RevokeOperator invalidates an issued invitation or revokes an enrolled
-// operator. An administrator can issue a fresh invitation to restore access.
-func (service *Service) RevokeOperator(ctx context.Context, operatorID string) error {
-	if !validToken(operatorID) {
-		return errs.New(errs.KindValidationFailed, "Operator ID is invalid")
+func (service *Service) browserExpiry(ctx context.Context, hash string) (time.Time, error) {
+	if hash == "" {
+		return time.Time{}, sessionRequired()
 	}
-	key := operatorKey(operatorID)
-	for range maxCASAttempts {
-		user, operatorRevision, err := readRecord[operator](ctx, service.store, key)
-		if err != nil {
-			return err
-		}
-		invitations, invitesRevision, err := readRecord[map[string]invitationRecord](ctx, service.store, invitesKey)
-		if err != nil {
-			return err
-		}
-		changes := make(map[string][]byte)
-		if operatorRevision != 0 && !user.Revoked {
-			if user.PIN != nil {
-				changes[pinBrowserScope+user.PIN.BrowserHash] = nil
-			}
-			user = operator{ID: user.ID, Revoked: true}
-			changes[key], err = encodeRecord(user)
-			if err != nil {
-				return err
-			}
-		}
-		for hash, invite := range invitations {
-			if invite.User.ID == operatorID {
-				delete(invitations, hash)
-				changes[invitesKey], err = encodeRecord(invitations)
-				if err != nil {
-					return err
-				}
-				break
-			}
-		}
-		// Compare both revisions even when no change is needed. A concurrent
-		// registration can move the operator from the invite record to its own key.
-		applied, err := service.store.Apply(
-			ctx,
-			map[string]int64{key: operatorRevision, invitesKey: invitesRevision},
-			changes,
-		)
-		if err != nil {
-			return err
-		}
-		if applied {
-			service.forgetOperatorSessions(operatorID)
-			return nil
-		}
+	browsers, _, err := readBrowsers(ctx, service.store)
+	if err != nil {
+		return time.Time{}, err
 	}
-	return concurrentChange()
-}
-
-func (service *Service) forgetOperatorSessions(operatorID string) {
-	service.mu.Lock()
-	for hash, session := range service.sessions {
-		if session.OperatorID == operatorID {
-			delete(service.sessions, hash)
-		}
+	expires := browsers[hash]
+	if !service.now().Before(expires) {
+		return time.Time{}, sessionRequired()
 	}
-	service.mu.Unlock()
+	return expires, nil
 }

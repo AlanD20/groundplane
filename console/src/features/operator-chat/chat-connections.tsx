@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { CopyButton } from "@/components/common/copy-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { newULID } from "@/lib/utils";
-import { CopyButton } from "@/components/common/copy-button";
 import { issueCLIChatCredential, type ChatProvider } from "./api";
 import { ChatGPTConnection } from "./chatgpt-connection";
 import type { useOperatorChat } from "./use-operator-chat";
@@ -266,15 +266,6 @@ export function ChatConnections({
           }}
         >
           {cliSession ? "Close CLI access" : "CLI access"}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={busy}
-          onClick={() => void chat.logout()}
-        >
-          Sign out of Groundplane
         </Button>
       </div>
     </div>

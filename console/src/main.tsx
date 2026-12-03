@@ -6,12 +6,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import App from "./App";
-import { captureOperatorChatLinks } from "./features/operator-chat/chat-link";
 import { StoreProvider } from "./lib/store";
 import "./index.css";
-
-// Root route redirects can discard the fragment before the shell mounts.
-captureOperatorChatLinks();
 
 const storedTheme = localStorage.getItem("groundplane-theme");
 document.documentElement.classList.toggle("dark", storedTheme !== "light");

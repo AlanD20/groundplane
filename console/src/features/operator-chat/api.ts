@@ -28,6 +28,7 @@ export type ChatHost = {
 };
 export type ChatAvailability = {
   enabled: boolean;
+  available: boolean;
   authenticated: boolean;
   hosts: ChatHost[];
   connections: ChatConnection[];
@@ -60,7 +61,6 @@ const root = "/operator-chat";
 const sessionPath = (id: string) =>
   `${root}/sessions/${encodeURIComponent(id)}`;
 
-type PasskeyChallenge = { id: string; options: string; expires_at: string };
 export type ChatGPTHandoff = {
   origin: string;
   code: string;
@@ -68,41 +68,15 @@ export type ChatGPTHandoff = {
   connection_id: string;
 };
 
-export function signInWithPIN(pin: string, invitation?: string) {
-  const action = invitation === undefined ? "login" : "register";
-  return controllerRequest<undefined>(`${root}/auth/pin/${action}`, 204, {
+export function readAvailability(signal?: AbortSignal) {
+  return controllerRequest<ChatAvailability>(root, 200, { signal });
+}
+
+export function openBrowserSession(signal: AbortSignal) {
+  return controllerRequest<undefined>(`${root}/browser`, 204, {
     method: "POST",
-    body: invitation === undefined ? { pin } : { invitation, pin },
     consoleOrigin: window.location.origin,
-  });
-}
-
-export function startPasskey(kind: "register" | "login", invitation?: string) {
-  return controllerRequest<PasskeyChallenge>(
-    `${root}/auth/${kind}/start`,
-    200,
-    {
-      method: "POST",
-      body: kind === "register" ? { invitation } : {},
-    },
-  );
-}
-
-export function finishPasskey(
-  kind: "register" | "login",
-  id: string,
-  credential: PublicKeyCredentialJSON,
-) {
-  return controllerRequest<undefined>(`${root}/auth/${kind}/finish`, 204, {
-    method: "POST",
-    body: { id, credential: JSON.stringify(credential) },
-  });
-}
-
-export function signOut(idempotencyKey: string) {
-  return controllerRequest<undefined>(`${root}/auth/logout`, 204, {
-    method: "POST",
-    idempotencyKey,
+    signal,
   });
 }
 
@@ -112,10 +86,6 @@ export function issueCLIChatCredential() {
     200,
     { method: "POST" },
   );
-}
-
-export function readAvailability(signal?: AbortSignal) {
-  return controllerRequest<ChatAvailability>(root, 200, { signal });
 }
 
 export function startSession(

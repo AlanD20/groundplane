@@ -16,7 +16,6 @@ import { cn } from "@/lib/utils";
 import { initialAccess } from "./api";
 import { ChatAccessForm, hostScopeLabel } from "./chat-access";
 import { ChatConnections } from "./chat-connections";
-import { ChatSignIn } from "./chat-signin";
 import { ChatTimeline } from "./chat-timeline";
 import type { useOperatorChat } from "./use-operator-chat";
 import "./operator-chat.css";
@@ -42,15 +41,11 @@ export function ChatPanel({
   chat,
   open,
   close,
-  invitation,
-  clearInvitation,
 }: {
   id: string;
   chat: ReturnType<typeof useOperatorChat>;
   open: boolean;
   close: () => void;
-  invitation?: string;
-  clearInvitation: () => void;
 }) {
   const [full, setFull] = useState(false);
   const [width, setWidth] = useState(readWidth);
@@ -66,9 +61,10 @@ export function ChatPanel({
   const selected = chat.capability?.connections?.find(
     ({ id }) => id === chat.session?.connection_id,
   );
-  const secure = window.location.protocol === "https:";
-  const authenticated = secure && chat.capability?.authenticated;
-  const showSettings = open && authenticated ? settings : null;
+  const browserAvailable =
+    window.location.protocol === "https:" && chat.capability?.available;
+  const browserReady = browserAvailable && chat.capability?.authenticated;
+  const showSettings = open && browserReady ? settings : null;
   const canSend = Boolean(
     chat.session &&
     selected &&
@@ -84,7 +80,7 @@ export function ChatPanel({
       composer.current.focus();
     else if (!panel.current?.contains(document.activeElement))
       (providerButton.current ?? closeButton.current)?.focus();
-  }, [open, authenticated, chat.session?.id]);
+  }, [open, browserReady, chat.session?.id]);
 
   function persistWidth(value: number) {
     try {
@@ -174,7 +170,7 @@ export function ChatPanel({
             <Sparkles className="size-4" aria-hidden />
           </div>
           <h2 className="min-w-0 flex-1 text-sm font-semibold">AI Chat</h2>
-          {authenticated && (
+          {browserReady && (
             <Button
               ref={providerButton}
               type="button"
@@ -212,7 +208,7 @@ export function ChatPanel({
             <X aria-hidden />
           </Button>
         </header>
-        {authenticated && (
+        {browserReady && (
           <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 border-t border-border/70 px-4 py-2 sm:px-5">
             <Button
               size="sm"
@@ -255,36 +251,34 @@ export function ChatPanel({
           </div>
         )}
       </div>
-      {!secure ? (
-        <div className="mx-auto w-full max-w-3xl p-4 text-sm">
-          Open the private HTTPS Console to use AI Chat.
-        </div>
-      ) : !authenticated ? (
-        open && (
-          <ChatSignIn
-            refresh={chat.refreshConnections}
-            offeredInvitation={invitation}
-            clearOfferedInvitation={clearInvitation}
-          />
-        )
-      ) : (
-        <>
-          {invitation && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-2 text-xs">
-              <p role="status">
-                You’re signed in. To enroll with this invitation, sign out
-                first.
+      {!browserReady ? (
+        <div className="mx-auto w-full max-w-3xl space-y-3 p-4 text-sm">
+          {!browserAvailable ? (
+            <p role="status">
+              Open the configured private HTTPS Console to use AI Chat.
+            </p>
+          ) : chat.browserError ? (
+            <>
+              <p role="alert" className="text-destructive">
+                {chat.browserError}
               </p>
               <Button
                 type="button"
-                size="xs"
-                variant="ghost"
-                onClick={clearInvitation}
+                size="sm"
+                variant="outline"
+                onClick={chat.refreshConnections}
               >
-                Dismiss invitation
+                Retry
               </Button>
-            </div>
+            </>
+          ) : (
+            <p role="status" className="text-muted-foreground">
+              Opening AI Chat…
+            </p>
           )}
+        </div>
+      ) : (
+        <>
           {showSettings && (
             <section
               aria-label={

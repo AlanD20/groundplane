@@ -7381,65 +7381,6 @@
         ],
         "type": "object"
       },
-      "OperatorChatCeremony": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/OperatorChatCeremony.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "expires_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "options": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "options",
-          "expires_at"
-        ],
-        "type": "object"
-      },
-      "OperatorChatCeremonyResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/OperatorChatCeremonyResponse.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "credential": {
-            "maxLength": 32768,
-            "type": "string",
-            "writeOnly": true
-          },
-          "id": {
-            "maxLength": 128,
-            "minLength": 16,
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "credential"
-        ],
-        "type": "object"
-      },
       "OperatorChatConnection": {
         "additionalProperties": false,
         "properties": {
@@ -7665,31 +7606,6 @@
         ],
         "type": "object"
       },
-      "OperatorChatInvitation": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/OperatorChatInvitation.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "invitation": {
-            "format": "password",
-            "maxLength": 128,
-            "minLength": 32,
-            "type": "string",
-            "writeOnly": true
-          }
-        },
-        "required": [
-          "invitation"
-        ],
-        "type": "object"
-      },
       "OperatorChatLinkCheck": {
         "additionalProperties": false,
         "properties": {
@@ -7805,66 +7721,6 @@
         ],
         "type": "object"
       },
-      "OperatorChatPIN": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/OperatorChatPIN.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "pin": {
-            "format": "password",
-            "maxLength": 12,
-            "minLength": 8,
-            "pattern": "^[0-9]{8,12}$",
-            "type": "string",
-            "writeOnly": true
-          }
-        },
-        "required": [
-          "pin"
-        ],
-        "type": "object"
-      },
-      "OperatorChatPINEnrollment": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/OperatorChatPINEnrollment.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "invitation": {
-            "format": "password",
-            "maxLength": 128,
-            "minLength": 32,
-            "type": "string",
-            "writeOnly": true
-          },
-          "pin": {
-            "format": "password",
-            "maxLength": 12,
-            "minLength": 8,
-            "pattern": "^[0-9]{8,12}$",
-            "type": "string",
-            "writeOnly": true
-          }
-        },
-        "required": [
-          "invitation",
-          "pin"
-        ],
-        "type": "object"
-      },
       "OperatorChatSession": {
         "additionalProperties": false,
         "properties": {
@@ -7934,6 +7790,9 @@
           "authenticated": {
             "type": "boolean"
           },
+          "available": {
+            "type": "boolean"
+          },
           "connections": {
             "items": {
               "$ref": "#/components/schemas/OperatorChatConnection"
@@ -7958,6 +7817,7 @@
         },
         "required": [
           "enabled",
+          "available",
           "authenticated",
           "hosts",
           "connections"
@@ -23293,40 +23153,34 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Issue a short-lived CLI credential from an active browser session",
+        "summary": "Issue a short-lived AI Chat CLI credential",
         "tags": [
           "Operator Chat"
         ]
       }
     },
-    "/operator-chat/auth/login/finish": {
+    "/operator-chat/auth/logout": {
       "post": {
-        "operationId": "operator-chat.auth.login.finish",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OperatorChatCeremonyResponse"
-              }
+        "operationId": "operator-chat.auth.logout",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Cookie",
+            "schema": {
+              "type": "string"
             }
           },
-          "required": true
-        },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "204": {
-            "description": "No Content",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "Set-Cookie": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
+            "description": "No Content"
           },
           "403": {
             "content": {
@@ -23389,93 +23243,15 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Verify an operator passkey and sign in",
+        "summary": "Revoke the current AI Chat CLI credential",
         "tags": [
           "Operator Chat"
         ]
       }
     },
-    "/operator-chat/auth/login/start": {
+    "/operator-chat/browser": {
       "post": {
-        "operationId": "operator-chat.auth.login.start",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OperatorChatCeremony"
-                }
-              }
-            },
-            "description": "OK",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "500": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "summary": "Start operator passkey sign-in",
-        "tags": [
-          "Operator Chat"
-        ]
-      }
-    },
-    "/operator-chat/auth/logout": {
-      "post": {
-        "operationId": "operator-chat.auth.logout",
+        "operationId": "operator-chat.browser",
         "parameters": [
           {
             "in": "header",
@@ -23569,402 +23345,7 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "End the operator session",
-        "tags": [
-          "Operator Chat"
-        ]
-      }
-    },
-    "/operator-chat/auth/pin/login": {
-      "post": {
-        "operationId": "operator-chat.auth.pin.login",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Cookie",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OperatorChatPIN"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "Set-Cookie": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "summary": "Unlock an enrolled browser with its Groundplane PIN",
-        "tags": [
-          "Operator Chat"
-        ]
-      }
-    },
-    "/operator-chat/auth/pin/register": {
-      "post": {
-        "operationId": "operator-chat.auth.pin.register",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OperatorChatPINEnrollment"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "Set-Cookie": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "summary": "Enroll this browser with a Groundplane PIN",
-        "tags": [
-          "Operator Chat"
-        ]
-      }
-    },
-    "/operator-chat/auth/register/finish": {
-      "post": {
-        "operationId": "operator-chat.auth.register.finish",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OperatorChatCeremonyResponse"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "Set-Cookie": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "summary": "Verify and enroll an operator passkey",
-        "tags": [
-          "Operator Chat"
-        ]
-      }
-    },
-    "/operator-chat/auth/register/start": {
-      "post": {
-        "operationId": "operator-chat.auth.register.start",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OperatorChatInvitation"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OperatorChatCeremony"
-                }
-              }
-            },
-            "description": "OK",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "summary": "Start operator passkey registration",
+        "summary": "Open AI Chat for this private Console browser",
         "tags": [
           "Operator Chat"
         ]

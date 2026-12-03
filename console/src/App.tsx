@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { EmptyState } from "@/components/common/empty-state";
 import { buttonVariants } from "@/components/ui/button";
 import { AppFrame } from "@/components/shell/app-frame";
+import { operatorChatHash } from "@/features/operator-chat/operator-chat-action";
 import { LinkedTask } from "@/features/task/task-access";
 
 const PlatformOverview = lazy(() => import("@/routes/platform/overview/page"));
@@ -60,7 +61,11 @@ const ReleaseGroup = lazy(
 );
 
 export default function App() {
-  const { pathname } = useLocation();
+  const { pathname, search, hash } = useLocation();
+  const overview =
+    hash === operatorChatHash
+      ? { pathname: "/platform/overview", search, hash }
+      : "/platform/overview";
   return (
     <AppFrame>
       <Suspense
@@ -71,13 +76,10 @@ export default function App() {
         }
       >
         <Routes key={pathname}>
-          <Route
-            path="/"
-            element={<Navigate to="/platform/overview" replace />}
-          />
+          <Route path="/" element={<Navigate to={overview} replace />} />
           <Route
             path="/platform"
-            element={<Navigate to="/platform/overview" replace />}
+            element={<Navigate to={overview} replace />}
           />
           <Route path="/platform/overview" element={<PlatformOverview />} />
           <Route

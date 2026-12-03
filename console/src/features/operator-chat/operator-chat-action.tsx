@@ -1,48 +1,52 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Sparkles } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "./chat-panel";
-import { observeOperatorChatLinks, type ChatLink } from "./chat-link";
 import { useOperatorChat } from "./use-operator-chat";
 
+export const operatorChatHash = "#ai-chat";
+
 export function OperatorChatAction({ page }: { page: string }) {
-  const chat = useOperatorChat(page);
+  const { pathname, search, hash, state } = useLocation();
+  const navigate = useNavigate();
   const [dock, setDock] = useState<Element>();
   const [open, setOpen] = useState(false);
-  const [link, setLink] = useState<ChatLink>();
+  const chat = useOperatorChat(page, open);
+  const [requested, setRequested] = useState(false);
   const action = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   const enabled = chat.capability?.enabled;
-  const invitation = link?.kind === "enroll" ? link.invitation : undefined;
-
-  useEffect(
-    () =>
-      observeOperatorChatLinks((offered) => {
-        setLink((current) =>
-          offered.kind === "enroll" ? offered : (current ?? offered),
-        );
-      }),
-    [],
-  );
 
   useEffect(() => {
-    if (!link) return;
-    if (enabled === false) {
-      setLink(undefined);
+    if (
+      hash !== operatorChatHash ||
+      pathname === "/" ||
+      pathname === "/platform"
+    )
       return;
-    }
+    setRequested(true);
+    navigate(
+      { pathname, search },
+      { replace: true, state, preventScrollReset: true },
+    );
+  }, [hash, pathname, search, state, navigate]);
+
+  useEffect(() => {
+    if (!requested || enabled === undefined) return;
+    setRequested(false);
     const shell = action.current?.closest(".console-shell");
     if (enabled && shell) {
       setDock(shell);
       setOpen(true);
     }
-  }, [link, enabled]);
+  }, [requested, enabled]);
 
   if (!chat.capability?.enabled) return null;
 
   function close() {
-    setLink(undefined);
+    setRequested(false);
     setOpen(false);
     requestAnimationFrame(() => action.current?.focus());
   }
@@ -65,7 +69,6 @@ export function OperatorChatAction({ page }: { page: string }) {
             if (!shell) return;
             setDock(shell);
             setOpen(true);
-            chat.refreshConnections();
           }
         }}
       >
@@ -74,14 +77,7 @@ export function OperatorChatAction({ page }: { page: string }) {
       </Button>
       {dock &&
         createPortal(
-          <ChatPanel
-            id={panelId}
-            chat={chat}
-            open={open}
-            close={close}
-            invitation={invitation}
-            clearInvitation={() => setLink(undefined)}
-          />,
+          <ChatPanel id={panelId} chat={chat} open={open} close={close} />,
           dock,
         )}
     </>

@@ -3,24 +3,12 @@ package operatorchatauth
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/binary"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/controller/operatorchat"
 	"github.com/AlanD20/groundplane/pkg/api"
-	"github.com/go-webauthn/webauthn/protocol"
-	"github.com/go-webauthn/webauthn/protocol/webauthncbor"
 )
 
 const testOrigin = "https://console.example.com"
@@ -62,231 +50,132 @@ func (store *memoryStore) Apply(_ context.Context, checks map[string]int64, chan
 	return true, nil
 }
 
-func TestPasskeyEnrollmentLoginScopeAndRevocation(t *testing.T) {
+func TestBrowserIdentityPersistsAndKeepsOwnershipSeparate(t *testing.T) {
 	ctx := t.Context()
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
 	store := &memoryStore{items: make(map[string]memoryItem)}
-	generation := uint64(1)
-	inventory := func(context.Context) ([]operatorchat.Host, error) {
-		return []operatorchat.Host{{OperatorChatHost: api.OperatorChatHost{ID: "host"}, Generation: generation}}, nil
+	hosts := []operatorchat.Host{
+		{OperatorChatHost: api.OperatorChatHost{ID: "host-b", Name: "Remote Agent", Kind: "agent"}, Generation: 1},
+		{OperatorChatHost: api.OperatorChatHost{ID: "controller", Name: "Controller", Kind: "controller"}},
 	}
-	service, err := New(testOrigin, store, inventory)
-	if err != nil {
-		t.Fatal(err)
+	inventory := func(context.Context) ([]operatorchat.Host, error) { return hosts, nil }
+	first := newTestService(t, store, clock, inventory)
+	second := newTestService(t, store, clock, inventory)
+	type opened struct {
+		session Session
+		err     error
 	}
-	if _, err := service.IssueInvite(ctx, "Ops", Grant{}); err == nil {
-		t.Fatal("invitation issued without explicit resource access")
+	start := make(chan struct{})
+	results := make(chan opened, 2)
+	for _, service := range []*Service{first, second} {
+		go func() {
+			<-start
+			session, err := service.OpenBrowser(ctx)
+			results <- opened{session: session, err: err}
+		}()
 	}
-	tenantID := ids.New(ids.KindTenant)
-	invite, err := service.IssueInvite(ctx, "Ops", Grant{
-		AllowResources: true, HostIDs: []string{"host"}, TenantIDs: []string{tenantID},
-	})
-	if err != nil {
-		t.Fatal(err)
+	close(start)
+	a, b := <-results, <-results
+	if a.err != nil || b.err != nil || a.session.OperatorID == b.session.OperatorID {
+		t.Fatalf("browsers did not obtain separate durable ownership: %v %v", a.err, b.err)
 	}
-	creation, err := service.BeginRegistration(ctx, invite.Secret)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	attestation := testAttestation(t, creation, key)
-	wrongOrigin := testPasskeyRequest(t, attestation)
-	wrongOrigin.Header.Set("Origin", "https://other.example.com")
-	if _, err := service.FinishRegistration(ctx, creation.ID, wrongOrigin); err == nil {
-		t.Fatal("accepted a credential from a different HTTP origin")
-	}
-	first, err := service.FinishRegistration(ctx, creation.ID, testPasskeyRequest(t, attestation))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.FinishRegistration(ctx, creation.ID, testPasskeyRequest(t, attestation)); err == nil {
-		t.Fatal("registration ceremony replay succeeded")
-	}
-	if _, err := service.BeginRegistration(ctx, invite.Secret); err == nil {
-		t.Fatal("invitation reuse succeeded")
-	}
-	duplicate, err := service.IssueInvite(ctx, "Other operator", Grant{AllowResources: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	duplicateCeremony, err := service.BeginRegistration(ctx, duplicate.Secret)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.FinishRegistration(ctx, duplicateCeremony.ID, testPasskeyRequest(t, testAttestation(t, duplicateCeremony, key))); err == nil {
-		t.Fatal("accepted a credential identifier already bound to another operator")
-	}
-	original, err := service.Authorize(ctx, first.Credential)
-	if err != nil || len(original.Hosts) != 1 || original.CanWrite || original.OperatorID != invite.OperatorID {
-		t.Fatalf("unexpected initial authority: %+v, %v", original, err)
-	}
-	if original.GlobalResources() || original.RequireTenant(tenantID) != nil ||
-		original.RequireTenant(ids.New(ids.KindTenant)) == nil || original.RequireTenant("") == nil {
-		t.Fatal("passkey enrollment did not preserve the exact named Tenant grant")
-	}
-	generation++
-	changed, err := service.Authorize(ctx, first.Credential)
-	if err != nil || len(changed.Hosts) != 0 || changed.Revision == original.Revision {
-		t.Fatalf("replacement host stayed authorized: %+v, %v", changed, err)
-	}
-	login, err := service.BeginLogin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertion := testAssertion(t, login, invite.OperatorID, key)
-	second, err := service.FinishLogin(ctx, login.ID, testPasskeyRequest(t, assertion))
-	if err != nil || second.OperatorID != invite.OperatorID || second.Credential == first.Credential {
-		t.Fatalf("unexpected sign-in: %v", err)
-	}
-	if _, err := service.FinishLogin(ctx, login.ID, testPasskeyRequest(t, assertion)); err == nil {
-		t.Fatal("sign-in ceremony replay succeeded")
-	}
-	other, err := New(testOrigin, store, inventory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := other.RevokeOperator(ctx, invite.OperatorID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.Authorize(ctx, second.Credential); err == nil {
-		t.Fatal("revocation did not invalidate a session on the active Controller")
-	}
-}
-
-func TestSessionIdleAndAbsoluteExpiry(t *testing.T) {
-	ctx := t.Context()
-	store := &memoryStore{items: make(map[string]memoryItem)}
-	service, err := New(testOrigin, store, func(context.Context) ([]operatorchat.Host, error) { return nil, nil })
-	if err != nil {
-		t.Fatal(err)
-	}
-	var now = time.Now()
-	service.now = func() time.Time { return now }
-	id := opaqueToken()
-	key := operatorKey(id)
-	raw := []byte(`{"id":"` + id + `","allow_resources":true,"credential":{}}`)
-	if applied, err := store.Apply(ctx, map[string]int64{key: 0}, map[string][]byte{key: raw}); err != nil || !applied {
-		t.Fatalf("could not seed enrolled operator: %v", err)
-	}
-	idle := service.newSession(id)
-	now = now.Add(25 * time.Minute)
-	if _, err := service.Authorize(ctx, idle.Credential); err != nil {
-		t.Fatal(err)
-	}
-	now = now.Add(idleLifetime)
-	if _, err := service.Authorize(ctx, idle.Credential); err == nil {
-		t.Fatal("idle session remained valid at its expiry")
-	}
-	absolute := service.newSession(id)
-	for now = now.Add(15 * time.Minute); now.Before(absolute.ExpiresAt); now = now.Add(15 * time.Minute) {
-		if _, err := service.Authorize(ctx, absolute.Credential); err != nil {
-			t.Fatal(err)
+	restarted := newTestService(t, store, clock, inventory)
+	for _, session := range []Session{a.session, b.session} {
+		authority, err := restarted.Authorize(ctx, session.Credential)
+		if err != nil || authority.OperatorID != session.OperatorID || !authority.CanWrite ||
+			!authority.GlobalResources() || len(authority.Hosts) != 2 ||
+			!session.ExpiresAt.Equal(now.Add(BrowserLifetime)) {
+			t.Fatalf("browser ownership or allowed authority changed on restart: %+v %v", authority, err)
+		}
+		if _, err := first.Authorize(ctx, session.OperatorID); err == nil {
+			t.Fatal("the public browser actor ID was accepted as an authorization credential")
+		}
+		raw, _, err := store.Get(ctx, browsersKey)
+		if err != nil || bytes.Contains(raw, []byte(session.Credential)) {
+			t.Fatal("the durable store retained a plaintext browser credential")
 		}
 	}
-	if _, err := service.Authorize(ctx, absolute.Credential); err == nil {
-		t.Fatal("regular activity extended the absolute expiry")
+	before, err := first.Authorize(ctx, a.session.Credential)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hosts[0], hosts[1] = hosts[1], hosts[0]
+	reordered, err := restarted.Authorize(ctx, a.session.Credential)
+	if err != nil || reordered.Revision != before.Revision {
+		t.Fatal("Host ordering changed an established scope")
+	}
+	hosts[1].Generation++
+	changed, err := restarted.Authorize(ctx, a.session.Credential)
+	if err != nil || changed.Revision == before.Revision {
+		t.Fatal("an enrolled Host generation change did not invalidate the previous scope")
+	}
+	now = now.Add(BrowserLifetime)
+	if err := restarted.ValidateBrowser(ctx, a.session.Credential); err == nil {
+		t.Fatal("an expired browser credential remained active")
+	}
+	fresh, err := restarted.OpenBrowser(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, _, err := readBrowsers(ctx, store)
+	if err != nil || len(entries) != 1 || !entries[fresh.OperatorID].Equal(fresh.ExpiresAt) {
+		t.Fatal("opening a new browser did not prune expired entries")
 	}
 }
 
-func testPasskeyRequest(t *testing.T, data any) *http.Request {
+func TestCLIChildRevocationAndExpiryDoNotReplaceBrowserOwnership(t *testing.T) {
+	ctx := t.Context()
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	store := &memoryStore{items: make(map[string]memoryItem)}
+	service := newTestService(t, store, func() time.Time { return now },
+		func(context.Context) ([]operatorchat.Host, error) { return nil, nil })
+	browser, err := service.OpenBrowser(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cli, err := service.IssueCLISession(ctx, browser.Credential)
+	if err != nil || cli.OperatorID != browser.OperatorID || !cli.ExpiresAt.Equal(now.Add(cliLifetime)) {
+		t.Fatalf("invalid CLI session ownership or expiry: %v", err)
+	}
+	if actor, err := service.Authorize(ctx, cli.Credential); err != nil || actor.OperatorID != browser.OperatorID {
+		t.Fatalf("the CLI cannot access its exact browser ownership: %v", err)
+	}
+	if _, err := service.IssueCLISession(ctx, cli.Credential); err == nil {
+		t.Fatal("a CLI child issued another credential")
+	}
+	if err := service.ValidateBrowser(ctx, cli.Credential); err == nil {
+		t.Fatal("a CLI credential was accepted as a browser credential")
+	}
+	if err := service.RevokeCLISession(ctx, browser.Credential); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.ValidateBrowser(ctx, browser.Credential); err != nil {
+		t.Fatal("CLI revocation affected the durable browser session")
+	}
+	if err := service.RevokeCLISession(ctx, cli.Credential); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Authorize(ctx, cli.Credential); err == nil {
+		t.Fatal("a revoked CLI credential remained active")
+	}
+	now = browser.ExpiresAt.Add(-time.Minute)
+	expiring, err := service.IssueCLISession(ctx, browser.Credential)
+	if err != nil || !expiring.ExpiresAt.Equal(browser.ExpiresAt) {
+		t.Fatalf("a CLI credential outlived its parent browser: %v", err)
+	}
+	now = browser.ExpiresAt
+	if _, err := service.Authorize(ctx, expiring.Credential); err == nil {
+		t.Fatal("a CLI credential retained access after browser expiry")
+	}
+}
+
+func newTestService(t *testing.T, store Store, now func() time.Time, hosts HostInventory) *Service {
 	t.Helper()
-	raw, err := json.Marshal(data)
+	service, err := New(testOrigin, store, hosts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := httptest.NewRequest(http.MethodPost, testOrigin, bytes.NewReader(raw))
-	request.Header.Set("Origin", testOrigin)
-	return request
-}
-
-func testClientData(t *testing.T, ceremony Ceremony, operation protocol.CeremonyType) []byte {
-	t.Helper()
-	var options struct {
-		Challenge string `json:"challenge"`
-	}
-	if err := json.Unmarshal(ceremony.Options, &options); err != nil || options.Challenge == "" {
-		t.Fatalf("invalid passkey challenge: %v", err)
-	}
-	raw, err := json.Marshal(
-		protocol.CollectedClientData{Type: operation, Challenge: options.Challenge, Origin: testOrigin},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
-}
-
-func testCredentialID() protocol.PublicKeyCredential {
-	id := []byte("virtual-test-credential")
-	return protocol.PublicKeyCredential{
-		Credential: protocol.Credential{Type: "public-key", ID: base64.RawURLEncoding.EncodeToString(id)}, RawID: id,
-	}
-}
-
-func testAuthenticatorData(flags byte, counter uint32) []byte {
-	rpID := sha256.Sum256([]byte("console.example.com"))
-	payload := append(rpID[:], flags)
-	return binary.BigEndian.AppendUint32(payload, counter)
-}
-
-func testAttestation(t *testing.T, ceremony Ceremony, private *ecdsa.PrivateKey) protocol.CredentialCreationResponse {
-	t.Helper()
-	key := struct {
-		Kind      int    `cbor:"1,keyasint"`
-		Algorithm int    `cbor:"3,keyasint"`
-		Curve     int    `cbor:"-1,keyasint"`
-		X         []byte `cbor:"-2,keyasint"`
-		Y         []byte `cbor:"-3,keyasint"`
-	}{2, -7, 1, private.X.FillBytes(make([]byte, 32)), private.Y.FillBytes(make([]byte, 32))}
-	keyRaw, err := webauthncbor.Marshal(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	id := testCredentialID()
-	authenticator := append(testAuthenticatorData(0x45, 0), make([]byte, 16)...)
-	authenticator = binary.BigEndian.AppendUint16(authenticator, uint16(len(id.RawID)))
-	authenticator = append(append(authenticator, id.RawID...), keyRaw...)
-	attestation, err := webauthncbor.Marshal(struct {
-		Format    string            `cbor:"fmt"`
-		Statement map[string]string `cbor:"attStmt"`
-		Data      []byte            `cbor:"authData"`
-	}{"none", map[string]string{}, authenticator})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return protocol.CredentialCreationResponse{
-		PublicKeyCredential: id,
-		AttestationResponse: protocol.AuthenticatorAttestationResponse{
-			AuthenticatorResponse: protocol.AuthenticatorResponse{
-				ClientDataJSON: testClientData(t, ceremony, protocol.CreateCeremony),
-			},
-			AttestationObject: attestation,
-		},
-	}
-}
-
-func testAssertion(
-	t *testing.T,
-	ceremony Ceremony,
-	operatorID string,
-	private *ecdsa.PrivateKey,
-) protocol.CredentialAssertionResponse {
-	t.Helper()
-	client := testClientData(t, ceremony, protocol.AssertCeremony)
-	clientHash := sha256.Sum256(client)
-	authenticator := testAuthenticatorData(0x05, 1)
-	signed := sha256.Sum256(append(bytes.Clone(authenticator), clientHash[:]...))
-	signature, err := ecdsa.SignASN1(rand.Reader, private, signed[:])
-	if err != nil {
-		t.Fatal(err)
-	}
-	return protocol.CredentialAssertionResponse{
-		PublicKeyCredential: testCredentialID(),
-		AssertionResponse: protocol.AuthenticatorAssertionResponse{
-			AuthenticatorResponse: protocol.AuthenticatorResponse{ClientDataJSON: client},
-			AuthenticatorData:     authenticator, Signature: signature, UserHandle: []byte(operatorID),
-		},
-	}
+	service.now = now
+	return service
 }
