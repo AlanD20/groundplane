@@ -81,7 +81,9 @@ func serviceDiagnosisTool(
 		"diagnose_service",
 		"Find a Service by exact name and check desired state, replica health, and the linked lifecycle and serving deployment Tasks. "+
 			"Pass all known Tenant, Project, and Environment names or slugs. Reports ambiguity or an incomplete search explicitly.",
-		"Service diagnosis", diagnosisSchema, validDiagnosisInput,
+		"Service diagnosis",
+		diagnosisSchema,
+		validDiagnosisInput,
 		func(ctx context.Context, actor operatorchat.Authority, input diagnosisInput) (serviceDiagnosis, error) {
 			result, err := search.resolve(ctx, actor, input)
 			if err != nil || result.Resolution != "matched" {
@@ -152,7 +154,10 @@ func (scope ResourceScope) readDiagnosisTarget(
 	}
 	if stored.Record.Desired.ID != match.ServiceID || stored.Record.Desired.Name != match.Service ||
 		stored.Record.EnvironmentID != match.environmentID {
-		return keyvalue.Versioned[services.ServiceRecord]{}, errs.New(errs.KindStateConflict, "Service changed during diagnosis")
+		return keyvalue.Versioned[services.ServiceRecord]{}, errs.New(
+			errs.KindStateConflict,
+			"Service changed during diagnosis",
+		)
 	}
 	return stored, nil
 }
@@ -217,25 +222,37 @@ func (search diagnosisSearch) scanTenant(
 			return nil
 		}
 		return scanDiagnosisPages(budget, func(cursor string) ([]environment.Environment, string, error) {
-			envs, err := search.environments.List(ctx, environment.ListInput{ProjectID: project.ID, Limit: 100, Cursor: cursor})
+			envs, err := search.environments.List(
+				ctx,
+				environment.ListInput{ProjectID: project.ID, Limit: 100, Cursor: cursor},
+			)
 			return envs.Items, envs.NextCursor, err
 		}, func(env environment.Environment) error {
 			if env.ProjectID != project.ID || !matchesLabel(input.Environment, env.Name, env.ID) {
 				return nil
 			}
-			return scanDiagnosisPages(budget, func(cursor string) ([]keyvalue.Versioned[services.ServiceRecord], string, error) {
-				workloads, err := search.services.ListServices(ctx, env.ID, keyvalue.PageRequest{Limit: 100, Cursor: cursor})
-				return workloads.Items, workloads.NextCursor, err
-			}, func(workload keyvalue.Versioned[services.ServiceRecord]) error {
-				record := workload.Record
-				if record.EnvironmentID != env.ID || !matchesLabel(input.Service, record.Desired.Name, record.Desired.ID) {
-					return nil
-				}
-				return visit(serviceMatch{
-					Tenant: tenant.Slug, Project: project.Slug, Environment: env.Name,
-					Service: record.Desired.Name, ServiceID: record.Desired.ID, environmentID: env.ID,
-				})
-			})
+			return scanDiagnosisPages(
+				budget,
+				func(cursor string) ([]keyvalue.Versioned[services.ServiceRecord], string, error) {
+					workloads, err := search.services.ListServices(
+						ctx,
+						env.ID,
+						keyvalue.PageRequest{Limit: 100, Cursor: cursor},
+					)
+					return workloads.Items, workloads.NextCursor, err
+				},
+				func(workload keyvalue.Versioned[services.ServiceRecord]) error {
+					record := workload.Record
+					if record.EnvironmentID != env.ID ||
+						!matchesLabel(input.Service, record.Desired.Name, record.Desired.ID) {
+						return nil
+					}
+					return visit(serviceMatch{
+						Tenant: tenant.Slug, Project: project.Slug, Environment: env.Name,
+						Service: record.Desired.Name, ServiceID: record.Desired.ID, environmentID: env.ID,
+					})
+				},
+			)
 		})
 	})
 }

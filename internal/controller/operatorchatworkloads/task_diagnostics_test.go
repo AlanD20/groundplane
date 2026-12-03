@@ -42,7 +42,11 @@ func (reader *taskDiagnosticReader) Stages(
 		return taskinspection.Stages{
 			Available: true,
 			Items: []workexecution.Stage{
-				{Name: "Verify replacement readiness", State: workexecution.StageFailed, Observed: "Readiness check failed"},
+				{
+					Name:     "Verify replacement readiness",
+					State:    workexecution.StageFailed,
+					Observed: "Readiness check failed",
+				},
 				{Name: "Remove replacement", State: workexecution.StageSucceeded, Observed: "Cleanup completed"},
 			},
 		}, nil
@@ -80,7 +84,8 @@ func TestTaskDiagnosisKeepsFailureEvidenceWithinTenantAndSnapshot(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result, err := tool.Execute(ctx, denied, plan, ""); err == nil || result.Text != "" || len(reader.stageCalls) != 0 {
+	if result, err := tool.Execute(ctx, denied, plan, ""); err == nil || result.Text != "" ||
+		len(reader.stageCalls) != 0 {
 		t.Fatalf("cross-Tenant task issued diagnostic reads or returned output: %+v, %v", result, err)
 	}
 	outcome, err := tool.Execute(ctx, allowed, plan, "")

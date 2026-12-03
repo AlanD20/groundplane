@@ -26,7 +26,9 @@ func TestServiceDiagnosisMatchesAcrossPagesWithoutReadingOtherTenants(t *testing
 	}
 	search := diagnosisSearch{
 		tenants: func(_ context.Context, _ operatorchat.Authority, _ pageInput) (page[hierarchyEntry], error) {
-			return page[hierarchyEntry]{Items: []hierarchyEntry{{ID: other, Slug: "other"}, {ID: granted, Slug: "lab"}}}, nil
+			return page[hierarchyEntry]{
+				Items: []hierarchyEntry{{ID: other, Slug: "other"}, {ID: granted, Slug: "lab"}},
+			}, nil
 		},
 		projects: fixture, environments: fixture, services: fixture,
 	}
@@ -38,7 +40,8 @@ func TestServiceDiagnosisMatchesAcrossPagesWithoutReadingOtherTenants(t *testing
 	}
 	query.Environment = "production"
 	unique, err := search.resolve(t.Context(), actor, query)
-	if err != nil || unique.Resolution != "matched" || len(unique.Matches) != 1 || unique.Matches[0].ServiceID != otherService.ID {
+	if err != nil || unique.Resolution != "matched" || len(unique.Matches) != 1 ||
+		unique.Matches[0].ServiceID != otherService.ID {
 		t.Fatalf("scoped diagnosis = %+v, %v", unique, err)
 	}
 	query.Tenant = "other"

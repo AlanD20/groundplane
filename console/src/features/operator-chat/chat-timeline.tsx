@@ -354,7 +354,10 @@ function ToolOutput({ text }: { text: string }) {
 function formatToolResult(text: string) {
   if (!/^[\s]*[\[{]/.test(text)) return text;
   try {
-    return JSON.stringify(JSON.parse(text), null, 2);
+    const value = JSON.parse(text);
+    return JSON.stringify(value) === text
+      ? JSON.stringify(value, null, 2)
+      : text;
   } catch {
     return text;
   }
