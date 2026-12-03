@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/operatorchatmodel"
 	"github.com/AlanD20/groundplane/pkg/api"
+	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
 type testAuthorization struct {
@@ -211,6 +213,86 @@ func TestVerifiedApprovalOwnsTheExactEffect(t *testing.T) {
 	})
 	if executions.Load() != 1 {
 		t.Fatalf("expected exactly one tool execution, got %d", executions.Load())
+	}
+}
+
+func TestPendingApprovalFailsClosedAfterGrantOrTargetChanges(t *testing.T) {
+	for _, change := range []string{"scope narrowed", "target generation changed"} {
+		t.Run(change, func(t *testing.T) {
+			var executions atomic.Int32
+			var generation atomic.Uint64
+			generation.Store(1)
+			model := func(_ context.Context, request operatorchatmodel.Request, _ func(string) error) (operatorchatmodel.Result, error) {
+				if request.Messages[len(request.Messages)-1].Role == "tool" {
+					return operatorchatmodel.Result{Text: "Awaiting approval."}, nil
+				}
+				return operatorchatmodel.Result{ToolCalls: []operatorchatmodel.ToolCall{{
+					ID: "call_1", Name: "approved_command", Arguments: json.RawMessage(`{"host":"alpha"}`),
+				}}}, nil
+			}
+			tool := Tool{
+				Tool: operatorchatmodel.Tool{Name: "approved_command"}, Host: true, Writes: true,
+				Plan: func(_ context.Context, _ Authority, input json.RawMessage) (Action, error) {
+					return Action{
+						HostID: "alpha", Target: "Alpha", Revision: strconv.FormatUint(generation.Load(), 10),
+						Command: "df -h /", Input: input,
+					}, nil
+				},
+				Execute: func(context.Context, Authority, Action, string) (Outcome, error) {
+					executions.Add(1)
+					return Outcome{}, nil
+				},
+			}
+			chat, _, id := testSession(t, model, []Tool{tool})
+			ctx := t.Context()
+			if _, err := chat.SetAccess(ctx, "session", id, "grant-write-scope", api.OperatorChatAccess{
+				Mode: ReadWrite, Hosts: Agents, AgentIDs: []string{"alpha"},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := chat.Send(ctx, "session", id, "propose-disk-check", "Inspect disk"); err != nil {
+				t.Fatal(err)
+			}
+			proposal := untilEvent(
+				t,
+				chat,
+				id,
+				0,
+				func(event api.OperatorChatEvent) bool { return event.Kind == "approval" },
+			)
+			done := untilEvent(
+				t,
+				chat,
+				id,
+				proposal.Sequence,
+				func(event api.OperatorChatEvent) bool { return event.Kind == "done" },
+			)
+			if change == "scope narrowed" {
+				if _, err := chat.SetAccess(ctx, "session", id, "restore-read-only", api.OperatorChatAccess{
+					Mode: ReadOnly, Hosts: Agents,
+				}); err != nil {
+					t.Fatal(err)
+				}
+				err := chat.Decide(ctx, "session", id, proposal.ApprovalID, true)
+				if kind, ok := errs.KindOf(err); !ok || kind != errs.KindStateConflict {
+					t.Fatalf("expected revoked approval conflict, got %v", err)
+				}
+			} else {
+				generation.Store(2)
+				if err := chat.Decide(ctx, "session", id, proposal.ApprovalID, true); err != nil {
+					t.Fatal(err)
+				}
+				result := untilEvent(t, chat, id, done.Sequence, func(event api.OperatorChatEvent) bool {
+					return event.Kind == "tool_result" && event.ApprovalID == proposal.ApprovalID
+				})
+				if result.Status != "failed" {
+					t.Fatalf("expected stale approval to fail, got %+v", result)
+				}
+			}
+			if executions.Load() != 0 {
+				t.Fatal("an invalid approval triggered execution")
+			}
+		})
 	}
 }
 
