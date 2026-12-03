@@ -577,7 +577,9 @@ func TestDisconnectCancelsTurnAndFencesConcurrentMessages(t *testing.T) {
 			t.Fatalf("expected the disconnected connection to reject work, got %v", err)
 		}
 	}
-	assertConflict(chat.Send(ctx, "session", id, "send-during-disconnect", api.OperatorChatMessage{Text: "New message"}))
+	assertConflict(
+		chat.Send(ctx, "session", id, "send-during-disconnect", api.OperatorChatMessage{Text: "New message"}),
+	)
 	_, err := chat.Create(ctx, "session", "create-during-disconnect", api.OperatorChatCreateSession{
 		ConnectionID:       "connection",
 		OperatorChatAccess: api.OperatorChatAccess{Mode: ReadOnly, Hosts: Agents},

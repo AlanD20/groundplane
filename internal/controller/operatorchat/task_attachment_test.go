@@ -36,10 +36,12 @@ func TestTaskAttachmentFencesProviderContextAndSurvivesMessageReplay(t *testing.
 	auth := &testAuthorization{}
 	auth.authority.Store(&Authority{OperatorID: "operator", Revision: "named", TenantIDs: []string{allowedTenant}})
 	requests := make(chan operatorchatmodel.Request, 4)
-	model := testModel(func(_ context.Context, request operatorchatmodel.Request, _ func(string) error) (operatorchatmodel.Result, error) {
-		requests <- request
-		return operatorchatmodel.Result{Text: "Checked."}, nil
-	})
+	model := testModel(
+		func(_ context.Context, request operatorchatmodel.Request, _ func(string) error) (operatorchatmodel.Result, error) {
+			requests <- request
+			return operatorchatmodel.Result{Text: "Checked."}, nil
+		},
+	)
 	chat := New(auth, testConnections{}, model, testKnowledge{}, nil)
 	chat.AttachHistory(store)
 	chat.AttachTaskCandidates(store, lookup)
@@ -79,7 +81,8 @@ func TestTaskAttachmentFencesProviderContextAndSurvivesMessageReplay(t *testing.
 	denied := untilEvent(t, chat, created.ID, done.Sequence, func(event api.OperatorChatEvent) bool {
 		return event.Kind == "error" || event.Kind == "done"
 	})
-	if denied.Kind != "error" || denied.Text != "The attached Task is unavailable or outside your access." || len(requests) != 0 {
+	if denied.Kind != "error" || denied.Text != "The attached Task is unavailable or outside your access." ||
+		len(requests) != 0 {
 		t.Fatalf("out-of-scope attachment reached the provider or lacked a denial: %+v", denied)
 	}
 
