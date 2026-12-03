@@ -82,7 +82,10 @@ func (service *Service) Decide(
 	}
 	actionCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), turnLifetime)
 	current.revision++
-	work := turn{id: id, session: current, credential: credential, revision: current.revision, scope: current.grant}
+	work := turn{
+		id: id, session: current, credential: credential, revision: current.revision, scope: current.grant,
+		connectionID: current.connectionID, model: current.model,
+	}
 	current.cancel, current.busy = cancel, true
 	current.lastActivity = service.now()
 	delete(current.approvals, approvalID)
@@ -122,7 +125,9 @@ func (service *Service) runApproved(
 	}
 	if err != nil {
 		event.Text, event.Status = safeFailure(err), "failed"
-		if pending.action.command != nil && service.tools[pending.tool].restrictedCommand {
+		if pending.action.secretCheck != nil {
+			event.Text = safeSecretCheckFailure(err)
+		} else if pending.action.command != nil && service.tools[pending.tool].restrictedCommand {
 			event.Text = restrictedCommandFailure(err)
 		}
 	}
@@ -149,6 +154,9 @@ func (service *Service) executeApproved(ctx context.Context, work turn, id strin
 	actor, err = service.liveAuthority(ctx, work, true, previous.HostID)
 	if err != nil {
 		return Outcome{}, err
+	}
+	if previous.secretCheck != nil || fresh.secretCheck != nil {
+		return service.executeSecretCheck(ctx, work, actor, previous, fresh)
 	}
 	if tool.restrictedCommand {
 		return service.executeRestrictedCommand(ctx, work, actor, tool, fresh, id)

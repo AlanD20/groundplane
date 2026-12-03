@@ -71,6 +71,12 @@ same sign-in with a one-time handoff code.
   or the exact script. Other commands in that mode still prompt for review.
   The policy applies only to restricted commands. Groundplane mutations and
   privileged diagnostics follow their own approvals.
+- Checking a saved Secret always requires a separate, one-use approval.
+  The Controller can check JSON, PEM, hex, or Base64 locally. You can also
+  ask for a provider check and explicitly approve sharing the named Secret
+  with the model connection shown on the approval card. The chat records
+  only the format result. A change to the Secret or approved destination
+  requires fresh approval.
 - Restricted commands run as a dedicated unprivileged user in a temporary
   workspace on the selected host. The workspace exposes no host mounts,
   credentials, Docker socket, or network peers. The command result includes

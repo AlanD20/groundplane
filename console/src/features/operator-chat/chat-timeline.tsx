@@ -146,6 +146,8 @@ function TimelineEntry({
     case "approval": {
       const approvalId = entry.approval_id;
       const decision = approvalId && chat.decisions[approvalId];
+      const discloseSecret = entry.tool === "share_secret_for_format_check";
+      const checkSecret = entry.tool === "check_secret_format";
       const allow = Boolean(
         approvalId &&
         !stale &&
@@ -158,7 +160,11 @@ function TimelineEntry({
         <article className="space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3">
           <h3 className="flex items-center gap-2 text-sm font-semibold">
             <ShieldAlert className="size-4 shrink-0 text-warning" aria-hidden />
-            {entry.tool ?? "Action proposal"}
+            {discloseSecret
+              ? "Share a Secret with the model provider"
+              : checkSecret
+                ? "Check Secret format on the Controller"
+                : (entry.tool ?? "Action proposal")}
           </h3>
           {entry.target && (
             <p className="text-xs text-muted-foreground break-words">
@@ -191,7 +197,11 @@ function TimelineEntry({
                   disabled={!allow || chat.running}
                   onClick={() => void chat.decide(approvalId, true)}
                 >
-                  Approve action
+                  {discloseSecret
+                    ? "Approve one-time disclosure"
+                    : checkSecret
+                      ? "Approve one-time check"
+                      : "Approve action"}
                 </Button>
                 <Button
                   type="button"

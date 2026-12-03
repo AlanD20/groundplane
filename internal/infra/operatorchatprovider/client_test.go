@@ -49,6 +49,42 @@ func writeTestSSE(response http.ResponseWriter, fragments ...string) {
 	}
 }
 
+func TestApprovedSecretFormatDiscardsProviderEcho(t *testing.T) {
+	const canary = "synthetic-secret-provider-canary"
+	for _, tt := range []struct {
+		reply string
+		match bool
+	}{
+		{reply: "MATCH", match: true},
+		{reply: canary},
+	} {
+		client := testClient(func(response http.ResponseWriter, request *http.Request) {
+			body, err := io.ReadAll(request.Body)
+			if err != nil || !strings.Contains(string(body), canary) ||
+				strings.Contains(string(body), "other-context") {
+				t.Error("provider request did not isolate the approved input")
+			}
+			delta, err := json.Marshal(tt.reply)
+			if err != nil {
+				t.Error(err)
+			}
+			writeTestSSE(response,
+				"data: {\"type\":\"response.output_text.delta\",\"delta\":"+string(delta)+"}\n\n",
+				"data: {\"type\":\"response.completed\",\"response\":{\"output\":[]}}\n\n",
+			)
+		})
+		matched, err := client.CheckApprovedSecretFormat(t.Context(), model.Request{
+			Provider: model.OpenAI, Secret: "api-key", Model: "test-model", Instructions: "other-context",
+		}, model.SecretHex, []byte(canary))
+		if matched != tt.match || (err == nil) != tt.match {
+			t.Fatal("provider result escaped the closed match result")
+		}
+		if err != nil && strings.Contains(err.Error(), canary) {
+			t.Fatal("provider echo leaked into the returned error")
+		}
+	}
+}
+
 func TestChatGPTPlanStreamAndStatelessToolContinuation(t *testing.T) {
 	type inputItem struct {
 		Type   string `json:"type"`

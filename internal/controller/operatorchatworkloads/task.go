@@ -4,9 +4,9 @@ import (
 	"context"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/common/taskprogress"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/operatorchat"
 	"github.com/AlanD20/groundplane/internal/controller/taskinspection"
@@ -26,8 +26,8 @@ type taskInput struct {
 type taskProgress struct {
 	ID             string                   `json:"task_id"`
 	Action         workexecution.Action     `json:"action"`
-	TargetID       string                   `json:"target_id"`
-	TargetName     string                   `json:"target_name,omitempty"`
+	TargetID       string                   `json:"target_id,omitempty"`
+	ResourceKind   string                   `json:"resource_kind,omitempty"`
 	Status         string                   `json:"status"`
 	Work           workexecution.Progress   `json:"work"`
 	WorkItems      []taskWork               `json:"work_items"`
@@ -40,14 +40,13 @@ type taskProgress struct {
 }
 
 type taskPreparation struct {
-	Reason     string `json:"reason,omitempty"`
-	Summary    string `json:"summary"`
-	NextAction string `json:"next_action,omitempty"`
+	Reason  string                `json:"reason,omitempty"`
+	Summary string                `json:"summary"`
+	Outcome workexecution.Outcome `json:"outcome,omitempty"`
 }
 
 type taskWork struct {
 	ID             string                   `json:"work_id"`
-	TargetName     string                   `json:"target_name,omitempty"`
 	Operation      workexecution.Operation  `json:"operation"`
 	Phase          workexecution.Phase      `json:"phase"`
 	Outcome        workexecution.Outcome    `json:"outcome,omitempty"`
@@ -108,9 +107,12 @@ func TaskTool(reader TaskReader) operatorchat.Tool {
 func projectTaskProgress(ctx context.Context, reader TaskReader, page taskinspection.Page) taskProgress {
 	task := page.Task
 	result := taskProgress{
-		ID: task.ID, Action: task.Action, TargetID: task.TargetID, TargetName: shortTaskText(task.TargetName, 64),
+		ID: task.ID, Action: task.Action, ResourceKind: task.ResourceKind,
 		Status: task.Status, Work: task.Counts, WorkItems: make([]taskWork, 0, len(page.Work)),
 		HistoryExpired: task.HistoryExpired, UpdatedAt: task.UpdatedAt, FinishedAt: task.FinishedAt,
+	}
+	if task.ResourceKind != "" {
+		result.TargetID = task.TargetID
 	}
 	if page.More {
 		result.NextWorkID = page.After
@@ -119,23 +121,20 @@ func projectTaskProgress(ctx context.Context, reader TaskReader, page taskinspec
 		result.WaitReason = wait.Reason
 	}
 	if preparation := page.Preparation; preparation != nil {
-		result.Preparation = &taskPreparation{
-			Reason: shortTaskText(preparation.Reason, 48), Summary: shortTaskText(preparation.Summary, 160),
-			NextAction: shortTaskText(preparation.NextAction, 120),
-		}
+		result.Preparation = projectTaskPreparation(preparation)
 	}
 
 	for _, work := range page.Work {
 		item := taskWork{
-			ID: work.ID, TargetName: shortTaskText(work.TargetName, 64), Operation: work.Operation,
+			ID: work.ID, Operation: work.Operation,
 			Phase: work.Phase, Outcome: work.Outcome, Cleanup: work.Cleanup, AttemptCount: work.AttemptCount,
 			AttemptID: work.ActiveAttemptID, RetryAvailable: work.Retry.Allowed,
 		}
 		if wait := work.Wait; wait != nil {
 			item.WaitReason = wait.Reason
 		}
-		if preparation := work.Preparation; preparation != nil {
-			item.Preparation = shortTaskText(preparation.Summary, 100)
+		if work.Preparation != nil {
+			item.Preparation = "This Work settled without an executable input. See the Task for preparation details."
 		}
 		if work.OriginalFailure != nil {
 			item.AttemptID = work.OriginalFailure.ID
@@ -179,19 +178,72 @@ func taskStageEvidence(
 	if stages.Incomplete {
 		state = "incomplete"
 	}
-	return &taskStage{
-		Name: shortTaskText(chosen.Name, 48), State: chosen.State,
-		Observed: shortTaskText(chosen.Observed, 160), FailureCode: shortTaskText(chosen.FailureCode, 48),
-	}, state
+	return projectTaskStage(chosen), state
 }
 
-func shortTaskText(text string, limit int) string {
-	text = strings.TrimSpace(text)
-	if len(text) <= limit {
-		return text
+// Task inspection's human-facing detail can include text originating in Agent
+// reports and configuration errors. Chat shares only closed evidence.
+func projectTaskPreparation(preparation *taskinspection.Preparation) *taskPreparation {
+	result := &taskPreparation{
+		Outcome: preparation.Outcome,
+		Summary: "The Task stopped during preparation. See the Task for details.",
 	}
-	for !utf8.RuneStart(text[limit]) {
-		limit--
+	switch preparation.Reason {
+	case "preparation.deadline":
+		result.Reason, result.Summary = "preparation.deadline", "The Task reached its deadline during preparation."
+	case "preparation.cancelled":
+		result.Reason, result.Summary = "preparation.cancelled", "The Task was cancelled before its input was ready."
+	case "preparation.superseded":
+		result.Reason, result.Summary = "preparation.superseded", "A newer Task superseded this preparation."
+	case "dependency.failed":
+		result.Reason, result.Summary = "dependency.failed", "A prerequisite Task did not succeed. This Task did not start."
 	}
-	return text[:limit] + "…"
+	return result
+}
+
+func projectTaskStage(stage workexecution.Stage) *taskStage {
+	result := &taskStage{Name: stageLabel(stage.Key), State: stage.State}
+	switch stage.FailureCode {
+	case "execution.cleanup_required":
+		result.FailureCode = "execution.cleanup_required"
+		result.Observed = "The executor could not verify cleanup for this stage."
+	default:
+		failure := &taskprogress.Failure{Code: stage.FailureCode}
+		if summary := failure.Summary(); summary != "" {
+			result.FailureCode, result.Observed = stage.FailureCode, summary
+		}
+	}
+	return result
+}
+
+func stageLabel(key string) string {
+	switch key {
+	case "configuration":
+		return "Write deployment configuration"
+	case "rollout_remove_previous_workload", "rollout_retire_switched_previous_workload":
+		return "Remove previous workload"
+	case "rollout_start_candidate":
+		return "Start replacement workload"
+	case "rollout_wait_candidate_ready":
+		return "Check replacement readiness"
+	case "rollout_switch_service_traffic":
+		return "Switch service traffic"
+	case "rollout_verify_serving_runtime":
+		return "Verify serving workload"
+	case "environment_directory":
+		return "Provision Environment directory"
+	case "environment_helpers":
+		return "Settle provisioning helper"
+	default:
+		if rollout, ok := strings.CutPrefix(key, "rollout_"); ok {
+			_, phase, _ := strings.Cut(rollout, "_")
+			switch phase {
+			case "wait_candidate_healthy":
+				return "Check candidate replica health"
+			case "drain_predecessor":
+				return "Drain previous replica"
+			}
+		}
+		return "Execution stage"
+	}
 }

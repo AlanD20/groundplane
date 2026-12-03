@@ -12,6 +12,8 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/taskinspection"
 )
 
+const taskDiagnosticCanary = "synthetic private diagnostic marker"
+
 type taskDiagnosticReader struct {
 	page       taskinspection.Page
 	task       string
@@ -43,9 +45,8 @@ func (reader *taskDiagnosticReader) Stages(
 			Available: true,
 			Items: []workexecution.Stage{
 				{
-					Name:     "Verify replacement readiness",
-					State:    workexecution.StageFailed,
-					Observed: "Readiness check failed",
+					Key: "rollout_wait_candidate_ready", Name: taskDiagnosticCanary, State: workexecution.StageFailed,
+					Observed: taskDiagnosticCanary, FailureCode: "healthcheck_curl_missing",
 				},
 				{Name: "Remove replacement", State: workexecution.StageSucceeded, Observed: "Cleanup completed"},
 			},
@@ -61,13 +62,19 @@ func TestTaskDiagnosisKeepsFailureEvidenceWithinTenantAndSnapshot(t *testing.T) 
 		t: t, task: task, cursor: cursor, page: taskinspection.Page{
 			Task: taskinspection.Summary{
 				ID: task, Scope: workexecution.Scope{TenantID: tenant}, Status: "attention_required",
+				TargetName: taskDiagnosticCanary,
 			},
-			Preparation: &taskinspection.Preparation{Summary: "Inputs checked"},
+			Preparation: &taskinspection.Preparation{
+				Reason: taskDiagnosticCanary, Summary: taskDiagnosticCanary, NextAction: taskDiagnosticCanary,
+			},
 			Work: []taskinspection.Work{
-				{ID: "running-1", ActiveAttemptID: "active-1", Phase: workexecution.Running},
+				{
+					ID: "running-1", ActiveAttemptID: "active-1", Phase: workexecution.Running,
+					Preparation: &taskinspection.WorkPreparation{Summary: taskDiagnosticCanary},
+				},
 				{ID: "running-2", ActiveAttemptID: "active-2", Phase: workexecution.Running},
 				{ID: "failed", ActiveAttemptID: "retry", Phase: workexecution.Attention,
-					TargetName: strings.Repeat("名前", 80), OriginalFailure: &taskinspection.Attempt{ID: "original"}},
+					TargetName: taskDiagnosticCanary, OriginalFailure: &taskinspection.Attempt{ID: "original"}},
 			},
 			More: true, After: next, Revision: 8,
 		},
@@ -96,17 +103,33 @@ func TestTaskDiagnosisKeepsFailureEvidenceWithinTenantAndSnapshot(t *testing.T) 
 	if err := json.Unmarshal([]byte(outcome.Text), &result); err != nil {
 		t.Fatal(err)
 	}
+	if strings.Contains(outcome.Text, taskDiagnosticCanary) {
+		t.Fatal("human-facing diagnostic text reached the provider projection")
+	}
 	if result.ID != task || result.NextWorkID != next || result.Preparation == nil ||
-		result.Preparation.Summary != "Inputs checked" || len(result.WorkItems) != 3 {
+		result.Preparation.Reason != "" || result.Preparation.Summary == "" || len(result.WorkItems) != 3 ||
+		result.WorkItems[0].Preparation == "" {
 		t.Fatalf("task output omitted native detail or continuation: %+v", result)
 	}
 	failed := result.WorkItems[2]
 	if failed.AttemptID != "original" || failed.Stage == nil || failed.Stage.State != workexecution.StageFailed ||
-		failed.Stage.Observed != "Readiness check failed" || !strings.HasSuffix(failed.TargetName, "…") {
+		failed.Stage.Name != "Check replacement readiness" || failed.Stage.FailureCode != "healthcheck_curl_missing" ||
+		!strings.Contains(failed.Stage.Observed, "curl is not installed") {
 		t.Fatalf("failure diagnosis was lost or replaced with cleanup: %+v", failed)
 	}
 	if strings.Join(reader.stageCalls, ",") != "failed,running-1" ||
 		result.WorkItems[0].Diagnostic != "not_recorded" || result.WorkItems[1].Diagnostic != "" {
 		t.Fatalf("unexpected diagnostic reads %v or Work evidence %+v", reader.stageCalls, result.WorkItems)
+	}
+}
+
+func TestTaskDiagnosisOmitsUnclassifiedStageData(t *testing.T) {
+	stage := projectTaskStage(workexecution.Stage{
+		Key: "unknown_stage", Name: taskDiagnosticCanary,
+		State: workexecution.StageFailed, Observed: taskDiagnosticCanary, FailureCode: taskDiagnosticCanary,
+	})
+	if stage.Name != "Execution stage" || stage.State != workexecution.StageFailed ||
+		stage.Observed != "" || stage.FailureCode != "" {
+		t.Fatal("unclassified native stage detail escaped the provider projection")
 	}
 }

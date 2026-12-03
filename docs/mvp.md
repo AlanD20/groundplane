@@ -39,7 +39,8 @@ Provider authorization grants model inference. Chat starts
 read-only and uses typed tools for inspections. Groundplane mutations and
 privileged host operations require separate operator approval of the exact
 target and inputs. Restricted host commands use the operator's per-chat review
-policy on selected hosts. This policy grants no access to secrets. See
+policy on selected hosts. A named Secret check or disclosure requires its own
+one-use operator approval, independent of host command review. See
 [AI Operator Chat](features/operator-chat.md).
 
 Tenant and credential ownership is enforced, but shared backing bridges permit

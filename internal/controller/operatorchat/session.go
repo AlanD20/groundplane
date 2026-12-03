@@ -52,14 +52,15 @@ type Knowledge interface {
 }
 
 type Action struct {
-	HostID     string
-	ResourceID string
-	Target     string
-	Title      string
-	Command    string
-	Revision   string
-	Input      json.RawMessage
-	command    *hostCommandPlan
+	HostID      string
+	ResourceID  string
+	Target      string
+	Title       string
+	Command     string
+	Revision    string
+	Input       json.RawMessage
+	command     *hostCommandPlan
+	secretCheck *approvedSecretCheck
 }
 
 type Outcome struct {
@@ -68,8 +69,9 @@ type Outcome struct {
 }
 
 // Tool implementations construct plans through their owning Controller
-// capability. Only Execute may apply a side effect. Mutation implementations
+// capability. Execute applies ordinary effects. Mutation implementations
 // must fence the planned revision and reuse the supplied idempotency key.
+// Secret checks use the dedicated one-use approval path.
 type Tool struct {
 	operatorchatmodel.Tool
 	Writes            bool

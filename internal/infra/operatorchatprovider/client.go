@@ -69,6 +69,7 @@ func (client *Client) Stream(ctx context.Context, input model.Request, emit func
 	if err != nil {
 		return model.Result{}, err
 	}
+	defer clear(body)
 	if len(body) > maxRequestBytes {
 		return model.Result{}, errs.New(errs.KindRequestTooLarge, "AI request exceeds the provider request size limit")
 	}

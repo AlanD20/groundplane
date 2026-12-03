@@ -23,6 +23,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/operatorchatblueprint"
 	"github.com/AlanD20/groundplane/internal/controller/operatorchatlogs"
 	"github.com/AlanD20/groundplane/internal/controller/operatorchatmaintenance"
+	"github.com/AlanD20/groundplane/internal/controller/operatorchatsecret"
 	"github.com/AlanD20/groundplane/internal/controller/operatorchatworkloads"
 	"github.com/AlanD20/groundplane/internal/controller/releaseoperation"
 	"github.com/AlanD20/groundplane/internal/controller/secretvalue"
@@ -113,6 +114,14 @@ func New(dependencies Dependencies) (handlers.OperatorChatOptions, *operatorchat
 	}
 	reference.AddCLI(cli.OperatorReference())
 	connections := operatorchat.NewConnections(store, secretvalue.NewControllerKeyCipher(dependencies.Key))
+	protector, err := secretvalue.NewControllerKeyProtector(dependencies.Key)
+	if err != nil {
+		return handlers.OperatorChatOptions{}, nil, err
+	}
+	secrets, err := operatorchatsecret.New(dependencies.Store, protector)
+	if err != nil {
+		return handlers.OperatorChatOptions{}, nil, err
+	}
 	model := operatorchatprovider.NewClient(nil)
 	resources := operatorchatworkloads.ResourceScope{
 		Hierarchy: dependencies.Hierarchy, Environments: dependencies.Environments, Services: dependencies.Services,
@@ -124,6 +133,7 @@ func New(dependencies Dependencies) (handlers.OperatorChatOptions, *operatorchat
 		dependencies.Observations,
 		dependencies.ReleaseReads,
 	)...)
+	tools = append(tools, operatorchat.SecretFormatTools(secrets)...)
 	if dependencies.Commands != nil {
 		tools = append(tools, operatorchat.RestrictedHostCommandTool(dependencies.Commands))
 	}

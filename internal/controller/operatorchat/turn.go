@@ -276,6 +276,12 @@ func (service *Service) dispatch(
 		return service.denied(work, tool.Name, "the target is outside the current access grant")
 	}
 	if tool.Writes {
+		if plan.secretCheck != nil {
+			if err := service.bindSecretDestination(ctx, work, actor, &plan); err != nil {
+				return service.denied(work, tool.Name, safeSecretCheckFailure(err))
+			}
+			return service.propose(work, tool.Name, plan, call.Arguments)
+		}
 		if !tool.restrictedCommand {
 			return service.propose(work, tool.Name, plan, call.Arguments)
 		}
