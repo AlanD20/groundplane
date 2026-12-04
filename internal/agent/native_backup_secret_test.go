@@ -197,22 +197,36 @@ func TestNativeBackupExecutorReleasesSecretsBeforeFailureDelivery(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
+	// Terminal delivery can use its own 30-second budget to persist and report.
+	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
+	done := make(chan struct{})
+	var runErr error
 	go func() {
-		_, runErr := executor.Run(ctx, assignment, exchange.identity, exchange, nil)
-		done <- runErr
+		defer close(done)
+		_, runErr = executor.Run(ctx, assignment, exchange.identity, exchange, nil)
 	}()
 	defer func() {
 		cancel()
 		exchange.close()
 		select {
 		case <-done:
-		case <-time.After(2 * time.Second):
+		case <-time.After(5 * time.Second):
 			t.Error("native Backup executor did not stop after its stream closed")
 		}
 	}()
-	start := nextNativeSecretRequest(t, exchange).GetWorkStartRequest()
+	nextRequest := func(phase string) *agentpb.AgentMessage {
+		t.Helper()
+		select {
+		case message := <-exchange.outgoing:
+			return message
+		case <-done:
+			t.Fatalf("native Backup executor returned before %s: %v", phase, runErr)
+		case <-ctx.Done():
+			t.Fatalf("timed out waiting for native Backup %s", phase)
+		}
+		return nil
+	}
+	start := nextRequest("Start request").GetWorkStartRequest()
 	if start == nil {
 		t.Fatal("native executor did not request Start")
 	}
@@ -221,7 +235,7 @@ func TestNativeBackupExecutorReleasesSecretsBeforeFailureDelivery(t *testing.T) 
 	if err != nil || !handled {
 		t.Fatalf("native start acknowledgement: %v", err)
 	}
-	request := nextNativeSecretRequest(t, exchange).GetBackupWorkSecretRequest()
+	request := nextRequest("credential request").GetBackupWorkSecretRequest()
 	if request == nil {
 		t.Fatal("native executor did not request credentials")
 	}
@@ -240,7 +254,9 @@ func TestNativeBackupExecutorReleasesSecretsBeforeFailureDelivery(t *testing.T) 
 	if err := exchange.acceptBackupSecrets(t.Context(), frames[1]); err == nil {
 		t.Fatal("out-of-order access credential was accepted")
 	}
-	if nextNativeSecretRequest(t, exchange).GetBackupWorkFailureRequest() == nil {
+	failure := nextRequest("terminal failure report").GetBackupWorkFailureRequest()
+	if failure == nil || !proto.Equal(failure.Attempt, assignment.Attempt) ||
+		failure.Reason != string(executionplan.BackupExecutionFailed) {
 		t.Fatal("native executor did not preserve its failed outcome")
 	}
 	savedAttempt, saved, err := journal.LoadBackup(t.Context(), assignment, exchange.identity)
@@ -253,16 +269,19 @@ func TestNativeBackupExecutorReleasesSecretsBeforeFailureDelivery(t *testing.T) 
 		agentpb.BackupSecretSlotPurpose_BACKUP_SECRET_SLOT_PURPOSE_S3_SECRET_KEY, func([]byte) error { return nil }); !errors.Is(err, errs.New(errs.KindStateConflict, "")) {
 		t.Fatalf("failure delivery retained the other credential: %v", err)
 	}
-}
-
-func nextNativeSecretRequest(t *testing.T, exchange *nativeExchange) *agentpb.AgentMessage {
-	t.Helper()
 	select {
-	case message := <-exchange.outgoing:
-		return message
-	case <-time.After(2 * time.Second):
-		t.Fatal("native executor did not emit its next request")
-		return nil
+	case <-done:
+		t.Fatalf("native Backup executor returned before acknowledgement or stream close: %v", runErr)
+	default:
+	}
+	exchange.close()
+	select {
+	case <-done:
+		if !errors.Is(runErr, errs.New(errs.KindRequestFailed, "")) {
+			t.Fatalf("expected failure delivery to end when its stream closed: %v", runErr)
+		}
+	case <-ctx.Done():
+		t.Fatal("native Backup executor remained blocked after its stream closed")
 	}
 }
 
