@@ -56,9 +56,14 @@ type OperatorChatCreateConnection struct {
 type OperatorChatStatus struct {
 	Enabled       bool                     `json:"enabled"`
 	Available     bool                     `json:"available"`
+	Origin        string                   `json:"origin,omitempty"`
 	Authenticated bool                     `json:"authenticated"`
 	Hosts         []OperatorChatHost       `json:"hosts"`
 	Connections   []OperatorChatConnection `json:"connections"`
+}
+
+type OperatorChatSetup struct {
+	Origin string `json:"origin" minLength:"1" maxLength:"512"`
 }
 
 type OperatorChatCreateSession struct {

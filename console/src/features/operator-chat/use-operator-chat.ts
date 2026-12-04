@@ -4,6 +4,7 @@ import { newULID } from "@/lib/utils";
 import {
   addConnection,
   deleteChat,
+  enableOperatorChat,
   openBrowserSession,
   readAvailability,
   readChatEvents,
@@ -314,6 +315,14 @@ export function useOperatorChat(page: string, open: boolean) {
     resetTimeline(next);
   }
 
+  function enable(origin: string) {
+    return action("Enabling AI Chat…", `setup:${origin}`, async (key) => {
+      const status = await enableOperatorChat(origin, key);
+      setCapability(status);
+      refreshConnections();
+    });
+  }
+
   function connect(id: string, model?: string) {
     return action(
       "Starting chat…",
@@ -509,6 +518,7 @@ export function useOperatorChat(page: string, open: boolean) {
     browserError,
     running: waiting || lastActivity === "user",
     refreshConnections,
+    enable,
     resume,
     connect,
     changeAccess,

@@ -22,7 +22,7 @@ const transferLifetime = 10 * time.Minute
 type SubscriptionLinks struct {
 	auth        Authorization
 	connections *Connections
-	origin      string
+	origin      func() string
 	mu          sync.Mutex
 	transfers   map[[sha256.Size]byte]subscriptionTransfer
 }
@@ -32,7 +32,7 @@ type subscriptionTransfer struct {
 	expires           time.Time
 }
 
-func NewSubscriptionLinks(auth Authorization, connections *Connections, origin string) *SubscriptionLinks {
+func NewSubscriptionLinks(auth Authorization, connections *Connections, origin func() string) *SubscriptionLinks {
 	return &SubscriptionLinks{
 		auth: auth, connections: connections, origin: origin,
 		transfers: make(map[[sha256.Size]byte]subscriptionTransfer),
@@ -65,7 +65,7 @@ func (links *SubscriptionLinks) Start(ctx context.Context, credential string) (a
 	expires := now.Add(transferLifetime)
 	links.transfers[digest] = subscriptionTransfer{owner: actor.OperatorID, credential: credential, expires: expires}
 	return api.OperatorChatLinkStart{
-		Origin: links.origin, Code: code, ExpiresAt: expires, ConnectionID: connectionID(actor.OperatorID, code),
+		Origin: links.origin(), Code: code, ExpiresAt: expires, ConnectionID: connectionID(actor.OperatorID, code),
 	}, nil
 }
 

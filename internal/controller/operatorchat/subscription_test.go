@@ -27,7 +27,7 @@ import (
 func TestWorkstationPreflightChecksLiveHandoffWithoutConsumingIt(t *testing.T) {
 	auth := &testAuthorization{}
 	auth.authority.Store(&Authority{OperatorID: "operator", Revision: "current"})
-	links := NewSubscriptionLinks(auth, nil, "https://console.example.internal")
+	links := NewSubscriptionLinks(auth, nil, func() string { return "https://console.example.internal" })
 	ctx := t.Context()
 	start := func() api.OperatorChatLinkStart {
 		t.Helper()
@@ -125,7 +125,7 @@ func TestSubscriptionCompletePersistsExactOwnerConnectionForInference(t *testing
 	seal := subscriptionTestCipher{aead}
 	connections := NewConnections(store, seal)
 	connections.signIn = client
-	links := NewSubscriptionLinks(auth, connections, "https://console.example.internal")
+	links := NewSubscriptionLinks(auth, connections, func() string { return "https://console.example.internal" })
 	offer, err := links.Start(ctx, "owner-browser-session")
 	if err != nil {
 		t.Fatal(err)

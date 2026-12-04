@@ -4,10 +4,9 @@ import { Sparkles } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "./chat-panel";
+import { operatorChatHash } from "./chat-setup";
 import { useTaskChatHandoff } from "./task-chat-handoff";
 import { useOperatorChat } from "./use-operator-chat";
-
-export const operatorChatHash = "#ai-chat";
 
 export function OperatorChatAction({ page }: { page: string }) {
   const { pathname, search, hash, state } = useLocation();
@@ -21,7 +20,6 @@ export function OperatorChatAction({ page }: { page: string }) {
   const [requested, setRequested] = useState(false);
   const action = useRef<HTMLButtonElement>(null);
   const panelId = useId();
-  const enabled = chat.capability?.enabled;
   const available =
     Boolean(chat.capability?.available) &&
     window.location.protocol === "https:";
@@ -64,16 +62,14 @@ export function OperatorChatAction({ page }: { page: string }) {
   }, [hash, pathname, search, state, navigate]);
 
   useEffect(() => {
-    if (!requested || enabled === undefined) return;
+    if (!requested) return;
     setRequested(false);
     const shell = action.current?.closest(".console-shell");
-    if (enabled && shell) {
+    if (shell) {
       setDock(shell);
       setOpen(true);
     }
-  }, [requested, enabled]);
-
-  if (!chat.capability?.enabled) return null;
+  }, [requested]);
 
   function close() {
     setRequested(false);

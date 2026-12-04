@@ -192,7 +192,7 @@ func TestCLIChildRevocationAndExpiryDoNotReplaceBrowserOwnership(t *testing.T) {
 
 func newTestService(t *testing.T, store Store, now func() time.Time, hosts HostInventory) *Service {
 	t.Helper()
-	service, err := New(testOrigin, store, hosts)
+	service, err := New(context.Background(), testOrigin, store, hosts)
 	if err != nil {
 		t.Fatal(err)
 	}

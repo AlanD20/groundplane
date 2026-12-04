@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/controllerendpoint"
@@ -48,25 +49,33 @@ type Session struct {
 type Service struct {
 	store  Store
 	hosts  HostInventory
-	origin string
+	origin atomic.Pointer[string]
 	now    func() time.Time
 
 	mu          sync.Mutex
 	cliSessions map[string]cliSession
 }
 
-func New(rawOrigin string, store Store, hosts HostInventory) (*Service, error) {
-	origin, err := canonicalHTTPSOrigin(rawOrigin)
-	if err != nil {
-		return nil, err
-	}
+func New(ctx context.Context, rawOrigin string, store Store, hosts HostInventory) (*Service, error) {
 	if store == nil || hosts == nil {
 		return nil, errs.New(errs.KindInternal, "AI Chat requires a browser session store and Host inventory")
 	}
-	return &Service{
-		store: store, hosts: hosts, origin: origin, now: time.Now,
+	service := &Service{
+		store: store, hosts: hosts, now: time.Now,
 		cliSessions: make(map[string]cliSession),
-	}, nil
+	}
+	if rawOrigin == "" {
+		if err := service.loadOrigin(ctx); err != nil {
+			return nil, err
+		}
+	} else {
+		origin, err := canonicalHTTPSOrigin(rawOrigin)
+		if err != nil {
+			return nil, err
+		}
+		service.origin.Store(&origin)
+	}
+	return service, nil
 }
 
 func canonicalHTTPSOrigin(raw string) (origin string, err error) {
@@ -129,7 +138,12 @@ func invalidOrigin() error {
 	)
 }
 
-func (service *Service) Origin() string { return service.origin }
+func (service *Service) Origin() string {
+	if origin := service.origin.Load(); origin != nil {
+		return *origin
+	}
+	return ""
+}
 
 func opaqueToken() string {
 	var raw [sha256.Size]byte

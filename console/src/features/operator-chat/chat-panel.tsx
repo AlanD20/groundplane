@@ -27,6 +27,7 @@ import { ChatComposerModel } from "./chat-composer-model";
 import { ChatConnections } from "./chat-connections";
 import { ChatHistory } from "./chat-history";
 import { ChatMessageRetry } from "./chat-message-retry";
+import { ChatAvailabilityPanel } from "./chat-setup";
 import type { useOperatorChat } from "./use-operator-chat";
 import "./operator-chat.css";
 
@@ -291,31 +292,10 @@ export function ChatPanel({
         )}
       </div>
       {!browserReady ? (
-        <div className="mx-auto w-full max-w-3xl space-y-3 p-4 text-sm">
-          {!browserAvailable ? (
-            <p role="status">
-              Open the configured private HTTPS Console to use AI Chat.
-            </p>
-          ) : chat.browserError ? (
-            <>
-              <p role="alert" className="text-destructive">
-                {chat.browserError}
-              </p>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={chat.refreshConnections}
-              >
-                Retry
-              </Button>
-            </>
-          ) : (
-            <p role="status" className="text-muted-foreground">
-              Opening AI Chat…
-            </p>
-          )}
-        </div>
+        <ChatAvailabilityPanel
+          chat={chat}
+          available={Boolean(browserAvailable)}
+        />
       ) : (
         <>
           {showSettings && (

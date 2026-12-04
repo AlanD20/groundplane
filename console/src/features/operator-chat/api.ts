@@ -44,6 +44,7 @@ export type ChatAvailability = {
   enabled: boolean;
   available: boolean;
   authenticated: boolean;
+  origin?: string;
   hosts: ChatHost[];
   connections: ChatConnection[];
 };
@@ -97,6 +98,15 @@ export type ChatGPTHandoff = {
 
 export function readAvailability(signal?: AbortSignal) {
   return controllerRequest<ChatAvailability>(root, 200, { signal });
+}
+
+export function enableOperatorChat(origin: string, idempotencyKey: string) {
+  return controllerRequest<ChatAvailability>(`${root}/setup`, 200, {
+    method: "POST",
+    body: { origin } satisfies components["schemas"]["OperatorChatSetup"],
+    consoleOrigin: window.location.origin,
+    idempotencyKey,
+  });
 }
 
 export function openBrowserSession(signal: AbortSignal) {

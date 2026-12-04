@@ -19,9 +19,6 @@ type Resources struct {
 func Open(
 	ctx context.Context, dependencies Dependencies, remote RemoteCommands,
 ) (handlers.OperatorChatOptions, *operatorchatknowledge.Reference, *Resources, error) {
-	if dependencies.Origin == "" {
-		return handlers.OperatorChatOptions{}, nil, nil, nil
-	}
 	resources := &Resources{}
 	history, err := controllerlocalstore.Open(ctx, "/var/lib/groundplane/controller/state.sqlite")
 	if err != nil {
@@ -34,7 +31,7 @@ func Open(
 	}
 	dependencies.History = history
 	dependencies.Commands = HostCommands(resources.hostCommands, remote)
-	options, reference, err := New(dependencies)
+	options, reference, err := newChat(ctx, dependencies)
 	if err != nil {
 		return handlers.OperatorChatOptions{}, nil, nil, errors.Join(err, resources.Close())
 	}

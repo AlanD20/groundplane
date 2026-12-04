@@ -3,7 +3,7 @@ import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { EmptyState } from "@/components/common/empty-state";
 import { buttonVariants } from "@/components/ui/button";
 import { AppFrame } from "@/components/shell/app-frame";
-import { operatorChatHash } from "@/features/operator-chat/operator-chat-action";
+import { operatorChatHash } from "@/features/operator-chat/chat-setup";
 import { LinkedTask } from "@/features/task/task-access";
 
 const PlatformOverview = lazy(() => import("@/routes/platform/overview/page"));

@@ -7,27 +7,45 @@ gives a model a Controller, Runner, or Host credential.
 
 ## Enable private access
 
-Configure the private HTTPS Console origin in the Controller's local
-configuration. Use the exact HTTPS address the operator opens in the browser.
-You can use a private hostname, a private LAN or Tailscale IPv4 address, or
-loopback. For an IP address, use a certificate trusted by the browser with that
-address in its IP subject alternative names. Terminate TLS on the private
-access path. A reverse proxy must connect to the Controller over loopback,
-preserve the browser's Host header, and set `X-Forwarded-Proto` to `https`
-for TLS requests.
+1. Open **AI Chat** beside **Terminal**. If chat is disabled, the panel opens
+   **Set up AI Chat** and fills **Console address** with your current address.
+2. Use the exact private HTTPS address you open in your browser, including the
+   port if needed. If you enter a different address, choose **Open HTTPS
+   Console** to continue setup there.
+3. Choose **Enable AI Chat** from that address. The Controller checks that the
+   request reached the Console over HTTPS at the supplied address before
+   enabling chat. It saves the address across restarts. Repeating setup at
+   the saved address is safe.
+
+Use an existing private HTTPS listener. For a hostname, the Controller must
+resolve it only to private LAN IPv4, Tailscale IPv4 or loopback addresses. For an
+IP address, use a certificate trusted by the browser with that address in its
+IP subject alternative names. Terminate TLS on the private access path. A
+reverse proxy must connect to the Controller over loopback, preserve the
+browser's Host header, and set `X-Forwarded-Proto` to `https` for TLS requests.
+
+The CLI can enable chat through the same private HTTPS listener. The optional
+`--origin` must match the HTTPS address in `--host`.
+
+```sh
+groundplane --host https://192.168.1.20:8443 operator-chat setup
+```
+
+For installations that manage the address in the Controller's local
+configuration, `operator_chat.origin` takes precedence over the saved address.
 
 ```yaml
 operator_chat:
   origin: "https://192.168.1.20:8443"
 ```
 
-After the Controller loads the configuration, open **AI Chat**. Access is
-based on the same trusted private network as the Console and Host terminal.
-The browser opens its AI Chat session automatically. Use the same browser
-profile to reopen your model connections and saved chats. Browser cookies distinguish chat
-activity and ownership within this private boundary. The cookie expires after
-90 days. If you clear it, switch profiles, or let it expire, reconnect your
-model in the new browser session.
+Once chat is enabled, the browser opens its AI Chat session automatically.
+Access is based on the same trusted private network as the Console and Host
+terminal. Use the same browser profile to reopen your model connections and
+saved chats. Browser cookies distinguish chat activity and ownership within
+this private boundary. The cookie expires after 90 days. If you clear it,
+switch profiles, or let it expire, reconnect your model in the new browser
+session.
 
 ## Connect a model
 

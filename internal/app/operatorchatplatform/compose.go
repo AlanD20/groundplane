@@ -80,11 +80,10 @@ type RemoteDisk interface {
 	OperatorChatRootDisk(context.Context, string, uint64) (string, error)
 }
 
-func New(dependencies Dependencies) (handlers.OperatorChatOptions, *operatorchatknowledge.Reference, error) {
-	origin := dependencies.Origin
-	if origin == "" {
-		return handlers.OperatorChatOptions{}, nil, nil
-	}
+func newChat(
+	ctx context.Context,
+	dependencies Dependencies,
+) (handlers.OperatorChatOptions, *operatorchatknowledge.Reference, error) {
 	if dependencies.History == nil || dependencies.Tasks == nil {
 		return handlers.OperatorChatOptions{}, nil, errs.New(
 			errs.KindInternal,
@@ -106,7 +105,7 @@ func New(dependencies Dependencies) (handlers.OperatorChatOptions, *operatorchat
 		}
 		return hosts, err
 	}
-	auth, err := operatorchatauth.New(origin, store, inventory)
+	auth, err := operatorchatauth.New(ctx, dependencies.Origin, store, inventory)
 	if err != nil {
 		return handlers.OperatorChatOptions{}, nil, err
 	}
@@ -173,7 +172,7 @@ func New(dependencies Dependencies) (handlers.OperatorChatOptions, *operatorchat
 	chat.SetAuditLogger(dependencies.Logger)
 	return handlers.OperatorChatOptions{
 		Auth: auth, Chat: chat, Connections: connections,
-		Links: operatorchat.NewSubscriptionLinks(auth, connections, auth.Origin()),
+		Links: operatorchat.NewSubscriptionLinks(auth, connections, auth.Origin),
 	}, reference, nil
 }
 

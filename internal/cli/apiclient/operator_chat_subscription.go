@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/pkg/api"
@@ -19,6 +20,7 @@ func (c *Client) OperatorChatHTTPSOrigin() (string, error) {
 		origin.Path != "" || origin.RawQuery != "" || origin.Fragment != "" {
 		return "", errs.New(errs.KindMalformedRequest, "use the private HTTPS Groundplane Console origin with --host")
 	}
+	origin.Host = strings.TrimSuffix(strings.ToLower(origin.Host), ":443")
 	return origin.String(), nil
 }
 

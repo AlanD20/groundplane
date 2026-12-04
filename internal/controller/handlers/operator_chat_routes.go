@@ -137,6 +137,7 @@ func (s *Server) registerOperatorChat(options OperatorChatOptions) {
 		routes.operation("operator-chat.status", http.MethodGet, base, "Read operator chat status", 200),
 		routes.status,
 	)
+	routes.registerSetup()
 	huma.Register(
 		s.API,
 		routes.operation("operator-chat.create", http.MethodPost, base+"/sessions", "Start a read-only chat", 201),
@@ -237,12 +238,26 @@ func (routes operatorChatRoutes) statusOrigin(ctx huma.Context, next func(huma.C
 }
 
 func (routes operatorChatRoutes) originAllowed(request *http.Request) bool {
-	if routes.Auth == nil || !operatorChatHTTPS(request) {
+	if routes.Auth == nil {
 		return false
 	}
-	expected := routes.Auth.Origin()
+	return operatorChatRequestMatches(request, routes.Auth.Origin())
+}
+
+func operatorChatRequestMatches(request *http.Request, expected string) bool {
+	if expected == "" || !operatorChatHTTPS(request) ||
+		len(request.Header.Values("Origin")) > 1 || len(request.Header.Values("Sec-Fetch-Site")) > 1 {
+		return false
+	}
 	origin, err := url.Parse(expected)
-	if err != nil || !strings.EqualFold(request.Host, origin.Host) {
+	if err != nil || origin.Scheme != "https" {
+		return false
+	}
+	host := request.Host
+	if origin.Port() == "" {
+		host = strings.TrimSuffix(host, ":443")
+	}
+	if !strings.EqualFold(host, origin.Host) {
 		return false
 	}
 	source := request.Header.Get("Sec-Fetch-Site")
@@ -288,7 +303,11 @@ func (routes operatorChatRoutes) status(
 	input *OperatorChatHeaders,
 ) (*operatorChatOutput[apiTypes.OperatorChatStatus], error) {
 	status := apiTypes.OperatorChatStatus{
-		Enabled: routes.Chat != nil, Hosts: []apiTypes.OperatorChatHost{}, Connections: []apiTypes.OperatorChatConnection{},
+		Hosts: []apiTypes.OperatorChatHost{}, Connections: []apiTypes.OperatorChatConnection{},
+	}
+	if routes.Chat != nil && routes.Auth != nil {
+		status.Origin = routes.Auth.Origin()
+		status.Enabled = status.Origin != ""
 	}
 	privateOrigin, _ := ctx.Value(operatorChatOriginKey{}).(bool)
 	if !status.Enabled || !privateOrigin {
