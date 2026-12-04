@@ -56,6 +56,9 @@ same sign-in with a one-time handoff code.
 ## Work in a chat
 
 - **Read only** allows reference lookup and authorized diagnostics.
+- Console navigation guidance requires verified matching source for the
+  Controller and the active Console bundle. The Controller API, CLI and
+  Blueprint reference remains available during independent Console updates.
 - A new chat for a platform operator can use the current route and any selected
   Service or Task as a starting hint. Groundplane verifies access when a tool
   looks up the resource.

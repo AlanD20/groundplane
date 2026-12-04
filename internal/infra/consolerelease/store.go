@@ -22,11 +22,12 @@ import (
 )
 
 const (
-	DefaultRoot        = "/var/lib/groundplane/console"
-	retiredAssetWindow = 7 * 24 * time.Hour
-	maximumStoreBytes  = 512 << 20
-	maximumRetired     = 64
-	activeReceiptName  = "active.json"
+	DefaultRoot         = "/var/lib/groundplane/console"
+	retiredAssetWindow  = 7 * 24 * time.Hour
+	maximumStoreBytes   = 512 << 20
+	maximumRetired      = 64
+	activeReceiptName   = "active.json"
+	unknownSourceCommit = "0000000000000000000000000000000000000000"
 )
 
 type retiredRelease struct {
@@ -43,9 +44,10 @@ type activeReceipt struct {
 }
 
 type releaseFS struct {
-	artifact Artifact
-	assets   fs.FS
-	size     int64
+	artifact     Artifact
+	sourceCommit string
+	assets       fs.FS
+	size         int64
 }
 
 // Store is the one serving and activation boundary. Every filesystem admitted
@@ -92,7 +94,7 @@ func (store *Store) BindAPIDocument(document []byte) error {
 		return err
 	}
 	if !found {
-		artifact, err := store.stageFS(store.bootstrap, store.version, strings.Repeat("0", 40), store.apiHash)
+		artifact, err := store.stageFS(store.bootstrap, store.version, unknownSourceCommit, store.apiHash)
 		if err != nil {
 			return err
 		}
@@ -382,7 +384,9 @@ func (store *Store) openRelease(artifact Artifact) (releaseFS, error) {
 	for _, file := range manifest.Files {
 		size += file.Size
 	}
-	return releaseFS{artifact: artifact, assets: assets, size: size + int64(len(manifestRaw))}, nil
+	return releaseFS{
+		artifact: artifact, sourceCommit: manifest.SourceCommit, assets: assets, size: size + int64(len(manifestRaw)),
+	}, nil
 }
 
 func (store *Store) loadReceipt(receipt activeReceipt) error {

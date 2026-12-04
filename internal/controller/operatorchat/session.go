@@ -48,7 +48,8 @@ type Model interface {
 }
 
 type Knowledge interface {
-	Primer() string
+	ConsoleGuidanceAvailable() bool
+	Primer(consoleGuidance bool) string
 }
 
 type Action struct {
@@ -133,6 +134,7 @@ type session struct {
 	disconnected     bool
 	refreshTaskLinks bool
 	history          []operatorchatmodel.Message
+	consoleGuidance  bool
 	events           []api.OperatorChatEvent
 	nextSequence     uint64
 	changed          chan struct{}

@@ -29,12 +29,13 @@ type section struct {
 }
 
 type Reference struct {
-	version  string
-	sections []section
+	version        string
+	consoleMatches func() bool
+	sections       []section
 }
 
-func New(files fs.FS, version string) (*Reference, error) {
-	reference := &Reference{version: version}
+func New(files fs.FS, version string, consoleMatches func() bool) (*Reference, error) {
+	reference := &Reference{version: version, consoleMatches: consoleMatches}
 	err := fs.WalkDir(files, ".", func(name string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil || entry.IsDir() || path.Ext(name) != ".md" {
 			return walkErr
@@ -55,16 +56,25 @@ func New(files fs.FS, version string) (*Reference, error) {
 	return reference, nil
 }
 
-func (reference *Reference) Primer() string {
-	return fmt.Sprintf(
+func (reference *Reference) ConsoleGuidanceAvailable() bool {
+	return reference.consoleMatches != nil && reference.consoleMatches()
+}
+
+func (reference *Reference) Primer(consoleGuidance bool) string {
+	primer := fmt.Sprintf(
 		"You are the operator assistant for Groundplane %s. "+
 			"Groundplane groups tenants into projects, environments, and services. "+
 			"The Controller owns desired state and publishes Tasks. Agents execute work on registered Hosts. "+
 			"A Blueprint describes desired configuration, while Releases and observations describe serving runtime. "+
-			"Search the installed Groundplane reference for API, CLI, Console, Blueprint, and operator instructions. "+
+			"Search the installed Groundplane reference for API, CLI, Blueprint, and operator instructions. "+
 			"Use live tools for current state. Cite the reference path when using it.",
 		reference.version,
 	)
+	if consoleGuidance {
+		return primer + " Console navigation guidance matches the active bundle."
+	}
+	return primer + " The active Console bundle could not be matched to the navigation reference. " +
+		"Use Controller API or CLI guidance and avoid prescribing specific Console navigation steps."
 }
 
 // AddCLI adds the command tree from the same binary source used by the CLI.
@@ -130,8 +140,9 @@ type Passage struct {
 }
 
 func (reference *Reference) Read(path, heading string, offset int) (Passage, bool) {
+	consoleGuidance := reference.ConsoleGuidanceAvailable()
 	for _, candidate := range reference.sections {
-		if candidate.Path != path || candidate.Heading != heading {
+		if candidate.Path != path || candidate.Heading != heading || !candidate.available(consoleGuidance) {
 			continue
 		}
 		body := candidate.text
@@ -152,6 +163,7 @@ func (reference *Reference) Read(path, heading string, offset int) (Passage, boo
 }
 
 func (reference *Reference) Search(query string) []Topic {
+	consoleGuidance := reference.ConsoleGuidanceAvailable()
 	terms := strings.FieldsFunc(strings.ToLower(query), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	})
@@ -164,6 +176,9 @@ func (reference *Reference) Search(query string) []Topic {
 	}
 	var matches []match
 	for index, candidate := range reference.sections {
+		if !candidate.available(consoleGuidance) {
+			continue
+		}
 		score := 0
 		heading := strings.ToLower(candidate.Heading + " " + candidate.Path)
 		for _, term := range terms {
@@ -182,6 +197,19 @@ func (reference *Reference) Search(query string) []Topic {
 		results = append(results, reference.sections[candidate.index].Topic)
 	}
 	return results
+}
+
+func (candidate section) available(consoleGuidance bool) bool {
+	if consoleGuidance {
+		return true
+	}
+	switch candidate.Path {
+	case "console-ux.md", "features/console-and-api.md":
+		return false
+	case "openapi.json", "cli-reference":
+		return true
+	}
+	return !strings.Contains(strings.ToLower(candidate.Heading), "console")
 }
 
 func documentSections(name, raw string) []section {

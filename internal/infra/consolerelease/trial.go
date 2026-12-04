@@ -349,25 +349,51 @@ func (store *Store) VerifyTrial(taskID string, controller upgrade.Digest, artifa
 func (store *Store) Assets() (fs.FS, error) {
 	store.mu.RLock()
 	defer store.mu.RUnlock()
-	if store.apiHash == "" || len(store.releases) == 0 {
-		return nil, errs.New(errs.KindRequestUnavailable, "verified Console assets are unavailable")
-	}
-	active := store.servingArtifact()
-	if active.APISHA256 != store.apiHash {
-		return nil, errs.Newf(errs.KindRequestUnavailable,
-			"installed Console requires API %s but this Controller provides %s; apply a matching Console release",
-			active.APISHA256, store.apiHash)
+	active, err := store.servingRelease()
+	if err != nil {
+		return nil, err
 	}
 	releases := make([]releaseFS, 0, len(store.releases)+1)
 	if store.pendingTrial() {
-		releases = append(releases, store.trial.release)
+		releases = append(releases, active)
 	}
 	for _, release := range store.releases {
-		if !store.pendingTrial() || release.artifact.ManifestSHA256 != active.ManifestSHA256 {
+		if !store.pendingTrial() || release.artifact.ManifestSHA256 != active.artifact.ManifestSHA256 {
 			releases = append(releases, release)
 		}
 	}
 	return compositeFS{releases: releases}, nil
+}
+
+// CurrentSource reports the verified manifest source for the serving Console.
+// A bootstrap release can be identified without a verified source commit.
+func (store *Store) CurrentSource() (release, sourceCommit string, ok bool) {
+	store.mu.RLock()
+	defer store.mu.RUnlock()
+	active, err := store.servingRelease()
+	if err != nil {
+		return "", "", false
+	}
+	if active.sourceCommit == "" || active.sourceCommit == unknownSourceCommit {
+		return active.artifact.Release, "", false
+	}
+	return active.artifact.Release, active.sourceCommit, true
+}
+
+func (store *Store) servingRelease() (releaseFS, error) {
+	if store.apiHash == "" || len(store.releases) == 0 {
+		return releaseFS{}, errs.New(errs.KindRequestUnavailable, "verified Console assets are unavailable")
+	}
+	active := store.releases[0]
+	if store.pendingTrial() {
+		active = store.trial.release
+	}
+	if active.artifact.APISHA256 != store.apiHash {
+		return releaseFS{}, errs.Newf(errs.KindRequestUnavailable,
+			"installed Console requires API %s but this Controller provides %s; apply a matching Console release",
+			active.artifact.APISHA256, store.apiHash)
+	}
+	return active, nil
 }
 
 func (store *Store) Current() (Artifact, bool) {

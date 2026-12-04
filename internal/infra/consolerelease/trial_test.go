@@ -21,6 +21,10 @@ func TestPairedConsoleTrialSurvivesControllerRestartAndPromotion(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "console")
 	oldAPI, newAPI := []byte("old-api"), []byte("new-api")
 	predecessor := bindTrialTestStore(t, root, oldAPI)
+	// UP-08: bootstrap must not prove source compatibility from its release label.
+	if release, commit, ok := predecessor.CurrentSource(); release != "console/v0.0.1" || commit != "" || ok {
+		t.Fatalf("bootstrap source = (%q, %q, %t), want release label without source proof", release, commit, ok)
+	}
 	original := readTrialTestFile(t, filepath.Join(root, activeReceiptName))
 	artifact := stageTrialTestArtifact(t, predecessor, newAPI, "console/v0.0.2", "candidate")
 	controller := upgrade.Hash([]byte("candidate Controller"))
@@ -32,6 +36,9 @@ func TestPairedConsoleTrialSurvivesControllerRestartAndPromotion(t *testing.T) {
 	candidate := bindTrialTestStore(t, root, newAPI)
 	if _, err := candidate.Assets(); err == nil {
 		t.Fatal("mismatched predecessor assets served before native trial")
+	}
+	if release, commit, ok := candidate.CurrentSource(); release != "" || commit != "" || ok {
+		t.Fatalf("API-incompatible source = (%q, %q, %t), want unavailable", release, commit, ok)
 	}
 	if err := candidate.VerifyTrial(task, controller, artifact); err == nil {
 		t.Fatal("proved a trial that was never selected")
@@ -47,6 +54,11 @@ func TestPairedConsoleTrialSurvivesControllerRestartAndPromotion(t *testing.T) {
 	assertTestAsset(t, assets, "assets/app-11111111.js", "old-js")
 	if active, _ := candidate.Current(); active != artifact {
 		t.Fatal("trial is not the effective selection")
+	}
+	candidateSource := strings.Repeat("a", 40)
+	if release, commit, ok := candidate.CurrentSource(); !ok ||
+		release != artifact.Release || commit != candidateSource {
+		t.Fatalf("pending trial source = (%q, %q, %t), want serving trial source", release, commit, ok)
 	}
 	if err := candidate.SelectTrial(ids.New(ids.KindTask), controller, artifact); err == nil {
 		t.Fatal("second Task displaced the effective trial")
@@ -119,6 +131,9 @@ func TestPairedConsoleTrialSurvivesControllerRestartAndPromotion(t *testing.T) {
 		t.Fatalf("promotion discarded the outstanding Work proof: %v", err)
 	}
 	after := bindTrialTestStore(t, root, newAPI)
+	if release, commit, ok := after.CurrentSource(); release != artifact.Release || commit != candidateSource || !ok {
+		t.Fatalf("promoted trial source = (%q, %q, %t), want serving trial source", release, commit, ok)
+	}
 	if restored, err := after.RestoreTrial(task, controller); err != nil || !restored {
 		t.Fatalf("restore exact promoted proof: restored=%t err=%v", restored, err)
 	}
@@ -135,6 +150,10 @@ func TestPairedConsoleTrialSurvivesControllerRestartAndPromotion(t *testing.T) {
 	}
 	if active, _ := latest.Current(); active != successor {
 		t.Fatal("restore changed the committed successor")
+	}
+	if release, commit, ok := latest.CurrentSource(); !ok ||
+		release != successor.Release || commit != "0123456789abcdef0123456789abcdef01234567" {
+		t.Fatalf("successor source = (%q, %q, %t), want serving successor source", release, commit, ok)
 	}
 	if err := latest.VerifyTrial(task, controller, artifact); err == nil {
 		t.Fatal("historical proof qualified the active successor")

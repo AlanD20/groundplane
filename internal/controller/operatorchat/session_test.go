@@ -62,7 +62,8 @@ func (connection blockingConnectionDelete) Delete(ctx context.Context, _, _ stri
 
 type testKnowledge struct{}
 
-func (testKnowledge) Primer() string { return "Installed Groundplane reference fixture" }
+func (testKnowledge) ConsoleGuidanceAvailable() bool { return false }
+func (testKnowledge) Primer(bool) string             { return "Installed Groundplane reference fixture" }
 
 type testModel func(context.Context, operatorchatmodel.Request, func(string) error) (operatorchatmodel.Result, error)
 

@@ -299,7 +299,8 @@ func newControllerHTTPComposition(
 		ctx,
 		operatorchatplatform.Dependencies{
 			Origin: dependencies.bootstrap.config.OperatorChat.Origin, Store: dependencies.store,
-			Host: dependencies.platform.Host, Remote: remoteHostOperator,
+			Console: dependencies.bootstrap.console.Store,
+			Host:    dependencies.platform.Host, Remote: remoteHostOperator,
 			Key: dependencies.authority.controllerKey, Logger: dependencies.bootstrap.logger,
 			Disk:      dependencies.agentRuntime.Registry,
 			Hierarchy: dependencies.authority.hierarchyService, Environments: serviceReads.Environments,

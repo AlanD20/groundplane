@@ -30,6 +30,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/servicelogs"
 	"github.com/AlanD20/groundplane/internal/controller/softwareactivation"
 	ageinfra "github.com/AlanD20/groundplane/internal/infra/age"
+	"github.com/AlanD20/groundplane/internal/infra/consolerelease"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/hostbindings"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/operatorchatstore"
@@ -52,6 +53,7 @@ type taskReader interface {
 
 type Dependencies struct {
 	Origin       string
+	Console      *consolerelease.Store
 	Store        keyvalue.Store
 	History      historyStore
 	Host         handlers.HostReader
@@ -108,7 +110,14 @@ func New(dependencies Dependencies) (handlers.OperatorChatOptions, *operatorchat
 	if err != nil {
 		return handlers.OperatorChatOptions{}, nil, err
 	}
-	reference, err := operatorchatknowledge.New(docs.OperatorReference(), version.Value)
+	provenance := version.Provenance()
+	reference, err := operatorchatknowledge.New(docs.OperatorReference(), version.Value, func() bool {
+		if dependencies.Console == nil || !provenance.Known() || provenance.Validate() != nil {
+			return false
+		}
+		_, commit, ok := dependencies.Console.CurrentSource()
+		return ok && commit == provenance.Commit
+	})
 	if err != nil {
 		return handlers.OperatorChatOptions{}, nil, err
 	}
