@@ -321,8 +321,9 @@ func newControllerHTTPComposition(
 		}
 	}()
 	options := handlers.Options{
-		OperatorChat:               operatorChat,
-		RemoteAgentSetup:           dependencies.bootstrap.agentSetup.WithReleases(dependencies.software.Releases),
+		OperatorChat: operatorChat,
+		RemoteAgentSetup: dependencies.bootstrap.agentSetup.WithReleases(
+			dependencies.software.Releases, dependencies.platform.AgentReads, dependencies.software.Preparations),
 		GitDelivery:                gitRuntime.HTTPGitDelivery(),
 		GitHubAppRegistration:      gitRuntime.Registration,
 		PublicIngress:              publicIngress.Operator,

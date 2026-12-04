@@ -292,7 +292,12 @@ IPv4 address reachable from the destination. The Controller provisions
 registration HTTPS on port 8444 and Agent mTLS on port 8443. An optional DNS
 name must resolve to the selected address. Under **Agent version**, choose the
 Controller default, a verified published Agent tag such as `agent/v0.0.2`, or a
-custom pinned image from a registry the destination can reach.
+custom pinned image from a registry the destination can reach. After a published
+Agent update, the Controller default uses the original published image recorded
+by the preparation for the installed Agent. This keeps the image available for
+remote hosts of either supported architecture. If that image cannot be verified,
+choose a release or supply a pinned image. An enabled setup keeps the image it
+already selected.
 
 To issue a registration from the CLI, run `groundplane remote-host create HOST_NAME`
 then `groundplane remote-host issue-registration HOST_ID --id --generation 0`

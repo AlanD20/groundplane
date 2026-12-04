@@ -127,3 +127,35 @@ func (service *Service) List(
 ) (etcdstore.Page[preparationrecord.Record], error) {
 	return service.records.List(ctx, request)
 }
+
+// PublishedAgentImage returns the upstream image sealed when this exact Agent
+// artifact was prepared. Resolving the version tag again could select a retag.
+func (service *Service) PublishedAgentImage(ctx context.Context, image, tag, commit string) (string, error) {
+	request := etcdstore.PageRequest{Limit: etcdstore.MaximumPageLimit}.NewestFirst()
+	var upstream string
+	for {
+		page, err := service.records.List(ctx, request)
+		if err != nil {
+			return "", err
+		}
+		for _, item := range page.Items {
+			record := item.Record
+			release := record.Source.AgentRelease
+			agent := record.Progress.Result.Agent
+			if record.Progress.Phase != preparation.PhaseVerified || record.Source.SourceKind != preparation.Release ||
+				release == nil || release.OriginalRef != tag || release.ResolvedSHA != commit ||
+				agent == nil || agent.Artifact.Reference != image || agent.UpstreamReference == "" {
+				continue
+			}
+			if upstream != "" && upstream != agent.UpstreamReference {
+				return "", errs.New(errs.KindStateConflict, "Multiple published images match the installed Agent")
+			}
+			upstream = agent.UpstreamReference
+		}
+		if page.NextCursor == "" {
+			return upstream, nil
+		}
+		request.Cursor = page.NextCursor
+		request.Revision = page.Revision
+	}
+}

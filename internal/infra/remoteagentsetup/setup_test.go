@@ -267,3 +267,46 @@ func TestPublishedEnrollmentReplayKeepsOriginalPin(t *testing.T) {
 		t.Fatal("the same idempotency key accepted a different release")
 	}
 }
+
+func TestUpgradedAgentDefaultAndSetupReplay(t *testing.T) {
+	const prefix = "ghcr.io/aland20/groundplane-agent@sha256:"
+	oldImage := prefix + strings.Repeat("a", 64)
+	installedImage := prefix + strings.Repeat("b", 64)
+	setup := Setup{
+		Path: filepath.Join(t.TempDir(), "controller.yaml"), Native: new(fakeUnit),
+		InstalledRelease: func(context.Context) (string, string, bool, error) {
+			return installedImage, "agent/v0.0.2", true, nil
+		},
+	}
+	setup.Config.Agent.Image = oldImage
+	current, err := setup.Status(t.Context())
+	if err != nil || current.AgentRelease != "agent/v0.0.2" || current.AgentImage != installedImage {
+		t.Fatalf("status did not follow the installed release: %+v, %v", current, err)
+	}
+
+	if err := os.Mkdir(setup.pending(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	boot, err := readBoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key, address = "default-agent-release-test", "10.10.0.5"
+	writeTestReceipt(t, filepath.Join(setup.pending(), "receipt.json"), receipt{
+		Request: Request{ListenAddress: address, ServerName: address,
+			AgentImage: current.AgentImage, AgentRelease: current.AgentRelease},
+		DefaultAgent: true, Key: sha256.Sum256([]byte(key)), ID: ids.New(ids.KindTask),
+		Boot: boot, Deadline: time.Now().Add(time.Minute),
+	})
+	setup.InstalledRelease = func(context.Context) (string, string, bool, error) {
+		t.Fatal("retry must retain the admitted default even if the installed release changes")
+		return "", "", false, nil
+	}
+	replayed, err := setup.Enable(t.Context(), Request{ListenAddress: address}, key)
+	if err != nil || replayed.State != "applying" || replayed.AgentImage != installedImage {
+		t.Fatalf("default replay changed its image: %+v, %v", replayed, err)
+	}
+	if _, err := setup.Enable(t.Context(), Request{ListenAddress: address, AgentImage: installedImage}, key); err == nil {
+		t.Fatal("changing the default selector to a custom image should conflict")
+	}
+}

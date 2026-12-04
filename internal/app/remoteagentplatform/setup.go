@@ -21,8 +21,37 @@ type agentReleaseResolver interface {
 	ResolveAgentRelease(context.Context, string) (string, error)
 }
 
-func (operator SetupOperator) WithReleases(releases agentReleaseResolver) SetupOperator {
+type installedAgentReader interface {
+	ListAgents(context.Context) ([]api.Agent, error)
+}
+
+type preparedAgentImageReader interface {
+	PublishedAgentImage(context.Context, string, string, string) (string, error)
+}
+
+func (operator SetupOperator) WithReleases(
+	releases agentReleaseResolver, installed installedAgentReader, prepared preparedAgentImageReader,
+) SetupOperator {
 	operator.setup.ResolveRelease = releases.ResolveAgentRelease
+	configuredImage := operator.setup.Config.Agent.Image
+	operator.setup.InstalledRelease = func(ctx context.Context) (string, string, bool, error) {
+		agents, err := installed.ListAgents(ctx)
+		if err != nil || len(agents) != 1 {
+			return "", "", false, err
+		}
+		agent := agents[0]
+		if agent.Status != api.AgentHealthy || agent.InstalledImage == nil || agent.Version == nil ||
+			agent.Source == nil || agent.Source.Kind != "release" || agent.Source.Validate() != nil {
+			return "", "", false, nil
+		}
+		image, err := prepared.PublishedAgentImage(ctx, *agent.InstalledImage, *agent.Version, agent.Source.Commit)
+		if err != nil || image != "" {
+			return image, *agent.Version, true, err
+		}
+		// A fresh installation can still use its original configured image.
+		// If it differs, require an explicit choice without a verified preparation.
+		return "", "", *agent.InstalledImage != configuredImage, nil
+	}
 	return operator
 }
 
