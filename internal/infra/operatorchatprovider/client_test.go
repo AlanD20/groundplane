@@ -1,10 +1,12 @@
 package operatorchatprovider
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -270,6 +272,83 @@ func TestOpenAIStreamReportsLimitsWithoutReturningProviderText(t *testing.T) {
 			if _, err := client.Stream(t.Context(), input, nil); err == nil ||
 				!strings.Contains(err.Error(), sample.message) || strings.Contains(err.Error(), input.Secret) {
 				t.Fatalf("unexpected stream error: %v", err)
+			}
+		})
+	}
+}
+
+// CHAT-05: diagnose a provider failure without disclosing any provider data
+// or anything the operator submitted with the selected model request.
+func TestOpenAITerminalFailureDiagnosticIsClosed(t *testing.T) {
+	const private = "synthetic-private-diagnostic-marker"
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	for _, sample := range []struct {
+		envelope, category, mediaType, body string
+	}{
+		{
+			"sse_failed", "transient", "text/event-stream",
+			"data: " + `{"type":"response.failed","response":{"id":"marker","error":{` +
+				`"code":"subscription_sharing_usage_unavailable","message":"marker"}}}` + "\n\n",
+		},
+		{
+			"sse_error", "missing_code", "text/event-stream",
+			"event: error\ndata: " + `{"message":"marker"}` + "\n\n",
+		},
+		{
+			"json_error", "unknown_code", "application/json",
+			`{"error":{"code":"marker","message":"marker"}}`,
+		},
+		{
+			"sse_incomplete", "limit", "text/event-stream",
+			"data: " + `{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}` + "\n\n",
+		},
+	} {
+		t.Run(sample.envelope, func(t *testing.T) {
+			logs.Reset()
+			client := testClient(func(response http.ResponseWriter, _ *http.Request) {
+				response.Header().Set("Content-Type", sample.mediaType)
+				_, _ = io.WriteString(response, strings.ReplaceAll(sample.body, "marker", private))
+			})
+			_, err := client.Stream(t.Context(), model.Request{
+				Provider: model.ChatGPT, Model: "test-model", Secret: private, Instructions: private,
+			}, nil)
+			output := logs.String()
+			if err == nil || strings.Contains(err.Error(), private) || strings.Contains(output, private) ||
+				strings.Contains(
+					output,
+					"subscription_sharing_usage_unavailable",
+				) || strings.Contains(output, "max_output_tokens") {
+				t.Fatal("terminal error exposed private context or was lost")
+			}
+			records := json.NewDecoder(&logs)
+			var matching int
+			for {
+				var record struct {
+					Message  string `json:"msg"`
+					Level    string `json:"level"`
+					Envelope string `json:"envelope"`
+					Category string `json:"category"`
+				}
+				err := records.Decode(&record)
+				if errors.Is(err, io.EOF) {
+					break
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if record.Message == "OpenAI response ended with a provider failure" {
+					matching++
+					if record.Level != "WARN" || record.Envelope != sample.envelope ||
+						record.Category != sample.category {
+						t.Fatalf("unexpected fixed terminal classification: %+v", record)
+					}
+				}
+			}
+			if matching != 1 {
+				t.Fatalf("got %d terminal failure diagnostics, want one", matching)
 			}
 		})
 	}

@@ -30,6 +30,15 @@ type openAITool struct {
 	Strict      bool            `json:"strict"`
 }
 
+type openAITerminalEnvelope string
+
+const (
+	openAIJSONError     openAITerminalEnvelope = "json_error"
+	openAISSEError      openAITerminalEnvelope = "sse_error"
+	openAISSEFailed     openAITerminalEnvelope = "sse_failed"
+	openAISSEIncomplete openAITerminalEnvelope = "sse_incomplete"
+)
+
 func openAIRequest(input model.Request) ([]byte, error) {
 	payload := struct {
 		Model           string            `json:"model"`
@@ -108,7 +117,7 @@ func readOpenAIResponse(
 	emit func(string) error,
 ) (model.Result, error) {
 	if mediaType == "text/event-stream" {
-		return streamOpenAI(body, emit)
+		return streamOpenAI(ctx, body, emit)
 	}
 	buffered := bufio.NewReader(body)
 	prefix, _ := buffered.Peek(1)
@@ -121,14 +130,14 @@ func readOpenAIResponse(
 		)
 	case len(prefix) == 1 && prefix[0] == '{':
 		slog.WarnContext(ctx, "OpenAI response was not a stream", "body_format", "json")
-		return model.Result{}, readOpenAIErrorBody(buffered)
+		return model.Result{}, readOpenAIErrorBody(ctx, buffered)
 	}
-	result, err := streamOpenAI(buffered, emit)
+	result, err := streamOpenAI(ctx, buffered, emit)
 	slog.InfoContext(ctx, "OpenAI response used an alternate media type", "completed", err == nil)
 	return result, err
 }
 
-func readOpenAIErrorBody(body io.Reader) error {
+func readOpenAIErrorBody(ctx context.Context, body io.Reader) error {
 	const maxErrorBody = 64 << 10
 	raw, err := io.ReadAll(io.LimitReader(body, maxErrorBody+1))
 	if err != nil || len(raw) > maxErrorBody {
@@ -140,12 +149,12 @@ func readOpenAIErrorBody(body io.Reader) error {
 		} `json:"error"`
 	}
 	if json.Unmarshal(raw, &response) == nil && response.Error != nil {
-		return openAIStreamFailure(response.Error.Code)
+		return openAIStreamFailure(ctx, openAIJSONError, response.Error.Code)
 	}
 	return errs.New(errs.KindRequestUnavailable, "AI provider returned JSON without completing the response stream")
 }
 
-func streamOpenAI(body io.Reader, emit func(string) error) (model.Result, error) {
+func streamOpenAI(ctx context.Context, body io.Reader, emit func(string) error) (model.Result, error) {
 	var result streamResult
 	err := readEvents(body, func(name string, data []byte) (bool, error) {
 		var event struct {
@@ -169,23 +178,25 @@ func streamOpenAI(body io.Reader, emit func(string) error) (model.Result, error)
 			return false, invalidProviderStream()
 		}
 		if event.Error != nil {
-			return false, openAIStreamFailure(event.Error.Code)
+			return false, openAIStreamFailure(ctx, openAISSEError, event.Error.Code)
 		}
 		if event.Type == "" && name == "error" {
-			return false, openAIStreamFailure(event.Code)
+			return false, openAIStreamFailure(ctx, openAISSEError, event.Code)
 		}
 		switch event.Type {
 		case "response.output_text.delta", "response.refusal.delta":
 			return false, result.appendText(event.Delta, emit)
 		case "error":
-			return false, openAIStreamFailure(event.Code)
+			return false, openAIStreamFailure(ctx, openAISSEError, event.Code)
 		case "response.failed":
-			return false, openAIStreamFailure(event.Response.Error.Code)
+			return false, openAIStreamFailure(ctx, openAISSEFailed, event.Response.Error.Code)
 		case "response.incomplete":
 			if event.Response.Incomplete.Reason == "max_output_tokens" {
-				return false, errs.New(errs.KindRequestUnavailable, "AI provider reached the response length limit")
+				return false, openAITerminalFailure(ctx, openAISSEIncomplete, "limit",
+					errs.KindRequestUnavailable, "AI provider reached the response length limit")
 			}
-			return false, errs.New(errs.KindRequestUnavailable, "AI provider stopped before completing the response")
+			return false, openAITerminalFailure(ctx, openAISSEIncomplete, "unspecified_incomplete",
+				errs.KindRequestUnavailable, "AI provider stopped before completing the response")
 		case "response.completed":
 			if event.Response.Output == nil {
 				return false, invalidProviderStream()
@@ -221,21 +232,37 @@ func streamOpenAI(body io.Reader, emit func(string) error) (model.Result, error)
 	return result.value, nil
 }
 
-func openAIStreamFailure(code string) error {
+func openAIStreamFailure(ctx context.Context, envelope openAITerminalEnvelope, code string) error {
+	kind := errs.KindRequestUnavailable
+	category := "unknown_code"
+	detail := "AI provider could not complete the response"
 	switch code {
+	case "":
+		category = "missing_code"
 	case "rate_limit_exceeded", "insufficient_quota", "subscription_sharing_usage_limit_exceeded":
-		return errs.New(errs.KindRequestUnavailable, "AI provider usage or rate limit was reached")
+		category, detail = "limit", "AI provider usage or rate limit was reached"
 	case "subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable":
-		return errs.New(errs.KindRequestUnavailable, "AI provider is temporarily unavailable")
-	case "subscription_sharing_unsupported_capability":
-		return errs.New(errs.KindValidationFailed, "AI provider rejected the selected model or request")
+		category, detail = "transient", "AI provider is temporarily unavailable"
 	case "context_length_exceeded":
-		return errs.New(errs.KindRequestTooLarge, "This conversation exceeds the selected model's context limit")
-	case "invalid_prompt", "invalid_request_error":
-		return errs.New(errs.KindValidationFailed, "AI provider rejected the selected model or request")
+		kind, category, detail = errs.KindRequestTooLarge, "limit", "This conversation exceeds the selected model's context limit"
+	case "subscription_sharing_unsupported_capability", "invalid_prompt", "invalid_request_error":
+		kind, category, detail = errs.KindValidationFailed, "request_rejected", "AI provider rejected the selected model or request"
 	case "model_not_found", "unsupported_model":
-		return errs.New(errs.KindValidationFailed, "AI provider could not use the selected model")
-	default:
-		return errs.New(errs.KindRequestUnavailable, "AI provider could not complete the response")
+		kind, category, detail = errs.KindValidationFailed, "request_rejected", "AI provider could not use the selected model"
 	}
+	return openAITerminalFailure(ctx, envelope, category, kind, detail)
+}
+
+func openAITerminalFailure(
+	ctx context.Context, envelope openAITerminalEnvelope, category string, kind errs.Kind, detail string,
+) error {
+	slog.WarnContext(
+		ctx,
+		"OpenAI response ended with a provider failure",
+		"envelope",
+		string(envelope),
+		"category",
+		category,
+	)
+	return errs.New(kind, detail)
 }

@@ -112,7 +112,7 @@ func (service *Service) Send(ctx context.Context, credential, id, key string, me
 
 func (service *Service) runTurn(ctx context.Context, cancel context.CancelFunc, owner string, work turn) {
 	defer cancel()
-	history, err := service.infer(ctx, owner, work)
+	history, precedingToolResults, err := service.infer(ctx, owner, work)
 	service.mu.Lock()
 	defer service.mu.Unlock()
 	current := service.sessions[work.id]
@@ -127,7 +127,15 @@ func (service *Service) runTurn(ctx context.Context, cancel context.CancelFunc, 
 	if err != nil {
 		message := turnFailure(err)
 		if service.audit != nil {
-			service.audit.Warn("AI chat turn failed", "conversation", current.id, "reason", message)
+			service.audit.Warn("AI chat turn failed", "conversation", current.id,
+				"reason", message, "preceding_tool_results", precedingToolResults)
+		}
+		if precedingToolResults > 0 {
+			message = strings.TrimSuffix(
+				message,
+				".",
+			) + ". See Tool activity above for prior results and approval requests. " +
+				"Accepted Tasks keep their own status."
 		}
 		current.append(api.OperatorChatEvent{Kind: "error", Text: message})
 		return
@@ -142,22 +150,22 @@ func (service *Service) runTurn(ctx context.Context, cancel context.CancelFunc, 
 	current.append(api.OperatorChatEvent{Kind: "done"})
 }
 
-func (service *Service) infer(ctx context.Context, owner string, work turn) ([]operatorchatmodel.Message, error) {
+func (service *Service) infer(ctx context.Context, owner string, work turn) ([]operatorchatmodel.Message, int, error) {
 	actor, err := service.liveAuthority(ctx, work, false, "")
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if work.taskID != "" {
 		if err := service.authorizeTaskAttachment(ctx, actor, work.taskID); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		if _, err := service.liveAuthority(ctx, work, false, ""); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
 	request, err := service.connections.Inference(ctx, owner, work.connectionID)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	request.Model = work.model
 	request.Instructions = service.instructions(work.scope, work.consoleGuidance)
@@ -176,10 +184,10 @@ func (service *Service) infer(ctx context.Context, owner string, work turn) ([]o
 	for remaining > 0 {
 		result, err := service.stream(ctx, work, request)
 		if err != nil {
-			return nil, err
+			return nil, maxToolsPerTurn - remaining, err
 		}
 		if len(result.ToolCalls) == 0 {
-			return turnHistory(work, result.Text), nil
+			return turnHistory(work, result.Text), 0, nil
 		}
 		if len(result.ToolCalls) > remaining {
 			break
@@ -192,16 +200,17 @@ func (service *Service) infer(ctx context.Context, owner string, work turn) ([]o
 		for _, call := range result.ToolCalls {
 			output, err := service.dispatch(ctx, work, call)
 			if err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 			outputs = append(outputs, operatorchatmodel.ToolResult{CallID: call.ID, Output: output})
 		}
 		request.Messages = append(request.Messages, operatorchatmodel.Message{Role: "tool", ToolResults: outputs})
 		if _, err := service.liveAuthority(ctx, work, false, ""); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
-	return service.summarizeAtToolLimit(ctx, work, request, remaining < maxToolsPerTurn)
+	history, err := service.summarizeAtToolLimit(ctx, work, request, remaining < maxToolsPerTurn)
+	return history, 0, err
 }
 
 func (service *Service) summarizeAtToolLimit(
