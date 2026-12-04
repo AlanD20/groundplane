@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/AlanD20/groundplane/internal/app/softwareplatform"
 	"github.com/AlanD20/groundplane/internal/common/config"
 	upgrade "github.com/AlanD20/groundplane/internal/common/controllerupgrade"
 	"github.com/AlanD20/groundplane/internal/common/runner"
@@ -17,22 +18,15 @@ import (
 
 type SetupOperator struct{ setup remoteagentsetup.Setup }
 
-type agentReleaseResolver interface {
-	ResolveAgentRelease(context.Context, string) (string, error)
-}
-
 type installedAgentReader interface {
 	ListAgents(context.Context) ([]api.Agent, error)
 }
 
-type preparedAgentImageReader interface {
-	PublishedAgentImage(context.Context, string, string, string) (string, error)
-}
-
-func (operator SetupOperator) WithReleases(
-	releases agentReleaseResolver, installed installedAgentReader, prepared preparedAgentImageReader,
+func (operator SetupOperator) WithSoftware(
+	installed installedAgentReader,
+	software *softwareplatform.Composition,
 ) SetupOperator {
-	operator.setup.ResolveRelease = releases.ResolveAgentRelease
+	operator.setup.ResolveRelease = software.Releases.ResolveAgentRelease
 	configuredImage := operator.setup.Config.Agent.Image
 	operator.setup.InstalledRelease = func(ctx context.Context) (string, string, bool, error) {
 		agents, err := installed.ListAgents(ctx)
@@ -44,7 +38,12 @@ func (operator SetupOperator) WithReleases(
 			agent.Source == nil || agent.Source.Kind != "release" || agent.Source.Validate() != nil {
 			return "", "", false, nil
 		}
-		image, err := prepared.PublishedAgentImage(ctx, *agent.InstalledImage, *agent.Version, agent.Source.Commit)
+		image, err := software.Preparations.PublishedAgentImage(
+			ctx,
+			*agent.InstalledImage,
+			*agent.Version,
+			agent.Source.Commit,
+		)
 		if err != nil || image != "" {
 			return image, *agent.Version, true, err
 		}

@@ -133,7 +133,7 @@ func newControllerHTTPComposition(
 			_ = hostTerminals.Close()
 		}
 	}()
-	authority, bootstrap := dependencies.authority, dependencies.bootstrap
+	authority, bootstrap, software := dependencies.authority, dependencies.bootstrap, dependencies.software
 	gitRuntime, err := gitdeliveryplatform.NewRuntime(ctx, gitdeliveryplatform.RuntimeDependencies{
 		Config: bootstrap.config, Store: dependencies.store, Admission: dependencies.platform.Upgrades,
 		Cipher:  secretvalue.NewControllerKeyCipher(dependencies.authority.controllerKey),
@@ -321,9 +321,8 @@ func newControllerHTTPComposition(
 		}
 	}()
 	options := handlers.Options{
-		OperatorChat: operatorChat,
-		RemoteAgentSetup: dependencies.bootstrap.agentSetup.WithReleases(
-			dependencies.software.Releases, dependencies.platform.AgentReads, dependencies.software.Preparations),
+		OperatorChat:               operatorChat,
+		RemoteAgentSetup:           bootstrap.agentSetup.WithSoftware(dependencies.platform.AgentReads, software),
 		GitDelivery:                gitRuntime.HTTPGitDelivery(),
 		GitHubAppRegistration:      gitRuntime.Registration,
 		PublicIngress:              publicIngress.Operator,
