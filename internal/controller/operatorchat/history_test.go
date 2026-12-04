@@ -109,7 +109,8 @@ func TestSavedConversationResumesWithoutRestoringAuthorityOrProviderContext(t *t
 		t.Fatal(err)
 	}
 	untilEvent(t, chat, initial.ID, 0, func(event api.OperatorChatEvent) bool { return event.Kind == "done" })
-	if live, err := chat.OpenHistory(ctx, "session", initial.ID); err != nil || live.Mode != ReadWrite {
+	if live, err := chat.OpenHistory(ctx, "session", initial.ID); err != nil ||
+		live.Mode != ReadWrite || live.StreamID != initial.StreamID {
 		t.Fatalf("opening an active session changed its existing grant: %+v, %v", live, err)
 	}
 
@@ -121,11 +122,17 @@ func TestSavedConversationResumesWithoutRestoringAuthorityOrProviderContext(t *t
 		t.Fatalf("history did not retain the exact conversation: %+v, %v", saved, err)
 	}
 	reopened, err := restarted.OpenHistory(ctx, "session", initial.ID)
-	if err != nil || reopened.ID != initial.ID || reopened.Mode != ReadOnly || reopened.Hosts != Agents ||
+	if err != nil || reopened.ID != initial.ID || reopened.StreamID == initial.StreamID ||
+		reopened.Mode != ReadOnly || reopened.Hosts != Agents ||
 		len(reopened.AgentIDs) != 0 {
 		t.Fatalf("reopened conversation restored its old grant or lost its identity: %+v, %v", reopened, err)
 	}
-	replay, _, err := restarted.Events(ctx, "session", reopened.ID, 0)
+	if _, _, err := restarted.Events(ctx, "session", reopened.ID, initial.StreamID, 1); err == nil {
+		t.Fatal("resumed an older stream at a cursor also present in the rebuilt timeline")
+	} else if kind, _ := errs.KindOf(err); kind != errs.KindStateConflict {
+		t.Fatalf("replaced stream returned %v", err)
+	}
+	replay, _, err := restarted.Events(ctx, "session", reopened.ID, reopened.StreamID, 0)
 	if err != nil || !reflect.DeepEqual(replay, []api.OperatorChatEvent{
 		{Sequence: 1, Kind: "user", Text: question},
 		{Sequence: 2, Kind: "text", Text: answer},
@@ -192,7 +199,7 @@ func TestFullSavedTranscriptRetainsEveryMessageAndEndsIdle(t *testing.T) {
 	if _, err := chat.OpenHistory(t.Context(), "session", id); err != nil {
 		t.Fatal(err)
 	}
-	events, _, err := chat.Events(t.Context(), "session", id, 0)
+	events, _, err := chat.Events(t.Context(), "session", id, "", 0)
 	if err != nil || len(events) != len(messages)+1 {
 		t.Fatalf("restore trimmed the transcript to %d events: %v", len(events), err)
 	}

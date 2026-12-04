@@ -30,6 +30,7 @@ type ChatDraft = {
 type MessageIntent = ChatDraft & {
   key: string;
   after: number;
+  streamID: string;
 };
 
 function description(error: unknown) {
@@ -62,11 +63,13 @@ export function useOperatorChat(page: string, open: boolean) {
   const [lastActivity, setLastActivity] = useState<ChatEvent["kind"]>();
   const cursor = useRef(0);
   const generation = useRef(0);
+  const reopenAttempted = useRef(false);
   const pending = useRef(false);
   const drafts = useRef(new Map<string, ChatDraft>());
   const intent = useRef<{ action: string; key: string } | undefined>(undefined);
   const messageIntent = useRef<MessageIntent | undefined>(undefined);
   const id = session?.id;
+  const streamID = session?.stream_id;
   const browserReady = capability?.available && capability.authenticated;
   const proposalFloor = entries.reduce(
     (sequence, entry) =>
@@ -95,6 +98,21 @@ export function useOperatorChat(page: string, open: boolean) {
       return { text: current.text.trim() === message.text ? "" : current.text };
     });
   }
+
+  const resetTimeline = useCallback((next?: ChatSession) => {
+    generation.current++;
+    intent.current = undefined;
+    cursor.current = 0;
+    setSession(next);
+    setWaiting(false);
+    setLastActivity(undefined);
+    setStream("connecting");
+    setStreamError("");
+    setHistoryGap(false);
+    setEntries([]);
+    setDecisions({});
+    setInvalidatedThrough(0);
+  }, []);
 
   useEffect(() => {
     const request = new AbortController();
@@ -130,7 +148,7 @@ export function useOperatorChat(page: string, open: boolean) {
   }, [open, refreshKey]);
 
   useEffect(() => {
-    if (!id || !browserReady) return;
+    if (!id || !streamID || !browserReady) return;
     const request = new AbortController();
     const observedGeneration = generation.current;
     const active = () =>
@@ -151,18 +169,20 @@ export function useOperatorChat(page: string, open: boolean) {
     }
 
     async function follow() {
-      if (!active() || !id) return;
+      if (!active() || !id || !streamID) return;
       if (first) setStream("connecting");
       first = false;
       let opened = 0;
       try {
         await readChatEvents(
           id,
+          streamID,
           cursor.current,
           request.signal,
           () => {
             if (!active()) return;
             opened = performance.now();
+            reopenAttempted.current = false;
             setStream("connected");
             setStreamError("");
           },
@@ -184,6 +204,7 @@ export function useOperatorChat(page: string, open: boolean) {
             if (
               event.kind === "user" &&
               sent &&
+              sent.streamID === streamID &&
               event.sequence > sent.after &&
               sent.text === event.text &&
               sent.attachment?.taskId === event.task_id
@@ -201,6 +222,34 @@ export function useOperatorChat(page: string, open: boolean) {
         }
       } catch (error) {
         if (!active()) return;
+        if (
+          error instanceof ControllerRequestError &&
+          (error.status === 404 || error.status === 409) &&
+          !reopenAttempted.current
+        ) {
+          reopenAttempted.current = true;
+          setStream("reconnecting");
+          try {
+            const next = await reopenChat(id, request.signal);
+            if (!active()) return;
+            if (next.stream_id !== streamID) {
+              resetTimeline(next);
+            } else {
+              reconnect = setTimeout(() => void follow(), 0);
+            }
+          } catch (reopenError) {
+            if (!active()) return;
+            setStream("disconnected");
+            setStreamError(description(reopenError));
+            if (
+              reopenError instanceof ControllerRequestError &&
+              (reopenError.status === 401 || reopenError.status === 403)
+            ) {
+              setRefreshKey((key) => key + 1);
+            }
+          }
+          return;
+        }
         if (
           error instanceof ControllerRequestError &&
           [400, 401, 403, 404, 409, 410].includes(error.status)
@@ -227,7 +276,7 @@ export function useOperatorChat(page: string, open: boolean) {
       request.abort();
       clearTimeout(reconnect);
     };
-  }, [id, browserReady, resumeKey]);
+  }, [id, streamID, browserReady, resumeKey, resetTimeline]);
 
   async function action(
     label: string,
@@ -260,18 +309,9 @@ export function useOperatorChat(page: string, open: boolean) {
   }
 
   function reset(next?: ChatSession) {
-    generation.current++;
+    reopenAttempted.current = false;
     messageIntent.current = undefined;
-    cursor.current = 0;
-    setSession(next);
-    setWaiting(false);
-    setLastActivity(undefined);
-    setStream("connecting");
-    setStreamError("");
-    setHistoryGap(false);
-    setEntries([]);
-    setDecisions({});
-    setInvalidatedThrough(0);
+    resetTimeline(next);
   }
 
   function connect(id: string, model?: string) {
@@ -302,15 +342,22 @@ export function useOperatorChat(page: string, open: boolean) {
       "Saving access…",
       `access:${id}:${JSON.stringify(access)}`,
       async (key) => {
+        const observedGeneration = generation.current;
         const proposalFloor = cursor.current;
-        setSession(await saveAccess(id, access, key));
+        const next = await saveAccess(id, access, key);
+        if (observedGeneration !== generation.current) return;
+        if (next.stream_id !== streamID) {
+          resetTimeline(next);
+          return;
+        }
+        setSession(next);
         setInvalidatedThrough(proposalFloor);
       },
     );
   }
 
   async function send(retry = false) {
-    if (!id || pending.current || waiting || lastActivity === "user") return;
+    if (!id || !streamID || pending.current || waiting || lastActivity === "user") return;
     const text = draft.trim();
     const pendingMessage = messageIntent.current;
     if (retry && !pendingMessage) return;
@@ -333,19 +380,26 @@ export function useOperatorChat(page: string, open: boolean) {
       attachment,
       key: newULID(),
       after: cursor.current,
+      streamID,
     };
     messageIntent.current = message;
     setWaiting(true);
     await action("Sending…", `message:${message.key}`, async () => {
+      const observedGeneration = generation.current;
       try {
         await sendMessage(
           id,
           { text: message.text, task_id: message.attachment?.taskId },
           message.key,
         );
-        acceptMessage(message);
+        if (observedGeneration === generation.current) {
+          acceptMessage(message);
+          // A receipt from before this stream may replay without a new event.
+          if (message.streamID !== streamID) setWaiting(false);
+        }
       } catch (error) {
         if (messageIntent.current !== message) return;
+        if (observedGeneration !== generation.current) throw error;
         setWaiting(false);
         if (error instanceof ControllerRequestError && error.status < 500) {
           messageIntent.current = undefined;
@@ -361,7 +415,9 @@ export function useOperatorChat(page: string, open: boolean) {
       "Sending decision…",
       `approval:${id}:${approvalId}:${approve}`,
       async (key) => {
+        const observedGeneration = generation.current;
         await replyToApproval(id, approvalId, approve, key);
+        if (observedGeneration !== generation.current) return;
         setDecisions((current) => ({
           ...current,
           [approvalId]: approve ? "approved" : "declined",
@@ -373,21 +429,34 @@ export function useOperatorChat(page: string, open: boolean) {
   function stop() {
     if (!id) return Promise.resolve(false);
     return action("Stopping…", `stop:${id}`, async (key) => {
+      const observedGeneration = generation.current;
       const proposalFloor = cursor.current;
       await stopChat(id, key);
+      if (observedGeneration !== generation.current) return;
       setInvalidatedThrough(proposalFloor);
     });
   }
 
   function openConversation(target: string) {
     return action("Opening chat…", `open:${target}`, async () => {
+      const observedGeneration = generation.current;
       const next = await reopenChat(target);
-      if (id === target && stream === "connected") return;
+      if (id === target) {
+        if (observedGeneration !== generation.current) return;
+        if (next.stream_id !== streamID) resetTimeline(next);
+        else if (stream !== "connected") resume();
+        return;
+      }
       if (id) drafts.current.set(id, composer);
       setComposer(drafts.current.get(target) ?? { text: "" });
       reset(next);
       setResumeKey((key) => key + 1);
     });
+  }
+
+  function resume() {
+    reopenAttempted.current = false;
+    setResumeKey((key) => key + 1);
   }
 
   function deleteConversation(target = id) {
@@ -440,7 +509,7 @@ export function useOperatorChat(page: string, open: boolean) {
     browserError,
     running: waiting || lastActivity === "user",
     refreshConnections,
-    resume: () => setResumeKey((key) => key + 1),
+    resume,
     connect,
     changeAccess,
     send,

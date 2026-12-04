@@ -107,7 +107,8 @@ type operatorChatSessionWriteInput struct {
 type operatorChatEventsInput struct {
 	OperatorChatHeaders
 	OperatorChatSessionPath
-	After uint64 `query:"after"`
+	After    uint64 `query:"after"`
+	StreamID string `query:"stream_id" required:"true" pattern:"^[0-7][0-9A-HJKMNP-TV-Z]{25}$"`
 }
 
 type operatorChatHistoryInput struct {
@@ -380,7 +381,7 @@ func (routes operatorChatRoutes) events(
 	ctx context.Context, input *operatorChatEventsInput,
 ) (*huma.StreamResponse, error) {
 	credential := input.chatCredential()
-	batch, changed, err := routes.Chat.Events(ctx, credential, input.ID, input.After)
+	batch, changed, err := routes.Chat.Events(ctx, credential, input.ID, input.StreamID, input.After)
 	if err != nil {
 		return nil, err
 	}
@@ -393,7 +394,7 @@ func (routes operatorChatRoutes) events(
 		stream, cancel := context.WithTimeout(request.Context(), 45*time.Second)
 		defer cancel()
 		frames := make(chan []byte)
-		go routes.chatFrames(stream, frames, input.ID, credential, input.After, batch, changed)
+		go routes.chatFrames(stream, frames, input, credential, batch, changed)
 		routes.server.writeSSE(writer, request.WithContext(stream), frames)
 	}}, nil
 }
@@ -401,12 +402,13 @@ func (routes operatorChatRoutes) events(
 func (routes operatorChatRoutes) chatFrames(
 	ctx context.Context,
 	frames chan<- []byte,
-	sessionID, credential string,
-	after uint64,
+	input *operatorChatEventsInput,
+	credential string,
 	batch []apiTypes.OperatorChatEvent,
 	changed <-chan struct{},
 ) {
 	defer close(frames)
+	after := input.After
 	pulse := time.NewTicker(10 * time.Second)
 	defer pulse.Stop()
 	for {
@@ -430,7 +432,7 @@ func (routes operatorChatRoutes) chatFrames(
 		case <-pulse.C:
 		}
 		var err error
-		batch, changed, err = routes.Chat.Events(ctx, credential, sessionID, after)
+		batch, changed, err = routes.Chat.Events(ctx, credential, input.ID, input.StreamID, after)
 		if err != nil {
 			return
 		}

@@ -89,7 +89,7 @@ func TestTurnSummarizesCompletedToolsAtBudget(t *testing.T) {
 			if terminal.Kind != "done" || executed != test.wantsTools {
 				t.Fatalf("turn ended with %+v after %d tool calls, want %d", terminal, executed, test.wantsTools)
 			}
-			events, _, err := chat.Events(ctx, "session", view.ID, 0)
+			events, _, err := chat.Events(ctx, "session", view.ID, "", 0)
 			if err != nil {
 				t.Fatal(err)
 			}

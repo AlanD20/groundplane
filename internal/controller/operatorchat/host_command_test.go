@@ -89,7 +89,7 @@ func TestChatRestrictedCommandReviewUsesExactGrant(t *testing.T) {
 			if done.Kind != "done" {
 				t.Fatalf("unexpected terminal event: %+v", done)
 			}
-			events, _, err := chat.Events(ctx, "session", id, 0)
+			events, _, err := chat.Events(ctx, "session", id, "", 0)
 			if err != nil {
 				t.Fatal(err)
 			}

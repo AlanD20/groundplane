@@ -116,6 +116,11 @@ expired or the Controller has restarted, it opens read-only with no hosts
 selected and a fresh model context. You can continue on the original model
 when its connection is still available.
 
+An open AI Chat can resume its live stream after a connection loss. When the
+Controller needs to reopen the saved chat, the Console restores its transcript
+and keeps your unsent draft. An uncertain submission still needs an explicit
+retry. Review any new proposals under the reopened chat's current access.
+
 The Controller saves prompts and completed replies locally. History shows
 the latest 512 saved messages per chat. Links to recent accepted Tasks
 reappear after a restart once the Controller verifies the native Task still
@@ -133,6 +138,11 @@ Use `groundplane operator-chat models <connection-id>` to list model slugs.
 Choose a slug with `groundplane operator-chat start <connection-id> --model <slug>`.
 Use `groundplane operator-chat history` to list saved chats and
 `groundplane operator-chat open <chat-id>` to reopen one.
+Use `groundplane operator-chat events <chat-id>` to follow a chat from the start
+of its current stream. To resume from an event, pass `--after <sequence>` and the
+`--stream-id <stream-id>` reported by `start` or `open` for that stream. These
+map to the API's `after` and `stream_id` query parameters. If a stream is replaced,
+reopen the saved chat and follow from the start of its new stream.
 Use `groundplane operator-chat access <chat-id> --mode read_write --hosts controller`
 with `--host-command-policy-file` to supply a restricted-command review
 policy. The default is to ask every time. The file uses the same

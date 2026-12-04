@@ -5276,6 +5276,7 @@ export interface components {
             /** @enum {string} */
             mode: "read_only" | "read_write";
             model: string;
+            stream_id: string;
         };
         OperatorChatStatus: {
             /**
@@ -13251,8 +13252,9 @@ export interface operations {
     };
     "operator-chat.events": {
         parameters: {
-            query?: {
+            query: {
                 after?: number;
+                stream_id: string;
             };
             header?: {
                 Cookie?: string;

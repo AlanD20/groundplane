@@ -100,7 +100,7 @@ func TestTaskAttachmentFencesProviderContextAndSurvivesMessageReplay(t *testing.
 	if _, err := restarted.OpenHistory(ctx, "session", created.ID); err != nil {
 		t.Fatal(err)
 	}
-	events, _, err := restarted.Events(ctx, "session", created.ID, 0)
+	events, _, err := restarted.Events(ctx, "session", created.ID, "", 0)
 	if err != nil || len(events) == 0 || events[0].Kind != "user" || events[0].TaskID != allowedTask.ID {
 		t.Fatalf("Task attachment was lost when reopening the saved conversation: %+v %v", events, err)
 	}
@@ -111,7 +111,7 @@ func TestTaskAttachmentFencesProviderContextAndSurvivesMessageReplay(t *testing.
 	if kind, _ := errs.KindOf(err); kind != errs.KindStateConflict {
 		t.Fatalf("replayed key accepted a removed attachment: %v", err)
 	}
-	afterReplay, _, err := restarted.Events(ctx, "session", created.ID, 0)
+	afterReplay, _, err := restarted.Events(ctx, "session", created.ID, "", 0)
 	if err != nil || len(afterReplay) != len(events) {
 		t.Fatalf("replay queued another turn: %+v %v", afterReplay, err)
 	}

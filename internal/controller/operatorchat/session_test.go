@@ -129,7 +129,7 @@ func TestChatControlRetriesDoNotReapply(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	events, _, err := chat.Events(ctx, "session", id, 0)
+	events, _, err := chat.Events(ctx, "session", id, "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestChatControlRetriesDoNotReapply(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, _, err := chat.Events(ctx, "session", id, 0); err == nil {
+	if _, _, err := chat.Events(ctx, "session", id, "", 0); err == nil {
 		t.Fatal("deleted transcript remains available")
 	}
 }
@@ -238,7 +238,7 @@ func untilEvent(
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	for {
-		events, changed, err := service.Events(ctx, "session", id, after)
+		events, changed, err := service.Events(ctx, "session", id, "", after)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -480,7 +480,7 @@ func TestScopeChangeDiscardsLateContext(t *testing.T) {
 		strings.Contains(next.Instructions, "alpha") {
 		t.Fatal("narrowed provider request contained stale host context")
 	}
-	events, _, err := chat.Events(t.Context(), "session", id, 0)
+	events, _, err := chat.Events(t.Context(), "session", id, "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

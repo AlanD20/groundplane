@@ -34,6 +34,7 @@ func addOperatorChatSessionCommands(root *cobra.Command) {
 	var access api.OperatorChatAccess
 	var hostCommandPolicyFile string
 	var after uint64
+	var streamID string
 	var selectedModel string
 	var historyLimit, historyOffset int
 	history := command("history", "List saved chats", 0,
@@ -104,12 +105,24 @@ func addOperatorChatSessionCommands(root *cobra.Command) {
 		StringVar(&hostCommandPolicyFile, "host-command-policy-file", "", "Read restricted-command review policy from a JSON file (or - for stdin); mode is ask, auto, or no_approval")
 	events := command("events <chat-id>", "Replay and follow chat events", 1,
 		func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
+			stream := streamID
+			if stream == "" {
+				if after != 0 {
+					return errs.New(errs.KindValidationFailed, "--stream-id is required with a nonzero --after")
+				}
+				session, err := client.OpenHistory(cmd.Context(), args[0])
+				if err != nil {
+					return err
+				}
+				stream = session.StreamID
+			}
 			encoder := json.NewEncoder(cmd.OutOrStdout())
-			return client.Events(cmd.Context(), args[0], after, func(event api.OperatorChatEvent) error {
+			return client.Events(cmd.Context(), args[0], stream, after, func(event api.OperatorChatEvent) error {
 				return encoder.Encode(event)
 			})
 		})
 	events.Flags().Uint64Var(&after, "after", 0, "Resume after this sequence")
+	events.Flags().StringVar(&streamID, "stream-id", "", "Stream ID returned by start or open")
 	var approved bool
 	decide := command("decide <chat-id> <approval-id>", "Reject or explicitly approve a proposed action", 2,
 		func(cmd *cobra.Command, client apiclient.OperatorChatClient, args []string) error {
@@ -256,8 +269,9 @@ func renderChatSession(cmd *cobra.Command, session api.OperatorChatSession) erro
 			"MODE",
 			"HOST ACCESS",
 			"COMMAND REVIEW",
+			"STREAM ID",
 		},
-		[]string{session.ID, session.Model, session.Mode, session.Hosts, commandReview},
+		[]string{session.ID, session.Model, session.Mode, session.Hosts, commandReview, session.StreamID},
 		session,
 	)
 }

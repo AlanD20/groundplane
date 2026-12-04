@@ -49,6 +49,7 @@ export type ChatAvailability = {
 };
 export type ChatSession = ChatAccess & {
   id: string;
+  stream_id: string;
   connection_id: string;
   model: string;
 };
@@ -141,11 +142,11 @@ export function readChatHistory(
   });
 }
 
-export function reopenChat(id: string) {
+export function reopenChat(id: string, signal?: AbortSignal) {
   return controllerRequest<ChatSession>(
     `${root}/history/${encodeURIComponent(id)}/open`,
     200,
-    { method: "POST" },
+    { method: "POST", signal },
   );
 }
 
@@ -289,12 +290,14 @@ function parseEvent(frame: string): ChatEvent | undefined {
 
 export async function readChatEvents(
   id: string,
+  streamID: string,
   after: number,
   signal: AbortSignal,
   connected: () => void,
   receive: (event: ChatEvent) => void,
 ) {
-  const path = `/api/v1${sessionPath(id)}/events?after=${after}`;
+  const query = new URLSearchParams({ stream_id: streamID, after: String(after) });
+  const path = `/api/v1${sessionPath(id)}/events?${query}`;
   const response = await fetch(path, {
     headers: { Accept: "text/event-stream" },
     cache: "no-store",

@@ -71,6 +71,7 @@ type OperatorChatCreateSession struct {
 type OperatorChatSession struct {
 	OperatorChatAccess
 	ID           string `json:"id"`
+	StreamID     string `json:"stream_id"`
 	ConnectionID string `json:"connection_id"`
 	Model        string `json:"model"`
 }

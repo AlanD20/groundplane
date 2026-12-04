@@ -6083,6 +6083,7 @@ type OperatorChatSession struct {
 	Id                string                         `json:"id"`
 	Mode              OperatorChatSessionMode        `json:"mode"`
 	Model             string                         `json:"model"`
+	StreamId          string                         `json:"stream_id"`
 }
 
 // OperatorChatSessionHosts defines model for OperatorChatSession.Hosts.
@@ -9247,6 +9248,7 @@ type OperatorChatApprovalParams struct {
 // OperatorChatEventsParams defines parameters for OperatorChatEvents.
 type OperatorChatEventsParams struct {
 	After         *int64  `form:"after,omitempty" json:"after,omitempty"`
+	StreamId      string  `form:"stream_id" json:"stream_id"`
 	Cookie        *string `json:"Cookie,omitempty"`
 	Authorization *string `json:"Authorization,omitempty"`
 }
@@ -27689,6 +27691,14 @@ func NewOperatorChatEventsRequest(server string, id string, params *OperatorChat
 				}
 			}
 
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "stream_id", params.StreamId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
 		}
 
 		if encoded := queryValues.Encode(); encoded != "" {

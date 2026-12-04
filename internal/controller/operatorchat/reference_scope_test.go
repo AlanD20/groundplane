@@ -94,7 +94,7 @@ func TestConsoleReferenceChangeFencesGuidanceAndDropsProviderHistory(t *testing.
 	if failed.Kind != "error" || !strings.Contains(failed.Text, "The active Console changed") {
 		t.Fatal("the late response was accepted after Console guidance became unverified")
 	}
-	events, _, err := chat.Events(t.Context(), "session", id, finished.Sequence)
+	events, _, err := chat.Events(t.Context(), "session", id, "", finished.Sequence)
 	if err != nil {
 		t.Fatal(err)
 	}

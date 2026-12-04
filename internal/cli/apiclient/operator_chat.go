@@ -156,14 +156,14 @@ func (c OperatorChatClient) Logout(ctx context.Context) error {
 }
 
 func (c OperatorChatClient) Events(
-	ctx context.Context, id string, after uint64, emit func(api.OperatorChatEvent) error,
+	ctx context.Context, id, streamID string, after uint64, emit func(api.OperatorChatEvent) error,
 ) error {
 	origin, err := c.client.OperatorChatHTTPSOrigin()
 	if err != nil {
 		return err
 	}
 	path := chatSessionPath(id) + "/events"
-	return c.client.stream(ctx, path, map[string]string{"after": strconv.FormatUint(after, 10)},
+	return c.client.stream(ctx, path, map[string]string{"stream_id": streamID, "after": strconv.FormatUint(after, 10)},
 		func(request *http.Request) {
 			request.Header.Set("Authorization", "Bearer "+c.credential)
 			request.Header.Set("Origin", origin)

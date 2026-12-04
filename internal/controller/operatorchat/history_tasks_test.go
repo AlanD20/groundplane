@@ -139,7 +139,7 @@ func TestRestartRecoversOnlyPublishedTaskWithoutReapproving(t *testing.T) {
 	if err != nil || view.Mode != ReadOnly || len(view.AgentIDs) != 0 {
 		t.Fatalf("restore changed authority: %+v, %v", view, err)
 	}
-	replay, _, err := restarted.Events(ctx, "session", opened.ID, 0)
+	replay, _, err := restarted.Events(ctx, "session", opened.ID, "", 0)
 	if err != nil || len(replay) != 3 || replay[0].Text != "Deploy the reviewed image" ||
 		replay[1].Kind != "error" || replay[2].Kind != "done" {
 		t.Fatalf("Task lookup failure hid the saved transcript or attached a Task: %+v, %v", replay, err)
@@ -148,7 +148,7 @@ func TestRestartRecoversOnlyPublishedTaskWithoutReapproving(t *testing.T) {
 	if _, err := restarted.OpenHistory(ctx, "session", opened.ID); err != nil {
 		t.Fatal(err)
 	}
-	restored, _, err := restarted.Events(ctx, "session", opened.ID, replay[2].Sequence)
+	restored, _, err := restarted.Events(ctx, "session", opened.ID, "", replay[2].Sequence)
 	if err != nil || lastBatchSize != 3 || len(restored) != 1 || restored[0].Kind != "tool_result" ||
 		restored[0].TaskID != candidate.TaskID || restored[0].ApprovalID != candidate.ApprovalID {
 		t.Fatalf("expected one inert accepted Task link from the batched retry: %+v, %v", restored, err)
@@ -163,7 +163,7 @@ func TestRestartRecoversOnlyPublishedTaskWithoutReapproving(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	added, _, err := restarted.Events(ctx, "session", opened.ID, restored[0].Sequence)
+	added, _, err := restarted.Events(ctx, "session", opened.ID, "", restored[0].Sequence)
 	if err != nil || len(added) != 1 || added[0].TaskID != unpublished.TaskID {
 		t.Fatalf("retry should surface the newly visible Task exactly once: %+v, %v", added, err)
 	}

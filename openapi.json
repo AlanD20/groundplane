@@ -7898,10 +7898,14 @@
           },
           "model": {
             "type": "string"
+          },
+          "stream_id": {
+            "type": "string"
           }
         },
         "required": [
           "id",
+          "stream_id",
           "connection_id",
           "model",
           "mode",
@@ -24905,6 +24909,16 @@
               "format": "int64",
               "minimum": 0,
               "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "stream_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "type": "string"
             }
           }
         ],

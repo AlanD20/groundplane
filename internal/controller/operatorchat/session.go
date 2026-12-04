@@ -118,6 +118,7 @@ type connectionCreations struct {
 
 type session struct {
 	id               string
+	streamID         string
 	owner            string
 	createKey        string
 	initial          api.OperatorChatCreateSession
@@ -293,7 +294,7 @@ func (service *Service) Create(
 
 func newSession(id, owner, connectionID, model string, access grant, now time.Time) *session {
 	return &session{
-		id: id, owner: owner, connectionID: connectionID, model: model, grant: access,
+		id: id, streamID: ids.NewULID(), owner: owner, connectionID: connectionID, model: model, grant: access,
 		created: now, lastActivity: now, changed: make(chan struct{}),
 		approvals: make(map[string]approval),
 		decisions: make(map[string]bool),
@@ -450,7 +451,7 @@ func (service *Service) Disconnect(ctx context.Context, owner, connectionID stri
 // Events returns a bounded replay plus a channel closed whenever the view
 // changes. Streams can wait without holding the model or the session lock.
 func (service *Service) Events(
-	ctx context.Context, credential, id string, after uint64,
+	ctx context.Context, credential, id, streamID string, after uint64,
 ) ([]api.OperatorChatEvent, <-chan struct{}, error) {
 	actor, err := service.auth.Authorize(ctx, credential)
 	if err != nil {
@@ -461,6 +462,9 @@ func (service *Service) Events(
 	current, err := service.owned(actor, id)
 	if err != nil {
 		return nil, nil, err
+	}
+	if streamID != "" && streamID != current.streamID {
+		return nil, nil, errs.New(errs.KindStateConflict, "chat stream changed; reopen the saved conversation")
 	}
 	first := 0
 	for first < len(current.events) && current.events[first].Sequence <= after {
@@ -485,7 +489,8 @@ func (current *session) view() api.OperatorChatSession {
 		access.AgentIDs = []string{}
 	}
 	return api.OperatorChatSession{
-		ID: current.id, ConnectionID: current.connectionID, Model: current.model, OperatorChatAccess: access,
+		ID: current.id, StreamID: current.streamID, ConnectionID: current.connectionID,
+		Model: current.model, OperatorChatAccess: access,
 	}
 }
 
