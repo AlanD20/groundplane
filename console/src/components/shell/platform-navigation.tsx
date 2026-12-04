@@ -2,7 +2,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -14,25 +13,17 @@ import {
   ChevronDown,
   Database,
   Layers,
-  Plus,
   Server,
   Settings,
   Workflow,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
-export function PlatformNavigation({
-  pathname,
-  onNewTenant,
-}: {
-  pathname: string;
-  onNewTenant: () => void;
-}) {
+export function PlatformNavigation({ pathname }: { pathname: string }) {
   const groups = [
     {
       label: "Workspaces",
       icon: Layers,
-      action: onNewTenant,
       scopeActive: pathname.startsWith("/t/"),
       links: [
         {
@@ -100,7 +91,7 @@ export function PlatformNavigation({
       aria-label="Platform navigation"
       className="flex shrink-0 items-center gap-0.5 sm:gap-1"
     >
-      {groups.map(({ label, icon: Icon, action, scopeActive, links }) => {
+      {groups.map(({ label, icon: Icon, scopeActive, links }) => {
         const active = scopeActive || links.some((link) => link.active);
 
         return (
@@ -136,15 +127,6 @@ export function PlatformNavigation({
                   {active && <Check aria-hidden="true" />}
                 </DropdownMenuItem>
               ))}
-              {action && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={action}>
-                    <Plus aria-hidden="true" />
-                    New tenant
-                  </DropdownMenuItem>
-                </>
-              )}
             </DropdownMenuContent>
           </DropdownMenu>
         );

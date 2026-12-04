@@ -130,10 +130,7 @@ function AppFrameContent({ children }: { children: React.ReactNode }) {
             <div className="@container/header flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
               <header className="relative z-30 flex h-[var(--global-header-height)] shrink-0 items-center gap-1 border-b border-border bg-background px-2 sm:gap-4 sm:px-5">
                 <Brand compact />
-                <PlatformNavigation
-                  pathname={pathname}
-                  onNewTenant={toggleTenantForm}
-                />
+                <PlatformNavigation pathname={pathname} />
                 <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
                   <ConsoleUtilities pathname={pathname} />
                   <TaskNotifications />
