@@ -51,8 +51,8 @@ session.
 
 In **Model connections**, choose an OpenAI or Anthropic API key, or
 **Continue with ChatGPT** for eligible plan usage. On the computer with your
-browser, follow the [standalone CLI download and extraction steps](https://gp.aland20.com/#install-cli)
-or open **Set up the Desktop Helper** in Model connections for those same steps.
+browser, run the [standalone CLI install command](https://gp.aland20.com/#install-cli)
+or copy the same command from **Set up the Desktop Helper** in Model connections.
 From the folder containing the extracted CLI, start the helper with the exact
 private HTTPS Console address you use in the browser.
 

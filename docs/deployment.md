@@ -48,8 +48,8 @@ archive download, not package-manager or runtime-registry access.
 
 ## Install the standalone CLI
 
-Follow the [CLI download and extraction steps](https://gp.aland20.com/#install-cli)
-for Linux amd64 or arm64. Run `./groundplane version` in the extracted folder to
+Run the [CLI install command](https://gp.aland20.com/#install-cli) on Linux
+amd64 or arm64 to download, verify, and extract the CLI. Run `./groundplane version` in the same folder to
 check the executable. For ChatGPT plan sign-in, run the
 [Desktop Helper](features/operator-chat.md#connect-a-model) on the computer with
 your browser.
