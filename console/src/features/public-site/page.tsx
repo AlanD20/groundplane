@@ -11,6 +11,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { CopyButton } from "@/components/common/copy-button";
+import {
+  CLIInstallSteps,
+  desktopHelperCommand,
+} from "@/components/common/cli-install-steps";
 import { ThemeToggle } from "@/components/common/theme-toggle";
 
 const repository = "https://github.com/AlanD20/groundplane";
@@ -36,6 +40,13 @@ export function LandingPage() {
           aria-label="Main navigation"
           className="flex flex-wrap items-center gap-2"
         >
+          <Button
+            nativeButton={false}
+            render={<a href="#install-cli" />}
+            variant="ghost"
+          >
+            Install CLI
+          </Button>
           <Button
             nativeButton={false}
             role="link"
@@ -118,6 +129,47 @@ export function LandingPage() {
           </section>
           <Architecture />
         </div>
+        <section
+          id="install-cli"
+          aria-labelledby="install-cli-title"
+          className="scroll-mt-6 border-t border-border py-8"
+        >
+          <Card>
+            <CardHeader>
+              <h2 id="install-cli-title" className="text-lg font-semibold">
+                Install the Groundplane CLI
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Use the standalone CLI to manage a Controller or start the AI
+                Chat Desktop Helper. Use the computer with your browser for
+                ChatGPT sign-in.
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-4 text-sm">
+              <CLIInstallSteps />
+              <p className="text-muted-foreground">
+                Run <code>./groundplane version</code> to check that the CLI
+                starts.
+              </p>
+              <div className="space-y-2 border-t border-border pt-4">
+                <h3 className="font-semibold">Connect ChatGPT in AI Chat</h3>
+                <p className="text-muted-foreground">
+                  Replace the example address with the private HTTPS address you
+                  use to open your Console, then start the Desktop Helper.
+                </p>
+                <pre className="whitespace-pre-wrap break-all rounded-lg border border-input bg-background p-3 font-mono text-xs leading-6">
+                  <code>
+                    {desktopHelperCommand("https://console.example.com")}
+                  </code>
+                </pre>
+                <p className="text-muted-foreground">
+                  Wait for “Ready for ChatGPT sign-in”, leave the terminal open,
+                  then select <strong>Continue with ChatGPT</strong> in AI Chat.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </section>
         <section
           aria-label="Why Groundplane"
           className="grid gap-4 border-t border-border py-8 md:grid-cols-3"

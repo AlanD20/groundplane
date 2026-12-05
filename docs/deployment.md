@@ -46,6 +46,14 @@ sudo sh install.sh --version 0.0.1 \
 Replace the path and hash with the actual archive and checksum. This skips the
 archive download, not package-manager or runtime-registry access.
 
+## Install the standalone CLI
+
+Follow the [CLI download and extraction steps](https://gp.aland20.com/#install-cli)
+for Linux amd64 or arm64. Run `./groundplane version` in the extracted folder to
+check the executable. For ChatGPT plan sign-in, run the
+[Desktop Helper](features/operator-chat.md#connect-a-model) on the computer with
+your browser.
+
 ## What initial installation changes
 
 Bootstrap provisions Docker/Compose and the loopback registry prerequisites,

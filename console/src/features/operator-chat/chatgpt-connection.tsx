@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { CopyButton } from "@/components/common/copy-button";
+import {
+  CLIInstallSteps,
+  desktopHelperCommand,
+} from "@/components/common/cli-install-steps";
 import { Button } from "@/components/ui/button";
 import { formatTimestamp } from "@/lib/format-timestamp";
 import { newULID } from "@/lib/utils";
@@ -152,7 +156,8 @@ export function ChatGPTConnection({
   return (
     <div className="space-y-2">
       <p className="text-sm text-muted-foreground">
-        Sign in on your computer to link an eligible ChatGPT account.
+        Set up the Desktop Helper on the computer with this browser before
+        continuing with ChatGPT.
       </p>
       {error && (
         <p role="alert" className="text-xs text-destructive">
@@ -180,7 +185,7 @@ export function ChatGPTConnection({
         <div className="space-y-2">
           <CopyLine
             label="Run on your computer"
-            value={`groundplane --host '${handoff.cli.origin}' operator-chat connect-chatgpt`}
+            value={`./groundplane --host '${handoff.cli.origin}' operator-chat connect-chatgpt`}
           />
           <CopyLine label="Enter at the CLI prompt" value={handoff.cli.code} />
           <p className="text-xs text-muted-foreground">
@@ -189,6 +194,23 @@ export function ChatGPTConnection({
           </p>
         </div>
       )}
+      <details className="rounded-md border border-border p-2 text-xs">
+        <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
+          Set up the Desktop Helper
+        </summary>
+        <div className="mt-2 space-y-3">
+          <CLIInstallSteps />
+          <CopyLine
+            label="Start the Desktop Helper"
+            value={desktopHelperCommand(window.location.origin)}
+          />
+          <p className="text-muted-foreground">
+            Wait for “Ready for ChatGPT sign-in” and leave the terminal open
+            while you sign in. Use <code>groundplane</code> in place of{" "}
+            <code>./groundplane</code> if your CLI is already on your PATH.
+          </p>
+        </div>
+      </details>
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
@@ -211,21 +233,6 @@ export function ChatGPTConnection({
           Check connections
         </Button>
       </div>
-      <details className="rounded-md border border-border p-2 text-xs">
-        <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
-          Set up the Desktop Helper
-        </summary>
-        <div className="mt-2 space-y-2">
-          <p className="text-muted-foreground">
-            If the new tab cannot reach the helper, run this once on your
-            computer. Keep it running while you try again.
-          </p>
-          <CopyLine
-            label="Start the Desktop Helper"
-            value={`groundplane --host '${window.location.origin}' operator-chat desktop`}
-          />
-        </div>
-      </details>
     </div>
   );
 }

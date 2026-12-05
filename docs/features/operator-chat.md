@@ -50,15 +50,19 @@ session.
 ## Connect a model
 
 In **Model connections**, choose an OpenAI or Anthropic API key, or
-**Continue with ChatGPT** for eligible plan usage. Set up the Groundplane
-Desktop Helper once on the computer running your browser. Use the same
-private HTTPS Console address you open in that browser.
+**Continue with ChatGPT** for eligible plan usage. On the computer with your
+browser, follow the [standalone CLI download and extraction steps](https://gp.aland20.com/#install-cli)
+or open **Set up the Desktop Helper** in Model connections for those same steps.
+From the folder containing the extracted CLI, start the helper with the exact
+private HTTPS Console address you use in the browser.
 
 ```sh
-groundplane --host https://192.168.1.20:8443 operator-chat desktop
+./groundplane --host https://192.168.1.20:8443 operator-chat desktop
 ```
 
-With the helper running, choose **Continue with ChatGPT** and authorize
+If the CLI is already on your PATH, use `groundplane` as the command. Wait for
+the helper to report that it is ready, keep the terminal open, then choose
+**Continue with ChatGPT** and authorize
 access in the OpenAI tab. Return to the Console and choose a **Model** beside
 the message box. The picker uses the catalog for the connected account. Choosing
 a different model starts a new chat on the same connection.
