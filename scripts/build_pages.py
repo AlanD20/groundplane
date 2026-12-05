@@ -15,7 +15,7 @@ def build(root, destination):
         ["bash", "scripts/repo-env.sh", "npm", "--prefix", "console", "run",
          "build:site", "--", str(destination.resolve())],
         cwd=root, check=True)
-    for name in ("install.sh", "uninstall.sh"):
+    for name in ("install.sh", "install-cli.sh", "uninstall.sh"):
         script = (root / name).read_bytes()
         (destination / name).write_bytes(script)
         (destination / (name + ".sha256")).write_text(hashlib.sha256(script).hexdigest() + "  " + name + "\n")

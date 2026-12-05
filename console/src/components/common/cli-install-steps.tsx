@@ -3,27 +3,8 @@ import { CopyButton } from "@/components/common/copy-button";
 const release = "https://github.com/AlanD20/groundplane/releases";
 const version = "0.0.2";
 const tag = `cli/v${version}`;
-const installCommand = `sh -c '
-set -eu
-case "$(uname -m)" in
-  x86_64) arch=amd64 ;;
-  aarch64|arm64) arch=arm64 ;;
-  *) echo "Unsupported CPU architecture" >&2; exit 1 ;;
-esac
-archive="groundplane-cli-${version}-linux-$arch.tar.gz"
-url="${release}/download/${tag}/$archive"
-destination="$PWD"
-work=$(mktemp -d)
-cleanup() { rm -rf -- "$work"; }
-trap cleanup EXIT
-cd "$work"
-curl -fsSLO "$url"
-curl -fsSLO "$url.sha256"
-read -r checksum filename < "$archive.sha256"
-test "$filename" = "$archive"
-printf "%s  %s\\n" "$checksum" "$archive" | sha256sum --check --strict
-tar --keep-old-files -xzf "$archive" -C "$destination"
-'`;
+const installer = "https://gp.aland20.com/install-cli.sh";
+const installCommand = `curl -fsSL ${installer} | sh`;
 
 export function desktopHelperCommand(origin: string) {
   return `./groundplane --host '${origin}' operator-chat desktop`;
@@ -45,6 +26,12 @@ export function CLIInstallSteps() {
         <code>{installCommand}</code>
       </pre>
       <div className="flex flex-wrap gap-x-4 gap-y-1">
+        <a
+          href={installer}
+          className="text-primary underline underline-offset-4"
+        >
+          Inspect installer
+        </a>
         {[
           ["amd64", "Linux x86-64"],
           ["arm64", "Linux ARM64"],
