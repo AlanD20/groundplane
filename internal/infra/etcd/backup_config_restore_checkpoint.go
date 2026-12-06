@@ -132,7 +132,10 @@ func (repository *BackupRuntimeRepository) PrepareConfigRestoreProgress(ctx cont
 		if err != nil {
 			return workqueue.Change{}, err
 		}
-		conditions = append(conditions, more...)
+		conditions, err = etcdstore.MergeExactGuards(conditions, more)
+		if err != nil {
+			return workqueue.Change{}, err
+		}
 		digest := sha256.Sum256(read.Values[6].Value)
 		progress = backupruntime.BackupRestoreConfigProgress{RevisionRootSHA256: hex.EncodeToString(digest[:]),
 			RevisionRootRevision: publication.RootRevision, DeleteEntryCount: publication.DeleteEntryCount}
