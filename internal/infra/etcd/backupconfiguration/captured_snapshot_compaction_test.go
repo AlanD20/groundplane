@@ -149,8 +149,10 @@ func TestRetainedCaptureReadsOriginalBytesAfterOldMVCCExpires(t *testing.T) {
 			}
 			return []keyvalue.Condition{
 				{Key: "/task", ModRevision: 1},
+				{Key: "/work", ModRevision: 1},
 				{Key: "/run", ModRevision: 1},
-				{Key: "/source", ModRevision: 1},
+				{Key: "/input", ModRevision: 1},
+				{Key: "/progress", ModRevision: 1},
 				{Key: "/environment", ModRevision: 1},
 			}, nil
 		},

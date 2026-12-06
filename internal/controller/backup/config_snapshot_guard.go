@@ -57,7 +57,7 @@ func NewConfigSnapshotWriteGuard(store keyvalue.Store) (backupconfiguration.Capt
 		if err != nil {
 			return nil, err
 		}
-		run, runGuard, err := inputs.LoadStagingCapture(ctx, backupwork.StagingSource{View: view, Input: captured})
+		run, _, err := inputs.LoadStagingCapture(ctx, backupwork.StagingSource{View: view, Input: captured})
 		if err != nil {
 			return nil, err
 		}
@@ -83,7 +83,8 @@ func NewConfigSnapshotWriteGuard(store keyvalue.Store) (backupconfiguration.Capt
 		if !found {
 			return nil, configSnapshotGuardConflict()
 		}
-		return append(change.Conditions, runGuard,
+		// PrepareAdmission already fences the run at this same revision.
+		return append(change.Conditions,
 			keyvalue.Condition{Key: workqueue.TaskKey(task.ID), ModRevision: view.Task.Revision},
 			keyvalue.Condition{Key: workqueue.ItemKey(item.ID), ModRevision: view.Item.Revision}), nil
 	}, nil

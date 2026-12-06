@@ -119,11 +119,12 @@ func (repository *CaptureSnapshotRepository) readClaim(
 	if err != nil {
 		return etcdstore.Versioned[BackupConfigSnapshotRecord]{}, nil, err
 	}
-	if len(liveConditions) != 4 {
+	// Native admission can include additional source exclusion fences.
+	if len(liveConditions) == 0 {
 		return etcdstore.Versioned[BackupConfigSnapshotRecord]{}, nil, captureSnapshotConflict()
 	}
 	for _, condition := range liveConditions {
-		if condition.ModRevision <= 0 || condition.Prefix {
+		if condition.Key == "" || condition.ModRevision <= 0 || condition.Prefix {
 			return etcdstore.Versioned[BackupConfigSnapshotRecord]{}, nil, captureSnapshotConflict()
 		}
 	}
