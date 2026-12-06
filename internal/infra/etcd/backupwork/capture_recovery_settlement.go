@@ -36,7 +36,7 @@ func (repository *InputRepository) prepareCaptureRecoverySettlement(ctx context.
 		}
 	}
 	next := run
-	if run.State == backupruntime.BackupRunRunning {
+	if run.State == backupruntime.BackupRunQueued || run.State == backupruntime.BackupRunRunning {
 		if allSucceeded {
 			// Source results are authoritative even if the executor failed while
 			// reporting completion. The visible Task still retains that failure.
@@ -50,7 +50,7 @@ func (repository *InputRepository) prepareCaptureRecoverySettlement(ctx context.
 			return workqueue.Change{}, err
 		}
 	} else if !backupruntime.TerminalBackupRunState(run.State) {
-		return workqueue.Change{}, conflict("Backup cleanup requires its started or failed resource record")
+		return workqueue.Change{}, conflict("Backup cleanup requires its queued, running, or terminal resource record")
 	}
 	orphan, err := repository.prepareCaptureOrphanCleanup(ctx, view, input, run, next, evidence, at)
 	if err != nil {

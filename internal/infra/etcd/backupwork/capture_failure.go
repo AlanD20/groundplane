@@ -31,8 +31,10 @@ func (repository *InputRepository) PrepareCaptureFailure(ctx context.Context, vi
 	if err != nil {
 		return workqueue.Change{}, err
 	}
-	if run.State != backupruntime.BackupRunRunning || !at.After(run.UpdatedAt) {
-		return workqueue.Change{}, conflict("Backup failure requires its running resource record")
+	// Start is durable before the first source checkpoint marks the run running.
+	if (run.State != backupruntime.BackupRunQueued && run.State != backupruntime.BackupRunRunning) ||
+		!at.After(run.UpdatedAt) {
+		return workqueue.Change{}, conflict("Backup failure requires its queued or running resource record")
 	}
 	next := run
 	allSucceeded := true
