@@ -85,7 +85,7 @@ func (exchange *nativeExchange) RecoverBackup(
 ) (*agentpb.BackupRecoveryAck, error) {
 	response, err := exchange.request(ctx, &agentpb.AgentMessage{
 		Payload: &agentpb.AgentMessage_BackupRecoveryRequest{BackupRecoveryRequest: request},
-	}, request.GetAttempt(), "backup_prune_recovery", "")
+	}, request.GetAttempt(), "backup_recovery", "")
 	if err != nil {
 		return nil, err
 	}

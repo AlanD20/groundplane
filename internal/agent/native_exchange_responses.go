@@ -72,7 +72,7 @@ func (exchange *nativeExchange) accept(message *agentpb.ControllerMessage) (bool
 	case message.GetBackupWorkFailureAck() != nil:
 		identity, kind = message.GetBackupWorkFailureAck().Attempt, "backup_failure"
 	case message.GetBackupRecoveryAck() != nil:
-		identity, kind = message.GetBackupRecoveryAck().Attempt, "backup_prune_recovery"
+		identity, kind = message.GetBackupRecoveryAck().Attempt, "backup_recovery"
 	case message.GetBackupWorkCheckpointAck() != nil:
 		ack := message.GetBackupWorkCheckpointAck()
 		identity, kind, executionID = ack.Attempt, "backup_checkpoint", fmt.Sprintf(
