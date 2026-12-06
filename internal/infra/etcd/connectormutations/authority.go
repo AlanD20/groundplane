@@ -135,7 +135,7 @@ func ClassifyConnectorCreateConflict(
 		return conflict
 	}
 	if secretConditionCount > 0 {
-		return errs.New(errs.KindStateConflict, "Connector credential Secret changed during creation")
+		return errs.New(errs.KindStateConflict, "Connector credential reference changed during creation")
 	}
 	return errs.New(errs.KindStateConflict, "Connector owner changed or is being deleted")
 }

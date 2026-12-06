@@ -75,7 +75,7 @@ predecessor settings while retaining the same data directory.
 | Volume | Managed persistent storage with stable identity |
 | Entry | An explicitly exposed environment variable or file |
 | Secret | Reusable Project- or Platform-owned confidential input |
-| Connector | An Environment-owned S3-compatible destination and credential selection |
+| Connector | An Environment-owned S3-compatible destination that can use credentials from protected Entries in the same Environment |
 | Script | A Service-associated manual action or deployment hook |
 | Release / Release Group | Immutable deployment history / an explicitly ordered group operation |
 | Task | Durable asynchronous work, including progress, failure, Retry and Abort |

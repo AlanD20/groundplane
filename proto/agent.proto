@@ -3635,6 +3635,14 @@ message BackupConnectorAuthority {
   string secret_key_slot_id = 8;
   RevisionDigest access_key_slot = 9;
   RevisionDigest secret_key_slot = 10;
+  BackupConnectorEntryGeneration access_key_entry_generation = 11;
+  BackupConnectorEntryGeneration secret_key_entry_generation = 12;
+}
+
+message BackupConnectorEntryGeneration {
+  string entry_id = 1;
+  string generation_id = 2;
+  bool encrypted = 3;
 }
 
 message BackupObjectTarget {
@@ -4517,6 +4525,7 @@ message BackupConfigEntry {
     BackupConfigExposureAll exposure_all = 20;
     BackupConfigExposureServices exposure_services = 21;
     BackupConfigExposureEdgeTunnel exposure_edge_tunnel = 22;
+    BackupConfigExposureBackupConnector exposure_backup_connector = 23;
   }
   oneof source {
     BackupConfigLiteral literal = 30;
@@ -4542,6 +4551,8 @@ message BackupConfigFile {
 message BackupConfigExposureAll {}
 
 message BackupConfigExposureEdgeTunnel {}
+
+message BackupConfigExposureBackupConnector {}
 
 message BackupConfigExposureServices {
   repeated string service_ids = 1;
@@ -4585,6 +4596,7 @@ message BackupConfigEntryExposure {
     BackupConfigExposureAll all = 1;
     BackupConfigExposureServices services = 2;
     BackupConfigExposureEdgeTunnel edge_tunnel = 3;
+    BackupConfigExposureBackupConnector backup_connector = 4;
   }
 }
 

@@ -258,14 +258,20 @@ before persistence so SDK defaults or deployment environment cannot change
 behavior. Connector creation is synchronous and performs no network probe;
 reachability and provider behavior are execution evidence.
 
-Each access-key and secret-key value is either a direct write-only value or a
-late-bound reusable Secret reference. A reference resolves in the owning
+Each access-key and secret-key value selects a direct write-only value, a
+reusable Secret, or a protected literal Entry. A Secret reference resolves in the owning
 Environment's Project with platform fallback and must yield an environment-
 variable Secret. Direct values are encrypted before commit. List and detail
 show only source kind and reference; no plaintext is returned. Secret rotation
 does not rewrite the Connector, and deleting a referenced Secret exposes normal
 fallback or a later closed resolution failure rather than mutating the
 Connector.
+
+An Entry reference names a stable ID in the owning Environment and requires the
+exclusive Backup Connector grant. This lets operators declare empty placeholders
+alongside the Environment's other Entries without exposing backup credentials to
+Services. Preparation seals the Entry generation locator and value digest in
+the operation's credential authority.
 
 Deletion is a Controller finalizer Task. It remains mutation-fenced and visible
 until finalization, and it is blocked by active Backup Policy, Recovery Point,

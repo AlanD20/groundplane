@@ -151,6 +151,7 @@ func validateCapturedConnectorCheck(source ConnectorCheckSource, input connector
 		source.draft,
 		*input.Credentials,
 		sources,
+		source.EntrySources(),
 		input.CreatedAt,
 	)
 	if err != nil {

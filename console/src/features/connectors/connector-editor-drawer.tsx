@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { backupConnectorEntryGrant } from "@/lib/entry-types";
 import {
   newConnectorMutationIntent,
   type ConnectorMutationIntent,
@@ -18,7 +19,6 @@ import {
 import type {
   Connector,
   ConnectorCreateInput,
-  ConnectorCredentialInput,
   ConnectorEditInput,
   Environment,
   ReusableSecret,
@@ -31,7 +31,9 @@ import {
 } from "./api";
 import { ConnectorCheckPanel } from "./connector-check-panel";
 import {
+  changedCredential,
   ConnectorCredentialField,
+  requiredCredential,
   type CredentialDraft,
 } from "./connector-credential-fields";
 import { normalizedPrefix } from "./connector-display";
@@ -142,9 +144,26 @@ export function ConnectorEditorDrawer(props: ConnectorEditorProps) {
       candidate === normalizedName &&
       (mode === "create" || candidate !== snapshot?.connector.name),
   );
+  const entryOptions = env.entries
+    .filter(
+      (entry) =>
+        (entry.secret || entry.encryption === "age") &&
+        entry.source.kind === "literal" &&
+        entry.exposure.length === 1 &&
+        entry.exposure[0] === backupConnectorEntryGrant,
+    )
+    .map((entry) => ({
+      value: entry.id,
+      label:
+        entry.type === "file"
+          ? `${entry.path ?? entry.id} · File`
+          : (entry.key ?? entry.id),
+    }));
   const credentialsValid = [accessKey, secretKey].every(
     (credential) =>
-      credential.kind === "keep" || credential.value.trim() !== "",
+      credential.kind === "entry"
+        ? entryOptions.some((entry) => entry.value === credential.value)
+        : credential.kind === "keep" || credential.value.trim() !== "",
   );
   const fieldsValid =
     normalizedName !== "" &&
@@ -417,6 +436,7 @@ export function ConnectorEditorDrawer(props: ConnectorEditorProps) {
             existing={snapshot?.connector.credentials.accessKey}
             onChange={(draft) => change(setAccessKey, draft)}
             secretOptions={secretOptions}
+            entryOptions={entryOptions}
           />
           <ConnectorCredentialField
             id="connector-secret-key"
@@ -425,6 +445,7 @@ export function ConnectorEditorDrawer(props: ConnectorEditorProps) {
             existing={snapshot?.connector.credentials.secretKey}
             onChange={(draft) => change(setSecretKey, draft)}
             secretOptions={secretOptions}
+            entryOptions={entryOptions}
           />
         </fieldset>
       )}
@@ -519,21 +540,6 @@ function Field({
       {children}
     </div>
   );
-}
-
-function requiredCredential(draft: CredentialDraft): ConnectorCredentialInput {
-  const credential = changedCredential(draft);
-  if (!credential) throw new Error("A new Connector requires both credentials");
-  return credential;
-}
-
-function changedCredential(
-  draft: CredentialDraft,
-): ConnectorCredentialInput | undefined {
-  if (draft.kind === "keep") return undefined;
-  return draft.kind === "ref"
-    ? { kind: "ref", name: draft.value.trim() }
-    : { kind: "value", value: draft.value };
 }
 
 function buildEditInput(

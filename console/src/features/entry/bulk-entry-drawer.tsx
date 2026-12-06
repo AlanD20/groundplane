@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useEffect, useRef, useState } from "react";
 
 import { useStore } from "@/lib/store";
+import { backupConnectorEntryGrant } from "@/lib/entry-types";
 
 import { Button } from "@/components/ui/button";
 
@@ -148,7 +149,9 @@ export function BulkEntryDrawer({
   }
   function toggleBulkServiceExposure(serviceName: string) {
     setBulkExposure((current) => {
-      const services = current.filter((candidate) => candidate !== "all");
+      const services = current.filter((candidate) =>
+        candidate !== "all" && candidate !== backupConnectorEntryGrant,
+      );
       if (services.includes(serviceName)) {
         return services.filter((candidate) => candidate !== serviceName);
       }
@@ -158,7 +161,7 @@ export function BulkEntryDrawer({
 
   async function saveBulkEntries() {
     if (bulkExposure.length === 0) {
-      setBulkError("Select all services or at least one service.");
+      setBulkError("Choose who can use the new Entries.");
       return;
     }
     if (!loaded || !plan?.batches.length || inputError) return;
@@ -281,6 +284,16 @@ export function BulkEntryDrawer({
                 >
                   All services
                 </Button>
+                {secretMode && (
+                  <Button
+                    variant={bulkExposure.includes(backupConnectorEntryGrant) ? "default" : "outline"}
+                    aria-pressed={bulkExposure.includes(backupConnectorEntryGrant)}
+                    size="sm"
+                    onClick={() => setBulkExposure([backupConnectorEntryGrant])}
+                  >
+                    Backup Connectors only
+                  </Button>
+                )}
                 {env.services.map((service) => (
                   <Button
                     key={service.id}

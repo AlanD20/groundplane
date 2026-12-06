@@ -219,7 +219,9 @@ func configSnapshotEntry(source backupconfiguration.CaptureSourceEntry) (backupc
 		return backupconfig.Entry{}, configSnapshotInvalid()
 	}
 	entry.Exposure = backupconfig.Exposure{Kind: backupconfig.ExposureAll}
-	if len(desired.Exposure) == 1 && desired.Exposure[0] == core.EntryExposureEdgeTunnel {
+	if desired.ExposesBackupConnector() {
+		entry.Exposure.Kind = backupconfig.ExposureBackupConnector
+	} else if len(desired.Exposure) == 1 && desired.Exposure[0] == core.EntryExposureEdgeTunnel {
 		entry.Exposure.Kind = backupconfig.ExposureEdgeTunnel
 	} else if !desired.ExposesAll() {
 		entry.Exposure = backupconfig.Exposure{
@@ -279,7 +281,11 @@ func configSnapshotMetadata(
 		file := entry.Metadata.File
 		metadata.Metadata = &agentpb.BackupConfigEntry_File{File: &agentpb.BackupConfigFile{Path: file.Path, Mode: file.Mode, Uid: file.UID, Gid: file.GID}}
 	}
-	if entry.Exposure.Kind == backupconfig.ExposureEdgeTunnel {
+	if entry.Exposure.Kind == backupconfig.ExposureBackupConnector {
+		metadata.Exposure = &agentpb.BackupConfigEntry_ExposureBackupConnector{
+			ExposureBackupConnector: &agentpb.BackupConfigExposureBackupConnector{},
+		}
+	} else if entry.Exposure.Kind == backupconfig.ExposureEdgeTunnel {
 		metadata.Exposure = &agentpb.BackupConfigEntry_ExposureEdgeTunnel{
 			ExposureEdgeTunnel: &agentpb.BackupConfigExposureEdgeTunnel{},
 		}

@@ -7,10 +7,18 @@ export function normalizedPrefix(prefix: string) {
   return trimmed === "" || trimmed.endsWith("/") ? trimmed : `${trimmed}/`;
 }
 
-export function credentialLabel(credential: ConnectorCredential) {
-  return credential.kind === "ref"
-    ? `secret ref : ${credential.name}`
-    : "direct value : encrypted";
+export function credentialLabel(
+  credential: ConnectorCredential,
+  entryLabel?: string,
+) {
+  switch (credential.kind) {
+    case "ref":
+      return `Configuration reference · ${credential.name}`;
+    case "entry":
+      return `Environment Configuration · ${entryLabel ?? credential.id}`;
+    case "direct":
+      return "Direct value · encrypted";
+  }
 }
 
 export function connectorDocument(
@@ -19,8 +27,16 @@ export function connectorDocument(
   projectSlug: string,
   environmentName: string,
 ) {
-  const credential = (value: ConnectorCredential) =>
-    value.kind === "ref" ? { secret_ref: value.name } : { value: "<redacted>" };
+  const credential = (value: ConnectorCredential) => {
+    switch (value.kind) {
+      case "ref":
+        return { secret_ref: value.name };
+      case "entry":
+        return { entry_id: value.id };
+      case "direct":
+        return { value: "<redacted>" };
+    }
+  };
   return {
     kind: "connector",
     schema: 1,

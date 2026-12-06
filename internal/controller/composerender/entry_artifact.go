@@ -244,7 +244,7 @@ func entryArtifactFileMounts(volumeDir string, entries []entryrecord.Record) []e
 	result := make([]entryArtifactMount, 0)
 	for _, record := range entries {
 		entry := record.Entry
-		if entry.Kind != core.EntryKindFile {
+		if entry.Kind != core.EntryKindFile || entry.ExposesBackupConnector() {
 			continue
 		}
 		exposes := make(map[string]struct{}, len(entry.Exposure))

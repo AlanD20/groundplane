@@ -81,6 +81,10 @@ func connectionCheckResult(record connectorchecks.Record, stale bool) apiTypes.C
 		result.SecretSources[index] = apiTypes.ConnectorCheckSecretSource{Credential: source.Name,
 			SecretID: source.Pin.SecretID, Revision: source.Pin.MetadataRevision}
 	}
+	for _, source := range record.EntrySources {
+		result.EntrySources = append(result.EntrySources, apiTypes.ConnectorCheckEntrySource{
+			Credential: source.Name, EntryID: source.EntryID, GenerationID: source.GenerationID})
+	}
 	if record.Cleanup.ObjectPending {
 		result.ObjectKey = record.Cleanup.ObjectKey
 	}
@@ -112,6 +116,24 @@ func (service *CheckService) checkSourcesChanged(ctx context.Context, record con
 			return false, err
 		}
 		if current.Revision != record.ConnectorRevision {
+			return true, nil
+		}
+	}
+	for _, source := range record.EntrySources {
+		current, err := service.connectors.CurrentConnectorEntryGeneration(
+			ctx,
+			record.Owner.EnvironmentID,
+			source.EntryID,
+		)
+		if err != nil {
+			switch kind, _ := errs.KindOf(err); kind {
+			case errs.KindEntryNotFound, errs.KindValidationFailed, errs.KindResourceInUse:
+				return true, nil
+			default:
+				return false, err
+			}
+		}
+		if current != source.GenerationID {
 			return true, nil
 		}
 	}

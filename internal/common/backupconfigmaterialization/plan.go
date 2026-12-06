@@ -55,6 +55,9 @@ func NewPlan(
 	}
 	byPath := map[string]output{global: {metadata: plan.metadata(global, entrymaterialization.OutputGeneratedEnv)}}
 	for index, entry := range entries {
+		if entry.Exposure.Kind == backupconfig.ExposureBackupConnector {
+			continue
+		}
 		for _, serviceID := range entry.Exposure.ServiceIDs {
 			if services[serviceID] == nil {
 				return nil, invalid()

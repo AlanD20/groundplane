@@ -12,10 +12,11 @@ import (
 // EntryMutationBindings contains identities only, never a selected generation,
 // value, runtime projection, or permission to execute work.
 type EntryMutationBindings struct {
-	SecretID     string   `json:"secret_id,omitempty"`
-	ComponentIDs []string `json:"component_ids,omitempty"`
-	ServiceIDs   []string `json:"service_ids,omitempty"`
-	AllServices  bool     `json:"all_services,omitempty"`
+	SecretID            string   `json:"secret_id,omitempty"`
+	ComponentIDs        []string `json:"component_ids,omitempty"`
+	ServiceIDs          []string `json:"service_ids,omitempty"`
+	AllServices         bool     `json:"all_services,omitempty"`
+	BackupConnectorOnly bool     `json:"backup_connector_only,omitempty"`
 }
 
 func (repository *HierarchyRepository) BindEntryMutationReferences(ctx context.Context, environmentID, projectID,
@@ -31,6 +32,10 @@ func (repository *HierarchyRepository) BindEntryMutationReferences(ctx context.C
 	}
 	if len(exposure) == 1 && exposure[0] == "all" {
 		result.AllServices = true
+		return result, nil
+	}
+	if len(exposure) == 1 && exposure[0] == core.EntryExposureBackupConnector {
+		result.BackupConnectorOnly = true
 		return result, nil
 	}
 	if len(exposure) == 0 {
@@ -76,6 +81,9 @@ func (repository *HierarchyRepository) BindEntryMutationReferences(ctx context.C
 func (repository *HierarchyRepository) ResolveEntryMutationExposure(ctx context.Context, environmentID string,
 	bindings EntryMutationBindings,
 ) ([]string, error) {
+	if bindings.BackupConnectorOnly {
+		return ResolveEntryMutationExposureFrom(environmentprojection.EnvironmentOwnedIdentities{}, bindings)
+	}
 	if bindings.AllServices {
 		return []string{"all"}, nil
 	}
@@ -97,6 +105,12 @@ func (repository *HierarchyRepository) ResolveEntryMutationExposure(ctx context.
 func ResolveEntryMutationExposureFrom(owned environmentprojection.EnvironmentOwnedIdentities,
 	bindings EntryMutationBindings,
 ) ([]string, error) {
+	if bindings.BackupConnectorOnly {
+		if bindings.AllServices || len(bindings.ServiceIDs) != 0 || len(bindings.ComponentIDs) != 0 {
+			return nil, errs.New(errs.KindValidationFailed, "Backup Connector exposure must be the only grant")
+		}
+		return []string{core.EntryExposureBackupConnector}, nil
+	}
 	if bindings.AllServices {
 		return []string{"all"}, nil
 	}

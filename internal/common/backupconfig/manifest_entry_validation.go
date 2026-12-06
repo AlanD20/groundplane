@@ -68,6 +68,11 @@ func ValidateEntry(entry Entry) error {
 	}
 
 	switch entry.Exposure.Kind {
+	case ExposureBackupConnector:
+		if len(entry.Exposure.ServiceIDs) != 0 || !entry.Secret && entry.Encryption != "age" ||
+			entry.Source.Kind != SourceLiteral {
+			return archiveError("Config Backup Connector exposure must be a protected literal without Service IDs")
+		}
 	case ExposureEdgeTunnel:
 		if len(entry.Exposure.ServiceIDs) != 0 || entry.Metadata.Kind != MetadataEnvironment || !entry.Secret ||
 			entry.Source.Kind != SourceLiteral {

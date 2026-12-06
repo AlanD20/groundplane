@@ -3,7 +3,11 @@ import { Disclosure } from "@/components/common/disclosure";
 
 import { ResourceForm } from "@/components/common/resource-form";
 import { CopyButton } from "@/components/common/copy-button";
-import type { Connector } from "@/lib/types";
+import type {
+  Connector,
+  ConnectorCredential,
+  EnvironmentEntry,
+} from "@/lib/types";
 import { toYAML } from "@/lib/yaml";
 import { credentialLabel, connectorDocument } from "./connector-display";
 import { ConnectorCheckPanel } from "./connector-check-panel";
@@ -13,13 +17,22 @@ export function ConnectorViewDialog({
   tenantSlug,
   projectSlug,
   environmentName,
+  entries,
 }: {
   connector: Connector | null;
   onOpenChange: (open: boolean) => void;
   tenantSlug: string;
   projectSlug: string;
   environmentName: string;
+  entries: EnvironmentEntry[];
 }) {
+  function displayCredential(credential: ConnectorCredential) {
+    const entry =
+      credential.kind === "entry"
+        ? entries.find((candidate) => candidate.id === credential.id)
+        : undefined;
+    return credentialLabel(credential, entry?.key ?? entry?.path);
+  }
   return (
     <ResourceForm
       editing={false}
@@ -41,12 +54,12 @@ export function ConnectorViewDialog({
             />
             <Detail
               label="Access key"
-              value={credentialLabel(connector.credentials.accessKey)}
+              value={displayCredential(connector.credentials.accessKey)}
               copyable={false}
             />
             <Detail
               label="Secret key"
-              value={credentialLabel(connector.credentials.secretKey)}
+              value={displayCredential(connector.credentials.secretKey)}
               copyable={false}
             />
           </dl>

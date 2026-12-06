@@ -5,12 +5,14 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/backupsecret"
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/connectorentries"
 	connectorrecord "github.com/AlanD20/groundplane/internal/infra/etcd/connectors"
 	deletionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
 	hierarchyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	secretrecord "github.com/AlanD20/groundplane/internal/infra/etcd/secrets"
 	"github.com/AlanD20/groundplane/pkg/errs"
+	"github.com/AlanD20/groundplane/proto/agentpb"
 )
 
 func (reader *Reader) resolveEncryptedCredentialValues(
@@ -83,6 +85,9 @@ func (reader *Reader) resolveEncryptedCredentialValues(
 		evidence.HasCredentials = true
 	}
 
+	if err := reader.resolveEntryCredentialValues(ctx, evidence, fixedRevision); err != nil {
+		return err
+	}
 	refs := dynamic.secretIndexes
 	if len(refs) == 0 {
 		return nil
@@ -133,6 +138,42 @@ func (reader *Reader) resolveEncryptedCredentialValues(
 		}
 		evidence.SecretValues = append(evidence.SecretValues, SecretValueEvidence{
 			Name: reference.name, Reference: reference.reference, Value: encrypted,
+		})
+	}
+	return nil
+}
+
+func (reader *Reader) resolveEntryCredentialValues(ctx context.Context, evidence *Evidence, revision int64) error {
+	authority := evidence.ConnectorAuthority
+	selected := []struct {
+		name       backupsecret.CredentialName
+		generation *agentpb.BackupConnectorEntryGeneration
+	}{
+		{backupsecret.CredentialAccessKey, authority.GetAccessKeyEntryGeneration()},
+		{backupsecret.CredentialSecretKey, authority.GetSecretKeyEntryGeneration()},
+	}
+	for _, selection := range selected {
+		credential := evidence.Connector.Connector.Credentials[selection.name]
+		if credential.Kind != backupsecret.CredentialSourceEntry {
+			if selection.generation != nil {
+				return errs.New(errs.KindStateConflict, "backup sealed Connector credential mode changed")
+			}
+			continue
+		}
+		if credential.EntryID != selection.generation.GetEntryId() {
+			return errs.New(errs.KindStateConflict, "backup sealed Connector credential Entry changed")
+		}
+		value, err := connectorentries.ReadEntryCredentialGeneration(ctx, reader.store,
+			evidence.Connector.Connector.EnvironmentID, selection.generation, revision)
+		if err != nil {
+			return err
+		}
+		if !backupSecretRecordMatches(value, backupCredentialSlot(authority, selection.name)) {
+			clear(value.Value)
+			return errs.New(errs.KindStateConflict, "backup sealed Entry credential slot changed")
+		}
+		evidence.EntryValues = append(evidence.EntryValues, EntryValueEvidence{
+			Name: selection.name, Generation: selection.generation, Encoded: value.Value,
 		})
 	}
 	return nil

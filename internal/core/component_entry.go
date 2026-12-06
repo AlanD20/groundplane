@@ -6,6 +6,14 @@ import "fmt"
 // never an application Service or the all-services sentinel.
 const EntryExposureEdgeTunnel = "component:edge-tunnel"
 
+// EntryExposureBackupConnector grants an Environment's Backup Connectors
+// access to a protected literal without exposing it to workload Services.
+const EntryExposureBackupConnector = "connector:backup"
+
+func (entry EnvEntry) ExposesBackupConnector() bool {
+	return len(entry.Exposure) == 1 && entry.Exposure[0] == EntryExposureBackupConnector
+}
+
 func validTunnelTokenKey(value string) bool {
 	if value == "" {
 		return false
@@ -20,11 +28,11 @@ func validTunnelTokenKey(value string) bool {
 	return true
 }
 
-// ServiceExposure excludes closed Component grants from workload injection.
+// ServiceExposure excludes closed consumer grants from workload injection.
 func (entry EnvEntry) ServiceExposure() []string {
 	result := make([]string, 0, len(entry.Exposure))
 	for _, target := range entry.Exposure {
-		if target != EntryExposureEdgeTunnel {
+		if target != EntryExposureEdgeTunnel && target != EntryExposureBackupConnector {
 			result = append(result, target)
 		}
 	}

@@ -41,6 +41,9 @@ func BuildConfigRestoreFileContext(
 			return nil, configSnapshotGuardConflict()
 		}
 		entry := record.Entry
+		if entry.ExposesBackupConnector() {
+			continue
+		}
 		if entry.Kind == core.EntryKindFile {
 			if entry.UID == nil || entry.GID == nil {
 				return nil, configSnapshotGuardConflict()

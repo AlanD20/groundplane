@@ -5,6 +5,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/backupsecret"
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/connectorentries"
 	connectorrecord "github.com/AlanD20/groundplane/internal/infra/etcd/connectors"
 	deletionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
@@ -19,30 +20,44 @@ func (repository *Planner) manualBackupCredentialAuthorities(
 	direct *etcdstore.KeyValue,
 	projectID string,
 	fixedRevision int64,
-) (*agentpb.RevisionDigest, *agentpb.RevisionDigest, error) {
-	selected := make([]*agentpb.RevisionDigest, 0, 2)
-	for _, name := range []backupsecret.CredentialName{backupsecret.CredentialAccessKey, backupsecret.CredentialSecretKey} {
+) ([2]backupCredentialAuthority, error) {
+	var selected [2]backupCredentialAuthority
+	for index, name := range []backupsecret.CredentialName{backupsecret.CredentialAccessKey, backupsecret.CredentialSecretKey} {
 		credential, exists := connector.Connector.Credentials[name]
 		if !exists {
-			return nil, nil, errs.New(errs.KindStateConflict, "backup Connector credential selection is incomplete")
+			return selected, errs.New(errs.KindStateConflict, "backup Connector credential selection is incomplete")
 		}
 		switch credential.Kind {
 		case backupsecret.CredentialSourceDirect:
 			if direct == nil {
-				return nil, nil, errs.New(errs.KindStateConflict, "backup direct credential snapshot is unavailable")
+				return selected, errs.New(errs.KindStateConflict, "backup direct credential snapshot is unavailable")
 			}
-			selected = append(selected, snapshotRevisionDigest(direct))
+			selected[index].slot = snapshotRevisionDigest(direct)
 		case backupsecret.CredentialSourceSecretRef:
 			value, err := repository.manualBackupSecretCredential(ctx, projectID, credential.SecretRef, fixedRevision)
 			if err != nil {
-				return nil, nil, err
+				return selected, err
 			}
-			selected = append(selected, value)
+			selected[index].slot = value
+		case backupsecret.CredentialSourceEntry:
+			evidence, err := connectorentries.ReadEntryCredential(ctx,
+				connectorentries.EntryCredentialReadFunc(repository.reader.ReadFixedKeys),
+				connector.Connector.EnvironmentID, credential.EntryID, fixedRevision)
+			if err != nil {
+				return selected, err
+			}
+			selected[index] = backupCredentialAuthority{slot: evidence.Authority(), entry: evidence.Generation()}
+			evidence.Clear()
 		default:
-			return nil, nil, errs.New(errs.KindStateConflict, "backup Connector credential selection is unsupported")
+			return selected, errs.New(errs.KindStateConflict, "backup Connector credential selection is unsupported")
 		}
 	}
-	return selected[0], selected[1], nil
+	return selected, nil
+}
+
+type backupCredentialAuthority struct {
+	slot  *agentpb.RevisionDigest
+	entry *agentpb.BackupConnectorEntryGeneration
 }
 
 func (repository *Planner) manualBackupSecretCredential(ctx context.Context, projectID, reference string,

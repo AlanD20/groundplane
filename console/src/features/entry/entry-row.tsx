@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { RevealValue } from "@/components/common/reveal-value";
 import { CopyButton } from "@/components/common/copy-button";
 import { EmptySecretValueBadge } from "@/components/common/empty-secret-value-badge";
+import { backupConnectorEntryGrant, tunnelEntryGrant } from "@/lib/entry-types";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -49,17 +50,19 @@ export function EntryRow({
   editing?: boolean;
   onRemove?: () => void;
 }) {
-  const componentOnly = exposure.includes("component:edge-tunnel");
-  const exposureLabel = componentOnly ? "Cloudflare Tunnel only" : exposure.includes("all")
+  const consumerLabel = exposure.includes(backupConnectorEntryGrant)
+    ? "Backup Connectors only"
+    : exposure.includes(tunnelEntryGrant) ? "Cloudflare Tunnel only" : undefined;
+  const exposureLabel = consumerLabel ?? (exposure.includes("all")
     ? "All Services"
     : exposure.length === 1
       ? `Only ${exposure[0]}`
       : exposure.length
         ? `Shared · ${exposure.length} Services`
-        : "No Services";
-  const exposureDescription = componentOnly ? "Cloudflare Tunnel only" : exposure.includes("all")
+        : "No Services");
+  const exposureDescription = consumerLabel ?? (exposure.includes("all")
     ? "all Services"
-    : exposure.join(", ") || "no Services";
+    : exposure.join(", ") || "no Services");
   const preview = (
     <div className="flex min-w-0 items-start gap-2">
       <code className="block min-h-9 min-w-0 max-h-40 flex-1 overflow-auto whitespace-pre-wrap rounded-md bg-muted/60 px-3 py-2 font-mono text-sm [overflow-wrap:anywhere]">

@@ -100,11 +100,22 @@ export async function getLatestConnectorCheck(
   return result;
 }
 
+function connectorCredentialWrite(
+  credential: ConnectorCredentialInput,
+): ConnectorCredentialWrite {
+  switch (credential.kind) {
+    case "ref":
+      return { secret_ref: credential.name };
+    case "entry":
+      return { entry_id: credential.id };
+    case "value":
+      return { value: credential.value };
+  }
+}
+
 export function connectorCreateRequest(
   connector: ConnectorCreateInput,
 ): ConnectorCreateRequest {
-  const credential = (value: ConnectorCredentialInput) =>
-    value.kind === "ref" ? { secret_ref: value.name } : { value: value.value };
   return {
     name: connector.name,
     kind: connector.kind,
@@ -114,8 +125,8 @@ export function connectorCreateRequest(
     region: connector.region,
     path_style: connector.pathStyle,
     credentials: {
-      access_key: credential(connector.credentials.accessKey),
-      secret_key: credential(connector.credentials.secretKey),
+      access_key: connectorCredentialWrite(connector.credentials.accessKey),
+      secret_key: connectorCredentialWrite(connector.credentials.secretKey),
     },
   };
 }
@@ -131,6 +142,8 @@ export function connectorFromAPI(connector: ConnectorResponse): Connector {
       );
     if (source.kind === "secret_ref" && source.secret_ref)
       return { kind: "ref", name: source.secret_ref };
+    if (source.kind === "entry_id" && source.entry_id)
+      return { kind: "entry", id: source.entry_id };
     if (source.kind === "direct") return { kind: "direct" };
     throw new Error(`Controller returned invalid Connector credential ${name}`);
   };
@@ -204,19 +217,10 @@ export async function getConnectorEditSnapshot(
 }
 
 export function connectorEditRequest(input: ConnectorEditInput) {
-  const credential = (
-    value: ConnectorCredentialInput | undefined,
-  ): ConnectorCredentialWrite | undefined => {
-    if (!value) return undefined;
-    return value.kind === "ref"
-      ? { secret_ref: value.name }
-      : { value: value.value };
-  };
   const credentials: NonNullable<ConnectorEditRequest["credentials"]> = {};
-  const accessKey = credential(input.credentials?.accessKey);
-  const secretKey = credential(input.credentials?.secretKey);
-  if (accessKey) credentials.access_key = accessKey;
-  if (secretKey) credentials.secret_key = secretKey;
+  const { accessKey, secretKey } = input.credentials ?? {};
+  if (accessKey) credentials.access_key = connectorCredentialWrite(accessKey);
+  if (secretKey) credentials.secret_key = connectorCredentialWrite(secretKey);
   return {
     name: input.name,
     endpoint: input.endpoint,

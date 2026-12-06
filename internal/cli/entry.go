@@ -108,6 +108,7 @@ func newEntryBulkEditCmd() *cobra.Command {
 		path       string
 		services   []string
 		all        bool
+		backupOnly bool
 		plain      bool
 		secret     bool
 		encryption string
@@ -138,10 +139,14 @@ func newEntryBulkEditCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			exposure, err := entryExposure(cmd, services, all, backupOnly)
+			if err != nil {
+				return err
+			}
 			response, err := fromContext(cmd).Client.BulkUpsertEntries(cmd.Context(), apiTypes.EntryBulkUpsertRequest{
 				After: after, EnvironmentID: environmentID,
 				Entries:    entries,
-				Exposure:   entryExposure(services, all),
+				Exposure:   exposure,
 				Secret:     secret,
 				Encryption: encryption,
 			})
@@ -158,6 +163,7 @@ func newEntryBulkEditCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&secret, "secret", false, "classify every supplied value as confidential")
 	cmd.Flags().
 		StringVar(&encryption, "encryption", "", "at-rest encryption: age or none; omitted preserves existing values and defaults by classification")
+	cmd.Flags().BoolVar(&backupOnly, "backup-only", false, "expose only to this Environment’s Backup Connectors")
 	addTaskAfterFlag(cmd, &runAfter)
 	return cmd
 }
@@ -207,6 +213,7 @@ func newEntryAddCmd() *cobra.Command {
 		services            []string
 		expectedServiceID   string
 		all                 bool
+		backupOnly          bool
 		secret              bool
 		encryption          string
 		uid, gid            uint32
@@ -251,7 +258,10 @@ func newEntryAddCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			exposure := entryExposure(services, all)
+			exposure, err := entryExposure(cmd, services, all, backupOnly)
+			if err != nil {
+				return err
+			}
 			uidValue, gidValue, err := entryFileOwnership(
 				entryType,
 				uid,
@@ -307,6 +317,7 @@ func newEntryAddCmd() *cobra.Command {
 		StringVar(&encryption, "encryption", "", "at-rest encryption: age or none; defaults to age for secrets and none otherwise")
 	cmd.Flags().Uint32Var(&uid, "uid", 0, "numeric owner for a file Entry (required with --type file)")
 	cmd.Flags().Uint32Var(&gid, "gid", 0, "numeric group for a file Entry (required with --type file)")
+	cmd.Flags().BoolVar(&backupOnly, "backup-only", false, "expose only to this Environment’s Backup Connectors")
 	addTaskAfterFlag(cmd, &runAfter)
 	return cmd
 }
@@ -320,6 +331,7 @@ func newEntryEditCmd() *cobra.Command {
 		factGrantAttach     string
 		services            []string
 		all                 bool
+		backupOnly          bool
 		encryption          string
 	)
 
@@ -369,9 +381,15 @@ func newEntryEditCmd() *cobra.Command {
 			if all && len(services) > 0 {
 				return fmt.Errorf("--all and --service are mutually exclusive")
 			}
-			exposure := entryExposure(services, all)
+			exposure, err := entryExposure(cmd, services, all, backupOnly)
+			if err != nil {
+				return err
+			}
 			if len(exposure) == 0 {
-				return errs.New(errs.KindValidationFailed, "exactly one of --all or --service is required")
+				return errs.New(
+					errs.KindValidationFailed,
+					"one exposure from --all, --service, or --backup-only is required",
+				)
 			}
 			updated, err := app.Client.EditEntry(cmd.Context(), entry.ID, apiTypes.EntryEditRequest{
 				After: after, Source: source, Exposure: exposure, Encryption: encryption,
@@ -401,6 +419,7 @@ func newEntryEditCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&all, "all", false, "new exposure: all services")
 	cmd.Flags().
 		StringVar(&encryption, "encryption", "", "replace at-rest encryption with age or none; omitted preserves it")
+	cmd.Flags().BoolVar(&backupOnly, "backup-only", false, "expose only to this Environment’s Backup Connectors")
 	addTaskAfterFlag(cmd, &runAfter)
 	return cmd
 }
@@ -482,17 +501,20 @@ func readEntryValue(path string, stdin interface{ Read([]byte) (int, error) }) (
 	return readValueFile(path, stdin, apiTypes.MaximumEntryValueBytes, "Entry")
 }
 
-// entryExposure builds the API's exposure list: specific service names
-// if given, otherwise the single "all" sentinel (blueprint.md's
-// `exposure: [all]` convention).
-func entryExposure(services []string, all bool) []string {
+func entryExposure(cmd *cobra.Command, services []string, all, backupOnly bool) ([]string, error) {
+	if backupOnly {
+		if len(services) != 0 || all && cmd.Flags().Changed("all") {
+			return nil, fmt.Errorf("--backup-only cannot be combined with --service or --all")
+		}
+		return []string{"connector:backup"}, nil
+	}
 	if len(services) > 0 {
-		return services
+		return services, nil
 	}
 	if all {
-		return []string{"all"}
+		return []string{"all"}, nil
 	}
-	return nil
+	return nil, nil
 }
 
 func renderEntry(cmd *cobra.Command, entry apiTypes.Entry) error {

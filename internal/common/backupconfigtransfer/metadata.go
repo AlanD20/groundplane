@@ -111,6 +111,11 @@ func captureMetadata(value *agentpb.BackupConfigEntry, entry *backupconfig.Entry
 
 func captureExposure(value *agentpb.BackupConfigEntry, entry *backupconfig.Entry) error {
 	switch exposure := value.Exposure.(type) {
+	case *agentpb.BackupConfigEntry_ExposureBackupConnector:
+		if exposure == nil || exposure.ExposureBackupConnector == nil {
+			return invalid("capture Config Backup Connector exposure is invalid")
+		}
+		entry.Exposure.Kind = backupconfig.ExposureBackupConnector
 	case *agentpb.BackupConfigEntry_ExposureAll:
 		if exposure == nil || exposure.ExposureAll == nil {
 			return invalid("capture Config all-services exposure is invalid")
@@ -200,6 +205,11 @@ func restoreExposure(value *agentpb.BackupConfigEntryExposure, entry *backupconf
 		return invalid("restore Config Entry exposure is required")
 	}
 	switch exposure := value.Exposure.(type) {
+	case *agentpb.BackupConfigEntryExposure_BackupConnector:
+		if exposure == nil || exposure.BackupConnector == nil {
+			return invalid("restore Config Backup Connector exposure is invalid")
+		}
+		entry.Exposure.Kind = backupconfig.ExposureBackupConnector
 	case *agentpb.BackupConfigEntryExposure_All:
 		if exposure == nil || exposure.All == nil {
 			return invalid("restore Config all-services exposure is invalid")

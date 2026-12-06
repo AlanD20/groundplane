@@ -7,6 +7,10 @@ that every deployment or failure scenario has been qualified.
 
 ## 0.0.2 — pending publication
 
+- Select protected variables or files from Environment Configuration for Backup
+  Connector credentials. Backup-only Entries are kept outside workload configuration.
+- Let Environment Component configuration, including Cloudflare Tunnel credential
+  changes, publish and replay its reconciliation Task.
 - Let operators use a separate disk for software preparation while preserving
   application volume paths and cleanup ownership for older preparations.
 - Deploy an existing OCI image with the first-deploy wizard. Review the

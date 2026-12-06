@@ -32,16 +32,7 @@ func (c *Client) EditConnector(
 	}
 	credentials := make(map[string]generated.ConnectorCredentialInput, len(input.Credentials))
 	for name, input := range input.Credentials {
-		credential := generated.ConnectorCredentialInput{}
-		if input.SecretRef != "" {
-			value := input.SecretRef
-			credential.SecretRef = &value
-		}
-		if input.Value != "" {
-			value := input.Value
-			credential.Value = &value
-		}
-		credentials[name] = credential
+		credentials[name] = connectorCredentialInputToGenerated(input)
 	}
 	body := generated.ConnectorEditRequest{
 		Name: input.Name, Endpoint: input.Endpoint, Bucket: input.Bucket, Prefix: input.Prefix,

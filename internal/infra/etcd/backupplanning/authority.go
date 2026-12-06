@@ -84,10 +84,9 @@ func (repository *Planner) manualBackupConnector(
 	}
 	hasDirect := connectorrecord.HasDirectCredentials(connector)
 	if !hasDirect {
-		if read.Values[1] != nil {
-			return connectorrecord.Record{}, 0, 0, false, errs.New(
-				errs.KindStateConflict, "backup Connector credential evidence changed",
-			)
+		if err := connectorrecord.ValidateReferenceCredentialSnapshot(connector, read.Values[1],
+			read.Values[0].ModRevision); err != nil {
+			return connectorrecord.Record{}, 0, 0, false, err
 		}
 		return connector, read.Values[0].ModRevision, 0, false, nil
 	}

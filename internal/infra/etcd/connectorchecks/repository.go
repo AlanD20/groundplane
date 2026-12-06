@@ -113,6 +113,7 @@ func Clone(record Record) Record {
 	copyOfRecord := record
 	copyOfRecord.Connector.Connector.Credentials = maps.Clone(record.Connector.Connector.Credentials)
 	copyOfRecord.SecretSources = slices.Clone(record.SecretSources)
+	copyOfRecord.EntrySources = slices.Clone(record.EntrySources)
 	copyOfRecord.Stages = slices.Clone(record.Stages)
 	copyOfRecord.Cleanup.UploadIDs = slices.Clone(record.Cleanup.UploadIDs)
 	if record.StartedAt != nil {

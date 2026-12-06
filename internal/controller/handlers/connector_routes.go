@@ -253,7 +253,8 @@ func connectorAPI(record connectorrecord.Record) apiTypes.Connector {
 	credentials := make(map[string]apiTypes.ConnectorCredential, len(connector.Credentials))
 	for name, credential := range connector.Credentials {
 		credentials[string(name)] = apiTypes.ConnectorCredential{
-			Kind: apiTypes.ConnectorCredentialKind(credential.Kind), SecretRef: credential.SecretRef,
+			Kind:      apiTypes.ConnectorCredentialKind(credential.Kind),
+			SecretRef: credential.SecretRef, EntryID: credential.EntryID,
 		}
 	}
 	return apiTypes.Connector{

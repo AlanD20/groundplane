@@ -25,9 +25,15 @@ type SecretValueEvidence struct {
 	Value     secretrecord.StoredValue
 }
 
-// BackupSecretResolutionEvidence contains only the durable proof and
-// encrypted values required by the Controller resolver. No plaintext is
-// returned; the current age identity remains Controller-key-wrapped.
+// EntryValueEvidence owns the stored bytes from an exact sealed generation.
+type EntryValueEvidence struct {
+	Name       backupsecret.CredentialName
+	Generation *agentpb.BackupConnectorEntryGeneration
+	Encoded    []byte
+}
+
+// Evidence contains the durable proof and stored values required by the
+// Controller resolver. Encrypted values remain Controller-key-wrapped.
 type Evidence struct {
 	ReadRevision        int64
 	Environment         hierarchyrecord.EnvironmentRecord
@@ -48,6 +54,7 @@ type Evidence struct {
 	Credentials         connectorrecord.EncryptedCredentials
 	HasCredentials      bool
 	SecretValues        []SecretValueEvidence
+	EntryValues         []EntryValueEvidence
 	CurrentAgeIdentity  *CurrentAgeIdentityEvidence
 }
 
@@ -65,6 +72,11 @@ func (e *Evidence) Clear() {
 		e.SecretValues[index].Value.Ciphertext = nil
 	}
 	e.SecretValues = nil
+	for index := range e.EntryValues {
+		clear(e.EntryValues[index].Encoded)
+		e.EntryValues[index].Encoded = nil
+	}
+	e.EntryValues = nil
 	if e.CurrentAgeIdentity != nil {
 		clear(e.CurrentAgeIdentity.Encrypted.Ciphertext)
 		e.CurrentAgeIdentity.Encrypted.Ciphertext = nil

@@ -93,6 +93,9 @@ func ProjectEnvironmentEntries(
 			)
 		}
 		entry := record.Entry
+		if entry.ExposesBackupConnector() {
+			continue
+		}
 		storage := materializationrecord.EntryValueStoragePlain
 		if entry.Encrypted() {
 			storage = materializationrecord.EntryValueStorageSecret

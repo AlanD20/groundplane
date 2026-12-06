@@ -121,6 +121,7 @@ func (service *CheckService) prepareAcceptedCheck(ctx context.Context, task work
 		source.Draft(),
 		credentials,
 		sources,
+		source.EntrySources(),
 		at,
 	)
 	if err != nil {

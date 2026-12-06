@@ -119,7 +119,7 @@ func newConnectorCheckResultCmd() *cobra.Command {
 				"failure": result.Failure, "stale": result.Stale, "draft": result.Draft,
 				"created_at": result.CreatedAt, "started_at": result.StartedAt, "finished_at": result.FinishedAt,
 				"execution_location": result.ExecutionLocation, "configuration": result.Configuration,
-				"stages": result.Stages, "secret_sources": result.SecretSources,
+				"stages": result.Stages, "secret_sources": result.SecretSources, "entry_sources": result.EntrySources,
 				"cleanup_required": result.CleanupRequired, "object_key": result.ObjectKey,
 				"multipart_key": result.MultipartKey, "upload_ids": result.UploadIDs}
 			headers, values := fieldsOfVia(fields)

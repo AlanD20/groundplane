@@ -158,17 +158,21 @@ func ValidateRecord(record Record) error {
 		}
 		switch credential.Kind {
 		case core.ConnectorCredentialSecretRef:
-			if !secretrecord.ValidEnvironmentKey(credential.SecretRef) {
+			if credential.EntryID != "" || !secretrecord.ValidEnvironmentKey(credential.SecretRef) {
 				return errs.New(
 					errs.KindValidationFailed,
 					"Connector credential secret_ref is invalid",
 				)
 			}
+		case core.ConnectorCredentialEntry:
+			if credential.SecretRef != "" || recordcodec.ValidateID(ids.KindEnvEntry, credential.EntryID) != nil {
+				return errs.New(errs.KindValidationFailed, "Connector credential entry_id is invalid")
+			}
 		case core.ConnectorCredentialDirect:
-			if credential.SecretRef != "" {
+			if credential.SecretRef != "" || credential.EntryID != "" {
 				return errs.New(
 					errs.KindValidationFailed,
-					"Direct Connector credential must not have a secret_ref",
+					"Direct Connector credential must not reference another source",
 				)
 			}
 		default:

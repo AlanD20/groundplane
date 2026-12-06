@@ -4334,6 +4334,13 @@ type Connector struct {
 	Region        string                         `json:"region"`
 }
 
+// ConnectorCheckEntrySource defines model for ConnectorCheckEntrySource.
+type ConnectorCheckEntrySource struct {
+	Credential   string `json:"credential"`
+	EntryId      string `json:"entry_id"`
+	GenerationId string `json:"generation_id"`
+}
+
 // ConnectorCheckRequest defines model for ConnectorCheckRequest.
 type ConnectorCheckRequest struct {
 	// Schema A URL to the JSON Schema for this object.
@@ -4358,6 +4365,7 @@ type ConnectorCheckResult struct {
 	ConnectorRevision int64                         `json:"connector_revision"`
 	CreatedAt         string                        `json:"created_at"`
 	Draft             bool                          `json:"draft"`
+	EntrySources      *[]ConnectorCheckEntrySource  `json:"entry_sources,omitempty"`
 	EnvironmentId     string                        `json:"environment_id"`
 	ExecutionLocation string                        `json:"execution_location"`
 	Failure           *string                       `json:"failure,omitempty"`
@@ -4416,12 +4424,14 @@ type ConnectorCreateRequest struct {
 
 // ConnectorCredential defines model for ConnectorCredential.
 type ConnectorCredential struct {
+	EntryId   *string `json:"entry_id,omitempty"`
 	Kind      string  `json:"kind"`
 	SecretRef *string `json:"secret_ref,omitempty"`
 }
 
 // ConnectorCredentialInput defines model for ConnectorCredentialInput.
 type ConnectorCredentialInput struct {
+	EntryId   *string `json:"entry_id,omitempty"`
 	SecretRef *string `json:"secret_ref,omitempty"`
 	Value     *string `json:"value,omitempty"`
 	union     json.RawMessage
@@ -4434,6 +4444,11 @@ type ConnectorCredentialInput0 struct {
 
 // ConnectorCredentialInput1 defines model for ConnectorCredentialInput.1.
 type ConnectorCredentialInput1 struct {
+	EntryId string `json:"entry_id"`
+}
+
+// ConnectorCredentialInput2 defines model for ConnectorCredentialInput.2.
+type ConnectorCredentialInput2 struct {
 	Value string `json:"value"`
 }
 
@@ -11350,6 +11365,32 @@ func (t *ConnectorCredentialInput) MergeConnectorCredentialInput1(v ConnectorCre
 	return err
 }
 
+// AsConnectorCredentialInput2 returns the union data inside the ConnectorCredentialInput as a ConnectorCredentialInput2
+func (t ConnectorCredentialInput) AsConnectorCredentialInput2() (ConnectorCredentialInput2, error) {
+	var body ConnectorCredentialInput2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromConnectorCredentialInput2 overwrites any union data inside the ConnectorCredentialInput as the provided ConnectorCredentialInput2
+func (t *ConnectorCredentialInput) FromConnectorCredentialInput2(v ConnectorCredentialInput2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeConnectorCredentialInput2 performs a merge with any union data inside the ConnectorCredentialInput, using the provided ConnectorCredentialInput2
+func (t *ConnectorCredentialInput) MergeConnectorCredentialInput2(v ConnectorCredentialInput2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t ConnectorCredentialInput) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	if err != nil {
@@ -11360,6 +11401,13 @@ func (t ConnectorCredentialInput) MarshalJSON() ([]byte, error) {
 		err = json.Unmarshal(b, &object)
 		if err != nil {
 			return nil, err
+		}
+	}
+
+	if t.EntryId != nil {
+		object["entry_id"], err = json.Marshal(t.EntryId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'entry_id': %w", err)
 		}
 	}
 
@@ -11389,6 +11437,13 @@ func (t *ConnectorCredentialInput) UnmarshalJSON(b []byte) error {
 	err = json.Unmarshal(b, &object)
 	if err != nil {
 		return err
+	}
+
+	if raw, found := object["entry_id"]; found {
+		err = json.Unmarshal(raw, &t.EntryId)
+		if err != nil {
+			return fmt.Errorf("error reading 'entry_id': %w", err)
+		}
 	}
 
 	if raw, found := object["secret_ref"]; found {

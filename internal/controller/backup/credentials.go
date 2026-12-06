@@ -18,6 +18,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/backupsecret"
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
+	"github.com/AlanD20/groundplane/internal/controller/connectorcredentials"
 	"github.com/AlanD20/groundplane/internal/controller/secretvalue"
 	"github.com/AlanD20/groundplane/internal/core"
 
@@ -131,9 +132,30 @@ func (resolver *BackupSecretResolver) openCapturedSlots(ctx context.Context, tas
 		}
 		slots[purpose] = plaintext
 	}
+	for _, value := range evidence.EntryValues {
+		credential, found := evidence.Connector.Connector.Credentials[value.Name]
+		if !found || seen[value.Name] || credential.Kind != core.ConnectorCredentialEntry ||
+			credential.EntryID != value.Generation.GetEntryId() {
+			return nil, errs.New(errs.KindInternal, "backup Entry credential evidence is inconsistent")
+		}
+		purpose, err := backupCredentialPurpose(value.Name)
+		if err != nil {
+			return nil, err
+		}
+		if _, exists := slots[purpose]; exists {
+			return nil, errs.New(errs.KindInternal, "backup credential slot is duplicated")
+		}
+		plaintext, err := connectorcredentials.OpenEntry(ctx, resolver.protector,
+			evidence.Connector.Connector.EnvironmentID, value.Generation, value.Encoded)
+		if err != nil {
+			return nil, err
+		}
+		slots[purpose] = plaintext
+		seen[value.Name] = true
+	}
 	for name, kind := range expected {
-		if kind == core.ConnectorCredentialSecretRef && !seen[name] {
-			return nil, errs.New(errs.KindStateConflict, "backup Secret credential evidence is missing")
+		if (kind == core.ConnectorCredentialSecretRef || kind == core.ConnectorCredentialEntry) && !seen[name] {
+			return nil, errs.New(errs.KindStateConflict, "backup credential reference evidence is missing")
 		}
 	}
 	for _, purpose := range purposes {
@@ -175,7 +197,7 @@ func expectedBackupCredentialSources(
 	} {
 		credential, found := record.Connector.Credentials[name]
 		if !found || (credential.Kind != core.ConnectorCredentialDirect &&
-			credential.Kind != core.ConnectorCredentialSecretRef) {
+			credential.Kind != core.ConnectorCredentialSecretRef && credential.Kind != core.ConnectorCredentialEntry) {
 			return nil, errs.New(errs.KindInternal, "backup Connector credential metadata is invalid")
 		}
 		expected[name] = credential.Kind

@@ -8,6 +8,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/backupsecret"
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/connectorentries"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/connectors"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
@@ -70,44 +71,60 @@ func LoadConnectorAuthority(
 		if err != nil || encrypted.ConnectorID != connector.Connector.ID {
 			return nil, errs.New(errs.KindInternal, "backup prune direct credential snapshot is corrupt")
 		}
-	} else if direct != nil {
-		return nil, errs.New(errs.KindStateConflict, "backup prune direct credential mode changed")
+	} else if err := connectors.ValidateReferenceCredentialSnapshot(connector, direct, connectorValue.ModRevision); err != nil {
+		return nil, err
 	}
-	selected := make([]*agentpb.RevisionDigest, 0, 2)
+	var selected [2]*agentpb.RevisionDigest
+	var generations [2]*agentpb.BackupConnectorEntryGeneration
 	credentialNames := []backupsecret.CredentialName{
 		backupsecret.CredentialAccessKey,
 		backupsecret.CredentialSecretKey,
 	}
-	for _, name := range credentialNames {
+	for index, name := range credentialNames {
 		credential, exists := connector.Connector.Credentials[name]
 		if !exists {
 			return nil, errs.New(errs.KindStateConflict, "backup prune credential selection is incomplete")
 		}
 		switch credential.Kind {
 		case backupsecret.CredentialSourceDirect:
-			selected = append(selected, RevisionDigest(direct))
+			selected[index] = RevisionDigest(direct)
 		case backupsecret.CredentialSourceSecretRef:
 			value, err := loadSecretCredential(ctx, reader, projectID, credential.SecretRef, readRevision)
 			if err != nil {
 				return nil, err
 			}
-			selected = append(selected, value)
+			selected[index] = value
+		case backupsecret.CredentialSourceEntry:
+			evidence, err := connectorentries.ReadEntryCredential(
+				ctx,
+				connectorentries.EntryCredentialReadFunc(reader.ReadFixedKeys),
+				connector.Connector.EnvironmentID,
+				credential.EntryID,
+				readRevision,
+			)
+			if err != nil {
+				return nil, err
+			}
+			selected[index], generations[index] = evidence.Authority(), evidence.Generation()
+			evidence.Clear()
 		default:
 			return nil, errs.New(errs.KindStateConflict, "backup prune credential selection is unsupported")
 		}
 	}
 	pathStyle := connector.Connector.PathStyle
 	return &agentpb.BackupConnectorAuthority{
-		ConnectorId:          connector.Connector.ID,
-		Connector:            RevisionDigest(connectorValue),
-		CanonicalEndpointUrl: connector.Connector.Endpoint,
-		Region:               connector.Connector.Region,
-		PathStyle:            &pathStyle,
-		Prefix:               connector.Connector.Prefix,
-		AccessKeySlotId:      backupsecret.AccessKeySlotID,
-		SecretKeySlotId:      backupsecret.SecretKeySlotID,
-		AccessKeySlot:        selected[0],
-		SecretKeySlot:        selected[1],
+		ConnectorId:              connector.Connector.ID,
+		Connector:                RevisionDigest(connectorValue),
+		CanonicalEndpointUrl:     connector.Connector.Endpoint,
+		Region:                   connector.Connector.Region,
+		PathStyle:                &pathStyle,
+		Prefix:                   connector.Connector.Prefix,
+		AccessKeySlotId:          backupsecret.AccessKeySlotID,
+		SecretKeySlotId:          backupsecret.SecretKeySlotID,
+		AccessKeySlot:            selected[0],
+		SecretKeySlot:            selected[1],
+		AccessKeyEntryGeneration: generations[0],
+		SecretKeyEntryGeneration: generations[1],
 	}, nil
 }
 

@@ -44,7 +44,8 @@ func prepareEntryCreation(input apiTypes.EntryCreateRequest) (core.EnvEntry, err
 	}
 	if input.ExpectedExposureServiceID != "" &&
 		(ids.Validate(ids.KindService, input.ExpectedExposureServiceID) != nil ||
-			len(exposure) != 1 || exposure[0] == "all" || exposure[0] == core.EntryExposureEdgeTunnel) {
+			len(exposure) != 1 || exposure[0] == "all" || exposure[0] == core.EntryExposureEdgeTunnel ||
+			exposure[0] == core.EntryExposureBackupConnector) {
 		return core.EnvEntry{}, errs.New(errs.KindValidationFailed,
 			"Expected Service ID requires exactly one explicit Service exposure")
 	}

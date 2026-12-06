@@ -44,6 +44,10 @@ func EncodeRestoreMetadata(ctx context.Context, direction backupconfig.TransferD
 		}
 	}
 	switch entry.Exposure.Kind {
+	case backupconfig.ExposureBackupConnector:
+		value.Exposure.Exposure = &agentpb.BackupConfigEntryExposure_BackupConnector{
+			BackupConnector: &agentpb.BackupConfigExposureBackupConnector{},
+		}
 	case backupconfig.ExposureAll:
 		value.Exposure.Exposure = &agentpb.BackupConfigEntryExposure_All{All: &agentpb.BackupConfigExposureAll{}}
 	case backupconfig.ExposureEdgeTunnel:

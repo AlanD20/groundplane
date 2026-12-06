@@ -47,6 +47,7 @@ type ConnectorCredentialKind string
 const (
 	ConnectorCredentialSecretRef ConnectorCredentialKind = "secret_ref"
 	ConnectorCredentialDirect    ConnectorCredentialKind = "direct"
+	ConnectorCredentialEntry     ConnectorCredentialKind = "entry_id"
 )
 
 // ConnectorCredential is the redacted response projection. Direct values
@@ -54,12 +55,13 @@ const (
 type ConnectorCredential struct {
 	Kind      ConnectorCredentialKind `json:"kind"`
 	SecretRef string                  `json:"secret_ref,omitempty"`
+	EntryID   string                  `json:"entry_id,omitempty"`
 }
 
-// ConnectorCredentialInput is accepted on connector creation and editing. Exactly
-// one of SecretRef or Value is supplied and direct Value is write-only.
+// ConnectorCredentialInput selects one source. Direct values are write-only.
 type ConnectorCredentialInput struct {
 	SecretRef string `json:"secret_ref,omitempty"`
+	EntryID   string `json:"entry_id,omitempty"`
 	Value     string `json:"value,omitempty"`
 }
 

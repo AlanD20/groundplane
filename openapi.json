@@ -2419,6 +2419,26 @@
         ],
         "type": "object"
       },
+      "ConnectorCheckEntrySource": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "type": "string"
+          },
+          "entry_id": {
+            "type": "string"
+          },
+          "generation_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "credential",
+          "entry_id",
+          "generation_id"
+        ],
+        "type": "object"
+      },
       "ConnectorCheckRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2485,6 +2505,15 @@
           },
           "draft": {
             "type": "boolean"
+          },
+          "entry_sources": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCheckEntrySource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "environment_id": {
             "type": "string"
@@ -2687,6 +2716,9 @@
       "ConnectorCredential": {
         "additionalProperties": false,
         "properties": {
+          "entry_id": {
+            "type": "string"
+          },
           "kind": {
             "type": "string"
           },
@@ -2717,6 +2749,18 @@
           {
             "additionalProperties": false,
             "properties": {
+              "entry_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "entry_id"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
               "value": {
                 "type": "string"
               }
@@ -2728,6 +2772,9 @@
           }
         ],
         "properties": {
+          "entry_id": {
+            "type": "string"
+          },
           "secret_ref": {
             "type": "string"
           },

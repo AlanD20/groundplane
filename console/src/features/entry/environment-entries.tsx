@@ -28,6 +28,7 @@ import { ConfigurationEncryption } from "@/components/common/configuration-encry
 import { EntryLiteralValue } from "./entry-literal-value";
 import { useRequiredParams } from "@/lib/router";
 import { useStore } from "@/lib/store";
+import { backupConnectorEntryGrant, tunnelEntryGrant } from "@/lib/entry-types";
 import type { Environment, EnvironmentEntry, Service } from "@/lib/types";
 import { Plus, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -70,6 +71,8 @@ export function EnvVarsCard({
   const [factGrantAttach, setFactGrantAttach] = useState("");
   const [factKey, setFactKey] = useState("");
   const [exposure, setExposure] = useState<string[]>([service?.name ?? "all"]);
+  const backupOnly = exposure.includes(backupConnectorEntryGrant);
+  const tunnelOnly = exposure.includes(tunnelEntryGrant);
   const [secret, setSecret] = useState(false);
   const [encryption, setEncryption] = useState<"age" | "none">("none");
   const [valueReady, setValueReady] = useState(true);
@@ -194,7 +197,7 @@ export function EnvVarsCard({
       return;
     }
     if (exposure.length === 0) {
-      setSaveError("Select all services or at least one service.");
+      setSaveError("Choose who can use this Entry.");
       return;
     }
     let source;
@@ -274,7 +277,7 @@ export function EnvVarsCard({
             value={kind === "file" ? "file" : secret ? "secret" : "variable"}
             disabled={!!editing}
             onChange={(type) => {
-              if (type !== "secret" && exposure.includes("component:edge-tunnel")) {
+              if (type !== "secret" && (tunnelOnly || backupOnly)) {
                 setExposure([]);
               }
               setKind(type === "file" ? "file" : "env");
@@ -345,7 +348,7 @@ export function EnvVarsCard({
                 variant={sourceKind === candidate ? "default" : "outline"}
                 size="sm"
                 aria-pressed={sourceKind === candidate}
-                disabled={exposure.includes("component:edge-tunnel") && candidate !== "literal"}
+                disabled={(tunnelOnly || backupOnly) && candidate !== "literal"}
                 onClick={() => setSourceKind(candidate)}
               >
                 {
@@ -398,18 +401,24 @@ export function EnvVarsCard({
           onChange={setExposure}
           allowTunnel={!service && kind === "env" && secret &&
             env.components.some((component) => component.kind === "cloudflare-tunnel")}
+          allowBackup={!service}
           onTunnelSelect={() => setSourceKind("literal")}
+          onBackupSelect={() => {
+            setSourceKind("literal");
+            if (!secret) setEncryption("age");
+          }}
         />
 
         {kind === "file" && (
           <EntryProtection
             secret={secret}
             editing={!!editing}
-            onChange={(secret) => { setSecret(secret); setEncryption(secret ? "age" : "none"); }}
+            onChange={(secret) => { setSecret(secret); setEncryption(secret || backupOnly ? "age" : "none"); }}
           />
         )}
         <div className="md:col-span-2">
-          <ConfigurationEncryption value={encryption} sensitive={secret} onChange={setEncryption} />
+          <ConfigurationEncryption value={encryption} sensitive={secret} onChange={setEncryption}
+            disabled={backupOnly && !secret} />
         </div>
         {saveError && <p className="text-sm text-destructive">{saveError}</p>}
       </div>

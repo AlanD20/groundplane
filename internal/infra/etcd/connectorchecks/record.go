@@ -31,6 +31,12 @@ type SecretSource struct {
 	Pin       tasksecretpinrecord.Record `json:"pin"`
 }
 
+type EntrySource struct {
+	Name         string `json:"name"`
+	EntryID      string `json:"entry_id"`
+	GenerationID string `json:"generation_id"`
+}
+
 type Phase string
 
 const (
@@ -62,6 +68,7 @@ type Record struct {
 	CredentialDigest    string                                `json:"credential_digest"`
 	ConfigurationSHA256 string                                `json:"configuration_sha256"`
 	SecretSources       []SecretSource                        `json:"secret_sources"`
+	EntrySources        []EntrySource                         `json:"entry_sources,omitempty"`
 	Credentials         *connectorrecord.EncryptedCredentials `json:"credentials,omitempty"`
 	Phase               Phase                                 `json:"phase"`
 	Cleanup             s3connector.ConnectionCheckCleanup    `json:"cleanup"`
@@ -98,7 +105,8 @@ func EnvironmentReferenceKey(environmentID, taskID string) string {
 }
 
 func NewRecord(owner Owner, connector connectorrecord.Record, revision int64, draft bool,
-	credentials connectorrecord.EncryptedCredentials, sources []SecretSource, createdAt time.Time,
+	credentials connectorrecord.EncryptedCredentials, sources []SecretSource, entrySources []EntrySource,
+	createdAt time.Time,
 ) (Record, error) {
 	connector, err := connectorrecord.NewRecord(connector.Connector)
 	if err != nil {
@@ -108,7 +116,8 @@ func NewRecord(owner Owner, connector connectorrecord.Record, revision int64, dr
 	captured.Ciphertext = slices.Clone(credentials.Ciphertext)
 	record := Record{Schema: 1, Owner: owner, Connector: connector, ConnectorRevision: revision, Draft: draft,
 		CredentialDigest: credentials.CiphertextSHA256, SecretSources: slices.Clone(sources),
-		Credentials: &captured, Phase: Ready, CreatedAt: createdAt}
+		EntrySources: slices.Clone(entrySources),
+		Credentials:  &captured, Phase: Ready, CreatedAt: createdAt}
 	record.Cleanup, err = s3connector.NewConnectionCheckCleanup(owner.OperationID, connector.Connector.Prefix)
 	if err == nil {
 		record.ConfigurationSHA256, err = configurationDigest(record)
@@ -130,7 +139,8 @@ func configurationDigest(record Record) (string, error) {
 		Draft            bool                   `json:"draft"`
 		CredentialDigest string                 `json:"credential_digest"`
 		Sources          []SecretSource         `json:"sources"`
-	}{record.Connector, record.ConnectorRevision, record.Draft, record.CredentialDigest, record.SecretSources})
+		EntrySources     []EntrySource          `json:"entry_sources,omitempty"`
+	}{record.Connector, record.ConnectorRevision, record.Draft, record.CredentialDigest, record.SecretSources, record.EntrySources})
 	if err != nil {
 		return "", errs.Wrap(errs.KindInternal, err)
 	}
@@ -159,7 +169,7 @@ func (record Record) Validate() error {
 		return invalidRecord()
 	}
 	digest, err := configurationDigest(record)
-	if err != nil || digest != record.ConfigurationSHA256 || !validSecretSources(record) {
+	if err != nil || digest != record.ConfigurationSHA256 || !validSecretSources(record) || !validEntrySources(record) {
 		return invalidRecord()
 	}
 	for index, stage := range record.Stages {
@@ -244,6 +254,26 @@ func validSecretSources(record Record) bool {
 		delete(want, source.Name)
 	}
 	return len(want) == 0
+}
+
+func validEntrySources(record Record) bool {
+	want := make(map[string]string)
+	for name, credential := range record.Connector.Connector.Credentials {
+		if credential.EntryID != "" {
+			want[string(name)] = credential.EntryID
+		}
+	}
+	if len(want) != len(record.EntrySources) {
+		return false
+	}
+	for _, source := range record.EntrySources {
+		if want[source.Name] == "" || want[source.Name] != source.EntryID ||
+			ids.Validate(ids.KindConfig, source.GenerationID) != nil {
+			return false
+		}
+		delete(want, source.Name)
+	}
+	return true
 }
 
 func completePassedStages(stages []s3connector.ConnectionCheckStage) bool {

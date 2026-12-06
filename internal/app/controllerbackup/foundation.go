@@ -105,6 +105,7 @@ func NewFoundation(
 		connectors.NewReader(store),
 		hierarchy.NewReader(store),
 		secrets.NewReader(store),
+		store,
 		intentProtector,
 	)
 	if err != nil {

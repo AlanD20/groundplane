@@ -39,6 +39,7 @@ func connectorCreateRequestSchema(registry huma.Registry) *huma.Schema {
 	if credentialSchema := registry.SchemaFromRef(credentialReference.Ref); credentialSchema != nil {
 		credentialSchema.OneOf = []*huma.Schema{
 			connectorCredentialVariant("secret_ref"),
+			connectorCredentialVariant("entry_id"),
 			connectorCredentialVariant("value"),
 		}
 	}

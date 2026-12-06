@@ -88,6 +88,7 @@ by each field; a name and an id are not interchangeable everywhere:
 | Component `settings.zone_ids` / `secret_id` | Existing stable Zone / Secret ids |
 | Backup `connector`, Attach `ref`, Volume `ref` | Same-Environment Connector name, Attach name, Volume slug |
 | Connector credential `secret_ref` | Reusable env-var Secret key, resolved Project before Platform |
+| Connector credential `entry_id` | Stable ID of a protected Entry granted to Backup Connectors in the same Environment |
 
 Quoting strings such as image tags, numeric-looking env values and schedule
 expressions avoids unintended YAML types. Supply numbers and booleans as their
@@ -558,9 +559,11 @@ the Environment's managed volume directory and always supplies explicit numeric
 from an image.
 
 `exposure` is a nonempty list of Service names, the sole value `all`, or
-`[component:edge-tunnel]`. The Component grant is restricted to protected literal
+`[component:edge-tunnel]` or `[connector:backup]`. The Component grant is restricted to protected literal
 variables, grants only the Environment Cloudflare Tunnel access, and cannot be
 combined with Service grants. `all` does not grant a token Entry to a Component.
+The Backup Connector grant accepts protected literal variables and files and
+must be the only exposure. It can be declared before the Connector exists.
 Groundplane never exposes an Entry merely because a Service has an Attach.
 Script Entry grants are also limited to Entries already exposed to that
 Script's associated Service.
@@ -965,14 +968,15 @@ connector:
 
 `metadata.name`, the complete tenant/project/environment chain,
 `connector.kind`, and explicit boolean `path_style` are required. Each
-credential supplies exactly one of `secret_ref` or `value`. A direct value is
+credential supplies exactly one of `secret_ref`, `entry_id`, or `value`. A direct value is
 stored encrypted and is not returned in canonical authored output. Connector
 scope, credential resolution, and backup use are documented in
 [Secrets and Connectors](features/secrets-and-connectors.md).
 
 Connector credential `secret_ref` is an env-var Secret **key**, resolved in the
-owning Project before Platform fallback. This differs from Entry references,
-which may select a stable Secret id. Credentials contain exactly `access_key`
+owning Project before Platform fallback. An `entry_id` selects a protected
+literal variable or file granted to Backup Connectors in the owning Environment.
+Credentials contain exactly `access_key`
 and `secret_key`; neither is an ambient host credential.
 
 ## Validation and safety summary

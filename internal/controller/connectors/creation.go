@@ -331,12 +331,7 @@ func connectorCreationBody(input apiTypes.ConnectorCreateRequest) requestidempot
 	sort.Strings(credentialNames)
 	credentials := make([]requestidempotency.Value, 0, len(credentialNames))
 	for _, name := range credentialNames {
-		credential := input.Credentials[name]
-		credentials = append(credentials, requestidempotency.Object(
-			requestidempotency.Field{Name: "name", Value: requestidempotency.String(name)},
-			requestidempotency.Field{Name: "secret_ref", Value: requestidempotency.String(credential.SecretRef)},
-			requestidempotency.Field{Name: "value", Value: requestidempotency.String(credential.Value)},
-		))
+		credentials = append(credentials, connectorCredentialIntent(name, input.Credentials[name]))
 	}
 	return requestidempotency.Object(
 		requestidempotency.Field{Name: "name", Value: requestidempotency.String(input.Name)},
@@ -348,6 +343,21 @@ func connectorCreationBody(input apiTypes.ConnectorCreateRequest) requestidempot
 		requestidempotency.Field{Name: "path_style", Value: pathStyle},
 		requestidempotency.Field{Name: "credentials", Value: requestidempotency.List(credentials...)},
 	)
+}
+
+func connectorCredentialIntent(name string, credential apiTypes.ConnectorCredentialInput) requestidempotency.Value {
+	fields := []requestidempotency.Field{
+		{Name: "name", Value: requestidempotency.String(name)},
+		{Name: "secret_ref", Value: requestidempotency.String(credential.SecretRef)},
+		{Name: "value", Value: requestidempotency.String(credential.Value)},
+	}
+	if credential.EntryID != "" {
+		fields = append(
+			fields,
+			requestidempotency.Field{Name: "entry_id", Value: requestidempotency.String(credential.EntryID)},
+		)
+	}
+	return requestidempotency.Object(fields...)
 }
 
 func isUnknownConnectorCreationOutcome(err error) bool {

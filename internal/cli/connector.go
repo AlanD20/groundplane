@@ -32,7 +32,7 @@ func newConnectorCmd() *cobra.Command {
 	})
 
 	var endpoint, bucket, prefix, region string
-	var accessKeySecret, accessKeyValueFile, secretKeySecret, secretKeyValueFile string
+	var accessKeySecret, accessKeyEntry, accessKeyValueFile, secretKeySecret, secretKeyEntry, secretKeyValueFile string
 	var pathStyle, virtualHostedStyle bool
 	add := &cobra.Command{
 		Use: "add <name>", Short: "Add an S3-compatible connector", Args: cobra.ExactArgs(1),
@@ -58,13 +58,13 @@ func newConnectorCmd() *cobra.Command {
 				)
 			}
 			accessKey, err := connectorCredentialInput(
-				cmd.InOrStdin(), "access key", accessKeySecret, accessKeyValueFile,
+				cmd.InOrStdin(), "access key", accessKeySecret, accessKeyEntry, accessKeyValueFile,
 			)
 			if err != nil {
 				return err
 			}
 			secretKey, err := connectorCredentialInput(
-				cmd.InOrStdin(), "secret key", secretKeySecret, secretKeyValueFile,
+				cmd.InOrStdin(), "secret key", secretKeySecret, secretKeyEntry, secretKeyValueFile,
 			)
 			if err != nil {
 				accessKey.Value = ""
@@ -94,8 +94,10 @@ func newConnectorCmd() *cobra.Command {
 	add.Flags().StringVar(&region, "region", "", "region, including auto when selected explicitly")
 	add.Flags().BoolVar(&pathStyle, "path-style", false, "use path-style S3 addressing")
 	add.Flags().BoolVar(&virtualHostedStyle, "virtual-hosted-style", false, "use virtual-hosted-style S3 addressing")
+	add.Flags().StringVar(&accessKeyEntry, "access-key-entry", "", "same-Environment Configuration Entry ID")
 	add.Flags().StringVar(&accessKeySecret, "access-key-secret", "", "env_var Secret key for access_key")
 	add.Flags().StringVar(&accessKeyValueFile, "access-key-value-file", "", "read direct access_key from PATH, or -")
+	add.Flags().StringVar(&secretKeyEntry, "secret-key-entry", "", "same-Environment Configuration Entry ID")
 	add.Flags().StringVar(&secretKeySecret, "secret-key-secret", "", "env_var Secret key for secret_key")
 	add.Flags().StringVar(&secretKeyValueFile, "secret-key-value-file", "", "read direct secret_key from PATH, or -")
 	cmd.AddCommand(add)
@@ -165,17 +167,27 @@ func connectorCredentialInput(
 	stdin io.Reader,
 	label string,
 	secretRef string,
+	entryID string,
 	valueFile string,
 ) (apiTypes.ConnectorCredentialInput, error) {
-	if (secretRef == "") == (valueFile == "") {
+	sources := 0
+	for _, value := range []string{secretRef, entryID, valueFile} {
+		if value != "" {
+			sources++
+		}
+	}
+	if sources != 1 {
 		return apiTypes.ConnectorCredentialInput{}, errs.Newf(
 			errs.KindValidationFailed,
-			"Connector %s requires exactly one Secret reference or value file",
+			"Connector %s requires exactly one Secret reference, Entry ID or value file",
 			label,
 		)
 	}
 	if secretRef != "" {
 		return apiTypes.ConnectorCredentialInput{SecretRef: secretRef}, nil
+	}
+	if entryID != "" {
+		return apiTypes.ConnectorCredentialInput{EntryID: entryID}, nil
 	}
 	value, err := readValueFile(valueFile, stdin, apiTypes.MaximumSecretValueBytes, "Connector "+label)
 	if err != nil {

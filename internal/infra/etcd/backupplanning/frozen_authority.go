@@ -54,7 +54,7 @@ func (repository *Planner) manualBackupConnectorAuthority(ctx context.Context, r
 	if err != nil {
 		return nil, err
 	}
-	access, secret, err := repository.manualBackupCredentialAuthorities(
+	selected, err := repository.manualBackupCredentialAuthorities(
 		ctx,
 		connector,
 		read.Values[1],
@@ -66,16 +66,18 @@ func (repository *Planner) manualBackupConnectorAuthority(ctx context.Context, r
 	}
 	pathStyle := run.ConnectorPathStyle
 	return &agentpb.BackupConnectorAuthority{
-		ConnectorId:          run.ConnectorID,
-		Connector:            snapshotRevisionDigest(read.Values[0]),
-		CanonicalEndpointUrl: run.ConnectorEndpoint,
-		Region:               run.ConnectorRegion,
-		PathStyle:            &pathStyle,
-		Prefix:               run.ConnectorPrefix,
-		AccessKeySlotId:      backupsecret.AccessKeySlotID,
-		SecretKeySlotId:      backupsecret.SecretKeySlotID,
-		AccessKeySlot:        access,
-		SecretKeySlot:        secret,
+		ConnectorId:              run.ConnectorID,
+		Connector:                snapshotRevisionDigest(read.Values[0]),
+		CanonicalEndpointUrl:     run.ConnectorEndpoint,
+		Region:                   run.ConnectorRegion,
+		PathStyle:                &pathStyle,
+		Prefix:                   run.ConnectorPrefix,
+		AccessKeySlotId:          backupsecret.AccessKeySlotID,
+		SecretKeySlotId:          backupsecret.SecretKeySlotID,
+		AccessKeySlot:            selected[0].slot,
+		SecretKeySlot:            selected[1].slot,
+		AccessKeyEntryGeneration: selected[0].entry,
+		SecretKeyEntryGeneration: selected[1].entry,
 	}, nil
 }
 

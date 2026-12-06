@@ -297,6 +297,7 @@ export function EnvironmentConnectorManager({ env }: { env: Environment }) {
                       tenantSlug={tenantSlug}
                       projectSlug={projectSlug}
                       environmentName={env.name}
+                      entries={env.entries}
                     />
 
                     {editingId === connector.id && (

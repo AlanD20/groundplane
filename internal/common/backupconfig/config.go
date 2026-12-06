@@ -62,9 +62,10 @@ type Metadata struct {
 type ExposureKind uint8
 
 const (
-	ExposureAll        ExposureKind = 1
-	ExposureServices   ExposureKind = 2
-	ExposureEdgeTunnel ExposureKind = 3
+	ExposureAll             ExposureKind = 1
+	ExposureServices        ExposureKind = 2
+	ExposureEdgeTunnel      ExposureKind = 3
+	ExposureBackupConnector ExposureKind = 4
 )
 
 // Exposure is a closed union. ServiceIDs is populated only for

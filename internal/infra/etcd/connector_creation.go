@@ -2,6 +2,7 @@ package etcd
 
 import (
 	"context"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/connectorentries"
 	connectormutations "github.com/AlanD20/groundplane/internal/infra/etcd/connectormutations"
 	connectorrecord "github.com/AlanD20/groundplane/internal/infra/etcd/connectors"
 	deletionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
@@ -97,6 +98,16 @@ func (repository *ConnectorRepository) CreateConnectorIdempotent(
 		return IdempotencyTransactionResult{}, err
 	}
 	etcdstore.ClearValues(evidence.Values)
+	entryConditions, err := connectorentries.DeclarationConditions(
+		ctx,
+		repository.store,
+		connector,
+		fence.ReadRevision(),
+	)
+	if err != nil {
+		etcdstore.ClearMutationValues(mutations)
+		return IdempotencyTransactionResult{}, err
+	}
 	epochMutation, err := fence.EpochRewriteMutation()
 	if err != nil {
 		etcdstore.ClearMutationValues(mutations)
@@ -106,11 +117,13 @@ func (repository *ConnectorRepository) CreateConnectorIdempotent(
 	defer etcdstore.ClearMutationValues(mutations)
 	conditions := append(connectorrecord.ConnectorCreateConditions(record), fence.TransactionConditions()...)
 	conditions = append(conditions, secretFence.Conditions()...)
+	conditions = append(conditions, entryConditions...)
 	plan, err := NewIdempotencyMutationPlan(
 		conditions,
 		mutations,
 		func(_ int64, values []*etcdstore.KeyValue) error {
-			return connectormutations.ClassifyConnectorCreateConflict(values, fence, secretFence.ConditionCount())
+			return connectormutations.ClassifyConnectorCreateConflict(values, fence,
+				secretFence.ConditionCount()+len(entryConditions))
 		},
 	)
 	if err != nil {

@@ -60,3 +60,90 @@ func ProjectEntrySpec(logicalKey string, spec EntrySpec, entryID string) (EnvEnt
 	}
 	return entry, nil
 }
+
+func (e EnvEntry) Validate() error {
+	if e.ID == "" {
+		return fmt.Errorf("entry: id is required")
+	}
+	if e.Encryption != "" && e.Encryption != "age" && e.Encryption != "none" {
+		return fmt.Errorf("entry %s: encryption must be %q or %q", e.ID, "age", "none")
+	}
+	switch e.Kind {
+	case EntryKindEnv:
+		if e.Key == "" {
+			return fmt.Errorf("entry %s: kind=env requires key", e.ID)
+		}
+		if e.Path != "" {
+			return fmt.Errorf("entry %s: kind=env must not set path", e.ID)
+		}
+		if e.UID != nil || e.GID != nil {
+			return fmt.Errorf("entry %s: kind=env must not set uid or gid", e.ID)
+		}
+	case EntryKindFile:
+		if e.Path == "" {
+			return fmt.Errorf("entry %s: kind=file requires path", e.ID)
+		}
+		if e.Key != "" {
+			return fmt.Errorf("entry %s: kind=file must not set key", e.ID)
+		}
+		if e.UID == nil || e.GID == nil {
+			return fmt.Errorf("entry %s: kind=file requires explicit uid and gid", e.ID)
+		}
+	default:
+		return fmt.Errorf("entry %s: kind must be %q or %q", e.ID, EntryKindEnv, EntryKindFile)
+	}
+
+	switch e.Source.Kind {
+	case SourceLiteral:
+		if e.Source.SecretRef != "" || e.Source.Fact != nil {
+			return fmt.Errorf("entry %s: literal source carries another source kind", e.ID)
+		}
+	case SourceSecretRef:
+		if e.Source.SecretRef == "" || e.Source.Literal != "" || e.Source.Fact != nil {
+			return fmt.Errorf("entry %s: source.kind=%q requires secret_ref", e.ID, SourceSecretRef)
+		}
+	case SourceFact:
+		if e.Source.Fact == nil || e.Source.Literal != "" || e.Source.SecretRef != "" {
+			return fmt.Errorf("entry %s: source.kind=%q requires fact", e.ID, SourceFact)
+		}
+		if e.Source.Fact.Attach == "" || e.Source.Fact.Key == "" {
+			return fmt.Errorf("entry %s: fact source requires attach and key", e.ID)
+		}
+	default:
+		return fmt.Errorf(
+			"entry %s: source.kind must be %q, %q, or %q",
+			e.ID,
+			SourceLiteral,
+			SourceSecretRef,
+			SourceFact,
+		)
+	}
+
+	if len(e.Exposure) == 0 {
+		return fmt.Errorf(
+			"entry %s: exposure must list at least one Service, %q, or a closed consumer grant",
+			e.ID,
+			"all",
+		)
+	}
+	for _, target := range e.Exposure {
+		if target == EntryExposureBackupConnector &&
+			(!e.ExposesBackupConnector() || !e.ValueMetadataProtected() || e.Source.Kind != SourceLiteral) {
+			return fmt.Errorf(
+				"entry %s: Backup Connector credential must be an exclusively exposed protected literal",
+				e.ID,
+			)
+		}
+		if target == EntryExposureEdgeTunnel &&
+			(len(e.Exposure) != 1 || e.Kind != EntryKindEnv || !e.Secret || e.Source.Kind != SourceLiteral) {
+			return fmt.Errorf(
+				"entry %s: Component token must be an exclusively exposed protected Environment variable",
+				e.ID,
+			)
+		}
+	}
+	if e.ValueMetadataProtected() && e.Source.Kind == SourceLiteral && e.Source.Literal != "" {
+		return fmt.Errorf("entry %s: protected entries must not carry a plaintext literal value", e.ID)
+	}
+	return nil
+}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/core"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/connectorchecks"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/connectorentries"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/connectormutations"
 	connectorrecord "github.com/AlanD20/groundplane/internal/infra/etcd/connectors"
 	deletionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
@@ -28,8 +29,14 @@ type ConnectorCheckSource struct {
 	draft       bool
 	credentials *connectorrecord.EncryptedCredentials
 	secrets     []connectorCheckSecret
+	entries     []ConnectorCheckEntry
 	conditions  []keyvalue.Condition
 	fence       environmentfence.Evidence
+}
+
+type ConnectorCheckEntry struct {
+	Name     core.ConnectorCredentialName
+	Evidence connectorentries.EntryCredentialEvidence
 }
 
 type connectorCheckSecret struct {
@@ -48,6 +55,10 @@ func (source *ConnectorCheckSource) Clear() {
 		clear(source.secrets[index].value.Ciphertext)
 	}
 	source.secrets = nil
+	for index := range source.entries {
+		source.entries[index].Evidence.Clear()
+	}
+	source.entries = nil
 }
 
 func (source ConnectorCheckSource) Connector() connectorrecord.Record {
@@ -62,6 +73,28 @@ func (source ConnectorCheckSource) Connector() connectorrecord.Record {
 func (source ConnectorCheckSource) Revision() int64 { return source.revision }
 
 func (source ConnectorCheckSource) Draft() bool { return source.draft }
+
+// EntryValues borrows generation bytes from source until Clear.
+func (source ConnectorCheckSource) EntryValues() []ConnectorCheckEntry { return source.entries }
+
+func (source ConnectorCheckSource) EntrySources() []connectorchecks.EntrySource {
+	var sources []connectorchecks.EntrySource
+	for _, entry := range source.entries {
+		sources = append(sources, connectorchecks.EntrySource{Name: string(entry.Name),
+			EntryID: entry.Evidence.Record.Entry.ID, GenerationID: entry.Evidence.Record.CurrentValueGenerationID})
+	}
+	return sources
+}
+
+func (repository *ConnectorRepository) CurrentConnectorEntryGeneration(ctx context.Context,
+	environmentID, entryID string,
+) (string, error) {
+	evidence, err := connectorentries.ReadEntryCredentialDeclaration(ctx, repository.store, environmentID, entryID, 0)
+	if err != nil {
+		return "", err
+	}
+	return evidence.Record.CurrentValueGenerationID, nil
+}
 
 func (source ConnectorCheckSource) DirectCredentials() *connectorrecord.EncryptedCredentials {
 	if source.credentials == nil {
@@ -161,6 +194,21 @@ func (repository *ConnectorRepository) LoadConnectorCheckSource(ctx context.Cont
 	secrets := secretrecord.NewReader(repository.store)
 	for _, name := range []core.ConnectorCredentialName{core.ConnectorCredentialAccessKey, core.ConnectorCredentialSecretKey} {
 		credential := source.connector.Connector.Credentials[name]
+		if credential.Kind == core.ConnectorCredentialEntry {
+			evidence, err := connectorentries.ReadEntryCredential(ctx, repository.store, environment.Record.ID,
+				credential.EntryID, fence.ReadRevision())
+			if err != nil {
+				source.Clear()
+				return ConnectorCheckSource{}, err
+			}
+			source.entries = append(source.entries, ConnectorCheckEntry{Name: name, Evidence: evidence})
+			for _, condition := range evidence.Conditions {
+				if !slices.Contains(source.conditions, condition) {
+					source.conditions = append(source.conditions, condition)
+				}
+			}
+			continue
+		}
 		if credential.Kind != core.ConnectorCredentialSecretRef {
 			continue
 		}

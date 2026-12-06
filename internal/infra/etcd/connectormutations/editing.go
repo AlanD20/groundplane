@@ -3,6 +3,7 @@ package connectormutations
 import (
 	"context"
 	backupruntime "github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/connectorentries"
 	connectorrecord "github.com/AlanD20/groundplane/internal/infra/etcd/connectors"
 	deletionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
 	hierarchyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
@@ -124,6 +125,11 @@ func (repository *Repository) PrepareConnectorEdit(
 	}
 	conditions = append(conditions, fence.TransactionConditions()...)
 	conditions = append(conditions, secretFence.Conditions()...)
+	entryConditions, err := connectorentries.DeclarationConditions(ctx, repository.store, next, fence.ReadRevision())
+	if err != nil {
+		return EditPublication{}, err
+	}
+	conditions = append(conditions, entryConditions...)
 	primary, err := connectorrecord.EncodeRecord(record)
 	if err != nil {
 		return EditPublication{}, err

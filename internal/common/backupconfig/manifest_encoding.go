@@ -51,6 +51,9 @@ func appendMetadata(destination []byte, metadata Metadata) []byte {
 }
 
 func appendExposure(destination []byte, exposure Exposure) []byte {
+	if exposure.Kind == ExposureBackupConnector {
+		return append(destination, `{"kind":"backup_connector"}`...)
+	}
 	if exposure.Kind == ExposureEdgeTunnel {
 		return append(destination, `{"kind":"edge_tunnel"}`...)
 	}

@@ -102,6 +102,9 @@ func (e Environment) Validate() error {
 			return fmt.Errorf("entry: %w", err)
 		}
 		for _, target := range entry.Exposure {
+			if target == EntryExposureBackupConnector {
+				continue
+			}
 			if target == "all" {
 				if len(entry.Exposure) != 1 {
 					return fmt.Errorf(
@@ -261,86 +264,6 @@ func (c Connector) Validate() error {
 // Exposure is non-empty, and a secret entry must never carry a plaintext
 // literal value (mvp.md's original invariant, now generalized to the
 // discriminated source model — see blueprint.md, "x-gp-entry").
-func (e EnvEntry) Validate() error {
-	if e.ID == "" {
-		return fmt.Errorf("entry: id is required")
-	}
-	if e.Encryption != "" && e.Encryption != "age" && e.Encryption != "none" {
-		return fmt.Errorf("entry %s: encryption must be %q or %q", e.ID, "age", "none")
-	}
-	switch e.Kind {
-	case EntryKindEnv:
-		if e.Key == "" {
-			return fmt.Errorf("entry %s: kind=env requires key", e.ID)
-		}
-		if e.Path != "" {
-			return fmt.Errorf("entry %s: kind=env must not set path", e.ID)
-		}
-		if e.UID != nil || e.GID != nil {
-			return fmt.Errorf("entry %s: kind=env must not set uid or gid", e.ID)
-		}
-	case EntryKindFile:
-		if e.Path == "" {
-			return fmt.Errorf("entry %s: kind=file requires path", e.ID)
-		}
-		if e.Key != "" {
-			return fmt.Errorf("entry %s: kind=file must not set key", e.ID)
-		}
-		if e.UID == nil || e.GID == nil {
-			return fmt.Errorf("entry %s: kind=file requires explicit uid and gid", e.ID)
-		}
-	default:
-		return fmt.Errorf("entry %s: kind must be %q or %q", e.ID, EntryKindEnv, EntryKindFile)
-	}
-
-	switch e.Source.Kind {
-	case SourceLiteral:
-		if e.Source.SecretRef != "" || e.Source.Fact != nil {
-			return fmt.Errorf("entry %s: literal source carries another source kind", e.ID)
-		}
-	case SourceSecretRef:
-		if e.Source.SecretRef == "" || e.Source.Literal != "" || e.Source.Fact != nil {
-			return fmt.Errorf("entry %s: source.kind=%q requires secret_ref", e.ID, SourceSecretRef)
-		}
-	case SourceFact:
-		if e.Source.Fact == nil || e.Source.Literal != "" || e.Source.SecretRef != "" {
-			return fmt.Errorf("entry %s: source.kind=%q requires fact", e.ID, SourceFact)
-		}
-		if e.Source.Fact.Attach == "" || e.Source.Fact.Key == "" {
-			return fmt.Errorf("entry %s: fact source requires attach and key", e.ID)
-		}
-	default:
-		return fmt.Errorf(
-			"entry %s: source.kind must be %q, %q, or %q",
-			e.ID,
-			SourceLiteral,
-			SourceSecretRef,
-			SourceFact,
-		)
-	}
-
-	if len(e.Exposure) == 0 {
-		return fmt.Errorf(
-			"entry %s: exposure must list at least one service, or the single sentinel %q",
-			e.ID,
-			"all",
-		)
-	}
-	for _, target := range e.Exposure {
-		if target == EntryExposureEdgeTunnel &&
-			(len(e.Exposure) != 1 || e.Kind != EntryKindEnv || !e.Secret || e.Source.Kind != SourceLiteral) {
-			return fmt.Errorf(
-				"entry %s: Component token must be an exclusively exposed protected Environment variable",
-				e.ID,
-			)
-		}
-	}
-	if e.ValueMetadataProtected() && e.Source.Kind == SourceLiteral && e.Source.Literal != "" {
-		return fmt.Errorf("entry %s: protected entries must not carry a plaintext literal value", e.ID)
-	}
-	return nil
-}
-
 // Validate enforces blueprint.md's required-validation case: "a route
 // targets a missing service or uses a hostname as a path, or vice
 // versa" — the missing-service-reference half needs the environment's

@@ -5,7 +5,6 @@ import (
 	connectorrecord "github.com/AlanD20/groundplane/internal/infra/etcd/connectors"
 	apiTypes "github.com/AlanD20/groundplane/pkg/api"
 	"github.com/AlanD20/groundplane/pkg/errs"
-	"unicode/utf8"
 )
 
 func applyConnectorEdit(
@@ -42,16 +41,9 @@ func applyConnectorEdit(
 				"connector credential name must be access_key or secret_key",
 			)
 		}
-		if (change.SecretRef == "") == (change.Value == "") || !utf8.ValidString(change.Value) ||
-			len(change.Value) > apiTypes.MaximumSecretValueBytes {
-			return connectorrecord.Record{}, errs.New(
-				errs.KindValidationFailed,
-				"connector credential requires exactly one valid secret_ref or non-empty value",
-			)
-		}
-		credential := core.ConnectorCredential{Kind: core.ConnectorCredentialDirect}
-		if change.SecretRef != "" {
-			credential = core.ConnectorCredential{Kind: core.ConnectorCredentialSecretRef, SecretRef: change.SecretRef}
+		credential, err := prepareConnectorCredential(change)
+		if err != nil {
+			return connectorrecord.Record{}, err
 		}
 		connector.Credentials[core.ConnectorCredentialName(name)] = credential
 	}

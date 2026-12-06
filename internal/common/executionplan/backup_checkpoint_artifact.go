@@ -63,7 +63,14 @@ func validBackupCheckpointConnector(value *agentpb.BackupConnectorAuthority) boo
 		s3connector.ValidRegion(value.Region) && s3connector.ValidPrefix(value.Prefix) && value.PathStyle != nil &&
 		backupCheckpointFinalName(value.AccessKeySlotId) && backupCheckpointFinalName(value.SecretKeySlotId) &&
 		value.AccessKeySlotId != value.SecretKeySlotId && backupCheckpointRevision(value.AccessKeySlot) &&
-		backupCheckpointRevision(value.SecretKeySlot)
+		backupCheckpointRevision(value.SecretKeySlot) &&
+		validBackupCheckpointEntryGeneration(value.AccessKeyEntryGeneration) &&
+		validBackupCheckpointEntryGeneration(value.SecretKeyEntryGeneration)
+}
+
+func validBackupCheckpointEntryGeneration(value *agentpb.BackupConnectorEntryGeneration) bool {
+	return value == nil || ids.Validate(ids.KindEnvEntry, value.EntryId) == nil &&
+		ids.Validate(ids.KindConfig, value.GenerationId) == nil
 }
 
 func validBackupCheckpointTarget(value *agentpb.BackupObjectTarget, pointID string) bool {

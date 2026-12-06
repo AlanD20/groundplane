@@ -136,10 +136,10 @@ func ValidateBackupConnectorSnapshotEvidence(values []*etcdstore.KeyValue, run B
 		return errs.New(errs.KindStateConflict, "backup connector credential mode changed")
 	}
 	if !run.ConnectorHasDirectCredentials {
-		if run.ConnectorCredentialsRevision != 0 || values[1] != nil {
+		if run.ConnectorCredentialsRevision != 0 {
 			return errs.New(errs.KindStateConflict, "backup connector credential snapshot changed")
 		}
-		return nil
+		return connectorrecord.ValidateReferenceCredentialSnapshot(connector, values[1], values[0].ModRevision)
 	}
 	if values[1] == nil || values[1].ModRevision != run.ConnectorCredentialsRevision {
 		return errs.New(errs.KindStateConflict, "backup connector credential snapshot changed")

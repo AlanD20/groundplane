@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 
+	"github.com/AlanD20/groundplane/internal/controller/connectorcredentials"
 	"github.com/AlanD20/groundplane/internal/controller/secretvalue"
 	"github.com/AlanD20/groundplane/internal/core"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
@@ -45,13 +46,26 @@ func (service *CheckService) captureCredentials(ctx context.Context, source etcd
 		if name == core.ConnectorCredentialSecretKey {
 			value = &pair.SecretKey
 		}
-		if connector.Credentials[name].Kind == core.ConnectorCredentialSecretRef {
+		if connector.Credentials[name].Kind != core.ConnectorCredentialDirect {
 			*value = ""
 			continue
 		}
 		if replacement, found := replacements[string(name)]; found {
 			*value = replacement
 		}
+	}
+	for _, entry := range source.EntryValues() {
+		value, err := connectorcredentials.OpenEntry(ctx, service.protector, connector.EnvironmentID,
+			entry.Evidence.Generation(), entry.Evidence.Value.Value)
+		if err != nil {
+			return connectorrecord.EncryptedCredentials{}, nil, err
+		}
+		if entry.Name == core.ConnectorCredentialAccessKey {
+			pair.AccessKey = string(value)
+		} else {
+			pair.SecretKey = string(value)
+		}
+		clear(value)
 	}
 	sources, values := source.SecretValues(operationID)
 	defer func() {

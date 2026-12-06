@@ -127,7 +127,7 @@ func (service *entryDesiredMutationService) validateExposure(
 	environmentID string,
 	exposure []string,
 ) error {
-	if len(exposure) == 1 && exposure[0] == "all" {
+	if len(exposure) == 1 && (exposure[0] == "all" || exposure[0] == core.EntryExposureBackupConnector) {
 		return nil
 	}
 	missing := make(map[string]struct{}, len(exposure))

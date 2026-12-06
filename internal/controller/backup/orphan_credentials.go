@@ -3,9 +3,11 @@ package backup
 import (
 	"context"
 
+	"github.com/AlanD20/groundplane/internal/controller/connectorcredentials"
 	"github.com/AlanD20/groundplane/internal/controller/secretvalue"
 	"github.com/AlanD20/groundplane/internal/core"
 	backupruntime "github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/connectorentries"
 	connectorrecord "github.com/AlanD20/groundplane/internal/infra/etcd/connectors"
 	hierarchyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	secretrecord "github.com/AlanD20/groundplane/internal/infra/etcd/secrets"
@@ -13,10 +15,11 @@ import (
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
-// BackupOrphanCredentialStore opens existing Connector and Secret encrypted
-// owners only for one exact remote operation. It keeps no credential cache.
+// BackupOrphanCredentialStore opens Connector credentials only for one exact
+// remote operation. It keeps no credential cache.
 type BackupOrphanCredentialStore struct {
 	connectors   *connectorrecord.Reader
+	entryReader  connectorentries.EntryCredentialReader
 	environments *hierarchyrecord.Reader
 	secrets      *secretrecord.Reader
 	protector    *secretvalue.Protector
@@ -24,13 +27,14 @@ type BackupOrphanCredentialStore struct {
 
 func NewBackupOrphanCredentialStore(connectors *connectorrecord.Reader,
 	environments *hierarchyrecord.Reader, secrets *secretrecord.Reader,
+	entryReader connectorentries.EntryCredentialReader,
 	protector *secretvalue.Protector,
 ) (*BackupOrphanCredentialStore, error) {
-	if connectors == nil || environments == nil || secrets == nil || protector == nil {
+	if connectors == nil || environments == nil || secrets == nil || entryReader == nil || protector == nil {
 		return nil, errs.New(errs.KindInternal, "backup orphan credential owners are required")
 	}
 	return &BackupOrphanCredentialStore{connectors: connectors, environments: environments,
-		secrets: secrets, protector: protector}, nil
+		secrets: secrets, entryReader: entryReader, protector: protector}, nil
 }
 
 func (owner *BackupOrphanCredentialStore) WithBackupOrphanStore(ctx context.Context,
@@ -38,7 +42,7 @@ func (owner *BackupOrphanCredentialStore) WithBackupOrphanStore(ctx context.Cont
 	use func(BackupOrphanExactStore) error,
 ) error {
 	if owner == nil || owner.connectors == nil || owner.environments == nil ||
-		owner.secrets == nil || owner.protector == nil || use == nil {
+		owner.secrets == nil || owner.entryReader == nil || owner.protector == nil || use == nil {
 		return errs.New(errs.KindInternal, "backup orphan credential use is not configured")
 	}
 	connector, err := owner.connectors.GetConnector(ctx, target.ConnectorID)
@@ -83,6 +87,21 @@ func (owner *BackupOrphanCredentialStore) WithBackupOrphanStore(ctx context.Cont
 	for _, name := range []core.ConnectorCredentialName{
 		core.ConnectorCredentialAccessKey, core.ConnectorCredentialSecretKey,
 	} {
+		if expected[name] == core.ConnectorCredentialEntry {
+			evidence, err := connectorentries.ReadEntryCredential(ctx, owner.entryReader,
+				metadata.EnvironmentID, metadata.Credentials[name].EntryID, connector.ReadRevision)
+			if err != nil {
+				return err
+			}
+			value, err := connectorcredentials.OpenEntry(ctx, owner.protector,
+				metadata.EnvironmentID, evidence.Generation(), evidence.Value.Value)
+			evidence.Clear()
+			if err != nil {
+				return err
+			}
+			values[name] = value
+			continue
+		}
 		if expected[name] != core.ConnectorCredentialSecretRef {
 			continue
 		}

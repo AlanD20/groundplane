@@ -18,6 +18,12 @@ type ConnectorCheckSecretSource struct {
 	Revision   int64  `json:"revision"`
 }
 
+type ConnectorCheckEntrySource struct {
+	Credential   string `json:"credential"`
+	EntryID      string `json:"entry_id"`
+	GenerationID string `json:"generation_id"`
+}
+
 type ConnectorCheckStage struct {
 	Name                s3connector.ConnectionCheckStageName `json:"name"`
 	ElapsedMilliseconds int64                                `json:"elapsed_ms"`
@@ -40,6 +46,7 @@ type ConnectorCheckResult struct {
 	Failure           s3connector.ConnectionCheckFailure `json:"failure,omitempty"`
 	Stages            []ConnectorCheckStage              `json:"stages"`
 	SecretSources     []ConnectorCheckSecretSource       `json:"secret_sources"`
+	EntrySources      []ConnectorCheckEntrySource        `json:"entry_sources,omitempty"`
 	CleanupRequired   bool                               `json:"cleanup_required"`
 	ObjectKey         string                             `json:"object_key,omitempty"`
 	MultipartKey      string                             `json:"multipart_key,omitempty"`

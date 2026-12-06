@@ -8,6 +8,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/core"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
 	testconnectors "github.com/AlanD20/groundplane/internal/infra/etcd/connectors"
 	testidempotency "github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
 	testkeyvalue "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
@@ -81,7 +82,7 @@ func TestConnectorIdempotentCreateCommitsCredentialsAndReplays(t *testing.T) {
 // Rationale: a platform fallback is valid only while the Project key remains
 // absent and the selected Secret metadata, ciphertext, and tombstone remain
 // exactly the evidence resolved before Connector creation commits.
-func TestConnectorIdempotentCreateFencesPlatformSecretFallback(t *testing.T) {
+func TestConnectorIdempotentCreateFencesReferenceOnlyPlatformSecretFallback(t *testing.T) {
 	store, environment, project := testConnectorHierarchy(t)
 	secrets, err := newSecretRepository(store)
 	if err != nil {
@@ -107,7 +108,10 @@ func TestConnectorIdempotentCreateFencesPlatformSecretFallback(t *testing.T) {
 	record.Connector.Credentials[core.ConnectorCredentialAccessKey] = core.ConnectorCredential{
 		Kind: core.ConnectorCredentialSecretRef, SecretRef: "S3_ACCESS_KEY",
 	}
-	credentials, err := testconnectors.NewEncryptedCredentials(record.Connector.ID, []byte("encrypted-direct-values"))
+	record.Connector.Credentials[core.ConnectorCredentialSecretKey] = core.ConnectorCredential{
+		Kind: core.ConnectorCredentialSecretRef, SecretRef: "S3_ACCESS_KEY",
+	}
+	credentials, err := testconnectors.NewEncryptedCredentials(record.Connector.ID, []byte("encrypted-empty-map"))
 	if err != nil {
 		t.Fatalf("NewConnectorEncryptedCredentials() error = %v", err)
 	}
@@ -116,6 +120,25 @@ func TestConnectorIdempotentCreateFencesPlatformSecretFallback(t *testing.T) {
 		context.Background(), environment, project, record, credentials, marker,
 	); err != nil {
 		t.Fatalf("CreateConnectorIdempotent(platform fallback) error = %v", err)
+	}
+
+	snapshot, err := store.GetMany(t.Context(), testkeyvalue.GetManyRequest{Keys: []string{
+		testconnectors.RecordKey(record.Connector.ID), testconnectors.CredentialValueKey(record.Connector.ID),
+	}})
+	if err != nil || len(snapshot.Values) != 2 || snapshot.Values[0] == nil || snapshot.Values[1] == nil {
+		t.Fatalf("read Connector and its subordinate credential record: %v", err)
+	}
+	defer testkeyvalue.ClearValues(snapshot.Values)
+	run := backupruntime.BackupRunRecord{
+		EnvironmentID: environment.Record.ID, ConnectorID: record.Connector.ID,
+		ConnectorRevision: snapshot.Values[0].ModRevision, ConnectorPrefix: record.Connector.Prefix,
+	}
+	if err := backupruntime.ValidateBackupConnectorSnapshotEvidence(snapshot.Values, run); err != nil {
+		t.Fatalf("Backup rejected the reference-only Connector written by CRUD: %v", err)
+	}
+	snapshot.Values[1].ModRevision++
+	if err := backupruntime.ValidateBackupConnectorSnapshotEvidence(snapshot.Values, run); err == nil {
+		t.Fatal("Backup accepted a mismatched subordinate credential record")
 	}
 }
 

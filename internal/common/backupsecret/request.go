@@ -14,6 +14,7 @@ type CredentialSource string
 const (
 	CredentialSourceDirect    CredentialSource = "direct"
 	CredentialSourceSecretRef CredentialSource = "secret_ref"
+	CredentialSourceEntry     CredentialSource = "entry_id"
 )
 
 type SecretKind string

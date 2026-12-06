@@ -37,6 +37,10 @@ func TestProjectEnvironmentEntriesInjectsEnvironmentAndFileEntries(t *testing.T)
 		entryComposeTestRecord(t, environmentID, "APP_ENV", "", []string{"all"}, false, nil, nil),
 		entryComposeTestRecord(t, environmentID, "TOKEN", "", []string{"api"}, true, nil, nil),
 		entryComposeTestRecord(t, environmentID, "MAINTENANCE", "", []string{"maintenance"}, false, nil, nil),
+		entryComposeTestRecord(t, environmentID, "BACKUP_R2_ACCESS_KEY_ID", "",
+			[]string{core.EntryExposureBackupConnector}, true, nil, nil),
+		entryComposeTestRecord(t, environmentID, "", "etc/backup/r2-key",
+			[]string{core.EntryExposureBackupConnector}, true, uint32Pointer(82), uint32Pointer(82)),
 		entryComposeTestRecord(
 			t,
 			environmentID,

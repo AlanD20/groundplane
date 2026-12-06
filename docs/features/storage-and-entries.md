@@ -113,6 +113,13 @@ Configuration, and is excluded from application configuration files. Config
 Backup/Restore retains that Component-only grant; restoring the value does not
 restart or reconfigure the Tunnel. Apply its configuration afterward.
 
+A protected literal variable or file can be granted exclusively to Backup
+Connectors with `exposure: [connector:backup]` in the Blueprint, **Backup
+Connectors** in the Environment Configuration editor, or `--backup-only` on
+the CLI. The value stays in Environment Configuration and does not create an
+environment variable or file in any workload. Config Backup/Restore preserves
+this grant.
+
 ## Applying changes
 
 Entry create, edit and bulk-upsert save desired definitions and immutable value

@@ -24,6 +24,9 @@ func PlanEntryRemovals(
 	nextFiles := make(map[string]struct{})
 	nextScopes := make(map[string]struct{})
 	for _, record := range next {
+		if record.Entry.ExposesBackupConnector() {
+			continue
+		}
 		if record.Entry.Kind == core.EntryKindFile {
 			nextFiles[record.Entry.Path] = struct{}{}
 			continue
@@ -42,6 +45,9 @@ func PlanEntryRemovals(
 	result := make([]composerender.EnvironmentEntryMaterialization, 0, len(removed))
 	for _, record := range removed {
 		entry := record.Entry
+		if entry.ExposesBackupConnector() {
+			continue
+		}
 		if entry.Kind == core.EntryKindFile {
 			if _, retained := nextFiles[entry.Path]; retained {
 				continue

@@ -185,7 +185,7 @@ func invalidSelectedBlueprintChange() error {
 
 func exclusiveBlueprintEntry(spec core.EntrySpec, service string) bool {
 	return len(spec.Exposure) == 1 && spec.Exposure[0] == service && service != "all" &&
-		service != core.EntryExposureEdgeTunnel && spec.Source.Fact == nil
+		service != core.EntryExposureEdgeTunnel && service != core.EntryExposureBackupConnector && spec.Source.Fact == nil
 }
 
 func preserveUnselectedBlueprintEntries(previous, next map[string]core.EntrySpec, service string) (

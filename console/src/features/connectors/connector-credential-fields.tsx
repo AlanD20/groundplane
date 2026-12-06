@@ -3,7 +3,8 @@
 import { SecretReferencePicker } from "@/components/common/secret-reference-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import { Select, type SelectOption } from "@/components/ui/select";
 import type {
   ConnectorCredential,
   ConnectorCredentialInput,
@@ -15,6 +16,29 @@ export type CredentialDraft = {
   value: string;
 };
 
+export function requiredCredential(
+  draft: CredentialDraft,
+): ConnectorCredentialInput {
+  const credential = changedCredential(draft);
+  if (!credential) throw new Error("A new Connector requires both credentials");
+  return credential;
+}
+
+export function changedCredential(
+  draft: CredentialDraft,
+): ConnectorCredentialInput | undefined {
+  switch (draft.kind) {
+    case "keep":
+      return undefined;
+    case "ref":
+      return { kind: "ref", name: draft.value.trim() };
+    case "entry":
+      return { kind: "entry", id: draft.value };
+    case "value":
+      return { kind: "value", value: draft.value };
+  }
+}
+
 export function ConnectorCredentialField({
   id,
   label,
@@ -22,6 +46,7 @@ export function ConnectorCredentialField({
   existing,
   onChange,
   secretOptions,
+  entryOptions,
 }: {
   id: string;
   label: string;
@@ -29,12 +54,15 @@ export function ConnectorCredentialField({
   existing?: ConnectorCredential;
   onChange: (draft: CredentialDraft) => void;
   secretOptions: ReusableSecret[];
+  entryOptions: SelectOption[];
 }) {
-  const keepLabel = existing
-    ? existing.kind === "ref"
-      ? `Keep existing Configuration reference: ${existing.name}`
-      : "Keep existing credential value"
-    : "Keep existing credential";
+  let keepLabel = "Keep existing credential";
+  if (existing?.kind === "ref") {
+    keepLabel = `Keep ${existing.name} · Project / Platform`;
+  } else if (existing?.kind === "entry") {
+    const option = entryOptions.find((entry) => entry.value === existing.id);
+    keepLabel = `Keep ${option?.label ?? existing.id} · Environment`;
+  }
   return (
     <fieldset className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-3">
       <legend className="px-1 text-xs font-medium">{label}</legend>
@@ -47,6 +75,7 @@ export function ConnectorCredentialField({
         }
         options={[
           ...(existing ? [{ value: "keep", label: keepLabel }] : []),
+          { value: "entry", label: "Environment Configuration" },
           { value: "ref", label: "Project / Platform configuration" },
           { value: "value", label: "Enter credential value" },
         ]}
@@ -54,7 +83,7 @@ export function ConnectorCredentialField({
       {draft.kind !== "keep" && (
         <>
           <Label htmlFor={id}>
-            {draft.kind === "ref" ? "Configuration value" : "Credential value"}
+            {draft.kind === "value" ? "Credential value" : "Configuration Entry"}
           </Label>
           {draft.kind === "ref" ? (
             <SecretReferencePicker
@@ -66,6 +95,17 @@ export function ConnectorCredentialField({
                 value: secret.id,
                 label: `${secret.key} · ${secret.scope === "platform" ? "Platform" : "Project"}`,
               }))}
+            />
+          ) : draft.kind === "entry" ? (
+            <SearchableSelect
+              id={id}
+              aria-label={`${label} Environment Configuration Entry`}
+              value={draft.value || null}
+              options={entryOptions}
+              onValueChange={(value) => onChange({ ...draft, value })}
+              placeholder="Choose an Entry"
+              searchPlaceholder="Search Environment Entries…"
+              emptyText="Create a protected Entry available to Backup Connectors only."
             />
           ) : (
             <Input
@@ -86,7 +126,9 @@ export function ConnectorCredentialField({
           ? "The existing source remains unchanged. Its value is not read."
           : draft.kind === "ref"
             ? "The connector stores only the secret name."
-            : "The Controller encrypts this value and never returns it."}
+            : draft.kind === "entry"
+              ? "The Connector reads the Entry from this Environment when work is prepared."
+              : "The Controller encrypts this value and never returns it."}
       </p>
     </fieldset>
   );

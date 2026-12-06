@@ -55,6 +55,9 @@ func (planner *authoredUnitPlanner) entryReads(spec core.EntrySpec) ([]blueprint
 	// their applied runtime: Services depend on their Entries, so adding the
 	// inverse read would deadlock an Entry when a prior Service is diverged.
 	for _, name := range planner.entryExposureNames(spec) {
+		if name == core.EntryExposureBackupConnector {
+			continue
+		}
 		if name == core.EntryExposureEdgeTunnel {
 			if _, found := planner.identities[ids.KindComponent][string(core.ComponentCapabilityEdgeTunnel)]; !found {
 				return nil, planner.missingInput("Entry Component", name)

@@ -219,12 +219,7 @@ func connectorEditBody(input apiTypes.ConnectorEditRequest) requestidempotency.V
 	sort.Strings(names)
 	credentials := make([]requestidempotency.Value, 0, len(names))
 	for _, name := range names {
-		credential := input.Credentials[name]
-		credentials = append(credentials, requestidempotency.Object(
-			requestidempotency.Field{Name: "name", Value: requestidempotency.String(name)},
-			requestidempotency.Field{Name: "secret_ref", Value: requestidempotency.String(credential.SecretRef)},
-			requestidempotency.Field{Name: "value", Value: requestidempotency.String(credential.Value)},
-		))
+		credentials = append(credentials, connectorCredentialIntent(name, input.Credentials[name]))
 	}
 	return requestidempotency.Object(
 		requestidempotency.Field{Name: "name", Value: optional(input.Name)},

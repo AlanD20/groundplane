@@ -1,3 +1,6 @@
+export const tunnelEntryGrant = "component:edge-tunnel";
+export const backupConnectorEntryGrant = "connector:backup";
+
 export type EnvironmentEntrySource =
   | { kind: 'literal'; literal?: string }
   | { kind: 'secret_ref'; secretRef: string }

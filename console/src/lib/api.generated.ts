@@ -3652,6 +3652,11 @@ export interface components {
             prefix?: string;
             region: string;
         };
+        ConnectorCheckEntrySource: {
+            credential: string;
+            entry_id: string;
+            generation_id: string;
+        };
         ConnectorCheckRequest: {
             /**
              * Format: uri
@@ -3679,6 +3684,7 @@ export interface components {
             connector_revision: number;
             created_at: string;
             draft: boolean;
+            entry_sources?: components["schemas"]["ConnectorCheckEntrySource"][] | null;
             environment_id: string;
             execution_location: string;
             failure?: string;
@@ -3729,14 +3735,18 @@ export interface components {
             region: string;
         };
         ConnectorCredential: {
+            entry_id?: string;
             kind: string;
             secret_ref?: string;
         };
         ConnectorCredentialInput: {
+            entry_id?: string;
             secret_ref?: string;
             value?: string;
         } & ({
             secret_ref: string;
+        } | {
+            entry_id: string;
         } | {
             value: string;
         });

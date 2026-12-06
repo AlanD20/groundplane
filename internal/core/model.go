@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/backinghook"
-	"github.com/AlanD20/groundplane/internal/common/backupsecret"
 )
 
 // Environment is one deployable instance of a Project. Its id is static
@@ -540,48 +539,6 @@ type Runner struct {
 	ProjectID string   `yaml:"project_id,omitempty" json:"project_id,omitempty"` // set for repo-scoped
 	Labels    []string `yaml:"labels,omitempty"     json:"labels,omitempty"`
 	Online    bool     `yaml:"online"               json:"online"`
-}
-
-// Secret is project-scoped (with platform fallback) — see mvp.md,
-// "Secrets are project-scoped resources with platform fallback."
-// Connectors, by contrast, are environment-scoped only — see Connector
-// below and blueprint.md: "There is no project or platform connector and
-// no fallback."
-type ConnectorKind string
-
-const ConnectorKindS3Compatible ConnectorKind = "s3-compatible"
-
-type ConnectorCredentialName = backupsecret.CredentialName
-type ConnectorCredentialKind = backupsecret.CredentialSource
-
-const (
-	ConnectorCredentialSecretRef = backupsecret.CredentialSourceSecretRef
-	ConnectorCredentialDirect    = backupsecret.CredentialSourceDirect
-
-	ConnectorCredentialAccessKey = backupsecret.CredentialAccessKey
-	ConnectorCredentialSecretKey = backupsecret.CredentialSecretKey
-)
-
-// ConnectorCredential is listable source metadata. Direct plaintext lives
-// only in the Connector's encrypted subordinate value record.
-type ConnectorCredential struct {
-	Kind      ConnectorCredentialKind `yaml:"kind"                 json:"kind"`
-	SecretRef string                  `yaml:"secret_ref,omitempty" json:"secret_ref,omitempty"`
-}
-
-// Connector is a complete backup-destination decision owned by exactly one
-// Environment. There are no Project or platform Connectors.
-type Connector struct {
-	ID            string                                          `yaml:"id"                    json:"id"` // con_<ulid>
-	EnvironmentID string                                          `yaml:"environment_id"        json:"environment_id"`
-	Name          string                                          `yaml:"name"                  json:"name"`
-	Kind          ConnectorKind                                   `yaml:"kind"                  json:"kind"`
-	Endpoint      string                                          `yaml:"endpoint"              json:"endpoint"`
-	Bucket        string                                          `yaml:"bucket"                json:"bucket"`
-	Prefix        string                                          `yaml:"prefix,omitempty"      json:"prefix,omitempty"`
-	Region        string                                          `yaml:"region"                json:"region"`
-	PathStyle     bool                                            `yaml:"path_style"            json:"path_style"`
-	Credentials   map[ConnectorCredentialName]ConnectorCredential `yaml:"credentials"           json:"credentials"`
 }
 
 // ReleaseGroup makes multi-service coordination EXPLICIT — never

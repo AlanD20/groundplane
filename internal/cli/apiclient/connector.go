@@ -30,15 +30,7 @@ func (c *Client) CreateConnector(
 	hasAccessKey := false
 	hasSecretKey := false
 	for name, credential := range input.Credentials {
-		converted := generated.ConnectorCredentialInput{}
-		if credential.SecretRef != "" {
-			value := credential.SecretRef
-			converted.SecretRef = &value
-		}
-		if credential.Value != "" {
-			value := credential.Value
-			converted.Value = &value
-		}
+		converted := connectorCredentialInputToGenerated(credential)
 		switch name {
 		case "access_key":
 			credentials.AccessKey = converted
@@ -226,8 +218,13 @@ func connectorFromGenerated(connector generated.Connector) apiTypes.Connector {
 		if credential.SecretRef != nil {
 			secretRef = *credential.SecretRef
 		}
+		entryID := ""
+		if credential.EntryId != nil {
+			entryID = *credential.EntryId
+		}
 		credentials[name] = apiTypes.ConnectorCredential{
 			Kind: apiTypes.ConnectorCredentialKind(credential.Kind), SecretRef: secretRef,
+			EntryID: entryID,
 		}
 	}
 	return apiTypes.Connector{
@@ -236,4 +233,20 @@ func connectorFromGenerated(connector generated.Connector) apiTypes.Connector {
 		Prefix: prefix, Region: connector.Region, PathStyle: connector.PathStyle,
 		Credentials: credentials,
 	}
+}
+
+func connectorCredentialInputToGenerated(
+	credential apiTypes.ConnectorCredentialInput,
+) generated.ConnectorCredentialInput {
+	converted := generated.ConnectorCredentialInput{}
+	if credential.SecretRef != "" {
+		converted.SecretRef = &credential.SecretRef
+	}
+	if credential.EntryID != "" {
+		converted.EntryId = &credential.EntryID
+	}
+	if credential.Value != "" {
+		converted.Value = &credential.Value
+	}
+	return converted
 }

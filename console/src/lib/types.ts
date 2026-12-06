@@ -383,50 +383,13 @@ export type Runner = {
   createdAt: string;
 };
 
-// A connector credential is either a REFERENCE to a secret-store env var
-// (e.g. R2_ACCESS_KEY_ID — never stored in desired state) or a DIRECT value
-// baked into the connector (stored encrypted).
-export type ConnectorCredentialInput =
-  { kind: "ref"; name: string } | { kind: "value"; value: string };
-
-export type ConnectorCredential =
-  { kind: "ref"; name: string } | { kind: "direct" };
-
-export type Connector = {
-  id: string;
-  name: string;
-  kind: "s3-compatible";
-  scope: "environment";
-  scopeRef: string;
-  endpoint: string;
-  bucket: string;
-  prefix: string;
-  region: string;
-  pathStyle: boolean;
-  credentials: {
-    accessKey: ConnectorCredential;
-    secretKey: ConnectorCredential;
-  };
-};
-
-export type ConnectorCreateInput = Omit<Connector, "id" | "credentials"> & {
-  credentials: {
-    accessKey: ConnectorCredentialInput;
-    secretKey: ConnectorCredentialInput;
-  };
-};
-
-export type ConnectorEditInput = Partial<
-  Pick<
-    Connector,
-    "name" | "endpoint" | "bucket" | "prefix" | "region" | "pathStyle"
-  >
-> & {
-  credentials?: {
-    accessKey?: ConnectorCredentialInput;
-    secretKey?: ConnectorCredentialInput;
-  };
-};
+export type {
+  Connector,
+  ConnectorCreateInput,
+  ConnectorCredential,
+  ConnectorCredentialInput,
+  ConnectorEditInput,
+} from "@/features/connectors/types";
 
 export type Tenant = {
   id: string;

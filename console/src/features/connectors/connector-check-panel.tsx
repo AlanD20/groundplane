@@ -303,6 +303,15 @@ export function ConnectorCheckResults({
             {source.credential}: {source.secret_id}, revision {source.revision}
           </p>
         ))}
+        {(result.entry_sources ?? []).map((source) => (
+          <p
+            key={source.credential}
+            className="mt-2 break-all text-xs text-muted-foreground"
+          >
+            {source.credential} · Entry {source.entry_id} · Generation{" "}
+            {source.generation_id}
+          </p>
+        ))}
       </Disclosure>
       {passed && (
         <p className="text-xs text-muted-foreground">

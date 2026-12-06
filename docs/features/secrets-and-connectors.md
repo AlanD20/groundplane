@@ -138,7 +138,12 @@ Credentials contain exactly `access_key` and `secret_key`. Each independently
 chooses exactly one source:
 
 - `secret_ref` names a reusable `env_var` Secret key and resolves it at use
-  time through the owning Environment's Project then Platform fallback; or
+  time through the owning Environment's Project then Platform fallback;
+- `entry_id` selects a protected literal variable or file with the exclusive
+  **Backup Connectors** grant in the same Environment. Set its value in
+  Environment Configuration. A Connector can reference an empty placeholder,
+  and operations requiring the credential fail before contacting the endpoint
+  until the value is filled in; or
 - direct `value` is a non-empty write-only input encrypted as
   Connector-subordinate state.
 
@@ -147,6 +152,12 @@ Secret. A Secret-backed credential stores its authored key, not a reverse
 reference or copied value, so rotation needs no Connector rewrite. Secret
 deletion is not blocked by a Connector; later use resolves the remaining
 fallback or fails closed.
+
+Select **Environment Configuration** when editing a credential in the Console.
+Use `--access-key-entry` and `--secret-key-entry` with Entry IDs on the CLI.
+Each operation captures the selected Entry's value generation. Rotating a
+value affects new operations, and a retry uses its captured generation or fails
+if that generation is unavailable. A file Entry supplies its complete contents.
 
 Connector CRUD performs no endpoint or credential probe. Create and reads are
 synchronous. Edit changes supplied settings only and keeps the stable id, owner
