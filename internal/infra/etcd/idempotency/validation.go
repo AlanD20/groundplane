@@ -81,7 +81,14 @@ func ValidateIdempotencyMarker(marker IdempotencyMarker) error {
 
 func validTaskMarkerResponse(marker IdempotencyMarker) bool {
 	if marker.Locator.Method == http.MethodPut && marker.Locator.Route == "/components/{id}/config" {
-		return validComponentConfigTaskResponse(marker)
+		switch marker.Locator.ScopeKind {
+		case IdempotencyScopePlatform:
+			return validComponentConfigTaskResponse(marker)
+		case IdempotencyScopeEnvironment:
+			return marker.Response.Status == http.StatusAccepted && ValidTaskResponse(marker.Response, marker.TaskID)
+		default:
+			return false
+		}
 	}
 	return ValidTaskResponse(marker.Response, marker.TaskID) || validEntryMutationTaskResponse(marker)
 }

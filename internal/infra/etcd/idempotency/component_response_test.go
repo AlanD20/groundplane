@@ -48,3 +48,29 @@ func TestComponentConfigTaskMarkerPreservesBoundReplayResponse(t *testing.T) {
 		})
 	}
 }
+
+func TestEnvironmentComponentConfigAcceptsItsReconcileTask(t *testing.T) {
+	marker := testDirectMarker()
+	marker.Kind, marker.State = IdempotencyMarkerTask, IdempotencyMarkerPending
+	marker.TaskID = "task_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	marker.TerminalAt, marker.RetainUntil = time.Time{}, time.Time{}
+	marker.Locator.ScopeKind = IdempotencyScopeEnvironment
+	marker.Locator.ScopeID = "env_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	marker.Locator.Method, marker.Locator.Route = http.MethodPut, "/components/{id}/config"
+	marker.Response.Status = http.StatusAccepted
+	marker.Response.Body = []byte(`{"task_id":"task_01ARZ3NDEKTSV4RRFFQ69G5FAV"}`)
+
+	data, err := EncodeIdempotencyMarker(marker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayed, err := DecodeIdempotencyMarker(data, marker.Locator)
+	if err != nil || !bytes.Equal(replayed.Response.Body, marker.Response.Body) {
+		t.Fatalf("Environment Component config lost accepted response: %v", err)
+	}
+
+	marker.Locator.ScopeKind, marker.Locator.ScopeID = IdempotencyScopePlatform, "-"
+	if _, err := EncodeIdempotencyMarker(marker); err == nil {
+		t.Fatal("Platform Component config accepted an Environment response")
+	}
+}
