@@ -69,8 +69,8 @@ func TestEnvironmentComponentConfigAcceptsItsReconcileTask(t *testing.T) {
 		t.Fatalf("Environment Component config lost accepted response: %v", err)
 	}
 
-	marker.Locator.ScopeKind, marker.Locator.ScopeID = IdempotencyScopePlatform, "-"
+	marker.Locator.ScopeKind, marker.Locator.ScopeID = IdempotencyScopeProject, "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV"
 	if _, err := EncodeIdempotencyMarker(marker); err == nil {
-		t.Fatal("Platform Component config accepted an Environment response")
+		t.Fatal("Project-scoped Component config accepted a Task response")
 	}
 }
