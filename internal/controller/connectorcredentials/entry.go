@@ -50,18 +50,20 @@ func OpenEntry(ctx context.Context, protector *secretvalue.Protector, environmen
 	}
 	defer envelope.Clear()
 	var value []byte
+	// The Protector redacts callback errors. Return input validation separately.
+	var validationErr error
 	err = protector.OpenOwned(ctx, &envelope, func(plaintext []byte) error {
-		if err := validateEntryValue(plaintext); err != nil {
-			return err
+		validationErr = validateEntryValue(plaintext)
+		if validationErr == nil {
+			value = append([]byte(nil), plaintext...)
 		}
-		value = append([]byte(nil), plaintext...)
 		return nil
 	})
 	if err != nil {
 		clear(value)
 		return nil, err
 	}
-	return value, nil
+	return value, validationErr
 }
 
 func validateEntryValue(value []byte) error {
