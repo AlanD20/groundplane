@@ -290,6 +290,7 @@ func (c *Client) runSession(
 				if err != nil {
 					return false, err
 				}
+				receiveNext(streamCtx, stream, received)
 				continue
 			}
 			if handled, err := native.accept(result.message); handled {
