@@ -289,7 +289,7 @@ export default function ImagesPage() {
                     </span>
                   </div>
                   <ResourceTable>
-                    <Table className="table-fixed">
+                    <Table className="@[44rem]/images:table-fixed">
                       <TableHeader>
                         <TableRow>
                           <TableHead className="w-10">
