@@ -1,5 +1,4 @@
 import { CopyButton } from "@/components/common/copy-button";
-import { Disclosure } from "@/components/common/disclosure";
 import { EmptySecretValueBadge } from "@/components/common/empty-secret-value-badge";
 import { RevealValue } from "@/components/common/reveal-value";
 import { Badge } from "@/components/ui/badge";
@@ -97,8 +96,10 @@ export function ConfigurationRow({
         ? "Secret"
         : "Variable";
   const Icon = alias ? Link2 : file ? File : secret ? KeyRound : Braces;
+  const viewer =
+    loadValue ?? (file && value !== undefined ? async () => value : undefined);
   const preview =
-    value === undefined ? null : (
+    viewer || value === undefined ? null : (
       <div className="flex min-w-0 items-start gap-1">
         <code className="block min-h-8 max-h-40 min-w-0 flex-1 overflow-auto rounded-md bg-muted/50 px-2 py-1.5 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
           {value === "" ? (
@@ -177,24 +178,14 @@ export function ConfigurationRow({
               </p>
             )
           )}
-          {loadValue ? (
+          {viewer ? (
             <RevealValue
               key={revision}
-              loadValue={loadValue}
+              loadValue={viewer}
               label={label}
               file={file}
               sensitive={secret}
             />
-          ) : file && value !== undefined ? (
-            <Disclosure
-              className="min-w-0 rounded-md border border-border"
-              summaryClassName="cursor-pointer px-2 py-1.5 text-xs text-muted-foreground"
-              summary={<>Preview file contents</>}
-            >
-              <div className="min-w-0 border-t border-border p-2">
-                {preview}
-              </div>
-            </Disclosure>
           ) : (
             (preview ??
             (!source && !sourceKey && (

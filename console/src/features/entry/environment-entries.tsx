@@ -206,7 +206,9 @@ function EntryConfiguration({
         }
         value={protectedValue ? undefined : literal}
         loadValue={
-          protectedValue ? () => store.revealEntry(entry.id) : undefined
+          protectedValue || (entry.type === "file" && literal === undefined)
+            ? () => store.revealEntry(entry.id)
+            : undefined
         }
         detail={
           dependents.length > 0 && (
