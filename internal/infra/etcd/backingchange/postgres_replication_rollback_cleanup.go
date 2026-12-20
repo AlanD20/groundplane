@@ -11,7 +11,7 @@ import (
 
 // Reopen the object identities through the forward cutoff's verified standby
 // and the exact records it consumed. A closed-name match alone cannot grant
-// cleanup of a replication role or slot.
+// cleanup of a replication role, slot or seed helper.
 func (repository *Repository) readPostgresReplicationRollbackCleanup(
 	ctx context.Context,
 	ref AttemptRef,
@@ -28,6 +28,7 @@ func (repository *Repository) readPostgresReplicationRollbackCleanup(
 	keys := []string{
 		postgresReplicationSlotActionKey(workID),
 		postgresReplicationSlotReceiptKey(workID),
+		postgresReplicationSeedReceiptKey(workID),
 		postgresReplicationProtectedMaterialsKey(workID),
 		postgresReplicationProtectedSourceInstallKey(workID),
 		postgresReplicationProtectedSourceReceiptKey(workID),
@@ -49,8 +50,7 @@ func (repository *Repository) readPostgresReplicationRollbackCleanup(
 		guards[index] = keyvalue.Condition{Key: row.Key, ModRevision: row.ModRevision}
 		previous = row.ModRevision
 	}
-	if rows[1].ModRevision >= standby.Preparation.SeedReceiptRevision ||
-		rows[2].ModRevision <= standby.Preparation.SeedReceiptRevision || rows[5].ModRevision != standby.Created.GrantRevision {
+	if rows[2].ModRevision != standby.Preparation.SeedReceiptRevision || rows[6].ModRevision != standby.Created.GrantRevision {
 		return zero, nil, invalidPostgresReplicationRollbackPublication()
 	}
 	slot, err := openPostgresReplicationRollbackSlot(
@@ -123,9 +123,26 @@ func openPostgresReplicationRollbackSource(
 	at time.Time,
 ) (change.PostgresRollbackReplicationCleanup, error) {
 	var zero change.PostgresRollbackReplicationCleanup
-	slotRow, materialRow, installRow, receiptRow, createRow := rows[0], rows[1], rows[2], rows[3], rows[4]
+	slotRow, seedRow, materialRow, installRow, receiptRow, createRow := rows[0], rows[1], rows[2], rows[3], rows[4], rows[5]
 	standby := verified.Standby
 	plan := standby.Preparation.Plan
+	seed, err := decode[storedPostgresReplicationSeedReceipt](
+		postgresReplicationSeedReceiptKind,
+		seedRow,
+		seedRow.Key,
+		revision,
+	)
+	report, launch, placement := seed.Report, seed.Report.Launch, standby.Created.Placement
+	if err != nil || seed.Attempt != ref || seed.VerifyCandidateRevision != standby.VerifyCandidateRevision ||
+		standby.Preparation.Seed != evidence(seedRow.Value, launch.CandidateInput) ||
+		report.Validate(ref.AttemptID, standby.Preparation.Source.Storage) != nil ||
+		report.LaunchRevision >= seedRow.ModRevision || launch.SlotReceiptRevision != slotRow.ModRevision ||
+		launch.SlotReceiptEvidence != evidence(slotRow.Value, plan) || launch.CandidateInput != slot.Intent.Effect.CandidateInput ||
+		launch.CandidateVolume != standby.CandidateVolume || launch.StageVolume != placement.StageVolume ||
+		launch.StageStorage != placement.StageStorage || report.Data != placement.DataStorage || report.ManifestSHA256 != placement.ManifestSHA256 ||
+		!freshPostgresReplicationStandbyObservation(report.ObservedAt, slot.ObservedAt, seed.RecordedAt) || seed.RecordedAt.After(at) {
+		return zero, invalidPostgresReplicationRollbackPublication()
+	}
 	materials, err := decode[storedPostgresReplicationProtectedMaterials](
 		postgresReplicationProtectedMaterialsKind,
 		materialRow,
@@ -136,7 +153,8 @@ func openPostgresReplicationRollbackSource(
 	if err != nil || binding.Attempt != ref || binding.Plan != plan ||
 		binding.VerifyCandidateRevision != standby.VerifyCandidateRevision ||
 		binding.SlotReceiptRevision != slotRow.ModRevision ||
-		binding.SeedRevision != standby.Preparation.SeedReceiptRevision ||
+		binding.SeedRevision != seedRow.ModRevision ||
+		materials.RecordedAt.Before(seed.RecordedAt) ||
 		materials.Materials.StandbyConfig != standby.Preparation.ProtectedAccess {
 		return zero, invalidPostgresReplicationRollbackPublication()
 	}
@@ -196,7 +214,7 @@ func openPostgresReplicationRollbackSource(
 		return zero, err
 	}
 	return change.PostgresRollbackReplicationCleanup{
-		Standby: standby, StandbyRevision: verified.Revision,
+		Standby: standby, StandbyRevision: verified.Revision, SeedHelperID: launch.HelperContainerID,
 		Install: change.PostgresReplicationProtectedSourceInstallGrant{
 			Revision: installRow.ModRevision, MaterialRevision: materialRow.ModRevision, MaterialEvidence: materialProof,
 			SourceConfig: observed.SourceConfig, AdmittedAt: install.RecordedAt, ExpiresAt: install.ExpiresAt, Replay: true,

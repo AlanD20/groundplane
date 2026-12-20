@@ -18,6 +18,7 @@ import (
 type PostgresRollbackReplicationCleanup struct {
 	Standby           PostgresReplicationVerifiedStandby             `json:"standby"`
 	StandbyRevision   int64                                          `json:"standby_revision"`
+	SeedHelperID      string                                         `json:"seed_helper_id"`
 	Install           PostgresReplicationProtectedSourceInstallGrant `json:"install"`
 	SourceFiles       PostgresReplicationSourceFileManifest          `json:"source_files"`
 	SourceInstalledAt time.Time                                      `json:"source_installed_at"`
@@ -69,6 +70,8 @@ func (cleanup PostgresRollbackReplicationCleanup) validateIdentity() error {
 	floor, floorErr := postgres16protocol.ParseWALLSN(standby.SourceFloor.FlushLSN)
 	if markerErr != nil || cleanup.RoleMarker != marker || cleanup.Slot != standby.Slot ||
 		cleanup.Role != standby.Slot || cleanup.SystemID != standby.SourceFloor.SystemID ||
+		!validFenceDigest(cleanup.SeedHelperID) || cleanup.SeedHelperID == standby.Preparation.Source.Target.ContainerID ||
+		cleanup.SeedHelperID == standby.Created.ContainerID ||
 		restartErr != nil || floorErr != nil || restart > floor ||
 		cleanup.SourceFiles.Validate() != nil || !install.Replay || install.MaterialEvidence.Validate() != nil ||
 		install.MaterialEvidence.ID != standby.Preparation.Plan.ID || install.MaterialRevision <= standby.Preparation.SeedReceiptRevision ||

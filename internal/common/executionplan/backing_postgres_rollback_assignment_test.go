@@ -61,7 +61,7 @@ func TestPostgresRuntimeChangeRollbackAssignmentUsesServingGeneration(t *testing
 		t.Fatal(err)
 	}
 	cleanup := backingchange.PostgresRollbackReplicationCleanup{
-		Standby: verified, StandbyRevision: 40,
+		Standby: verified, StandbyRevision: 40, SeedHelperID: strings.Repeat("d", 64),
 		Install: backingchange.PostgresReplicationProtectedSourceInstallGrant{
 			Revision: 35, MaterialRevision: 34, MaterialEvidence: reference, SourceConfig: sourceConfig, Replay: true,
 			AdmittedAt: verified.Created.CreatedAt.Add(
@@ -154,6 +154,12 @@ func TestPostgresRuntimeChangeRollbackAssignmentUsesServingGeneration(t *testing
 	snapshot.OriginalReplicationCleanup = &missingFiles
 	if _, err := EncodePostgresRollbackAssignment(attempt, snapshot); err == nil {
 		t.Fatal("runtime rollback accepted no original source-file evidence")
+	}
+	missingHelper := cleanup
+	missingHelper.SeedHelperID = ""
+	snapshot.OriginalReplicationCleanup = &missingHelper
+	if _, err := EncodePostgresRollbackAssignment(attempt, snapshot); err == nil {
+		t.Fatal("runtime rollback accepted no seed helper identity")
 	}
 	changed := cleanup
 	changed.Slot = "gp_r_" + strings.Repeat("b", 48)

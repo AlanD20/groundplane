@@ -69,10 +69,74 @@ func reconcilePostgresReplicationRollbackArtifacts(
 	ctx, cancel := context.WithTimeout(ctx, postgresReplicationRollbackCleanupWindow)
 	defer cancel()
 	commands = PostgresAgentDockerRunner(commands)
+	if err := retireRollbackSeed(ctx, commands, containerID, identity, confirmOriginal, retire); err != nil {
+		return err
+	}
 	return withPostgresReplicationRollbackSourceFiles(ctx, volumeRoot, identity, confirmOriginal, retire,
 		func(ctx context.Context, confirmFiles func(context.Context) error, exchanged bool) error {
 			return reconcileRollbackCatalog(ctx, commands, containerID, identity, confirmFiles, retire, exchanged)
 		})
+}
+
+// The forward seed keeps the source socket mounted even after exit. Only
+// retire the exact accepted helper. Never force removal or remove its stage.
+func retireRollbackSeed(ctx context.Context, commands runner.Runner, source string,
+	identity backingchange.PostgresRollbackReplicationCleanup, confirm func(context.Context) error, retire bool) error {
+	id := identity.SeedHelperID
+	if !validReplicationDockerID(id) || id == source || source != identity.Standby.Preparation.Source.Target.ContainerID {
+		return invalidReplicationProbe()
+	}
+	if err := confirm(ctx); err != nil {
+		return err
+	}
+	present := func() (bool, error) {
+		result, err := runEntryCommand(ctx, commands, runner.RunCmdOpts{Name: DockerExecutable,
+			Args: []string{"container", "ls", "--all", "--quiet", "--no-trunc", "--filter=id=" + id}})
+		if err != nil {
+			return false, err
+		}
+		defer clear(result.Stdout)
+		switch strings.TrimSpace(string(result.Stdout)) {
+		case "":
+			return false, nil
+		case id:
+			return true, nil
+		default:
+			return false, invalidReplicationProbe()
+		}
+	}
+	if exists, err := present(); err != nil || !exists {
+		return err
+	}
+	if !retire {
+		return invalidReplicationProbe()
+	}
+	const format = `{{.Id}} {{.State.Status}} {{.State.ExitCode}} {{.HostConfig.RestartPolicy.Name}} ` +
+		`{{index .Config.Labels "com.groundplane.pg-instance-backup.attempt"}} ` +
+		`{{index .Config.Labels "com.groundplane.pg-replication-seed.slot"}} ` +
+		`{{index .Config.Labels "com.groundplane.pg-replication-seed.source"}}`
+	result, err := runEntryCommand(ctx, commands, runner.RunCmdOpts{Name: DockerExecutable,
+		Args: []string{"container", "inspect", "--format", format, id}})
+	if err != nil {
+		return err
+	}
+	defer clear(result.Stdout)
+	if strings.TrimSpace(string(result.Stdout)) != strings.Join([]string{id, "exited", "0", "no", identity.Standby.AttemptID, identity.Slot, source}, " ") {
+		return invalidReplicationProbe()
+	}
+	if err := confirm(ctx); err != nil {
+		return err
+	}
+	_, removeErr := runEntryCommand(ctx, commands, runner.RunCmdOpts{Name: DockerExecutable, Args: []string{"container", "rm", id}})
+	if exists, err := present(); err != nil {
+		return err
+	} else if exists {
+		if removeErr != nil {
+			return removeErr
+		}
+		return invalidReplicationProbe()
+	}
+	return nil
 }
 
 const rollbackTLSBaseline = "current_setting('ssl') = 'off' AND current_setting('ssl_ca_file') = ''"
