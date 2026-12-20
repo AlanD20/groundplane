@@ -159,11 +159,10 @@ export function ConnectorEditorDrawer(props: ConnectorEditorProps) {
           ? `${entry.path ?? entry.id} · File`
           : (entry.key ?? entry.id),
     }));
-  const credentialsValid = [accessKey, secretKey].every(
-    (credential) =>
-      credential.kind === "entry"
-        ? entryOptions.some((entry) => entry.value === credential.value)
-        : credential.kind === "keep" || credential.value.trim() !== "",
+  const credentialsValid = [accessKey, secretKey].every((credential) =>
+    credential.kind === "entry"
+      ? entryOptions.some((entry) => entry.value === credential.value)
+      : credential.kind === "keep" || credential.value.trim() !== "",
   );
   const fieldsValid =
     normalizedName !== "" &&
@@ -190,6 +189,8 @@ export function ConnectorEditorDrawer(props: ConnectorEditorProps) {
     fieldsValid &&
     (mode === "create" ||
       (snapshot !== null && editInput !== null && hasEdit(editInput)));
+  const draftCheck =
+    mode === "create" || (editInput !== null && hasEdit(editInput));
 
   const submit = async () => {
     if (!valid) return;
@@ -468,6 +469,7 @@ export function ConnectorEditorDrawer(props: ConnectorEditorProps) {
       )}
       {open && (mode === "create" || snapshot !== null) && (
         <ConnectorCheckPanel
+          configuration={draftCheck ? "draft" : "saved"}
           environmentId={env.id}
           identity={`${env.id}:${mode}:${snapshot?.connector.id ?? ""}:${snapshot?.etag ?? ""}:${inputRevision.current}`}
           connectorId={mode === "edit" ? snapshot?.connector.id : undefined}
@@ -477,10 +479,8 @@ export function ConnectorEditorDrawer(props: ConnectorEditorProps) {
             if (mode === "edit" && snapshot && editInput)
               return {
                 connector_id: snapshot.connector.id,
-                revision: hasEdit(editInput)
-                  ? connectorSnapshotRevision(snapshot)
-                  : 0,
-                changes: hasEdit(editInput)
+                revision: draftCheck ? connectorSnapshotRevision(snapshot) : 0,
+                changes: draftCheck
                   ? connectorEditRequest(editInput)
                   : undefined,
               };

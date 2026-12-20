@@ -1,18 +1,8 @@
-import { InlineEditorRegion } from "@/components/common/inline-editor-region";
-import { CompactReference } from "@/components/common/compact-reference";
-import { workspaceSectionClassName } from "@/components/common/workspace-section";
-("use client");
-
 import { useState } from "react";
 import { useRequiredParams } from "@/lib/router";
-import { Router as RouterIcon } from "lucide-react";
+import { Globe2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { EnvironmentRouterUnavailable } from "@/features/environment/router-unavailable";
-import { ContainerSoftwareIdentity } from "@/features/image-delivery/software-identity";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { StatusBadge } from "@/components/common/status-badge";
-import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -32,23 +22,18 @@ import {
   tunnelHostnameDeclaration,
   type TunnelHostnamesDraft,
 } from "@/features/environment/tunnel-hostnames";
-import type { Environment, Zone } from "@/lib/types";
-
-// ---- Router ----
+import type { Environment, EnvironmentComponent, Zone } from "@/lib/types";
+import { RouterComponentSummary, RouterIngressPaths } from "./router-summary";
 
 // C07 may summarize Route desired state, but live Router component state and
 // controls belong to the C12/C14 capability surfaces.
 export function RouterCard({ env }: { env: Environment }) {
   const store = useStore();
   const params = useRequiredParams("tenant");
-  const routerReady = env.components.some(
-    (component) =>
-      component.kind === "caddy" ||
-      component.kind === "envoy" ||
-      component.kind === "cloudflare-tunnel",
-  );
-  const publicRoutes = env.routes.filter(
-    (route) => route.exposure === "public",
+  const publicHosts = new Set(
+    env.routes.flatMap((route) =>
+      route.exposure === "public" && route.host ? [route.host] : [],
+    ),
   );
   const proxy = env.components.find(
     (component) => component.kind === "caddy" || component.kind === "envoy",
@@ -56,14 +41,21 @@ export function RouterCard({ env }: { env: Environment }) {
   const tunnel = env.components.find(
     (component) => component.kind === "cloudflare-tunnel",
   );
-  const tunnelEntries = env.entries.filter((entry) => entry.type === "env" && entry.secret && entry.source.kind === "literal" && entry.exposure.length === 1 && entry.exposure[0] === "component:edge-tunnel");
+  const tunnelEntries = env.entries.filter(
+    (entry) =>
+      entry.type === "env" &&
+      entry.secret &&
+      entry.source.kind === "literal" &&
+      entry.exposure.length === 1 &&
+      entry.exposure[0] === "component:edge-tunnel",
+  );
   const tunnelSecrets = store.reusableSecrets.filter(
     (secret) =>
       secret.kind === "env" &&
       (secret.scope === "platform" || secret.projectId === env.projectId),
   );
   const [operation, setOperation] = useState<{
-    component: Environment["components"][number];
+    component: EnvironmentComponent;
     action: "enable" | "disable" | "update" | "config";
   } | null>(null);
   const [selectedZoneIds, setSelectedZoneIds] = useState<string[]>([]);
@@ -79,8 +71,15 @@ export function RouterCard({ env }: { env: Environment }) {
     proxy?.kind === "caddy" ? (proxy.config?.caddyfile_template ?? "") : "",
   );
   const [caddyTemplateBlocked, setCaddyTemplateBlocked] = useState(false);
-  const [tunnelCredentialMode, setTunnelCredentialMode] = useState<TunnelCredentialMode>(tunnel?.config?.token_entry || !tunnel?.config?.secret_id ? "environment" : "existing");
-  const [tunnelEntry, setTunnelEntry] = useState(tunnel?.config?.token_entry ?? "");
+  const [tunnelCredentialMode, setTunnelCredentialMode] =
+    useState<TunnelCredentialMode>(
+      tunnel?.config?.token_entry || !tunnel?.config?.secret_id
+        ? "environment"
+        : "existing",
+    );
+  const [tunnelEntry, setTunnelEntry] = useState(
+    tunnel?.config?.token_entry ?? "",
+  );
   const [tunnelSecret, setTunnelSecret] = useState(
     tunnel?.config?.secret_id ?? "",
   );
@@ -92,10 +91,10 @@ export function RouterCard({ env }: { env: Environment }) {
     mode: "keep",
     text: "",
   });
-  if (!routerReady) return <EnvironmentRouterUnavailable />;
+  if (!proxy && !tunnel) return <EnvironmentRouterUnavailable />;
 
   const openConfig = (
-    component: Environment["components"][number],
+    component: EnvironmentComponent,
     action: "config" | "enable" = "config",
   ) => {
     setSelectedZoneIds(component.config?.zone_ids ?? []);
@@ -110,7 +109,11 @@ export function RouterCard({ env }: { env: Environment }) {
       );
       setCaddyTemplateBlocked(false);
     } else {
-      setTunnelCredentialMode(component.config?.token_entry || !component.config?.secret_id ? "environment" : "existing");
+      setTunnelCredentialMode(
+        component.config?.token_entry || !component.config?.secret_id
+          ? "environment"
+          : "existing",
+      );
       setTunnelEntry(component.config?.token_entry ?? "");
       setTunnelSecret(component.config?.secret_id ?? "");
       setTunnelToken("");
@@ -124,6 +127,13 @@ export function RouterCard({ env }: { env: Environment }) {
 
   const configuring =
     operation?.action === "config" || operation?.action === "enable";
+  const editingId = configuring ? operation.component.id : undefined;
+
+  function toggleConfiguration(component: EnvironmentComponent) {
+    if (editingId === component.id) setOperation(null);
+    else openConfig(component);
+  }
+
   const availableComponentZones = [
     ...env.zones,
     ...createdComponentZones.filter(
@@ -142,12 +152,13 @@ export function RouterCard({ env }: { env: Environment }) {
         ? (routerAlias !== "" &&
             !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(routerAlias)) ||
           (routerImplementation === "caddy" && caddyTemplateBlocked)
-        : !tunnelHasEgress || Boolean(hostnameDeclaration.error) ||
+        : !tunnelHasEgress ||
+          Boolean(hostnameDeclaration.error) ||
           (tunnelCredentialMode === "environment"
             ? !tunnelEntry
             : tunnelCredentialMode === "existing"
-            ? !tunnelSecret
-            : !tunnelSecretName || !tunnelToken)));
+              ? !tunnelSecret
+              : !tunnelSecretName || !tunnelToken)));
   const componentName =
     operation?.component.kind === "cloudflare-tunnel"
       ? "Cloudflare Tunnel"
@@ -163,6 +174,14 @@ export function RouterCard({ env }: { env: Environment }) {
       }}
       variant={configuring ? "embedded" : "dialog"}
       title={`${operation.action === "config" ? "Configure" : operation.action === "enable" ? "Enable" : operation.action === "disable" ? "Disable" : "Reapply configuration for"} ${componentName} · ${env.name}`}
+      description={
+        operation.action === "disable"
+          ? "Traffic using this component will be interrupted."
+          : operation.action === "update"
+            ? "Apply the saved component configuration again."
+            : undefined
+      }
+      destructive={operation.action === "disable"}
       type="run"
       target={operation.component.id}
       workspace={params.tenant}
@@ -360,14 +379,17 @@ export function RouterCard({ env }: { env: Environment }) {
                     : { public_hostnames: hostnameDeclaration.hostnames }),
                   credential:
                     tunnelCredentialMode === "environment"
-                      ? {mode: "environment" as const, token_entry: tunnelEntry}
+                      ? {
+                          mode: "environment" as const,
+                          token_entry: tunnelEntry,
+                        }
                       : tunnelCredentialMode === "existing"
-                      ? { mode: "existing" as const, secret_id: tunnelSecret }
-                      : {
-                          mode: "new" as const,
-                          secret_name: tunnelSecretName,
-                          token: tunnelToken,
-                        },
+                        ? { mode: "existing" as const, secret_id: tunnelSecret }
+                        : {
+                            mode: "new" as const,
+                            secret_name: tunnelSecretName,
+                            token: tunnelToken,
+                          },
                 };
         return operation.action === "enable"
           ? store.setComponentEnabled(
@@ -384,180 +406,57 @@ export function RouterCard({ env }: { env: Environment }) {
     />
   );
   return (
-    <>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <RouterIcon className="size-4 text-muted-foreground" /> Proxy &
-            tunnel
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {env.components.map((component) => {
-            return (
-              <InlineEditorRegion
-                key={component.id}
-                editing={
-                  configuring && operation?.component.id === component.id
-                }
-              >
-                <div
-                  className={workspaceSectionClassName(
-                    configuring && operation?.component.id === component.id,
-                    "flex flex-col gap-3",
-                  )}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium">
-                          {component.kind === "cloudflare-tunnel"
-                            ? "Cloudflare Tunnel"
-                            : "Environment proxy"}
-                        </span>
-                        {component.kind !== "cloudflare-tunnel" && (
-                          <Badge variant="outline">
-                            Saved:{" "}
-                            {component.kind === "envoy" ? "Envoy" : "Caddy"}
-                          </Badge>
-                        )}
-                        <StatusBadge status={component.status} />
-                      </div>
-                      <CompactReference
-                        value={component.id}
-                        label="Component ID"
-                      />
-                      <ContainerSoftwareIdentity
-                        software={component.software}
-                        className="mt-1 text-xs"
-                        showReferences={false}
-                        unavailable="Installed identity not reported by the Controller"
-                      />
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-expanded={
-                          configuring &&
-                          operation?.component.id === component.id
-                        }
-                        onClick={() => {
-                          if (
-                            configuring &&
-                            operation?.component.id === component.id
-                          )
-                            setOperation(null);
-                          else openConfig(component);
-                        }}
-                      >
-                        Configure
-                      </Button>
-                      {!(
-                        configuring && operation?.component.id === component.id
-                      ) && (
-                        <>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                              setOperation({ component, action: "update" })
-                            }
-                          >
-                            Reapply configuration
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant={
-                              component.enabled ? "destructive" : "default"
-                            }
-                            onClick={() =>
-                              component.enabled
-                                ? setOperation({ component, action: "disable" })
-                                : openConfig(component, "enable")
-                            }
-                          >
-                            {component.enabled ? "Disable" : "Enable"}
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  {component.kind !== "cloudflare-tunnel" ? (
-                    <div className="grid gap-3 border-t border-border pt-4 text-sm text-muted-foreground [overflow-wrap:anywhere] sm:grid-cols-2">
-                      <span>
-                        Networks:{" "}
-                        {component.config?.zone_ids
-                          .map(
-                            (id) =>
-                              env.zones.find((zone) => zone.id === id)?.name ??
-                              id,
-                          )
-                          .join(", ") || "not configured"}
-                      </span>
-                      <span>
-                        IP address:{" "}
-                        {component.state.pinnedIPv4 || "not allocated"}
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="grid gap-3 border-t border-border pt-4 text-sm text-muted-foreground [overflow-wrap:anywhere] sm:grid-cols-2">
-                      <span>
-                        Token reference:{" "}
-                        {component.config?.token_entry
-                          ? component.config.token_entry + " · Environment"
-                          : component.config?.secret_id || "not configured"}
-                      </span>
-                      <span>
-                        Networks:{" "}
-                        {component.config?.zone_ids
-                          .map(
-                            (id) =>
-                              env.zones.find((zone) => zone.id === id)?.name ??
-                              id,
-                          )
-                          .join(", ") || "not configured"}
-                      </span>
-                      {component.config && (
-                        <span>
-                          Public hostnames: {formatPublicHostnames(component.config.public_hostnames)}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                  {configuring && operation?.component.id === component.id && (
-                    <div className="border-t border-primary/25 pt-4">
-                      {operationView}
-                    </div>
-                  )}
-                  {component.kind === "cloudflare-tunnel" &&
-                    component.enabled && (
-                      <TunnelAccessCheck
-                        key={component.id}
-                        env={env}
-                        connectorId={component.id}
-                      />
-                    )}
-                </div>
-              </InlineEditorRegion>
-            );
-          })}
-          <div className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">Public Routes:</span>{" "}
-            {publicRoutes.length > 0
-              ? publicRoutes
-                  .map((route) => route.host)
-                  .filter(Boolean)
-                  .join(", ")
-              : "none"}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Manage hostnames and tunnel routing in Cloudflare.
-          </p>
-        </CardContent>
-      </Card>
-
+    <div className="@container grid min-w-0 gap-4">
+      <RouterIngressPaths
+        tunnel={tunnel}
+        proxy={proxy}
+        editingId={editingId}
+        onConfigure={toggleConfiguration}
+      />
+      <div className="grid items-start gap-3 @min-[54rem]:grid-cols-2">
+        {[tunnel, proxy].map((component) =>
+          component ? (
+            <RouterComponentSummary
+              key={component.id}
+              component={component}
+              zones={env.zones}
+              editing={editingId === component.id}
+              onConfigure={() => toggleConfiguration(component)}
+              onReapply={() => setOperation({ component, action: "update" })}
+              onToggle={() => {
+                if (component.enabled)
+                  setOperation({ component, action: "disable" });
+                else openConfig(component, "enable");
+              }}
+            >
+              {operationView}
+            </RouterComponentSummary>
+          ) : null,
+        )}
+      </div>
+      {tunnel && (
+        <TunnelAccessCheck
+          key={tunnel.id}
+          env={env}
+          connectorId={tunnel.id}
+          enabled={tunnel.enabled}
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-card px-4 py-3 text-xs">
+        <span className="flex items-center gap-2 font-medium">
+          <Globe2 aria-hidden className="size-4 text-muted-foreground" />
+          Public Route definitions
+        </span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">
+          {publicHosts.size
+            ? formatPublicHostnames([...publicHosts])
+            : "None declared"}
+        </span>
+        <span className="text-muted-foreground @min-[54rem]:ml-auto">
+          Cloudflare manages Tunnel routing.
+        </span>
+      </div>
       {!configuring && operationView}
-    </>
+    </div>
   );
 }

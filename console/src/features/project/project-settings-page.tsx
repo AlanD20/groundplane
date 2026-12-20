@@ -1,28 +1,23 @@
 import { useEditorSession } from "@/components/common/editor-session";
-import { SettingsDraft } from "@/components/common/settings-draft";
-("use client");
 
 import { useState } from "react";
-import { useDraftField } from "@/lib/use-draft-field";
 import { GitHubConnectionSettings } from "@/features/git-delivery/github-connection-settings";
 import { useNavigate } from "react-router-dom";
-import {
-  Boxes,
-  Fingerprint,
-  Pencil,
-  Save,
-  Settings,
-  Trash2,
-} from "lucide-react";
+import { Boxes, Fingerprint, Settings } from "lucide-react";
 import { ResourceLookupState } from "@/components/common/resource-lookup-state";
 import { MetaPill } from "@/components/common/meta-pill";
 import { PageHeader } from "@/components/common/page-header";
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import {
+  SettingRow,
+  SettingsDanger,
+  SettingsGroup,
+  SettingsScope,
+  TextSetting,
+  settingsLayoutClassName,
+} from "@/components/common/settings-layout";
 import { useRequiredParams } from "@/lib/router";
+import { formatCount } from "@/lib/format-count";
 import { useStore } from "@/lib/store";
 
 function normalizeSlug(value: string): string {
@@ -40,11 +35,7 @@ export default function ProjectSettingsPage() {
   const store = useStore();
   const tenant = store.getTenant(params.tenant);
   const project = store.getProject(params.tenant, params.project);
-  const [name, setName] = useDraftField(project?.name ?? "", project?.id);
-  const [slug, setSlug] = useDraftField(project?.slug ?? "", project?.id);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [mutationError, setMutationError] = useState<string | null>(null);
-  const [mutating, setMutating] = useState(false);
 
   if (!tenant || !project) {
     return (
@@ -68,183 +59,68 @@ export default function ProjectSettingsPage() {
   const connectorCount = store.connectors.filter((connector) =>
     environmentIds.has(connector.scopeRef),
   ).length;
-  const normalizedSlug = normalizeSlug(slug);
-  const slugTaken = store.tenantProjects.some(
-    (candidate) =>
-      candidate.id !== project.id &&
-      candidate.tenantId === tenant.id &&
-      candidate.slug === normalizedSlug,
-  );
-
   return (
     <div
-      className={`flex min-w-0 flex-col gap-4 ${project.deletionTaskId ? "pointer-events-none opacity-60" : ""}`}
+      className={`${settingsLayoutClassName} ${project.deletionTaskId ? "pointer-events-none opacity-60" : ""}`}
     >
       <PageHeader
         eyebrow={`Project · ${tenant.slug}/${project.slug}`}
         title="Project settings"
         icon={<Settings />}
         meta={
-          <>
-            <MetaPill icon={<Fingerprint />}>{project.id}</MetaPill>
-            <MetaPill icon={<Boxes />}>
-              {environments.length} environments
-            </MetaPill>
-          </>
+          <MetaPill icon={<Boxes />}>
+            {formatCount(environments.length, "environment")}
+          </MetaPill>
         }
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Pencil className="size-4 text-muted-foreground" /> Display name
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <SettingsDraft
-            dirty={name !== project.name}
-            busy={mutating}
-            onCancel={() => {
-              setName(project.name);
-              setMutationError(null);
-            }}
-            actions={
-              <Button
-                size="sm"
-                disabled={
-                  mutating || !name.trim() || name.trim() === project.name
-                }
-                onClick={() =>
-                  void (async () => {
-                    const nextName = name.trim();
-                    setMutating(true);
-                    setMutationError(null);
-                    try {
-                      const updated = await store.editProject(
-                        project.id,
-                        nextName,
-                      );
-                      setName(updated.name);
-                    } catch (error) {
-                      setMutationError(
-                        error instanceof Error
-                          ? error.message
-                          : "Unable to update project",
-                      );
-                    } finally {
-                      setMutating(false);
-                    }
-                  })()
-                }
-              >
-                <Save className="size-4" /> Save name
-              </Button>
-            }
-          >
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="project-name">Name</Label>
-              <Input
-                id="project-name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </div>
-          </SettingsDraft>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Fingerprint className="size-4 text-muted-foreground" /> Identity
-            and URL
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <SettingsDraft
-            dirty={slug !== project.slug}
-            busy={mutating}
-            onCancel={() => {
-              setSlug(project.slug);
-              setMutationError(null);
-            }}
-            actions={
-              <Button
-                size="sm"
-                disabled={
-                  mutating ||
-                  !normalizedSlug ||
-                  normalizedSlug === project.slug ||
-                  slugTaken
-                }
-                onClick={() =>
-                  void (async () => {
-                    const previousSlug = project.slug;
-                    setMutating(true);
-                    setMutationError(null);
-                    try {
-                      const renamed = await store.renameProject(
-                        project.id,
-                        normalizedSlug,
-                      );
-                      editorSession?.finish();
-                      navigate(`/t/${tenant.slug}/${renamed.slug}/settings`, {
-                        replace: true,
-                      });
-                    } catch (error) {
-                      setMutationError(
-                        error instanceof Error
-                          ? error.message
-                          : "Unable to rename project",
-                      );
-                    } finally {
-                      setMutating(false);
-                    }
-                  })()
-                }
-              >
-                <Pencil className="size-4" /> Rename slug
-              </Button>
-            }
-          >
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="project-id">Project id</Label>
-              <Input
-                id="project-id"
-                value={project.id}
-                readOnly
-                className="font-mono text-muted-foreground"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="project-slug">Slug (URL label)</Label>
-              <Input
-                id="project-slug"
-                value={slug}
-                onChange={(event) => setSlug(normalizeSlug(event.target.value))}
-                className="font-mono"
-                aria-invalid={slugTaken || undefined}
-              />
-              {slugTaken ? (
-                <p className="text-xs text-destructive">
-                  That slug is already used by another project in {tenant.name}.
-                </p>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  Renaming changes the canonical URL only. Existing stable-id
-                  references remain intact.
-                </p>
-              )}
-            </div>
-
-            {mutationError && (
-              <p role="alert" className="text-xs text-destructive">
-                {mutationError}
-              </p>
-            )}
-          </SettingsDraft>
-        </CardContent>
-      </Card>
+      <SettingsScope scope="Project">
+        {tenant.name} / {project.name}
+      </SettingsScope>
+      <SettingsGroup title="Identity" icon={Fingerprint}>
+        <TextSetting
+          key={`${project.id}/name`}
+          label="Name"
+          detail="Display label in the Console. Applies when saved."
+          value={project.name}
+          validate={(value) => (value ? undefined : "Enter a project name.")}
+          onSave={async (value) => {
+            await store.editProject(project.id, value);
+          }}
+        />
+        <TextSetting
+          key={`${project.id}/slug`}
+          label="Slug"
+          detail="URL label. The new URL applies when renamed."
+          value={project.slug}
+          normalize={normalizeSlug}
+          validate={(value) => {
+            if (!value) return "Enter a project slug.";
+            if (
+              store.tenantProjects.some(
+                (candidate) =>
+                  candidate.id !== project.id &&
+                  candidate.tenantId === tenant.id &&
+                  candidate.slug === value,
+              )
+            )
+              return `That slug is already used by another project in ${tenant.name}.`;
+          }}
+          saveLabel="Rename slug"
+          onSave={async (value) => {
+            const renamed = await store.renameProject(project.id, value);
+            editorSession?.finish();
+            navigate(`/t/${tenant.slug}/${renamed.slug}/settings`, {
+              replace: true,
+            });
+          }}
+        />
+        <SettingRow
+          label="Project ID"
+          detail="Stable identifier."
+          value={<span className="font-mono">{project.id}</span>}
+        />
+      </SettingsGroup>
 
       <GitHubConnectionSettings
         scope={{ kind: "project", id: project.id }}
@@ -252,33 +128,12 @@ export default function ProjectSettingsPage() {
         ancestorScopes={[{ kind: "tenant", id: tenant.id }]}
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-destructive">
-            <Trash2 className="size-4" /> Danger zone
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <p className="max-w-3xl text-xs text-muted-foreground">
-            Deleting this project removes {environments.length} environment
-            {environments.length === 1 ? "" : "s"}, their volumes and attaches,{" "}
-            {secretCount} scoped secret{secretCount === 1 ? "" : "s"}, and{" "}
-            {connectorCount}
-            connector{connectorCount === 1 ? "" : "s"}. Durable activity history
-            is retained. This cannot be undone.
-          </p>
-          <div>
-            <Button
-              variant="destructive"
-              size="sm"
-              disabled={project.deletionTaskId !== null}
-              onClick={() => setDeleteOpen(true)}
-            >
-              <Trash2 className="size-4" /> Delete project
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      <SettingsDanger
+        label="Delete project"
+        detail={`Permanently removes ${environments.length} environment(s), their volumes and attaches, ${secretCount} scoped secret(s), and ${connectorCount} connector(s). Durable activity history is retained.`}
+        disabled={project.deletionTaskId !== null}
+        onReview={() => setDeleteOpen(true)}
+      />
 
       <TaskRunnerDialog
         open={deleteOpen}

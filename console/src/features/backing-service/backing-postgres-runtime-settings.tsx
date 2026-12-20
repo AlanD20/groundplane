@@ -1,10 +1,11 @@
 import { useId, useState, type ReactNode } from "react";
+import { ArgumentList } from "@/components/common/argument-list";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CodeEditor } from "@/components/ui/code-editor";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Segment, SegmentedControl } from "@/components/ui/segmented-control";
 import { ImagePicker } from "@/features/image-delivery/image-picker";
 import {
   compactDigest,
@@ -64,7 +65,7 @@ type Draft = {
   cpus: string;
   memory: string;
   memoryUnlimited?: boolean;
-  command: string;
+  command?: { mode: "replace"; values: string[] } | { mode: "clear" };
 } & Partial<
   Record<NumericField["key"] | (typeof configFields)[number]["key"], string>
 >;
@@ -74,7 +75,6 @@ export const emptyPostgresRuntimeDraft: Draft = {
   cpus: "",
   memory: "",
   memoryUnlimited: false,
-  command: "",
 };
 
 export function newPostgresRuntimeDraft(
@@ -87,7 +87,11 @@ export function newPostgresRuntimeDraft(
     memory: settings.memory ?? "",
     memoryUnlimited: settings.memory === "",
     command:
-      settings.command === undefined ? "" : JSON.stringify(settings.command),
+      settings.command === undefined
+        ? undefined
+        : settings.command.length
+          ? { mode: "replace", values: settings.command }
+          : { mode: "clear" },
   };
   for (const { key } of numericFields) draft[key] = settings[key]?.toString();
   for (const { key } of configFields) draft[key] = settings[key];
@@ -112,6 +116,8 @@ export function PostgresRuntimeSettingsFields({
 }) {
   const imageId = useId();
   const commandId = useId();
+  const commandMode = draft.command?.mode;
+  const currentCommand = current?.command;
   const { catalog, error } = useAdapterCatalog(true);
   const postgres16 = catalog?.items
     ?.find((adapter) => adapter.key === "postgres")
@@ -225,27 +231,56 @@ export function PostgresRuntimeSettingsFields({
           Enter 0 in a health check field to use its default.
         </p>
       </fieldset>
-      <div className="grid gap-1.5">
-        <Label htmlFor={commandId}>Startup command arguments</Label>
-        <Textarea
-          id={commandId}
-          aria-describedby={`${commandId}-hint`}
-          rows={2}
-          className="font-mono"
-          placeholder={
-            current?.command?.length
-              ? JSON.stringify(current.command)
-              : '["postgres", "-c", "random_page_cost=1.5"]'
-          }
-          spellCheck={false}
-          value={draft.command}
-          onChange={(event) => onEdit({ command: event.currentTarget.value })}
-        />
-        <p id={`${commandId}-hint`} className="text-xs text-muted-foreground">
-          Enter a JSON array of strings. Leave blank to keep the current
-          arguments or enter <code>[]</code> to clear the override.
-        </p>
-      </div>
+      <fieldset disabled={disabled} className="min-w-0 space-y-2">
+        <legend className="text-sm font-medium">
+          Startup command arguments
+        </legend>
+        <SegmentedControl label="Startup command arguments">
+          <Segment
+            selected={draft.command === undefined}
+            onClick={() => onEdit({ command: undefined })}
+          >
+            Keep current
+          </Segment>
+          <Segment
+            selected={commandMode === "replace"}
+            onClick={() => {
+              if (commandMode !== "replace") {
+                onEdit({
+                  command: { mode: "replace", values: [] },
+                });
+              }
+            }}
+          >
+            Replace
+          </Segment>
+          <Segment
+            selected={commandMode === "clear"}
+            onClick={() => onEdit({ command: { mode: "clear" } })}
+          >
+            Clear override
+          </Segment>
+        </SegmentedControl>
+        {draft.command === undefined && Boolean(currentCommand?.length) && (
+          <code className="block whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">
+            {JSON.stringify(currentCommand)}
+          </code>
+        )}
+        {draft.command?.mode === "replace" && (
+          <ArgumentList
+            id={commandId}
+            label="Command arguments"
+            description="Each item is passed as one literal argument, including any spaces."
+            values={draft.command.values}
+            onChange={(values) =>
+              onEdit({ command: { mode: "replace", values } })
+            }
+            emptyLabel="No arguments added"
+            resetLabel={false}
+            multiline
+          />
+        )}
+      </fieldset>
       <fieldset className="min-w-0 space-y-2">
         <legend className="text-sm font-medium">Database configuration</legend>
         <p className="text-xs text-muted-foreground">
@@ -472,25 +507,19 @@ export function parsePostgresRuntimeSettings(
     if (error) throw new Error(`${label}. ${error}`);
     body[key] = value;
   }
-  if (draft.command.trim()) {
-    const message =
-      "Enter command arguments as a JSON array of up to 128 strings.";
-    let command: unknown;
-    try {
-      command = JSON.parse(draft.command);
-    } catch {
-      throw new Error(message);
-    }
-    if (
-      !Array.isArray(command) ||
-      command.length > 128 ||
-      !command.every(
-        (argument): argument is string =>
-          typeof argument === "string" && !argument.includes("\0"),
-      )
-    ) {
-      throw new Error(message);
-    }
+  if (draft.command?.mode === "clear") body.command = [];
+  if (draft.command?.mode === "replace") {
+    const command = draft.command.values;
+    if (command.length === 0)
+      throw new Error(
+        "Add a startup command argument or choose Clear override.",
+      );
+    if (command.length > 128)
+      throw new Error("Enter up to 128 startup command arguments.");
+    if (command.some((argument) => argument.includes("\0")))
+      throw new Error(
+        "Remove any NUL characters from startup command arguments.",
+      );
     const encoder = new TextEncoder();
     if (
       command.reduce(

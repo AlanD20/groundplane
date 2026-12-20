@@ -27,7 +27,6 @@ import { formatAgentLabels, formatLastReportAt } from "@/lib/agent-read-model";
 import { useStore } from "@/lib/store";
 import type { PlatformAgent } from "@/lib/types";
 import { useVisibleRefresh } from "@/lib/use-visible-refresh";
-import { Select } from "@/components/ui/select";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -140,19 +139,19 @@ export function AgentInventory() {
           label="Agents"
           query={search}
           onQueryChange={setSearch}
-        >
-          <Select
-            aria-label="Filter Agents by location"
-            className="w-full sm:w-44"
-            value={kind}
-            onValueChange={setKind}
-            options={[
-              { value: "all", label: "All hosts" },
-              { value: "local", label: "Current host" },
-              { value: "remote", label: "Remote hosts" },
-            ]}
-          />
-        </CollectionToolbar>
+          filters={[
+            {
+              label: "Filter Agents by location",
+              value: kind,
+              onValueChange: setKind,
+              options: [
+                { value: "all", label: "All hosts" },
+                { value: "local", label: "Current host" },
+                { value: "remote", label: "Remote hosts" },
+              ],
+            },
+          ]}
+        />
         {agentError && (
           <p role="alert" className="text-sm text-destructive">
             {agentError}

@@ -64,6 +64,7 @@ export function ConnectorViewDialog({
             />
           </dl>
           <ConnectorCheckPanel
+            configuration="saved"
             environmentId={connector.scopeRef}
             identity={connector.id}
             connectorId={connector.id}

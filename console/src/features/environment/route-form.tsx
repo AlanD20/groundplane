@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RouteExposureField } from "./route-exposure";
 import {
   ResourceForm,
   ResourceFormHeader as DialogHeader,
@@ -130,9 +131,6 @@ function RouteForm({
         <DialogTitle>Add route · {env.name}</DialogTitle>
       </DialogHeader>
       <div className="grid max-w-4xl gap-4 sm:grid-cols-2">
-        <p className="text-xs text-muted-foreground sm:col-span-2">
-          Public routes require an enabled router.
-        </p>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="r-host">Host</Label>
           <Input
@@ -201,18 +199,11 @@ function RouteForm({
             placeholder="8080"
           />
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="r-exposure">Exposure</Label>
-          <Select
-            id="r-exposure"
-            value={exposure}
-            onValueChange={(v) => setExposure(v as "public" | "internal")}
-            options={[
-              { value: "public", label: "Public · publish through ingress" },
-              { value: "internal", label: "Internal · no host port" },
-            ]}
-          />
-        </div>
+        <RouteExposureField
+          id="r-exposure"
+          value={exposure}
+          onChange={setExposure}
+        />
         {submitError ? (
           <p role="alert" className="text-sm text-destructive">
             {submitError}

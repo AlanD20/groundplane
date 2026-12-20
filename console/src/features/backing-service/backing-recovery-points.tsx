@@ -124,14 +124,22 @@ export function BackingRecoveryPoints({
   );
   const items = (page?.items ?? []).map((point) => {
     const destination =
-      localConnectors.get(point.connector_id) ?? point.connector_bucket;
+      localConnectors.get(point.connector_id) ??
+      (point.connector_bucket || "Unknown destination");
     const engine =
       point.database.family === "postgres" ? "PostgreSQL" : "MySQL";
     return {
       id: point.id,
       createdAt: point.created_at,
       sizeBytes: point.size_bytes,
-      description: `${engine} ${point.database.source_server_version} · ${destination}`,
+      sourceId: point.source_id,
+      source: `${engine} ${point.database.source_server_version}`,
+      kind: "Instance",
+      status: point.status,
+      destinationId:
+        point.connector_id ||
+        `archive:${point.connector_endpoint}/${point.connector_bucket}`,
+      destination,
       search: `${formatTimestamp(point.created_at, "")} ${engine} ${point.database.source_server_version} ${destination} ${point.connector_bucket} ${point.id}`,
     };
   });

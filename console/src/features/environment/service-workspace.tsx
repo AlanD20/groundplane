@@ -1,26 +1,15 @@
-import { DeploymentRun } from "@/features/release/deployment-run";
+import { ReleasesCard } from "@/features/release/environment-releases-card";
 import {
   deploymentReleaseParam,
-  deploymentRunLink,
   deploymentRunParam,
 } from "@/features/release/deployment-run-navigation";
-import { ReleaseHistoryRow } from "@/features/release/release-history-row";
 import { ServiceMetadata } from "@/features/service/service-metadata";
 import { ServiceStorage } from "@/features/service/service-storage";
 import { PageHeader } from "@/components/common/page-header";
-import {
-  AdvancedDetails,
-  ResourcePanel,
-} from "@/components/common/resource-panel";
+import { AdvancedDetails } from "@/components/common/resource-panel";
 import { CopyButton } from "@/components/common/copy-button";
 import { DetailRow } from "@/components/common/detail-row";
-import {
-  TablePagination,
-  useTableView,
-} from "@/components/common/table-controls";
-
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Select } from "@/components/ui/select";
 import { ServiceSettings } from "@/features/service/service-settings";
 import { GitDeliveryRuntime } from "@/features/git-delivery/git-delivery-runtime";
 import {
@@ -103,13 +92,6 @@ export function ServiceWorkspace({
       ? undefined
       : summary.observation.servingReleaseId;
   const [detailError, setDetailError] = useState<string>();
-  const deployments = useTableView(
-    releases,
-    { when: (release) => Date.parse(release.when) || 0 },
-    "when",
-    "desc",
-    summary.id,
-  );
   const [operation, setOperation] = useState<ServiceOperation | null>(null);
   const [releaseAction, setReleaseAction] = useState<
     "deploy" | "rollback" | null
@@ -181,159 +163,161 @@ export function ServiceWorkspace({
     },
   );
 
-  const run = search.get(deploymentRunParam);
-  if (tab === "releases" && run) {
-    return (
-      <DeploymentRun key={run} taskId={run} env={env} serviceId={summary.id} />
-    );
-  }
+  const showingRun = tab === "releases" && search.has(deploymentRunParam);
 
   return (
     <>
       <section className="flex min-w-0 flex-col gap-5">
-        <div>
-          <Button variant="ghost" size="sm" onClick={leaveService}>
-            <ArrowLeft />
-            Back to Environment
-          </Button>
-        </div>
-        <PageHeader
-          title={service.name}
-          eyebrow={`${params.tenant} / ${params.project} / ${env.name} / Service`}
-          icon={<Boxes />}
-          description={service.role || `Service in ${env.name}`}
-          meta={
-            <>
-              <ServiceStateBadges service={service} now={now} />
-            </>
-          }
-          actions={
-            <>
-              {tab !== "overview" && tab !== "blueprint" && (
-                <Button
-                  variant="outline"
-                  onClick={() => selectTab("blueprint")}
-                >
-                  <FileCode2 /> View Blueprint
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                disabled={!!openMove}
-                onClick={() =>
-                  setOperation(
-                    service.runtimeIntent === "running" ? "stop" : "start",
+        {!showingRun && (
+          <>
+            <div>
+              <Button variant="ghost" size="sm" onClick={leaveService}>
+                <ArrowLeft />
+                Back to Environment
+              </Button>
+            </div>
+            <PageHeader
+              title={service.name}
+              eyebrow={`${params.tenant} / ${params.project} / ${env.name} / Service`}
+              icon={<Boxes />}
+              description={service.role || `Service in ${env.name}`}
+              meta={
+                <>
+                  <ServiceStateBadges service={service} now={now} />
+                </>
+              }
+              actions={
+                <>
+                  {tab !== "overview" && tab !== "blueprint" && (
+                    <Button
+                      variant="outline"
+                      onClick={() => selectTab("blueprint")}
+                    >
+                      <FileCode2 /> View Blueprint
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    disabled={!!openMove}
+                    onClick={() =>
+                      setOperation(
+                        service.runtimeIntent === "running" ? "stop" : "start",
+                      )
+                    }
+                  >
+                    {service.runtimeIntent === "running" ? (
+                      <CircleStop />
+                    ) : (
+                      <CirclePlay />
+                    )}
+                    {service.runtimeIntent === "running"
+                      ? "Stop Service"
+                      : "Start Service"}
+                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      disabled={!!openMove}
+                      className={buttonVariants({ variant: "outline" })}
+                    >
+                      Manage <ChevronDown className="size-4" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent>
+                      <DropdownMenuItem
+                        variant="destructive"
+                        disabled={service.runtimeIntent === "absent"}
+                        onClick={() => setOperation("destroy")}
+                      >
+                        <Ban /> Remove containers
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onClick={() => setOperation("remove")}
+                      >
+                        <Trash2 /> Delete Service
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  {tab === "overview" && moveReview && (
+                    <Button
+                      variant="outline"
+                      disabled={!!openMove || releaseAction !== null}
+                      onClick={() =>
+                        setMoveAction({
+                          serviceId: summary.id,
+                          review: moveReview,
+                        })
+                      }
+                    >
+                      <ArrowRightLeft /> Move Service
+                    </Button>
+                  )}
+                  <Button
+                    disabled={releaseAction !== null || !!openMove}
+                    onClick={() => setReleaseAction("deploy")}
+                  >
+                    <ArrowUpCircle />
+                    Deploy
+                  </Button>
+                </>
+              }
+            />
+            {openMove && (
+              <ServiceMoveForm
+                key={openMove.serviceId}
+                serviceId={openMove.serviceId}
+                serviceName={service.name}
+                environmentName={env.name}
+                workspace={params.tenant}
+                review={openMove.review}
+                currentReview={moveReview}
+                onClose={() => setMoveAction(undefined)}
+                onMove={(body, idempotencyKey) =>
+                  store.moveService(
+                    env.id,
+                    openMove.serviceId,
+                    body,
+                    idempotencyKey,
                   )
                 }
-              >
-                {service.runtimeIntent === "running" ? (
-                  <CircleStop />
-                ) : (
-                  <CirclePlay />
-                )}
-                {service.runtimeIntent === "running"
-                  ? "Stop Service"
-                  : "Start Service"}
-              </Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  disabled={!!openMove}
-                  className={buttonVariants({ variant: "outline" })}
-                >
-                  Manage <ChevronDown className="size-4" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent>
-                  <DropdownMenuItem
-                    variant="destructive"
-                    disabled={service.runtimeIntent === "absent"}
-                    onClick={() => setOperation("destroy")}
-                  >
-                    <Ban /> Remove containers
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onClick={() => setOperation("remove")}
-                  >
-                    <Trash2 /> Delete Service
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {tab === "overview" && moveReview && (
-                <Button
-                  variant="outline"
-                  disabled={!!openMove || releaseAction !== null}
-                  onClick={() =>
-                    setMoveAction({ serviceId: summary.id, review: moveReview })
-                  }
-                >
-                  <ArrowRightLeft /> Move Service
-                </Button>
-              )}
-              <Button
-                disabled={releaseAction !== null || !!openMove}
-                onClick={() => setReleaseAction("deploy")}
-              >
-                <ArrowUpCircle />
-                Deploy
-              </Button>
-            </>
-          }
-        />
-        {openMove && (
-          <ServiceMoveForm
-            key={openMove.serviceId}
-            serviceId={openMove.serviceId}
-            serviceName={service.name}
-            environmentName={env.name}
-            workspace={params.tenant}
-            review={openMove.review}
-            currentReview={moveReview}
-            onClose={() => setMoveAction(undefined)}
-            onMove={(body, idempotencyKey) =>
-              store.moveService(
-                env.id,
-                openMove.serviceId,
-                body,
-                idempotencyKey,
-              )
-            }
-            onSettled={async () => {
-              await Promise.all([
-                store.refreshEnvironmentReleases(env.id),
-                store.refreshEnvironmentServices(env.id),
-              ]);
-            }}
-          />
-        )}
-        {releaseAction === "deploy" && (
-          <DeployDialog
-            env={env}
-            serviceId={service.id}
-            open
-            onOpenChange={(value) => {
-              if (!value) setReleaseAction(null);
-            }}
-          />
-        )}
-        {releaseAction === "rollback" && (
-          <RollbackDialog
-            env={env}
-            serviceId={service.id}
-            open
-            onOpenChange={(value) => {
-              if (!value) setReleaseAction(null);
-            }}
-          />
-        )}
+                onSettled={async () => {
+                  await Promise.all([
+                    store.refreshEnvironmentReleases(env.id),
+                    store.refreshEnvironmentServices(env.id),
+                  ]);
+                }}
+              />
+            )}
+            {releaseAction === "deploy" && (
+              <DeployDialog
+                env={env}
+                serviceId={service.id}
+                open
+                onOpenChange={(value) => {
+                  if (!value) setReleaseAction(null);
+                }}
+              />
+            )}
+            {releaseAction === "rollback" && (
+              <RollbackDialog
+                env={env}
+                serviceId={service.id}
+                open
+                onOpenChange={(value) => {
+                  if (!value) setReleaseAction(null);
+                }}
+              />
+            )}
 
-        <ServiceMetadata service={service} now={now} />
-        {tab === "configuration" && detailError && (
-          <p
-            role="alert"
-            className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive"
-          >
-            {detailError}
-          </p>
+            <ServiceMetadata service={service} now={now} />
+            {tab === "configuration" && detailError && (
+              <p
+                role="alert"
+                className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive"
+              >
+                {detailError}
+              </p>
+            )}
+          </>
         )}
         <div className="min-w-0 space-y-5">
           {tab === "overview" && (
@@ -365,58 +349,21 @@ export function ServiceWorkspace({
             </div>
           )}
           {tab === "releases" && (
-            <div className="pt-5">
-              <ResourcePanel
-                title="Deployments"
-                actions={
-                  <>
-                    <Select
-                      aria-label="Deployment order"
-                      className="w-36"
-                      value={deployments.direction}
-                      onValueChange={(direction) => {
-                        if (direction !== deployments.direction)
-                          deployments.sortBy("when");
-                      }}
-                      options={[
-                        { value: "desc", label: "Newest first" },
-                        { value: "asc", label: "Oldest first" },
-                      ]}
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={releaseAction !== null || !!openMove}
-                      onClick={() => setReleaseAction("rollback")}
-                    >
-                      <History className="size-3.5" />
-                      Rollback
-                    </Button>
-                  </>
-                }
-              >
-                {deployments.total ? (
-                  <div className="space-y-3">
-                    {deployments.rows.map((release) => (
-                      <ReleaseHistoryRow
-                        key={release.id}
-                        release={release}
-                        to={deploymentRunLink(
-                          search,
-                          release.taskId,
-                          release.id,
-                        )}
-                      />
-                    ))}
-                    <TablePagination table={deployments} label="Deployments" />
-                  </div>
-                ) : (
-                  <p role="status" className="text-sm text-muted-foreground">
-                    No deployments yet.
-                  </p>
-                )}
-              </ResourcePanel>
-            </div>
+            <ReleasesCard
+              env={env}
+              service={summary}
+              actions={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={releaseAction !== null || !!openMove}
+                  onClick={() => setReleaseAction("rollback")}
+                >
+                  <History className="size-3.5" />
+                  Rollback
+                </Button>
+              }
+            />
           )}
           {tab === "git-delivery" && tenantId && (
             <GitDeliveryRuntime

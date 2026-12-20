@@ -1,5 +1,9 @@
 import { useRef, useState, type ReactNode } from "react";
 import { CompactReference } from "@/components/common/compact-reference";
+import {
+  ComparisonRow,
+  ComparisonTable,
+} from "@/components/common/comparison-table";
 import { FormDirty } from "@/components/common/form-actions";
 import {
   ResourceForm,
@@ -420,68 +424,31 @@ function RuntimeSettingsSummary({
   ];
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border">
-      <table
-        className="w-full table-fixed text-left text-sm"
-        aria-label="PostgreSQL runtime settings"
-      >
-        <thead className="border-b border-border bg-muted/40 text-xs">
-          <tr>
-            <th scope="col" className="w-[32%] p-2 sm:px-3">
-              Setting
-            </th>
-            <th scope="col" className="p-2 sm:px-3">
-              Current
-            </th>
-            {settings && (
-              <th scope="col" className="p-2 sm:px-3">
-                Pending changes
-              </th>
-            )}
-          </tr>
-        </thead>
-        {groups.map(({ title, rows }) => (
-          <tbody
-            key={title}
-            className="divide-y divide-border border-b border-border last:border-b-0"
-          >
-            <tr>
-              <th
-                scope="rowgroup"
-                colSpan={settings ? 3 : 2}
-                className="bg-muted/25 px-2 py-1.5 text-xs font-semibold text-muted-foreground sm:px-3"
-              >
-                {title}
-              </th>
-            </tr>
-            {rows.map(({ label, active, next }) => (
-              <tr key={label} className="align-top">
-                <th scope="row" className="break-words p-2 font-medium sm:px-3">
-                  {label}
-                </th>
-                <td className="break-words p-2 sm:px-3">{active}</td>
-                {settings && (
-                  <td
-                    className={
-                      next === undefined
-                        ? "p-2 text-muted-foreground sm:px-3"
-                        : "break-words bg-accent/40 p-2 sm:px-3"
-                    }
-                  >
-                    {next ?? (
-                      <>
-                        <span className="sr-only">Unchanged</span>
-                        <span aria-hidden="true">—</span>
-                      </>
-                    )}
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        ))}
-      </table>
-    </div>
+    <ComparisonTable
+      label="PostgreSQL runtime settings"
+      proposedLabel={settings ? "Pending changes" : undefined}
+      labelClassName="w-[32%]"
+      groups={groups.map(({ title, rows }) => ({
+        title,
+        rows: rows.map(({ label, active, next }) => (
+          <ComparisonRow
+            key={label}
+            label={label}
+            current={active}
+            changed={next !== undefined}
+            proposed={
+              settings &&
+              (next ?? (
+                <span className="text-muted-foreground">
+                  <span className="sr-only">Unchanged</span>
+                  <span aria-hidden="true">—</span>
+                </span>
+              ))
+            }
+          />
+        )),
+      }))}
+    />
   );
 }
 

@@ -265,9 +265,14 @@ export function backingBlueprintChanges(
     draft.memoryUnlimited = after.mem_limit === "";
   }
   if (changed("command")) {
-    if (!Array.isArray(after.command))
+    if (
+      !Array.isArray(after.command) ||
+      after.command.some((argument) => typeof argument !== "string")
+    )
       throw new Error("Use an argument list in backing.command.");
-    draft.command = JSON.stringify(after.command);
+    draft.command = after.command.length
+      ? { mode: "replace", values: after.command }
+      : { mode: "clear" };
   }
   for (const { key } of numericFields) {
     if (!changed(key)) continue;

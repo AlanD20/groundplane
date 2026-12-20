@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   TablePagination,
@@ -20,6 +20,8 @@ import {
   SummaryStrip,
 } from "@/components/common/resource-panel";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/common/empty-state";
 import { useStore } from "@/lib/store";
 import type { Project } from "@/lib/types";
 import { BackingBackupPolicyPanel } from "./backing-backup-policy";
@@ -75,50 +77,89 @@ export function BackupsTab({
           />
         </>
       )}
-      <ConsumerBackups g={g} adapterKey={svc.adapter} />
+      <ConsumerBackups g={g} serviceId={svc.id} adapterKey={svc.adapter} />
     </>
   );
 }
 
 function ConsumerBackups({
   g,
+  serviceId,
   adapterKey,
 }: {
   g: Project;
+  serviceId: string;
   adapterKey?: string;
 }) {
   const store = useStore();
+  const { loadBackupPolicy } = store;
   const adapter = store.adapters.find((a) => a.key === adapterKey);
-  const consumerBackups = store.tenantProjects.flatMap((p) =>
+  const consumers = store.tenantProjects.flatMap((p) =>
     (p.environments ?? []).flatMap((e) => {
-      const backup = e.backup;
-      if (!backup) return [];
-      return backup.sources
-        .filter(
-          (source) =>
-            source.kind === "attach" &&
-            e.attaches.find((attach) => attach.id === source.ref)?.projectId ===
-              g.id,
-        )
-        .map((s) => {
-          const attach = e.attaches.find((candidate) => candidate.id === s.ref);
+      const tenant = store.tenants.find((item) => item.id === p.tenantId);
+      if (!tenant) return [];
+      const attaches = e.attaches.filter(
+        (attach) =>
+          attach.backingProjectId === g.id &&
+          attach.backingServiceId === serviceId,
+      );
+      return attaches.length ? [{ tenant, project: p, env: e, attaches }] : [];
+    }),
+  );
+  const environmentIds = consumers
+    .map(({ env }) => env.id)
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (adapter?.custom || !environmentIds) return;
+    for (const id of environmentIds.split(",")) {
+      void loadBackupPolicy(id).catch(() => undefined);
+    }
+  }, [adapter?.custom, environmentIds, loadBackupPolicy]);
+
+  const pending = consumers.some(({ env }) => {
+    const state = store.getBackupPolicyState(env.id);
+    return !state.loaded && !state.loadError;
+  });
+  const failed = consumers.filter(
+    ({ env }) => store.getBackupPolicyState(env.id).loadError,
+  );
+  let noPolicy = 0;
+  const consumerBackups = consumers.flatMap(
+    ({ tenant, project, env, attaches }) => {
+      const state = store.getBackupPolicyState(env.id);
+      if (!state.loaded || state.loadError) return [];
+      const backup = state.policy;
+      return attaches.flatMap((attach) => {
+        const sources = backup.sources.filter(
+          (source) => source.kind === "attach" && source.targetId === attach.id,
+        );
+        if (!sources.length) noPolicy += 1;
+        return sources.map((source) => {
+          const path = [tenant.slug, project.slug, env.name]
+            .map(encodeURIComponent)
+            .join("/");
+          const params = new URLSearchParams({
+            view: "operations",
+            panel: "backups",
+            backupSource: source.id,
+          });
           return {
-            href: `/t/${store.tenants.find((tenant) => tenant.id === p.tenantId)?.slug ?? ""}/${p.slug}/${encodeURIComponent(e.name)}?view=operations&panel=backups`,
-            project: p.slug,
-            environment: e.name,
-            services: attach?.service ?? "—",
-            database: s.target,
-            kind: s.kind,
+            id: source.id,
+            href: `/t/${path}?${params}`,
+            project: project.slug,
+            environment: env.name,
+            service: attach.service,
+            database: attach.database === "—" ? attach.name : attach.database,
             enabled: backup.enabled,
             frequency: backup.frequency,
             keep: backup.keep,
             encryption: backup.encryption,
-            records: "Environment Backups",
-            lastRun: backup.lastRun ?? "—",
-            nextRun: backup.nextRun ?? "—",
+            nextRun: backup.nextRunAt,
           };
         });
-    }),
+      });
+    },
   );
   const enabledCount = consumerBackups.filter((c) => c.enabled).length;
   const table = useTableView(
@@ -126,17 +167,14 @@ function ConsumerBackups({
     {
       consumer: (c) => `${c.project}/${c.environment}`,
       database: (c) => c.database,
-      kind: (c) => c.kind,
       policy: (c) => Number(c.enabled),
-      last: (c) => Date.parse(c.lastRun) || 0,
-      next: (c) => Date.parse(c.nextRun) || 0,
+      next: (c) => Date.parse(c.nextRun ?? "") || 0,
     },
     "consumer",
     "asc",
     g.id,
   );
   const disabledCount = consumerBackups.length - enabledCount;
-  const noPolicy = (g.consumers?.length ?? 0) - consumerBackups.length;
   return (
     <ResourcePanel
       title="Consumer backups"
@@ -164,11 +202,38 @@ function ConsumerBackups({
         </SummaryStrip>
       )}
 
-      {consumerBackups.length === 0 ? (
-        <div className="text-xs text-muted-foreground">
-          no consumers with backup sources yet
-        </div>
-      ) : (
+      {!adapter?.custom && pending && (
+        <EmptyState embedded loading title="Loading consumer backup policies" />
+      )}
+      {!adapter?.custom && failed.length > 0 && (
+        <EmptyState
+          embedded
+          error
+          title="Some consumer backup policies are unavailable"
+          description={failed
+            .map(({ project, env }) => `${project.slug}/${env.name}`)
+            .join(", ")}
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                for (const { env } of failed)
+                  void loadBackupPolicy(env.id).catch(() => undefined);
+              }}
+            >
+              Retry
+            </Button>
+          }
+        />
+      )}
+      {!adapter?.custom &&
+        !pending &&
+        !failed.length &&
+        !consumerBackups.length && (
+          <EmptyState embedded title="No consumers with backup sources yet" />
+        )}
+      {!adapter?.custom && consumerBackups.length > 0 && (
         <div className="overflow-x-auto">
           <Table className="w-full text-sm">
             <TableHeader>
@@ -187,9 +252,6 @@ function ConsumerBackups({
                 >
                   Database
                 </TableSortHead>
-                <TableSortHead sort={table} field="kind" className="py-2 pr-4">
-                  Kind
-                </TableSortHead>
                 <TableSortHead
                   sort={table}
                   field="policy"
@@ -198,9 +260,6 @@ function ConsumerBackups({
                   Policy
                 </TableSortHead>
                 <TableHead className="py-2 pr-4">Records</TableHead>
-                <TableSortHead sort={table} field="last" className="py-2 pr-4">
-                  Last run
-                </TableSortHead>
                 <TableSortHead sort={table} field="next" className="py-2">
                   Next run
                 </TableSortHead>
@@ -209,7 +268,7 @@ function ConsumerBackups({
             <TableBody>
               {table.rows.map((c) => (
                 <TableRow
-                  key={`${c.project}-${c.environment}-${c.database}`}
+                  key={c.id}
                   className="border-b border-border last:border-0"
                 >
                   <TableCell className="py-2 pr-4">
@@ -217,14 +276,11 @@ function ConsumerBackups({
                       {c.project}/{c.environment}
                     </span>
                     <span className="ml-2 font-mono text-xs text-muted-foreground">
-                      for {c.services}
+                      for {c.service}
                     </span>
                   </TableCell>
                   <TableCell className="py-2 pr-4 font-mono text-xs">
                     {c.database}
-                  </TableCell>
-                  <TableCell className="py-2 pr-4 font-mono text-xs">
-                    {c.kind}
                   </TableCell>
                   <TableCell className="py-2 pr-4">
                     <span className="font-mono text-xs">
@@ -239,14 +295,11 @@ function ConsumerBackups({
                       to={c.href}
                       className="text-primary underline underline-offset-4"
                     >
-                      Open backups & restore
+                      Open recovery points
                     </Link>
                   </TableCell>
-                  <TableCell className="py-2 pr-4 text-xs text-muted-foreground">
-                    {c.enabled ? c.lastRun : "—"}
-                  </TableCell>
                   <TableCell className="py-2 text-xs text-muted-foreground">
-                    {c.enabled ? c.nextRun : "—"}
+                    {c.enabled ? (c.nextRun ?? "—") : "—"}
                   </TableCell>
                 </TableRow>
               ))}

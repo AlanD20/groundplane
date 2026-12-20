@@ -8,6 +8,6 @@ export default function PlatformSettingsPage() {
   return settingsDestination(search) === "updates" ? (
     <SoftwareUpdates agentRelease={search.get("component") === "agent"} />
   ) : (
-    <SettingsContent workspace="platform" />
+    <SettingsContent />
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { RefreshCw, Trash2 } from "lucide-react";
+import { Download, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
@@ -25,14 +25,14 @@ export function PlatformAgentActions({
       <div className="inline-flex items-center gap-1">
         <Button
           nativeButton={false}
-          render={<Link to="/platform/settings?tab=updates" />}
+          render={<Link to="/platform/settings?tab=updates&component=agent" />}
           variant={compact ? "ghost" : "outline"}
           size={compact ? "icon-xs" : "sm"}
-          aria-label="Software updates"
-          title="Software updates"
+          aria-label="Update Agent from release"
+          title="Update Agent from release"
         >
-          <RefreshCw className="size-3.5" />
-          {!compact ? "Software updates" : null}
+          <Download className="size-3.5" />
+          {!compact ? "Update from release" : null}
         </Button>
         {allowRemove ? (
           <Button

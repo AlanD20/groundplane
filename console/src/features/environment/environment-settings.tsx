@@ -8,37 +8,28 @@ import {
   ResourceFormFooter as DialogFooter,
   ResourceFormDescription as DialogDescription,
 } from "@/components/common/resource-form";
-import { DetailRow } from "@/components/common/detail-row";
 import { CompactReference } from "@/components/common/compact-reference";
-("use client");
-
+import {
+  SettingRow,
+  SettingsDanger,
+  SettingsGroup,
+  SettingsScope,
+  settingsLayoutClassName,
+} from "@/components/common/settings-layout";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useRequiredParams } from "@/lib/router";
-import {
-  FileCode2,
-  Layers,
-  Pencil,
-  RotateCw,
-  ShieldCheck,
-  Trash2,
-} from "lucide-react";
+import { Fingerprint, Globe, ShieldCheck } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
 import type { Environment } from "@/lib/types";
 import { TaskLink } from "@/components/common/task-link";
 import { useBackupRefresh } from "@/features/backup/use-backup-refresh";
 import { TaskAlertSettings } from "@/features/task-alerts/task-alert-settings";
 import { TaskRunAfterSelector } from "@/features/task/task-run-after-selector";
-
-// ---- Shared-infra facts ----
-
-// ---- Environment settings: identity, encryption key, rename, delete ----
 
 export function SettingsCard({ env }: { env: Environment }) {
   const editorSession = useEditorSession();
@@ -55,6 +46,7 @@ export function SettingsCard({ env }: { env: Environment }) {
   const [renameSaving, setRenameSaving] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
   const [keyAction, setKeyAction] = useState<"rotate" | "export" | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
   const [rotateOpen, setRotateOpen] = useState(false);
   const [rotateAfter, setRotateAfter] = useState<string[]>([]);
   const [rotateAfterLoading, setRotateAfterLoading] = useState(false);
@@ -75,86 +67,237 @@ export function SettingsCard({ env }: { env: Environment }) {
   );
 
   return (
-    <>
-      <TaskAlertSettings scope={env.id} />
-      <Card>
-        <CardHeader className="flex-row items-center justify-between">
-          <CardTitle className="flex items-center gap-2">
-            <Layers className="size-4 text-muted-foreground" /> Environment
-          </CardTitle>
-          <div className="flex items-center gap-2">
+    <div className={settingsLayoutClassName}>
+      <SettingsScope scope="Environment">
+        {params.tenant} / {params.project} / {env.name}
+      </SettingsScope>
+      <SettingsGroup title="Identity" icon={Fingerprint}>
+        <SettingRow
+          label="Name"
+          detail="Environment label. The new URL applies when renamed."
+          value={env.name}
+          action={
             <Button
-              variant="outline"
               size="sm"
-              onClick={() => {
-                setNetworkPool(env.networkPool);
-                setNetworkPoolError(null);
-                setNetworkPoolOpen(true);
-              }}
-            >
-              <Pencil className="size-3.5" /> Edit pool
-            </Button>
-            <Button
               variant="outline"
-              size="sm"
+              aria-label="Edit environment name"
+              aria-expanded={renameOpen}
+              disabled={networkPoolOpen || renameSaving}
               onClick={() => {
+                if (renameOpen) return;
                 setNewName(env.name);
                 setRenameError(null);
                 setRenameOpen(true);
               }}
             >
-              <FileCode2 className="size-3.5" /> Rename
+              Edit
             </Button>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <DetailRow
-            label="Environment ID"
-            value={
-              <CompactReference
-                value={env.id}
-                label="Environment ID"
-                hideLabel
+          }
+        >
+          <ResourceForm
+            open={renameOpen}
+            onOpenChange={(open) => {
+              if (renameSaving) return;
+              setRenameOpen(open);
+              if (!open) setRenameError(null);
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Rename environment · {env.name}</DialogTitle>
+            </DialogHeader>
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="ren-name">Name (label only)</Label>
+                <Input
+                  id="ren-name"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="production"
+                />
+                <p className="text-xs text-muted-foreground">
+                  References keep using the stable Environment ID. The URL and
+                  activity labels follow the new name.
+                </p>
+                {renameError && (
+                  <p className="text-xs text-destructive" role="alert">
+                    {renameError}
+                  </p>
+                )}
+              </div>
+            </div>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                disabled={renameSaving}
+                onClick={() => setRenameOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={
+                  renameSaving || !newName.trim() || newName.trim() === env.name
+                }
+                onClick={async () => {
+                  setRenameSaving(true);
+                  setRenameError(null);
+                  try {
+                    const renamed = await store.renameEnvironment(
+                      env.id,
+                      newName.trim(),
+                    );
+                    editorSession?.finish();
+                    setRenameOpen(false);
+                    navigate(
+                      `/t/${params.tenant}/${params.project}/${encodeURIComponent(renamed.name)}`,
+                    );
+                  } catch (error) {
+                    setRenameError(
+                      error instanceof Error
+                        ? error.message
+                        : "Unable to rename Environment",
+                    );
+                  } finally {
+                    setRenameSaving(false);
+                  }
+                }}
+              >
+                {renameSaving ? "Renaming…" : "Rename"}
+              </Button>
+            </DialogFooter>
+          </ResourceForm>
+        </SettingRow>
+        <SettingRow
+          label="Environment ID"
+          detail="Stable identifier."
+          value={
+            <CompactReference value={env.id} label="Environment ID" hideLabel />
+          }
+        />
+        <SettingRow
+          label="Volume folder"
+          detail="Host path for Environment data."
+          value={
+            <CompactReference
+              value={env.volumeDir}
+              label="Volume folder"
+              hideLabel
+            />
+          }
+        />
+        <SettingRow
+          label="Environment file"
+          detail="Path to the Environment configuration file."
+          value={
+            <CompactReference
+              value={`secrets/.env.${env.id}`}
+              label="Environment file"
+              hideLabel
+            />
+          }
+        />
+      </SettingsGroup>
+      <SettingsGroup title="Network allocation" icon={Globe}>
+        <SettingRow
+          label="Network pool"
+          detail="CIDR used for Environment networks. Applies when saved."
+          value={<span className="font-mono">{env.networkPool}</span>}
+          action={
+            <Button
+              size="sm"
+              variant="outline"
+              aria-label="Edit network pool"
+              aria-expanded={networkPoolOpen}
+              disabled={renameOpen || networkPoolSaving}
+              onClick={() => {
+                if (networkPoolOpen) return;
+                setNetworkPool(env.networkPool);
+                setNetworkPoolError(null);
+                setNetworkPoolOpen(true);
+              }}
+            >
+              Edit
+            </Button>
+          }
+        >
+          <ResourceForm
+            open={networkPoolOpen}
+            onOpenChange={(open) => {
+              if (networkPoolSaving) return;
+              setNetworkPoolOpen(open);
+              if (!open) setNetworkPoolError(null);
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Edit network pool · {env.name}</DialogTitle>
+              <DialogDescription>
+                The replacement must be a canonical IPv4 CIDR, contain every
+                existing Zone subnet, and overlap no other Environment
+                allocation.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="environment-network-pool">Network pool</Label>
+              <Input
+                id="environment-network-pool"
+                value={networkPool}
+                onChange={(event) => setNetworkPool(event.target.value)}
+                placeholder="10.40.0.0/16"
               />
-            }
-          />
-          <DetailRow label="Name" value={env.name} />
-          <DetailRow label="Network pool" value={env.networkPool} mono />
-          <NetworkRange cidr={env.networkPool} />
-          <DetailRow
-            label="Allocated addresses"
-            value={`${env.networkCapacity.allocatedAddresses.toLocaleString()} / ${env.networkCapacity.totalAddresses.toLocaleString()}`}
-          />
-          <DetailRow
-            label="Available addresses"
-            value={env.networkCapacity.availableAddresses.toLocaleString()}
-          />
-          <DetailRow
-            label="Zones"
-            value={String(env.networkCapacity.zoneCount)}
-          />
-          <DetailRow
-            label="Volume folder"
-            value={
-              <CompactReference
-                value={env.volumeDir}
-                label="Volume folder"
-                hideLabel
-              />
-            }
-          />
-          <DetailRow
-            label="Environment file"
-            value={
-              <CompactReference
-                value={`secrets/.env.${env.id}`}
-                label="Environment file"
-                hideLabel
-              />
-            }
-          />
-        </CardContent>
-      </Card>
+              <NetworkRange cidr={networkPool} />
+              {networkPoolError && (
+                <p className="text-xs text-destructive">{networkPoolError}</p>
+              )}
+            </div>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                disabled={networkPoolSaving}
+                onClick={() => setNetworkPoolOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={
+                  networkPoolSaving ||
+                  !networkPool.trim() ||
+                  networkPool.trim() === env.networkPool
+                }
+                onClick={async () => {
+                  setNetworkPoolSaving(true);
+                  setNetworkPoolError(null);
+                  try {
+                    await store.editEnvironment(env.id, networkPool.trim());
+                    setNetworkPoolOpen(false);
+                  } catch (error) {
+                    setNetworkPoolError(
+                      error instanceof Error
+                        ? error.message
+                        : "Unable to edit Environment network pool",
+                    );
+                  } finally {
+                    setNetworkPoolSaving(false);
+                  }
+                }}
+              >
+                {networkPoolSaving ? "Saving…" : "Save pool"}
+              </Button>
+            </DialogFooter>
+          </ResourceForm>
+        </SettingRow>
+        <SettingRow
+          label="Addresses and Zones"
+          detail={<NetworkRange cidr={env.networkPool} />}
+          value={
+            <>
+              {env.networkCapacity.allocatedAddresses.toLocaleString()} of{" "}
+              {env.networkCapacity.totalAddresses.toLocaleString()} allocated ·{" "}
+              {env.networkCapacity.availableAddresses.toLocaleString()}{" "}
+              available · {env.networkCapacity.zoneCount} Zones
+            </>
+          }
+        />
+      </SettingsGroup>
+      <TaskAlertSettings scope={env.id} />
 
       <Dialog
         open={rotateOpen}
@@ -233,288 +376,170 @@ export function SettingsCard({ env }: { env: Environment }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <ResourceForm
-        open={networkPoolOpen}
-        onOpenChange={(open) => {
-          if (networkPoolSaving) return;
-          setNetworkPoolOpen(open);
-          if (!open) setNetworkPoolError(null);
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>Edit network pool · {env.name}</DialogTitle>
-          <DialogDescription>
-            The replacement must be a canonical IPv4 CIDR, contain every
-            existing Zone subnet, and overlap no other Environment allocation.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="environment-network-pool">Network pool</Label>
-          <Input
-            id="environment-network-pool"
-            value={networkPool}
-            onChange={(event) => setNetworkPool(event.target.value)}
-            placeholder="10.40.0.0/16"
-            autoFocus
-          />
-          <NetworkRange cidr={networkPool} />
-          {networkPoolError && (
-            <p className="text-xs text-destructive">{networkPoolError}</p>
-          )}
-        </div>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            disabled={networkPoolSaving}
-            onClick={() => setNetworkPoolOpen(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            disabled={
-              networkPoolSaving ||
-              !networkPool.trim() ||
-              networkPool.trim() === env.networkPool
-            }
-            onClick={async () => {
-              setNetworkPoolSaving(true);
-              setNetworkPoolError(null);
-              try {
-                await store.editEnvironment(env.id, networkPool.trim());
-                setNetworkPoolOpen(false);
-              } catch (error) {
-                setNetworkPoolError(
-                  error instanceof Error
-                    ? error.message
-                    : "Unable to edit Environment network pool",
-                );
-              } finally {
-                setNetworkPoolSaving(false);
-              }
-            }}
-          >
-            {networkPoolSaving ? "Saving…" : "Save pool"}
-          </Button>
-        </DialogFooter>
-      </ResourceForm>
 
-      <Card>
-        <CardHeader className="flex-row items-center justify-between">
-          <CardTitle className="flex items-center gap-2">
-            <ShieldCheck className="size-4 text-muted-foreground" /> Encryption
-            key · age
-          </CardTitle>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={
-              !backupState.loaded ||
-              Boolean(backupState.loadError) ||
-              !backup.ageRecipient ||
-              keyAction !== null
-            }
-            onClick={() => {
-              setKeyError(null);
-              setRotateAfter([]);
-              setRotateOpen(true);
-            }}
-          >
-            <RotateCw
-              className={cn(
-                "size-3.5",
-                keyAction === "rotate" && "animate-spin",
-              )}
-            />{" "}
-            {keyAction === "rotate" ? "Rotating…" : "Rotate key"}
-          </Button>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-1.5">
-          {backup.ageRecipient ? (
-            <>
-              <DetailRow
+      <SettingsGroup title="Encryption key" icon={ShieldCheck}>
+        <SettingRow
+          label="Public recipient"
+          detail="Used to encrypt Environment backups."
+          value={
+            backup.ageRecipient ? (
+              <CompactReference
+                value={backup.ageRecipient}
                 label="Public recipient"
-                value={
-                  <CompactReference
-                    value={backup.ageRecipient}
-                    label="Public recipient"
-                    hideLabel
-                  />
-                }
+                hideLabel
               />
-              <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-                <span className="font-mono text-xs text-muted-foreground">
-                  identity export (private — decrypts, wrapped at rest)
-                </span>
-                <span className="flex min-w-0 items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={keyAction !== null}
-                    onClick={async () => {
-                      keyExportController.current?.abort();
-                      const controller = new AbortController();
-                      keyExportController.current = controller;
-                      setKeyAction("export");
-                      setKeyError(null);
-                      try {
-                        await store.exportBackupKey(env.id, controller.signal);
-                      } catch (error) {
-                        if (!controller.signal.aborted) {
-                          setKeyError(
-                            error instanceof Error
-                              ? error.message
-                              : "Unable to export the backup age identity",
-                          );
-                        }
-                      } finally {
-                        if (keyExportController.current === controller) {
-                          keyExportController.current = null;
-                          setKeyAction(null);
-                        }
-                      }
-                    }}
-                  >
-                    {keyAction === "export" ? "Exporting…" : "Export identity"}
-                  </Button>
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Keep an exported identity off-host. Older backups still need
-                their original key.
-              </p>
-              {backup.keyEra && (
-                <p className="text-xs text-muted-foreground">
-                  Era {backup.keyEra} · generated {backup.keyCreatedAt}
-                  {backup.keyRotatedAt &&
-                    ` · last rotated ${backup.keyRotatedAt}`}
-                </p>
-              )}
-            </>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              {backupState.loadError && !backupState.loaded
-                ? "Encryption key information is unavailable."
-                : !backupState.loaded
-                  ? "Loading encryption key…"
-                  : "No encryption key yet. Enable age-encrypted backups on the Backups tab to generate one."}
-            </p>
-          )}
-          {backupState.loadError && (
-            <p role="alert" className="text-xs text-destructive">
-              {backupState.loadError}
-            </p>
-          )}
-          {keyError && (
-            <p role="alert" className="text-xs text-destructive">
-              {keyError}
-            </p>
-          )}
-          {keyTaskId && (
-            <p className="text-xs text-muted-foreground">
-              Key rotation: <TaskLink taskId={keyTaskId}>Open Task</TaskLink>
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-destructive">
-            <Trash2 className="size-4" /> Delete environment
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          <p className="text-xs text-muted-foreground">
-            Removes this environment and everything scoped to it: its env
-            entries, wrapped backup key, backups, and recovery points. The
-            project and other environments are untouched.
-          </p>
-          <div>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => setDeleteOpen(true)}
-            >
-              <Trash2 className="size-3.5" /> Delete {env.name}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      <ResourceForm
-        open={renameOpen}
-        onOpenChange={(open) => {
-          if (renameSaving) return;
-          setRenameOpen(open);
-          if (!open) setRenameError(null);
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>Rename environment · {env.name}</DialogTitle>
-        </DialogHeader>
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="ren-name">Name (label only)</Label>
-            <Input
-              id="ren-name"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="production"
-              autoFocus
+            ) : backupState.loadError ? (
+              "Unavailable"
+            ) : backupState.loaded ? (
+              "No encryption key yet"
+            ) : (
+              "Loading…"
+            )
+          }
+        />
+        {backup.ageRecipient && (
+          <>
+            <SettingRow
+              label="Rotate encryption key"
+              detail="Review the key rotation and choose when to run it."
+              value={
+                backup.keyEra
+                  ? `Era ${backup.keyEra} · generated ${backup.keyCreatedAt}${backup.keyRotatedAt ? ` · last rotated ${backup.keyRotatedAt}` : ""}`
+                  : "Key available"
+              }
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={
+                    !backupState.loaded ||
+                    Boolean(backupState.loadError) ||
+                    keyAction !== null
+                  }
+                  onClick={() => {
+                    setKeyError(null);
+                    setRotateAfter([]);
+                    setRotateOpen(true);
+                  }}
+                >
+                  Review
+                </Button>
+              }
             />
-            <p className="text-xs text-muted-foreground">
-              The id <span className="font-mono">{env.id}</span> stays fixed —
-              every reference (secrets, age identity, backups, volume folder)
-              keys off it, so renaming never breaks anything. The URL,
-              deterministic env file, and activity labels follow the new name.
-            </p>
-            {renameError && (
-              <p className="text-xs text-destructive" role="alert">
-                {renameError}
+            <SettingRow
+              label="Export encryption key"
+              detail="Download the private identity used to decrypt backups."
+              value="Private recovery key"
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={keyAction !== null}
+                  onClick={() => {
+                    setKeyError(null);
+                    setExportOpen(true);
+                  }}
+                >
+                  Review
+                </Button>
+              }
+            />
+          </>
+        )}
+        {(backupState.loadError ||
+          keyError ||
+          keyTaskId ||
+          (backupState.loaded && !backup.ageRecipient)) && (
+          <div className="space-y-2 px-4 py-3 text-xs">
+            {backupState.loadError && (
+              <p role="alert" className="text-destructive">
+                {backupState.loadError}
+              </p>
+            )}
+            {keyError && !exportOpen && !rotateOpen && (
+              <p role="alert" className="text-destructive">
+                {keyError}
+              </p>
+            )}
+            {keyTaskId && (
+              <p className="text-muted-foreground">
+                Key rotation <TaskLink taskId={keyTaskId}>Open Task</TaskLink>
+              </p>
+            )}
+            {backupState.loaded && !backup.ageRecipient && (
+              <p className="text-muted-foreground">
+                Enable age-encrypted backups on the Backups tab to generate a
+                key.
               </p>
             )}
           </div>
-        </div>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            disabled={renameSaving}
-            onClick={() => setRenameOpen(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            disabled={
-              renameSaving || !newName.trim() || newName.trim() === env.name
-            }
-            onClick={async () => {
-              setRenameSaving(true);
-              setRenameError(null);
-              try {
-                const renamed = await store.renameEnvironment(
-                  env.id,
-                  newName.trim(),
-                );
-                editorSession?.finish();
-                setRenameOpen(false);
-                navigate(
-                  `/t/${params.tenant}/${params.project}/${encodeURIComponent(renamed.name)}`,
-                );
-              } catch (error) {
-                setRenameError(
-                  error instanceof Error
-                    ? error.message
-                    : "Unable to rename Environment",
-                );
-              } finally {
-                setRenameSaving(false);
-              }
-            }}
-          >
-            {renameSaving ? "Renaming…" : "Rename"}
-          </Button>
-        </DialogFooter>
-      </ResourceForm>
+        )}
+      </SettingsGroup>
+
+      <SettingsDanger
+        label="Delete environment"
+        detail="Permanently removes this Environment, its workloads, Configuration, backups, recovery points and persistent Volume data."
+        onReview={() => setDeleteOpen(true)}
+      />
+
+      <Dialog
+        open={exportOpen}
+        onOpenChange={(open) => {
+          if (!keyAction) setExportOpen(open);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Export encryption key · {env.name}</DialogTitle>
+            <DialogDescription>
+              Keep the exported private identity off-host. Older backups still
+              need their original key.
+            </DialogDescription>
+          </DialogHeader>
+          {keyError && (
+            <p role="alert" className="text-sm text-destructive">
+              {keyError}
+            </p>
+          )}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={keyAction !== null}
+              onClick={() => setExportOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={!backup.ageRecipient || keyAction !== null}
+              onClick={async () => {
+                keyExportController.current?.abort();
+                const controller = new AbortController();
+                keyExportController.current = controller;
+                setKeyAction("export");
+                setKeyError(null);
+                try {
+                  await store.exportBackupKey(env.id, controller.signal);
+                  if (!controller.signal.aborted) setExportOpen(false);
+                } catch (error) {
+                  if (!controller.signal.aborted)
+                    setKeyError(
+                      error instanceof Error
+                        ? error.message
+                        : "Unable to export the backup age identity",
+                    );
+                } finally {
+                  if (keyExportController.current === controller) {
+                    keyExportController.current = null;
+                    setKeyAction(null);
+                  }
+                }
+              }}
+            >
+              {keyAction === "export" ? "Exporting…" : "Export identity"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <HierarchyDeleteDialog
         open={deleteOpen}
@@ -527,6 +552,6 @@ export function SettingsCard({ env }: { env: Environment }) {
         onDispatch={(after) => store.deleteEnvironment(env.id, after)}
         onCommit={() => navigate(`/t/${params.tenant}/${params.project}`)}
       />
-    </>
+    </div>
   );
 }

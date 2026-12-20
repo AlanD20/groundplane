@@ -1,5 +1,4 @@
 import { connectionAddress } from "@/features/attach/connection-summary";
-import { Select } from "@/components/ui/select";
 import { CopyButton } from "@/components/common/copy-button";
 import { ImageReference } from "@/components/common/image-reference";
 import { ResourceRow, ResourceTable } from "@/components/common/resource-table";
@@ -76,40 +75,39 @@ export function BackingServicesTable({ now }: { now: number }) {
         query={query}
         onQueryChange={setQuery}
         label="Backing services"
-      >
-        <Select
-          aria-label="Filter by adapter"
-          className="w-full sm:w-44"
-          value={engine}
-          onValueChange={setEngine}
-          options={[
-            { value: "all", label: "All adapters" },
-            ...Array.from(engines).flatMap((key) =>
-              key
-                ? [
-                    {
-                      value: key,
-                      label:
-                        store.adapters.find((item) => item.key === key)
-                          ?.label ?? key,
-                    },
-                  ]
-                : [],
-            ),
-          ]}
-        />
-        <Select
-          aria-label="Filter by connection mode"
-          className="w-full sm:w-44"
-          value={mode}
-          onValueChange={setMode}
-          options={[
-            { value: "all", label: "All modes" },
-            { value: "managed", label: "Managed" },
-            { value: "direct", label: "Direct" },
-          ]}
-        />
-      </CollectionToolbar>
+        filters={[
+          {
+            label: "Filter by adapter",
+            value: engine,
+            onValueChange: setEngine,
+            options: [
+              { value: "all", label: "All adapters" },
+              ...Array.from(engines).flatMap((key) =>
+                key
+                  ? [
+                      {
+                        value: key,
+                        label:
+                          store.adapters.find((item) => item.key === key)
+                            ?.label ?? key,
+                      },
+                    ]
+                  : [],
+              ),
+            ],
+          },
+          {
+            label: "Filter by connection mode",
+            value: mode,
+            onValueChange: setMode,
+            options: [
+              { value: "all", label: "All modes" },
+              { value: "managed", label: "Managed" },
+              { value: "direct", label: "Direct" },
+            ],
+          },
+        ]}
+      />
       <ResourceTable>
         <Table>
           <TableHeader>

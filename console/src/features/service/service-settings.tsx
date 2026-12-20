@@ -1,11 +1,16 @@
-import { workspaceSectionClassName } from "@/components/common/workspace-section";
+import { Globe, Layers } from "lucide-react";
+import {
+  SettingRow,
+  SettingsGroup,
+  SettingsScope,
+  settingsLayoutClassName,
+} from "@/components/common/settings-layout";
 import { InlineEditorRegion } from "@/components/common/inline-editor-region";
 import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ServiceFormBody } from "@/components/common/service-form-body";
 import type { ServiceFormSection } from "@/components/common/service-form-types";
-import { ResourcePanel } from "@/components/common/resource-panel";
 import { ImageReference } from "@/components/common/image-reference";
 import type { Environment, Service } from "@/lib/types";
 import { ServiceWorkloadSettingsForm } from "./service-workload-settings";
@@ -39,6 +44,7 @@ export function ServiceSettings({
     section: ServiceSettingsSection;
     ownerSection: ServiceFormSection;
     label: string;
+    detail: string;
     value: ReactNode;
     tenantOnly?: boolean;
   }[] = [
@@ -46,15 +52,17 @@ export function ServiceSettings({
       section: "workload",
       ownerSection: "workload",
       label: "Container image",
+      detail: "Image reference for the next deployment.",
       value: <ImageReference value={service.image} details />,
     },
     {
       section: "process",
       ownerSection: "workload",
       label: "Process & log rotation",
+      detail: "Entrypoint, command arguments and log retention.",
       tenantOnly: true,
       value: (
-        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 2xl:grid-cols-3">
+        <dl className="grid gap-x-4 gap-y-2 min-[390px]:grid-cols-2">
           <div>
             <dt className="text-xs text-muted-foreground">Command</dt>
             <dd className="mt-1 break-all font-mono text-sm">
@@ -100,8 +108,9 @@ export function ServiceSettings({
       section: "runtime",
       ownerSection: "runtime",
       label: "Runtime & resources",
+      detail: "Replicas, resources and deployment strategy.",
       value: (
-        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 2xl:grid-cols-3">
+        <dl className="grid gap-x-4 gap-y-2 min-[390px]:grid-cols-2">
           {[
             ["Replicas", String(service.replicas)],
             ["Memory limit", service.resources.mem || "No limit"],
@@ -127,6 +136,7 @@ export function ServiceSettings({
       section: "healthcheck",
       ownerSection: "healthcheck",
       label: "Healthcheck",
+      detail: "Command and timing used to assess availability.",
       value: service.healthcheck
         ? describeHealthcheck(service.healthcheck)
         : "Not configured",
@@ -135,6 +145,7 @@ export function ServiceSettings({
       section: "network",
       ownerSection: "network",
       label: "Networks & ports",
+      detail: "Network Zones and exposed container ports.",
       value: (
         <div className="space-y-4">
           <div>
@@ -168,6 +179,7 @@ export function ServiceSettings({
       section: "relationships",
       ownerSection: "network",
       label: "Aliases & dependencies",
+      detail: "Network aliases and startup ordering.",
       tenantOnly: true,
       value: (
         <div className="space-y-4">
@@ -224,128 +236,130 @@ export function ServiceSettings({
       section: "hooks",
       ownerSection: "hooks",
       label: "Lifecycle hooks",
+      detail: "Commands to run during deployment.",
       value: "Custom backing lifecycle commands",
     },
   ];
+  const visibleRows = rows.filter(
+    (row) =>
+      (!sections || sections.includes(row.ownerSection)) &&
+      (!row.tenantOnly || !service.adapter) &&
+      (row.section !== "hooks" || service.adapter === "custom"),
+  );
+
+  function renderRow(row: (typeof rows)[number]) {
+    const active = editing === row.section;
+    return (
+      <SettingRow
+        key={row.section}
+        label={row.label}
+        detail={row.detail}
+        value={row.value}
+        action={
+          row.section === "workload" && imageAction ? (
+            imageAction
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={`Edit ${row.label.toLowerCase()}`}
+              aria-expanded={active}
+              disabled={editing !== null && !active}
+              ref={(node) => {
+                editButtons.current[row.section] = node;
+              }}
+              onClick={() => {
+                setSaved(null);
+                setEditing(active ? null : row.section);
+              }}
+            >
+              Edit
+            </Button>
+          )
+        }
+      >
+        {active && (
+          <div className="mt-3">
+            <InlineEditorRegion editing={editing === row.section}>
+              {editing === row.section ? (
+                editing === "process" || editing === "relationships" ? (
+                  <ServiceWorkloadSettingsForm
+                    key={`${service.id}/${editing}`}
+                    env={env}
+                    service={service}
+                    kind={editing}
+                    onSaved={() => {
+                      setSaved(row.section);
+                      onSaved?.();
+                    }}
+                    onClose={() => {
+                      setEditing(null);
+                      requestAnimationFrame(() =>
+                        editButtons.current[row.section]?.focus({
+                          preventScroll: true,
+                        }),
+                      );
+                    }}
+                  />
+                ) : (
+                  <ServiceFormBody
+                    inline
+                    key={`${service.id}/${editing}`}
+                    env={env}
+                    workspace={workspace}
+                    initial={service}
+                    section={editing}
+                    onSaved={() => {
+                      setSaved(row.section);
+                      onSaved?.();
+                    }}
+                    onClose={() => {
+                      setEditing(null);
+                      requestAnimationFrame(() =>
+                        editButtons.current[row.section]?.focus({
+                          preventScroll: true,
+                        }),
+                      );
+                    }}
+                  />
+                )
+              ) : null}
+            </InlineEditorRegion>
+          </div>
+        )}
+        {saved === row.section && !active && (
+          <p role="status" className="mt-2 text-xs text-success">
+            Saved configuration. Deploy to apply changes.
+          </p>
+        )}
+      </SettingRow>
+    );
+  }
+
+  const workload = visibleRows.filter((row) => row.ownerSection !== "network");
+  const connectivity = visibleRows.filter(
+    (row) => row.ownerSection === "network",
+  );
   return (
-    <ResourcePanel
-      title={
-        sections?.length === 1 && sections[0] === "network"
-          ? "Networking"
-          : "Runtime & image"
-      }
-    >
-      {imageEditor}
+    <div className={settingsLayoutClassName}>
+      <SettingsScope scope="Service">
+        {workspace} / {env.name} / {service.name}
+      </SettingsScope>
       <p className="text-sm text-muted-foreground">
         Changes apply on the next deploy.
       </p>
-      <div className="space-y-2">
-        {rows
-          .filter(
-            (row) =>
-              (!sections || sections.includes(row.ownerSection)) &&
-              (!row.tenantOnly || !service.adapter) &&
-              (row.section !== "hooks" || service.adapter === "custom"),
-          )
-          .map((row) => (
-            <section
-              key={row.section}
-              aria-label={row.label}
-              className={workspaceSectionClassName(
-                editing === row.section,
-                "grid gap-3",
-              )}
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="mr-auto text-sm font-semibold">{row.label}</h3>
-                {editing === row.section ? (
-                  <Badge variant="warning">Editing · Unsaved</Badge>
-                ) : saved === row.section ? (
-                  <Badge variant="success">Saved</Badge>
-                ) : null}
-                {row.section === "workload" && imageAction ? (
-                  imageAction
-                ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Edit ${row.label.toLowerCase()}`}
-                    aria-expanded={editing === row.section}
-                    disabled={editing !== null && editing !== row.section}
-                    ref={(node) => {
-                      editButtons.current[row.section] = node;
-                    }}
-                    onClick={() => {
-                      setSaved(null);
-                      setEditing(editing === row.section ? null : row.section);
-                    }}
-                  >
-                    Edit
-                  </Button>
-                )}
-              </div>
-              <div className="min-w-0 border-t border-border pt-3 text-sm [overflow-wrap:anywhere]">
-                {row.value}
-              </div>
-              <div
-                className="min-w-0"
-                hidden={editing !== row.section && saved !== row.section}
-              >
-                <InlineEditorRegion editing={editing === row.section}>
-                  {editing === row.section ? (
-                    editing === "process" || editing === "relationships" ? (
-                      <ServiceWorkloadSettingsForm
-                        key={`${service.id}/${editing}`}
-                        env={env}
-                        service={service}
-                        kind={editing}
-                        onSaved={() => {
-                          setSaved(row.section);
-                          onSaved?.();
-                        }}
-                        onClose={() => {
-                          setEditing(null);
-                          requestAnimationFrame(() =>
-                            editButtons.current[row.section]?.focus({
-                              preventScroll: true,
-                            }),
-                          );
-                        }}
-                      />
-                    ) : (
-                      <ServiceFormBody
-                        inline
-                        key={`${service.id}/${editing}`}
-                        env={env}
-                        workspace={workspace}
-                        initial={service}
-                        section={editing}
-                        onSaved={() => {
-                          setSaved(row.section);
-                          onSaved?.();
-                        }}
-                        onClose={() => {
-                          setEditing(null);
-                          requestAnimationFrame(() =>
-                            editButtons.current[row.section]?.focus({
-                              preventScroll: true,
-                            }),
-                          );
-                        }}
-                      />
-                    )
-                  ) : null}
-                </InlineEditorRegion>
-                {saved === row.section && editing !== row.section && (
-                  <p role="status" className="text-xs text-success">
-                    Saved configuration. Deploy to apply changes.
-                  </p>
-                )}
-              </div>
-            </section>
-          ))}
-      </div>
-    </ResourcePanel>
+      {imageEditor}
+      {workload.length > 0 && (
+        <SettingsGroup title="Workload" icon={Layers}>
+          {workload.map(renderRow)}
+        </SettingsGroup>
+      )}
+      {connectivity.length > 0 && (
+        <SettingsGroup title="Connectivity" icon={Globe}>
+          {connectivity.map(renderRow)}
+        </SettingsGroup>
+      )}
+    </div>
   );
 }
 

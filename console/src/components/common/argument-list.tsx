@@ -1,6 +1,8 @@
+import type { ChangeEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Plus, RotateCcw, Trash2 } from "lucide-react";
 export function ArgumentList({
   id,
@@ -12,6 +14,7 @@ export function ArgumentList({
   emptyLabel = "Image default",
   resetLabel = "Reset to image default",
   requireNonEmpty = false,
+  multiline = false,
 }: {
   id: string;
   label: string;
@@ -20,10 +23,12 @@ export function ArgumentList({
   onChange: (values: string[]) => void;
   itemName?: string;
   emptyLabel?: string;
-  resetLabel?: string;
+  resetLabel?: string | false;
   requireNonEmpty?: boolean;
+  multiline?: boolean;
 }) {
   const hasEmptyValue = requireNonEmpty && values.some((value) => value === "");
+  const ArgumentInput = multiline ? Textarea : Input;
   return (
     <fieldset className="rounded-lg border border-border p-3">
       <legend className="px-1 text-sm font-medium">{label}</legend>
@@ -37,9 +42,11 @@ export function ArgumentList({
               <Label className="sr-only" htmlFor={`${id}-${index}`}>
                 {label} {index + 1}
               </Label>
-              <Input
+              <ArgumentInput
                 id={`${id}-${index}`}
-                className="font-mono"
+                className={multiline ? "min-h-9 font-mono" : "font-mono"}
+                rows={multiline ? 1 : undefined}
+                spellCheck={multiline ? false : undefined}
                 value={value}
                 aria-invalid={
                   requireNonEmpty && value === "" ? true : undefined
@@ -47,9 +54,11 @@ export function ArgumentList({
                 aria-describedby={
                   requireNonEmpty && value === "" ? `${id}-error` : undefined
                 }
-                onChange={(event) => {
+                onChange={(
+                  event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+                ) => {
                   const next = [...values];
-                  next[index] = event.target.value;
+                  next[index] = event.currentTarget.value;
                   onChange(next);
                 }}
               />
@@ -90,15 +99,17 @@ export function ArgumentList({
         >
           <Plus /> Add {itemName}
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={values.length === 0}
-          onClick={() => onChange([])}
-        >
-          <RotateCcw /> {resetLabel}
-        </Button>
+        {resetLabel && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={values.length === 0}
+            onClick={() => onChange([])}
+          >
+            <RotateCcw /> {resetLabel}
+          </Button>
+        )}
       </div>
     </fieldset>
   );

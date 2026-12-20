@@ -250,7 +250,7 @@ export function EnvironmentConnectorManager({ env }: { env: Environment }) {
                         )
                       }
                       aria-label={`View destination ${connector.name}`}
-                      title="View destination"
+                      title="View saved destination"
                     >
                       <Eye className="size-4" />
                     </Button>

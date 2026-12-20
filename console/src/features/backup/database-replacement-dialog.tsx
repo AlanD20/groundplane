@@ -2,7 +2,6 @@ import { reviewReplacement } from "./database-replacement";
 import { useEffect, useRef, useState } from "react";
 import { CompactReference } from "@/components/common/compact-reference";
 import { TaskLink } from "@/components/common/task-link";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -24,6 +23,7 @@ import type {
   DatabaseReplacementReview,
 } from "./database-replacement";
 import type { RecoveryPoint } from "./types";
+import { ReplacementImpact } from "./replacement-impact";
 
 type Apply = Parameters<DatabaseReplacementEndpoints["apply"]>[1];
 
@@ -196,7 +196,7 @@ export function DatabaseReplacementDialog({
             )}
             {review && (
               <>
-                <ReplacementImpact review={review} />
+                <ReplacementImpact review={review} point={point} />
                 {review.apply_available && !retained.current && (
                   <TaskRunAfterSelector
                     value={after}
@@ -270,117 +270,5 @@ export function DatabaseReplacementDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function ReplacementImpact({ review }: { review: DatabaseReplacementReview }) {
-  const { tenants, tenantProjects } = useStore();
-  const consumers = new Map(
-    review.affected_consumers.map((consumer) => [consumer.attach_id, consumer]),
-  );
-  const connections = (ids: string[]) =>
-    ids.length === 0 ? (
-      <span className="text-muted-foreground">None</span>
-    ) : (
-      <ul className="space-y-1">
-        {ids.map((id) => {
-          const consumer = consumers.get(id);
-          const tenant = tenants.find(
-            (item) => item.id === consumer?.tenant_id,
-          );
-          const project = tenantProjects.find(
-            (item) => item.id === consumer?.project_id,
-          );
-          const env = project?.environments?.find(
-            (item) => item.id === consumer?.environment_id,
-          );
-          const service = env?.services.find(
-            (item) => item.id === consumer?.service_id,
-          );
-          const attach = env?.attaches.find((item) => item.id === id);
-          return (
-            <li key={id} className="min-w-0">
-              {(service || attach) && (
-                <div>
-                  {[
-                    tenant?.name,
-                    project?.name,
-                    env?.name,
-                    service?.name,
-                    attach?.name,
-                  ]
-                    .filter(Boolean)
-                    .join(" / ")}
-                </div>
-              )}
-              <CompactReference label="Connection" value={id} />
-            </li>
-          );
-        })}
-      </ul>
-    );
-  return (
-    <div className="space-y-4 text-sm">
-      <div className="space-y-2 rounded-lg border border-border p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline">
-            {review.mode === "direct"
-              ? "Direct · maintenance"
-              : "Managed · reconnect"}
-          </Badge>
-          <strong>{review.selected_database}</strong>
-        </div>
-        <p className="text-muted-foreground">
-          {review.mode === "direct"
-            ? "Connections are interrupted during the maintenance cutover."
-            : "Connection settings stay the same. Applications reconnect during the cutover."}
-        </p>
-        <p className="break-all font-mono text-xs">{review.candidate_image}</p>
-        <p className="text-xs text-muted-foreground">
-          {review.recovery_format}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <CompactReference
-            label="Current volume"
-            value={review.prior_volume_id}
-          />
-          <CompactReference
-            label="Replacement volume"
-            value={review.candidate_volume_id}
-          />
-        </div>
-      </div>
-      <section
-        aria-label="Database and connection impact"
-        className="divide-y divide-border rounded-lg border border-border"
-      >
-        {review.databases.map((database) => (
-          <div key={database.database} className="space-y-2 p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-medium">{database.database}</h3>
-              <Badge
-                variant={database.change === "remove" ? "danger" : "outline"}
-              >
-                {database.change === "remove"
-                  ? "Excluded from replacement"
-                  : database.in_current_inventory
-                    ? "Restore from Recovery Point"
-                    : "Restore missing database"}
-              </Badge>
-            </div>
-            <dl className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <dt className="font-medium">Connections retained</dt>
-                <dd>{connections(database.retained_consumer_attach_ids)}</dd>
-              </div>
-              <div>
-                <dt className="font-medium">Connections excluded</dt>
-                <dd>{connections(database.excluded_consumer_attach_ids)}</dd>
-              </div>
-            </dl>
-          </div>
-        ))}
-      </section>
-    </div>
   );
 }

@@ -1,4 +1,12 @@
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
   pointCenter,
   pointForTime,
   type MonitoringChartBucketPoint,
@@ -16,6 +24,8 @@ const timestampFormat = {
   hourCycle: "h23",
   timeZoneName: "shortOffset",
 } satisfies Intl.DateTimeFormatOptions;
+
+const metricCell = "whitespace-nowrap px-1 py-1 text-xs";
 
 function formatValue(
   value: number | null,
@@ -82,27 +92,39 @@ export function MonitoringBucketDetails({
         </span>
       </div>
       <div className="mt-1 overflow-x-auto">
-        <table className="w-full min-w-[40rem] table-fixed text-left text-xs tabular-nums">
-          <thead className="text-muted-foreground">
-            <tr>
-              <th scope="col" className="w-1/5 py-1 font-medium">
+        <Table
+          aria-label={`${label} metrics`}
+          className="min-w-[40rem] table-fixed text-xs leading-4 tabular-nums"
+        >
+          <TableHeader>
+            <TableRow className="border-b-0 hover:bg-transparent">
+              <TableHead className="w-1/5 border-b-0 bg-transparent px-0 py-1 text-xs">
                 Series
-              </th>
+              </TableHead>
               {["Average", "Min", "Max", "Samples", "Contributors"].map(
                 (name) => (
-                  <th scope="col" key={name} className="px-1 py-1 font-medium">
+                  <TableHead
+                    key={name}
+                    className="border-b-0 bg-transparent px-1 py-1 text-xs"
+                  >
                     {name}
-                  </th>
+                  </TableHead>
                 ),
               )}
-            </tr>
-          </thead>
-          <tbody>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {series.map((item) => {
               const point = pointForTime(item, time);
               return (
-                <tr key={item.id} className="border-t border-border">
-                  <th scope="row" className="py-1 font-medium">
+                <TableRow
+                  key={item.id}
+                  className="border-t border-b-0 hover:bg-transparent"
+                >
+                  <TableHead
+                    scope="row"
+                    className="border-b-0 bg-transparent px-0 py-1 text-xs text-foreground"
+                  >
                     <span className="flex items-center gap-1.5 whitespace-nowrap">
                       <span
                         aria-hidden="true"
@@ -111,47 +133,47 @@ export function MonitoringBucketDetails({
                       />
                       {item.label}
                     </span>
-                  </th>
+                  </TableHead>
                   {point?.average != null ? (
                     <>
                       {[point.average, point.minimum, point.maximum].map(
                         (value, index) => (
-                          <td
-                            key={index}
-                            className="whitespace-nowrap px-1 py-1"
-                          >
+                          <TableCell key={index} className={metricCell}>
                             {formatValue(
                               value,
                               item.unit,
                               formatter,
                               10 ** -decimalPlaces,
                             )}
-                          </td>
+                          </TableCell>
                         ),
                       )}
                     </>
                   ) : (
-                    <td colSpan={3} className="px-1 py-1 text-muted-foreground">
+                    <TableCell
+                      colSpan={3}
+                      className="px-1 py-1 text-xs text-muted-foreground"
+                    >
                       No samples in this interval
-                    </td>
+                    </TableCell>
                   )}
-                  <td className="whitespace-nowrap px-1 py-1">
+                  <TableCell className={metricCell}>
                     {formatCoverage(
                       point?.validSamples ?? 0,
                       point?.expectedSamples ?? 0,
                     )}
-                  </td>
-                  <td className="whitespace-nowrap px-1 py-1">
+                  </TableCell>
+                  <TableCell className={metricCell}>
                     {formatCoverage(
                       point?.validContributions ?? 0,
                       point?.expectedContributions ?? 0,
                     )}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               );
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
     </div>
   );

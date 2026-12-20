@@ -12,6 +12,7 @@ import { Download, RefreshCw } from "lucide-react";
 import { TaskRunAfterSelector } from "@/features/task/task-run-after-selector";
 import { requestTask, type TaskResponse } from "@/features/task/api";
 import { TaskExecution } from "@/features/task/task-execution";
+import { ContainerSoftwareIdentity } from "@/features/image-delivery/software-identity";
 
 type Versions =
   operations["runner.versions"]["responses"][200]["content"]["application/json"];
@@ -20,7 +21,13 @@ type UpdateResult =
 type UpdateRequest =
   operations["runner.update"]["requestBody"]["content"]["application/json"];
 
-export function RunnerSoftwarePanel({ runner }: { runner: Runner }) {
+export function RunnerSoftwarePanel({
+  runner,
+  onSettings,
+}: {
+  runner: Runner;
+  onSettings: () => void;
+}) {
   const [versions, setVersions] = useState<Versions["items"]>([]);
   const [version, setVersion] = useState("");
   const [busy, setBusy] = useState(false);
@@ -159,6 +166,15 @@ export function RunnerSoftwarePanel({ runner }: { runner: Runner }) {
         value={runner.githubVersion || "Not observed yet"}
       />
       <DetailRow
+        label="GP image and tooling"
+        value={
+          <ContainerSoftwareIdentity
+            software={runner.software}
+            unavailable="Identity not reported"
+          />
+        }
+      />
+      <DetailRow
         label="Automatic updates"
         value={
           runner.autoUpdate
@@ -172,8 +188,15 @@ export function RunnerSoftwarePanel({ runner }: { runner: Runner }) {
       </p>
       {runner.autoUpdate ? (
         <p className="text-xs text-muted-foreground">
-          Disable automatic updates in Runner settings to select an exact
-          version.
+          Disable automatic updates in{" "}
+          <button
+            type="button"
+            className="text-primary underline"
+            onClick={onSettings}
+          >
+            Settings
+          </button>{" "}
+          to select an exact version.
         </p>
       ) : (
         <div className="flex flex-wrap items-end gap-2">

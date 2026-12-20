@@ -1,9 +1,20 @@
 import { formatTimestamp } from "@/lib/format-timestamp";
 import { useState } from "react";
 import { Bell, Send } from "lucide-react";
-import { ResourcePanel } from "@/components/common/resource-panel";
-import { SettingsDraft } from "@/components/common/settings-draft";
+import { SettingRow, SettingsGroup } from "@/components/common/settings-layout";
+import {
+  ResourceForm,
+  ResourceFormFooter,
+} from "@/components/common/resource-form";
 import { TaskLink } from "@/components/common/task-link";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,6 +43,8 @@ export function TaskAlertSettings({ scope }: { scope: string }) {
 function ScopedSettings({ scope }: { scope: string }) {
   const [saved, setSaved] = useState<AlertSettings | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [removeOpen, setRemoveOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -88,6 +101,8 @@ function ScopedSettings({ scope }: { scope: string }) {
       );
       setSaved(value);
       setDraft(null);
+      setEditing(false);
+      setRemoveOpen(false);
       setTestQueued(null);
     } catch (cause) {
       setError(message(cause));
@@ -110,150 +125,276 @@ function ScopedSettings({ scope }: { scope: string }) {
   }
   const awaitingTest =
     testQueued !== null && testQueued !== saved?.last_notification_id;
+  function closeEditor() {
+    setEditing(false);
+    setDraft(null);
+    setError(null);
+  }
+
   return (
-    <ResourcePanel
-      title={
-        <span className="flex items-center gap-2">
-          <Bell className="size-4" /> Task alerts
-        </span>
-      }
-    >
-      <p className="mb-4 text-sm text-muted-foreground">
-        Failed Tasks and Tasks needing attention.{" "}
-        {scope === "platform"
-          ? "Only Tasks without an Environment scope use this destination."
-          : "Only Tasks in this Environment use this destination."}
-      </p>
-      {readError && (
-        <p role="alert" className="mb-3 text-sm text-destructive">
-          {readError}
-        </p>
-      )}
-      {!current ? (
-        <p className="text-sm text-muted-foreground">Loading alert settings…</p>
-      ) : (
-        <SettingsDraft
-          dirty={draft !== null}
-          busy={busy}
-          onCancel={() => {
-            setDraft(null);
-            setError(null);
-          }}
-          actions={
-            <Button disabled={busy} onClick={() => void save()}>
-              {busy ? "Saving…" : "Save alerts"}
+    <>
+      <SettingsGroup title="Task alerts" icon={Bell}>
+        <SettingRow
+          label="Alert delivery"
+          detail={
+            scope === "platform"
+              ? "Failure and needs-attention alerts for Tasks without an Environment scope."
+              : "Failure and needs-attention alerts for Tasks in this Environment."
+          }
+          value={
+            saved
+              ? saved.enabled
+                ? "Enabled"
+                : "Disabled"
+              : readError
+                ? "Unavailable"
+                : "Loading…"
+          }
+          action={
+            <Button
+              size="sm"
+              variant="outline"
+              aria-label="Edit task alerts"
+              aria-expanded={editing}
+              disabled={!saved || busy}
+              onClick={() => {
+                if (editing) return;
+                setError(null);
+                setEditing(true);
+              }}
+            >
+              Edit
             </Button>
           }
         >
-          <div className="flex items-center justify-between gap-4">
-            <Label htmlFor={`alerts-enabled-${scope}`}>
-              Discord notifications
-            </Label>
-            <Switch
-              id={`alerts-enabled-${scope}`}
-              checked={current.enabled}
-              onCheckedChange={(enabled) => edit({ enabled })}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`alerts-webhook-${scope}`}>Webhook URL</Label>
-            <Input
-              id={`alerts-webhook-${scope}`}
-              type="password"
-              autoComplete="new-password"
-              value={current.webhook}
-              placeholder={
-                saved?.webhook_configured && !current.clear
-                  ? "Webhook saved · enter a URL to replace it"
-                  : "https://discord.com/api/webhooks/…"
-              }
-              onChange={(event) =>
-                edit({ webhook: event.target.value, clear: false })
-              }
-            />
-            <p className="text-xs text-muted-foreground">
-              Saved encrypted. The existing URL is never returned to the
-              Console.
-            </p>
-            {saved?.webhook_configured && !current.clear && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  edit({ clear: true, webhook: "", enabled: false })
-                }
+          <ResourceForm
+            open={editing}
+            onOpenChange={(open) => {
+              if (!open && !busy) closeEditor();
+            }}
+          >
+            {current && (
+              <form
+                aria-label="Edit task alerts"
+                className="space-y-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void save();
+                }}
               >
-                Remove webhook
+                <fieldset disabled={busy} className="space-y-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <Label htmlFor={`alerts-enabled-${scope}`}>
+                      Discord notifications
+                    </Label>
+                    <Switch
+                      id={`alerts-enabled-${scope}`}
+                      checked={current.enabled}
+                      onCheckedChange={(enabled) => edit({ enabled })}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor={`alerts-webhook-${scope}`}>
+                      Webhook URL
+                    </Label>
+                    <Input
+                      id={`alerts-webhook-${scope}`}
+                      type="password"
+                      autoComplete="new-password"
+                      value={current.webhook}
+                      placeholder={
+                        saved?.webhook_configured && !current.clear
+                          ? "Webhook saved · enter a URL to replace it"
+                          : "https://discord.com/api/webhooks/…"
+                      }
+                      onChange={(event) =>
+                        edit({ webhook: event.target.value, clear: false })
+                      }
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Saved encrypted. The existing URL is never returned to the
+                      Console.
+                    </p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor={`alerts-console-${scope}`}>
+                      Console address for Task links{" "}
+                      <span className="text-muted-foreground">(optional)</span>
+                    </Label>
+                    <Input
+                      id={`alerts-console-${scope}`}
+                      aria-describedby={`alerts-console-help-${scope}`}
+                      value={current.consoleURL}
+                      placeholder="https://gp.example.com"
+                      onChange={(event) =>
+                        edit({ consoleURL: event.target.value })
+                      }
+                    />
+                    <p
+                      id={`alerts-console-help-${scope}`}
+                      className="text-xs text-muted-foreground"
+                    >
+                      Use the Groundplane address that recipients can open.
+                      Leave this blank to send Discord alerts without a Task
+                      link.
+                    </p>
+                  </div>
+                </fieldset>
+                {error && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {error}
+                  </p>
+                )}
+                <ResourceFormFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={closeEditor}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit" size="sm" disabled={busy || !draft}>
+                    {busy ? "Saving…" : "Save alerts"}
+                  </Button>
+                </ResourceFormFooter>
+              </form>
+            )}
+          </ResourceForm>
+        </SettingRow>
+        <SettingRow
+          label="Webhook URL"
+          detail="Encrypted destination for Discord notifications."
+          value={
+            saved
+              ? saved.webhook_configured
+                ? "Webhook configured"
+                : "Not configured"
+              : "—"
+          }
+          action={
+            saved?.webhook_configured && (
+              <Button
+                size="sm"
+                variant="outline"
+                aria-label="Review webhook removal"
+                disabled={editing || busy}
+                onClick={() => {
+                  edit({ clear: true, webhook: "", enabled: false });
+                  setRemoveOpen(true);
+                }}
+              >
+                Review removal
               </Button>
-            )}
-            {current.clear && (
-              <p className="text-xs text-muted-foreground">
-                The saved webhook will be removed when you save.
-              </p>
-            )}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`alerts-console-${scope}`}>
-              Console address for Task links{" "}
-              <span className="text-muted-foreground">(optional)</span>
-            </Label>
-            <Input
-              id={`alerts-console-${scope}`}
-              aria-describedby={`alerts-console-help-${scope}`}
-              value={current.consoleURL}
-              placeholder="https://gp.example.com"
-              onChange={(event) => edit({ consoleURL: event.target.value })}
-            />
-            <p
-              id={`alerts-console-help-${scope}`}
-              className="text-xs text-muted-foreground"
+            )
+          }
+        />
+        <SettingRow
+          label="Console URL"
+          detail="Base address for links in Task notifications."
+          value={saved ? saved.console_url || "Not set" : "—"}
+        />
+        <SettingRow
+          label="Test notification"
+          detail="Check the configured webhook delivery."
+          value={
+            <div role="status">
+              {awaitingTest
+                ? "Test queued · waiting for Discord"
+                : saved?.delivery_state === "never"
+                  ? "No delivery yet"
+                  : saved
+                    ? `Last delivery: ${saved.delivery_state}`
+                    : ""}
+              {saved?.last_attempt_at && (
+                <span className="ml-2">
+                  {formatTimestamp(saved.last_attempt_at, "Not recorded", {
+                    seconds: true,
+                  })}
+                </span>
+              )}
+              {saved?.last_task_id && (
+                <span className="ml-2">
+                  <TaskLink taskId={saved.last_task_id}>Open Task</TaskLink>
+                </span>
+              )}
+            </div>
+          }
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={
+                busy || editing || removeOpen || !saved?.enabled || awaitingTest
+              }
+              onClick={() => void test()}
             >
-              Use the Groundplane address that recipients can open. Leave this
-              blank to send Discord alerts without a Task link.
+              <Send className="size-3.5" /> Send test
+            </Button>
+          }
+        />
+        {readError && (
+          <p role="alert" className="px-4 py-3 text-sm text-destructive">
+            {readError}
+          </p>
+        )}
+        {saved?.last_error && (
+          <p className="px-4 py-3 text-sm text-destructive">
+            {saved.last_error}
+          </p>
+        )}
+        {error && !editing && !removeOpen && (
+          <p role="alert" className="px-4 py-3 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </SettingsGroup>
+      <Dialog
+        open={removeOpen}
+        onOpenChange={(open) => {
+          if (busy) return;
+          if (!open) closeEditor();
+          setRemoveOpen(open);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Remove Discord webhook</DialogTitle>
+            <DialogDescription>
+              Removing the saved webhook disables Discord notifications for this
+              scope.
+            </DialogDescription>
+          </DialogHeader>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
             </p>
-          </div>
-        </SettingsDraft>
-      )}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-        <div className="text-sm text-muted-foreground" role="status">
-          {awaitingTest
-            ? "Test queued · waiting for Discord"
-            : saved?.delivery_state === "never"
-              ? "No delivery yet"
-              : saved
-                ? `Last delivery: ${saved.delivery_state}`
-                : ""}
-          {saved?.last_attempt_at && (
-            <span className="ml-2">
-              {formatTimestamp(saved.last_attempt_at, "Not recorded", {
-                seconds: true,
-              })}
-            </span>
           )}
-          {saved?.last_task_id && (
-            <span className="ml-2">
-              <TaskLink taskId={saved.last_task_id}>Open Task</TaskLink>
-            </span>
-          )}
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={busy || !!draft || !saved?.enabled || awaitingTest}
-          onClick={() => void test()}
-        >
-          <Send className="size-3.5" /> Send test
-        </Button>
-      </div>
-      {saved?.last_error && (
-        <p className="mt-2 text-sm text-destructive">{saved.last_error}</p>
-      )}
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
-    </ResourcePanel>
+          <DialogFooter>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                closeEditor();
+                setRemoveOpen(false);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={busy || !draft}
+              onClick={() => void save()}
+            >
+              {busy ? "Removing…" : "Remove webhook"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 

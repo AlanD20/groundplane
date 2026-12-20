@@ -1,21 +1,24 @@
 import { formatCount } from "@/lib/format-count";
 import { useEditorSession } from "@/components/common/editor-session";
-("use client");
 
 import { useNavigate } from "react-router-dom";
 import { useRequiredParams } from "@/lib/router";
 import { useState } from "react";
 import { useDraftField } from "@/lib/use-draft-field";
-import {
-  Boxes,
-  Building2,
-  Fingerprint,
-  Pencil,
-  Save,
-  Trash2,
-} from "lucide-react";
+import { Boxes, Building2, Fingerprint, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  SettingRow,
+  SettingsDanger,
+  SettingsGroup,
+  SettingsScope,
+  TextSetting,
+  settingsLayoutClassName,
+} from "@/components/common/settings-layout";
+import {
+  ResourceForm,
+  ResourceFormFooter,
+} from "@/components/common/resource-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -36,7 +39,7 @@ export default function TenantSettingsPage() {
     tenant?.description ?? "",
     tenant?.id,
   );
-  const [slug, setSlug] = useDraftField(tenant?.slug ?? "", tenant?.id);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [mutating, setMutating] = useState(false);
@@ -59,7 +62,7 @@ export default function TenantSettingsPage() {
 
   return (
     <div
-      className={`flex min-w-0 flex-col gap-4 ${tenant.deletionTaskId ? "pointer-events-none opacity-60" : ""}`}
+      className={`${settingsLayoutClassName} ${tenant.deletionTaskId ? "pointer-events-none opacity-60" : ""}`}
     >
       <PageHeader
         eyebrow={`Tenant · ${tenant.slug}`}
@@ -67,10 +70,10 @@ export default function TenantSettingsPage() {
         icon={<Building2 />}
         meta={
           <>
-            <MetaPill icon={<Fingerprint />}>{tenant.id}</MetaPill>
             <MetaPill icon={<Boxes />}>
               {formatCount(projects.length, "project")} ·{" "}
-              {formatCount(environments.length, "environment")}
+              {formatCount(environments.length, "environment")} ·{" "}
+              {formatCount(runners.length, "runner")}
             </MetaPill>
             {tenant.deletionTaskId && (
               <MetaPill icon={<Trash2 />}>
@@ -81,174 +84,160 @@ export default function TenantSettingsPage() {
         }
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Pencil className="size-4 text-muted-foreground" /> Identity
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="t-id">Tenant id</Label>
-            <Input
-              id="t-id"
-              value={tenant.id}
-              readOnly
-              className="font-mono text-muted-foreground"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="t-slug">Slug (URL label, hyphenated)</Label>
-              <Input
-                id="t-slug"
-                value={slug}
-                onChange={(e) =>
-                  setSlug(
-                    e.target.value
-                      .toLowerCase()
-                      .replace(/[^a-z0-9-]/g, "-")
-                      .replace(/-+/g, "-"),
-                  )
-                }
-                className="font-mono"
-                placeholder="my-tenant"
-              />
-              <div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={
-                    mutating || !slug.trim() || slug.trim() === tenant.slug
-                  }
-                  onClick={() =>
-                    void (async () => {
-                      const nextSlug = slug.trim();
-                      setMutating(true);
-                      setMutationError(null);
-                      try {
-                        const renamed = await store.renameTenant(
-                          tenant.slug,
-                          nextSlug,
-                        );
-                        editorSession?.finish();
-                        navigate(`/t/${renamed.slug}/settings`, {
-                          replace: true,
-                        });
-                      } catch (error) {
-                        setMutationError(
-                          error instanceof Error
-                            ? error.message
-                            : "Unable to rename tenant",
-                        );
-                      } finally {
-                        setMutating(false);
-                      }
-                    })()
-                  }
-                >
-                  Rename slug
-                </Button>
-              </div>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="t-name">Name</Label>
-              <Input
-                id="t-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Acme"
-              />
-            </div>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="t-desc">Description</Label>
-            <Input
-              id="t-desc"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="What this Tenant's projects are used for"
-            />
-          </div>
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-muted-foreground">
-              {formatCount(projects.length, "project")} ·{" "}
-              {formatCount(environments.length, "environment")} ·{" "}
-              {formatCount(runners.length, "runner")} inside this tenant.
-            </p>
+      <SettingsScope scope="Tenant">{tenant.name}</SettingsScope>
+      <SettingsGroup title="Identity" icon={Fingerprint}>
+        <SettingRow
+          label="Name"
+          detail="Display label in the Console. Applies when saved."
+          value={tenant.name}
+          action={
             <Button
               size="sm"
-              disabled={
-                mutating ||
-                (name.trim() === tenant.name &&
-                  description === tenant.description)
-              }
-              onClick={() =>
-                void (async () => {
-                  setMutating(true);
-                  setMutationError(null);
-                  try {
-                    const updated = await store.updateTenant(tenant.slug, {
-                      name: name.trim(),
-                      description,
-                    });
-                  } catch (error) {
-                    setMutationError(
-                      error instanceof Error
-                        ? error.message
-                        : "Unable to update tenant",
-                    );
-                  } finally {
-                    setMutating(false);
-                  }
-                })()
-              }
+              variant="outline"
+              aria-label="Edit tenant profile"
+              aria-expanded={profileOpen}
+              disabled={mutating}
+              onClick={() => {
+                if (profileOpen) return;
+                setName(tenant.name);
+                setDescription(tenant.description);
+                setMutationError(null);
+                setProfileOpen(true);
+              }}
             >
-              <Save className="size-4" /> Save profile
+              Edit
             </Button>
-          </div>
-          {mutationError && (
-            <p role="alert" className="text-xs text-destructive">
-              {mutationError}
-            </p>
-          )}
-        </CardContent>
-      </Card>
+          }
+        >
+          <ResourceForm
+            open={profileOpen}
+            onOpenChange={(open) => {
+              if (!mutating) setProfileOpen(open);
+            }}
+          >
+            <form
+              aria-label="Edit tenant profile"
+              className="space-y-3"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (
+                  mutating ||
+                  !name.trim() ||
+                  (name.trim() === tenant.name &&
+                    description === tenant.description)
+                )
+                  return;
+                setMutating(true);
+                setMutationError(null);
+                try {
+                  await store.updateTenant(tenant.slug, {
+                    name: name.trim(),
+                    description,
+                  });
+                  editorSession?.finish();
+                  setProfileOpen(false);
+                } catch (error) {
+                  setMutationError(
+                    error instanceof Error
+                      ? error.message
+                      : "Unable to update tenant",
+                  );
+                } finally {
+                  setMutating(false);
+                }
+              }}
+            >
+              <fieldset disabled={mutating} className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="t-name">Name</Label>
+                  <Input
+                    id="t-name"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="t-desc">Description</Label>
+                  <Input
+                    id="t-desc"
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                  />
+                </div>
+              </fieldset>
+              {mutationError && (
+                <p role="alert" className="text-xs text-destructive">
+                  {mutationError}
+                </p>
+              )}
+              <ResourceFormFooter>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={mutating}
+                  onClick={() => setProfileOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={
+                    mutating ||
+                    !name.trim() ||
+                    (name.trim() === tenant.name &&
+                      description === tenant.description)
+                  }
+                >
+                  {mutating ? "Saving…" : "Save profile"}
+                </Button>
+              </ResourceFormFooter>
+            </form>
+          </ResourceForm>
+        </SettingRow>
+        <SettingRow
+          label="Description"
+          detail="Edit with the tenant profile."
+          value={tenant.description || "Not set"}
+        />
+        <TextSetting
+          key={tenant.id}
+          label="Slug"
+          detail="URL label. The new URL applies when renamed."
+          value={tenant.slug}
+          normalize={(value) =>
+            value
+              .toLowerCase()
+              .replace(/[^a-z0-9-]/g, "-")
+              .replace(/-+/g, "-")
+          }
+          validate={(value) => (value ? undefined : "Enter a tenant slug.")}
+          saveLabel="Rename slug"
+          onSave={async (value) => {
+            const renamed = await store.renameTenant(tenant.slug, value);
+            editorSession?.finish();
+            navigate(`/t/${renamed.slug}/settings`, { replace: true });
+          }}
+        />
+        <SettingRow
+          label="Tenant ID"
+          detail="Stable identifier."
+          value={<span className="font-mono">{tenant.id}</span>}
+        />
+      </SettingsGroup>
 
       <GitHubConnectionSettings
         scope={{ kind: "tenant", id: tenant.id }}
         scopeName={tenant.name}
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-destructive">
-            <Trash2 className="size-4" /> Danger zone
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <p className="max-w-3xl text-xs text-muted-foreground">
-            Deleting the Tenant removes everything it owns:{" "}
-            <span className="font-medium text-foreground">
-              {formatCount(projects.length, "project")}
-            </span>{" "}
-            ({formatCount(environments.length, "environment")}), their volumes,
-            secrets, connectors, and {formatCount(runners.length, "runner")}.
-            Backing services are not tenant-owned and survive. This cannot be
-            undone.
-          </p>
-          <div>
-            <Button
-              variant="destructive"
-              size="sm"
-              disabled={tenant.deletionTaskId !== null}
-              onClick={() => setConfirmOpen(true)}
-            >
-              <Trash2 className="size-4" /> Delete tenant
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      <SettingsDanger
+        label="Delete tenant"
+        detail={`Permanently removes ${formatCount(projects.length, "project")}, ${formatCount(environments.length, "environment")}, their data and configuration, and ${formatCount(runners.length, "runner")}.`}
+        disabled={tenant.deletionTaskId !== null}
+        onReview={() => setConfirmOpen(true)}
+      />
 
       <TaskRunnerDialog
         open={confirmOpen}

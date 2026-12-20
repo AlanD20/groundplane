@@ -10,7 +10,6 @@ import {
 } from "@/components/common/table-controls";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select } from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -152,34 +151,34 @@ export function EnvironmentMonitoring({ env }: { env: Environment }) {
             query={query}
             onQueryChange={setQuery}
             label={response ? "services on this page" : "services"}
-          >
-            <Select
-              aria-label="Filter Service health"
-              className="w-auto min-w-44"
-              value={filter}
-              onValueChange={setFilter}
-              options={[
-                { value: "all", label: "All runtime states" },
-                { value: "attention", label: "Needs attention" },
-                ...[
-                  "healthy",
-                  "running",
-                  "starting",
-                  "degraded",
-                  "stopped",
-                  "failed",
-                  "absent",
-                  "unavailable",
-                ].map((state) => ({
-                  value: state,
-                  label:
-                    state === "running"
-                      ? "Running · no healthcheck"
-                      : state.charAt(0).toUpperCase() + state.slice(1),
-                })),
-              ]}
-            />
-          </CollectionToolbar>
+            filters={[
+              {
+                label: "Filter Service health",
+                value: filter,
+                onValueChange: setFilter,
+                options: [
+                  { value: "all", label: "All runtime states" },
+                  { value: "attention", label: "Needs attention" },
+                  ...[
+                    "healthy",
+                    "running",
+                    "starting",
+                    "degraded",
+                    "stopped",
+                    "failed",
+                    "absent",
+                    "unavailable",
+                  ].map((state) => ({
+                    value: state,
+                    label:
+                      state === "running"
+                        ? "Running · no healthcheck"
+                        : state.charAt(0).toUpperCase() + state.slice(1),
+                  })),
+                ],
+              },
+            ]}
+          />
         </CardHeader>
         {response && !monitoring.pageMatches ? (
           <div className="p-4">

@@ -1,23 +1,17 @@
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { ChevronRight, GitBranch } from "lucide-react";
+import { DetailNavigation } from "@/components/common/detail-navigation";
 import { EmptyState } from "@/components/common/empty-state";
-import { Fragment, type ReactNode } from "react";
-import { TableExpansion } from "@/components/common/table-expansion";
-import { CompactReference } from "@/components/common/compact-reference";
-import { Badge } from "@/components/ui/badge";
-import { DetailRow } from "@/components/common/detail-row";
-import {
-  ResourcePanel,
-  SummaryItem,
-  SummaryStrip,
-} from "@/components/common/resource-panel";
+import { SummaryItem, SummaryStrip } from "@/components/common/resource-panel";
 import { ResourceRow, ResourceTable } from "@/components/common/resource-table";
-import { StatusBadge } from "@/components/common/status-badge";
 import {
   CollectionToolbar,
   TablePagination,
   TableSortHead,
   useTableView,
 } from "@/components/common/table-controls";
-import { TaskLink } from "@/components/common/task-link";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -27,143 +21,131 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ContainerSoftwareIdentity } from "@/features/image-delivery/software-identity";
 import { formatTimestamp } from "@/lib/format-timestamp";
 import type { Runner } from "@/lib/types";
-import {
-  ChevronRight,
-  GitBranch,
-  Settings2,
-  RotateCcw,
-  Trash2,
-} from "lucide-react";
-import { useState } from "react";
-import { ContainerSoftwareIdentity } from "@/features/image-delivery/software-identity";
-import { RunnerSoftwarePanel } from "./runner-software-panel";
-import { RunnerCheckPanel } from "./runner-check-panel";
-import { ScopedMigrationPanel } from "./scoped-migration-panel";
-import { CLIGrantPanel } from "./cli-grant-panel";
+import { RunnerDetail, RunnerStatus, runnerStatus } from "./runner-detail";
 
-function runnerStatus(runner: Runner) {
-  if (runner.lifecycle !== "ready") return runner.lifecycle;
-  return runner.online ? "Online" : "Offline";
-}
+type OwnerFilter = {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onValueChange: (value: string) => void;
+};
 
 export function RunnerInventory({
-  expandedId,
-  editingId,
-  saving,
-  editor,
   runners,
   tenantCount,
   loading,
   error,
   owner,
-  onEdit,
-  onRetry,
+  ownerFilter,
+  onAccepted,
   onRemove,
 }: {
-  expandedId?: string;
-  editingId?: string;
-  saving: boolean;
-  editor?: ReactNode;
   runners: Runner[];
   tenantCount: number;
   loading: boolean;
   error: string | null;
   owner: (runner: Runner) => { scope: string; name: string };
-  onEdit: (runner: Runner) => void;
-  onRetry: (runner: Runner) => void;
+  ownerFilter?: OwnerFilter;
+  onAccepted: (taskId: string) => void;
   onRemove: (runner: Runner) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [inspectedId, setInspectedId] = useState<string | null>(null);
-  const toggleDetails = (id: string) => {
-    if (expandedId === id) return;
-    setInspectedId((current) => (current === id ? null : id));
-  };
+  const [status, setStatus] = useState("");
+  const [label, setLabel] = useState("");
+  const [search, setSearch] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const lastSelected = useRef<string | null>(null);
+  const selected = runners.find((runner) => runner.id === search.get("runner"));
+  const selectedId = selected?.id;
+  const labels = [
+    ...new Set(runners.flatMap((runner) => runner.labels).concat(label || [])),
+  ].sort();
+  const statuses = ["Online", "Offline", "Provisioning", "Failed", "Deleting"];
+  const queryText = query.trim().toLowerCase();
   const table = useTableView(
     runners.filter((runner) => {
       const ownership = owner(runner);
-      return `${runner.slug} ${runner.githubUrl} ${runner.runnerGroup} ${ownership.scope} ${ownership.name} ${runner.labels.join(" ")}`
-        .toLowerCase()
-        .includes(query.trim().toLowerCase());
+      return (
+        (!status || status === runnerStatus(runner)) &&
+        (!label || runner.labels.includes(label)) &&
+        `${runner.slug} ${runner.githubUrl} ${runner.runnerGroup} ${ownership.scope} ${ownership.name} ${runner.labels.join(" ")}`
+          .toLowerCase()
+          .includes(queryText)
+      );
     }),
     {
       name: (runner) => runner.slug,
       status: runnerStatus,
-      scope: (runner) => owner(runner).scope,
       owner: (runner) => owner(runner).name,
+      report: (runner) => runner.observedAt ?? "",
     },
     "name",
     "asc",
-    query,
+    JSON.stringify([query, status, label, ownerFilter?.value]),
   );
+
+  useEffect(() => {
+    if (selectedId) {
+      lastSelected.current = selectedId;
+    } else if (lastSelected.current) {
+      document.getElementById(`runner-row-${lastSelected.current}`)?.focus();
+    }
+  }, [selectedId]);
+
+  function selectRunner(id: string) {
+    const next = new URLSearchParams(search);
+    next.set("runner", id);
+    setSearch(next, {
+      replace: !!selected,
+      state: {
+        ...location.state,
+        runnerDetail: !selected || location.state?.runnerDetail,
+      },
+    });
+  }
+
+  function closeDetail() {
+    if (location.state?.runnerDetail) {
+      navigate(-1);
+      return;
+    }
+    const next = new URLSearchParams(search);
+    next.delete("runner");
+    setSearch(next, { replace: true });
+  }
+
+  if (selected) {
+    const filteredIndex = table.sortedRows.findIndex(
+      (runner) => runner.id === selected.id,
+    );
+    return (
+      <section className="min-w-0 space-y-4">
+        <DetailNavigation
+          backLabel="Back to Runners"
+          onBack={closeDetail}
+          index={filteredIndex}
+          count={table.total}
+          onSelect={(index) => selectRunner(table.sortedRows[index].id)}
+        />
+        <RunnerDetail
+          key={selected.id}
+          runner={selected}
+          owner={owner(selected)}
+          onAccepted={onAccepted}
+          onRemove={() => onRemove(selected)}
+        />
+      </section>
+    );
+  }
+
   const unavailable = loading || !!error;
-  const actions = (runner: Runner) => (
-    <>
-      <Button
-        variant="outline"
-        size="sm"
-        aria-expanded={editingId === runner.id}
-        disabled={
-          saving ||
-          (!!expandedId && editingId !== runner.id) ||
-          runner.lifecycle === "provisioning" ||
-          runner.lifecycle === "deleting"
-        }
-        onClick={() => {
-          setInspectedId(null);
-          onEdit(runner);
-        }}
-        aria-label={`Edit ${runner.slug} settings`}
-      >
-        <Settings2 className="size-3.5" /> Settings
-      </Button>
-      {runner.lifecycle === "failed" && (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            setInspectedId(null);
-            onRetry(runner);
-          }}
-          disabled={!!expandedId}
-          aria-label={`Retry ${runner.slug} registration`}
-        >
-          <RotateCcw className="size-3.5" /> Retry registration
-        </Button>
-      )}
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={runner.lifecycle === "provisioning"}
-        onClick={() => {
-          setInspectedId(null);
-          onRemove(runner);
-        }}
-        aria-label={`Remove ${runner.slug}`}
-        className="text-destructive"
-      >
-        <Trash2 className="size-3.5" /> Remove
-      </Button>
-    </>
-  );
-  const status = (runner: Runner) => (
-    <StatusBadge
-      status={
-        runner.lifecycle === "ready"
-          ? runner.online
-            ? "online"
-            : "offline"
-          : runner.lifecycle === "failed"
-            ? "failed"
-            : "pending"
-      }
-      label={runnerStatus(runner).replace(/^./, (letter) =>
-        letter.toUpperCase(),
-      )}
-    />
-  );
+  const onlineCount = runners.filter(
+    (runner) => runner.lifecycle === "ready" && runner.online,
+  ).length;
   return (
     <>
       <SummaryStrip>
@@ -171,11 +153,7 @@ export function RunnerInventory({
           {unavailable ? "Not available" : runners.length}
         </SummaryItem>
         <SummaryItem label="Online">
-          {unavailable
-            ? "Not available"
-            : runners.filter(
-                (runner) => runner.lifecycle === "ready" && runner.online,
-              ).length}
+          {unavailable ? "Not available" : onlineCount}
         </SummaryItem>
         <SummaryItem label="Failed">
           {unavailable
@@ -186,230 +164,163 @@ export function RunnerInventory({
           {unavailable ? "Not available" : `${tenantCount} / 5`}
         </SummaryItem>
       </SummaryStrip>
-      <ResourcePanel title="Runners">
-        {error ? (
-          <EmptyState
-            embedded
-            error
-            title="Unable to load Runners"
-            description={error}
+      {error ? (
+        <EmptyState
+          embedded
+          error
+          title="Unable to load Runners"
+          description={error}
+        />
+      ) : loading ? (
+        <EmptyState embedded loading title="Loading Runners" />
+      ) : (
+        <>
+          <CollectionToolbar
+            label="Runners"
+            query={query}
+            onQueryChange={setQuery}
+            filters={[
+              ...(ownerFilter ? [ownerFilter] : []),
+              {
+                label: "Status",
+                value: status,
+                options: [
+                  { value: "", label: "All statuses" },
+                  ...statuses.map((value) => ({ value, label: value })),
+                ],
+                onValueChange: setStatus,
+              },
+              {
+                label: "Workflow label",
+                value: label,
+                options: [
+                  { value: "", label: "All labels" },
+                  ...labels.map((value) => ({ value, label: value })),
+                ],
+                onValueChange: setLabel,
+              },
+            ]}
           />
-        ) : loading ? (
-          <EmptyState embedded loading title="Loading Runners" />
-        ) : (
-          <>
-            <CollectionToolbar
-              label="Runners"
-              query={query}
-              onQueryChange={setQuery}
-            />
-            <div className="@container">
-              <ResourceTable>
-                <Table aria-label="GitHub Runners">
-                  <TableHeader>
-                    <TableRow>
-                      <TableSortHead sort={table} field="name">
-                        Runner
-                      </TableSortHead>
-                      <TableSortHead sort={table} field="status">
-                        Status
-                      </TableSortHead>
-                      <TableSortHead sort={table} field="owner">
-                        Owner
-                      </TableSortHead>
-                      <TableHead>Installed software</TableHead>
-                      <TableHead>Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {[
-                      ...runners.filter(
-                        (r) =>
-                          r.id === expandedId &&
-                          !table.rows.some((row) => row.id === r.id),
-                      ),
-                      ...table.rows,
-                    ].map((runner) => (
-                      <Fragment key={runner.id}>
-                        <ResourceRow
-                          key={runner.id}
-                          onOpen={() => toggleDetails(runner.id)}
+          <ResourceTable>
+            <Table aria-label="GitHub Runners" className="min-w-[670px]">
+              <TableHeader>
+                <TableRow>
+                  <TableSortHead sort={table} field="name">
+                    Runner
+                  </TableSortHead>
+                  <TableSortHead sort={table} field="owner">
+                    Scope
+                  </TableSortHead>
+                  <TableSortHead sort={table} field="status">
+                    Status
+                  </TableSortHead>
+                  <TableHead>Workflow labels</TableHead>
+                  <TableSortHead sort={table} field="report">
+                    Last report
+                  </TableSortHead>
+                  <TableHead>Installed software</TableHead>
+                  <TableHead>
+                    <span className="sr-only">Details</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {table.rows.map((runner) => {
+                  const ownership = owner(runner);
+                  return (
+                    <ResourceRow
+                      key={runner.id}
+                      onOpen={() => selectRunner(runner.id)}
+                      className="selection-surface"
+                      data-selected={lastSelected.current === runner.id}
+                    >
+                      <TableCell>
+                        <Button
+                          id={`runner-row-${runner.id}`}
+                          variant="ghost"
+                          size="content"
+                          className="max-w-56 justify-start gap-2 p-0 text-primary"
+                          onClick={() => selectRunner(runner.id)}
                         >
-                          <TableCell>
-                            <Button
-                              variant="ghost"
-                              size="content"
-                              className="max-w-64 justify-start gap-2 p-0 text-xs"
-                              onClick={() => toggleDetails(runner.id)}
-                              disabled={expandedId === runner.id}
-                              aria-expanded={inspectedId === runner.id}
-                              aria-controls={`runner-details-${runner.id}`}
+                          <GitBranch
+                            aria-hidden
+                            className="size-3.5 shrink-0"
+                          />
+                          <span className="truncate">{runner.slug}</span>
+                        </Button>
+                      </TableCell>
+                      <TableCell className="max-w-52">
+                        <div>{ownership.scope}</div>
+                        <div
+                          className="truncate text-xs text-muted-foreground"
+                          title={ownership.name}
+                        >
+                          {ownership.name}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <RunnerStatus runner={runner} />
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex max-w-52 flex-wrap gap-1">
+                          {runner.labels.map((value) => (
+                            <Badge
+                              key={value}
+                              variant="secondary"
+                              className="max-w-full whitespace-normal break-all"
                             >
-                              <ChevronRight
-                                aria-hidden
-                                className={`size-3.5 shrink-0 transition-transform motion-reduce:transition-none ${inspectedId === runner.id ? "rotate-90" : ""}`}
-                              />
-                              <GitBranch className="size-3.5 shrink-0 text-primary" />
-                              <span className="truncate">{runner.slug}</span>
-                            </Button>
-                          </TableCell>
-                          <TableCell>{status(runner)}</TableCell>
-                          <TableCell className="max-w-64 break-words">
-                            <div>{owner(runner).name}</div>
-                            <div className="mt-1 text-xs text-muted-foreground">
-                              {owner(runner).scope}
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <ContainerSoftwareIdentity
-                              software={runner.software}
-                              showReferences={false}
-                              unavailable="Identity not reported"
-                            />
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex flex-wrap gap-2">
-                              {actions(runner)}
-                            </div>
-                          </TableCell>
-                        </ResourceRow>
-                        <TableExpansion columns={5}>
-                          {expandedId === runner.id ? (
-                            editor
-                          ) : inspectedId === runner.id ? (
-                            <div
-                              id={`runner-details-${runner.id}`}
-                              className="w-[calc(100cqw-2rem)] min-w-0 space-y-4 border-t border-border pt-4"
-                            >
-                              <div className="flex flex-wrap items-center justify-between gap-3">
-                                <CompactReference
-                                  value={runner.id}
-                                  label="Runner ID"
-                                />
-                                <div className="flex flex-wrap gap-3 text-xs">
-                                  <TaskLink taskId={runner.createTaskId}>
-                                    Registration task
-                                  </TaskLink>
-                                  {runner.removeTaskId && (
-                                    <TaskLink taskId={runner.removeTaskId}>
-                                      Removal task
-                                    </TaskLink>
-                                  )}
-                                </div>
-                              </div>
-                              <div className="grid items-start gap-4 @3xl:grid-cols-2">
-                                <ResourcePanel title="GitHub registration">
-                                  <div className="min-w-0 space-y-1">
-                                    <span className="text-xs text-muted-foreground">
-                                      Repository or organization
-                                    </span>
-                                    <p className="break-all text-sm">
-                                      {runner.githubUrl}
-                                    </p>
-                                  </div>
-                                  <DetailRow
-                                    label="GitHub Runner group"
-                                    value={runner.runnerGroup}
-                                  />
-                                  <DetailRow
-                                    label="CPU budget"
-                                    value={
-                                      String(runner.cpuMillis / 1000) + " CPUs"
-                                    }
-                                  />
-                                  <DetailRow
-                                    label="Memory budget"
-                                    value={
-                                      String(runner.memoryBytes / 2 ** 30) +
-                                      " GiB"
-                                    }
-                                  />
-                                  <DetailRow
-                                    label="Runner name"
-                                    value={runner.name || "Not reported"}
-                                  />
-                                  <div className="space-y-2">
-                                    <span className="text-xs text-muted-foreground">
-                                      Workflow labels
-                                    </span>
-                                    <div className="flex flex-wrap gap-2">
-                                      {runner.labels.length ? (
-                                        runner.labels.map((label) => (
-                                          <Badge
-                                            key={label}
-                                            variant="secondary"
-                                            className="max-w-full whitespace-normal break-all font-mono"
-                                          >
-                                            {label}
-                                          </Badge>
-                                        ))
-                                      ) : (
-                                        <span className="text-xs text-muted-foreground">
-                                          None
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                </ResourcePanel>
-                                <ResourcePanel title="Runtime">
-                                  <ContainerSoftwareIdentity
-                                    software={runner.software}
-                                    unavailable="Software identity not reported"
-                                  />
-                                  <DetailRow
-                                    label="Last report"
-                                    value={formatTimestamp(
-                                      runner.observedAt ?? "",
-                                      "Not reported",
-                                    )}
-                                  />
-                                  <DetailRow
-                                    label="Created"
-                                    value={formatTimestamp(
-                                      runner.createdAt,
-                                      "Not reported",
-                                    )}
-                                  />
-                                </ResourcePanel>
-                              </div>
-                              <RunnerSoftwarePanel runner={runner} />
-                              {runner.lifecycle === "ready" && (
-                                <>
-                                  <ScopedMigrationPanel runner={runner} />
-                                  <CLIGrantPanel runner={runner} />
-                                </>
-                              )}
-                              <RunnerCheckPanel
-                                runnerId={runner.id}
-                                open
-                                disabled={runner.lifecycle !== "ready"}
-                              />
-                            </div>
-                          ) : null}
-                        </TableExpansion>
-                      </Fragment>
-                    ))}
-                  </TableBody>
-                </Table>
-              </ResourceTable>
-            </div>
-            {!table.total && (
-              <EmptyState
-                embedded
-                title={
-                  runners.length ? "No matching Runners" : "No Runners yet"
-                }
-                description={
-                  runners.length
-                    ? "Try another search."
-                    : "Add a GitHub Actions Runner to build and deploy from trusted workflows."
-                }
-              />
-            )}
-            <TablePagination table={table} label="Runners" />
-          </>
-        )}
-      </ResourcePanel>
+                              {value}
+                            </Badge>
+                          ))}
+                          {!runner.labels.length && (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {formatTimestamp(
+                          runner.observedAt ?? "",
+                          "Not reported",
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {runner.githubVersion && (
+                          <div className="text-xs">
+                            GitHub {runner.githubVersion}
+                          </div>
+                        )}
+                        <ContainerSoftwareIdentity
+                          software={runner.software}
+                          showReferences={false}
+                          unavailable="Identity not reported"
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <ChevronRight
+                          aria-hidden
+                          className="size-4 text-muted-foreground"
+                        />
+                      </TableCell>
+                    </ResourceRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </ResourceTable>
+          {!table.total && (
+            <EmptyState
+              embedded
+              title={runners.length ? "No matching Runners" : "No Runners yet"}
+              description={
+                runners.length
+                  ? "Change the search or filters to see more Runners."
+                  : "Add a GitHub Actions Runner to build and deploy from trusted workflows."
+              }
+            />
+          )}
+          <TablePagination table={table} label="Runners" />
+        </>
+      )}
     </>
   );
 }

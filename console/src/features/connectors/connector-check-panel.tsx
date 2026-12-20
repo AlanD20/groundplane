@@ -26,6 +26,7 @@ export function ConnectorCheckPanel({
   disabled = false,
   taskId,
   connectorId,
+  configuration,
 }: {
   environmentId: string;
   identity: string;
@@ -33,6 +34,7 @@ export function ConnectorCheckPanel({
   disabled?: boolean;
   taskId?: string;
   connectorId?: string;
+  configuration?: "saved" | "draft";
   getRequest?: () => Promise<ConnectorCheckRequest>;
 }) {
   const [after, setAfter] = useState<string[]>([]);
@@ -72,7 +74,11 @@ export function ConnectorCheckPanel({
                 ? "Checking…"
                 : check.uncertain
                   ? "Resolve submission"
-                  : "Test connection"}
+                  : configuration === "saved"
+                    ? "Check saved destination"
+                    : configuration === "draft"
+                      ? "Check draft destination"
+                      : "Test connection"}
           </Button>
         )}
       </div>
@@ -92,8 +98,9 @@ export function ConnectorCheckPanel({
       ) : (
         !check.taskId && (
           <p className="text-xs text-muted-foreground">
-            Checks object and multipart permissions from the Controller. Testing
-            does not save these settings.
+            {configuration === "saved"
+              ? "Checks object and multipart permissions using the saved settings."
+              : "Checks object and multipart permissions from the Controller. Testing does not save these settings."}
           </p>
         )
       )}
@@ -203,7 +210,9 @@ export function ConnectorCheckResults({
                     ? "Check failed"
                     : "In progress"}
         </Badge>
-        {result.draft && <Badge variant="outline">Unsaved settings</Badge>}
+        <Badge variant="outline">
+          {result.draft ? "Draft settings" : "Saved settings"}
+        </Badge>
         <span className="text-xs text-muted-foreground">
           {result.execution_location} ·{" "}
           {formatTimestamp(

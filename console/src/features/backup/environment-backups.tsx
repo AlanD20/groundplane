@@ -226,7 +226,7 @@ export function BackupsCard({
           className="flex-row flex-wrap items-center justify-between gap-3"
         >
           <CardTitle className="flex items-center gap-2">
-            <History className="size-4 text-primary" /> Backup history
+            <History className="size-4 text-primary" /> Recovery points
           </CardTitle>
           <div className="flex items-center gap-2">
             <Button

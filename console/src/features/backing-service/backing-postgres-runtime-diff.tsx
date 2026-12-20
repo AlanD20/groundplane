@@ -1,5 +1,8 @@
-import type { ReactNode } from "react";
 import { CompactReference } from "@/components/common/compact-reference";
+import {
+  ComparisonRow,
+  ComparisonTable,
+} from "@/components/common/comparison-table";
 import {
   compactDigest,
   isDigestReference,
@@ -48,104 +51,82 @@ export function PostgresRuntimeConfigDiff({
 
   return (
     <section aria-label="Runtime configuration" className="space-y-2">
-      <div className="overflow-hidden rounded-lg border border-border">
-        <table
-          className="w-full table-fixed text-left text-sm"
-          aria-label="Current and proposed runtime configuration"
-        >
-          <thead className="border-b border-border bg-muted/40 text-xs">
-            <tr>
-              <th scope="col" className="w-1/4 p-2 sm:px-3">
-                Setting
-              </th>
-              <th scope="col" className="p-2 sm:px-3">
-                Current
-              </th>
-              <th scope="col" className="p-2 sm:px-3">
-                Proposed
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            <RuntimeComparisonRow
-              label="Image"
-              current={runtimeImage(config.current.image)}
-              proposed={runtimeImage(config.proposed.image)}
-              changed={config.current.image !== config.proposed.image}
-            />
-            <RuntimeComparisonRow
-              label="CPU limit"
-              current={
-                config.current.cpus
-                  ? `${config.current.cpus} cores`
-                  : "Unlimited"
+      <ComparisonTable
+        label="Current and proposed runtime configuration"
+        proposedLabel="Proposed"
+        labelClassName="w-1/4"
+      >
+        <ComparisonRow
+          label="Image"
+          current={runtimeImage(config.current.image)}
+          proposed={runtimeImage(config.proposed.image)}
+          changed={config.current.image !== config.proposed.image}
+        />
+        <ComparisonRow
+          label="CPU limit"
+          current={
+            config.current.cpus ? `${config.current.cpus} cores` : "Unlimited"
+          }
+          proposed={
+            config.proposed.cpus ? `${config.proposed.cpus} cores` : "Unlimited"
+          }
+          changed={config.current.cpus !== config.proposed.cpus}
+        />
+        <ComparisonRow
+          label="Memory limit"
+          current={memoryLimit(config.current.memory_bytes)}
+          proposed={memoryLimit(config.proposed.memory_bytes)}
+          changed={config.current.memory_bytes !== config.proposed.memory_bytes}
+        />
+        {numericFields.map(({ key, label, unit }) => {
+          const current = config.current[key] || 0;
+          const proposed = config.proposed[key] || 0;
+          const suffix = unit ? ` ${unit}` : "";
+          return (
+            <ComparisonRow
+              key={key}
+              label={
+                key === "shm_size_mib"
+                  ? label
+                  : `Health check ${label.toLowerCase()}`
               }
-              proposed={
-                config.proposed.cpus
-                  ? `${config.proposed.cpus} cores`
-                  : "Unlimited"
-              }
-              changed={config.current.cpus !== config.proposed.cpus}
+              current={current ? `${current}${suffix}` : "Default"}
+              proposed={proposed ? `${proposed}${suffix}` : "Default"}
+              changed={current !== proposed}
             />
-            <RuntimeComparisonRow
-              label="Memory limit"
-              current={memoryLimit(config.current.memory_bytes)}
-              proposed={memoryLimit(config.proposed.memory_bytes)}
+          );
+        })}
+        {configFields.map(({ key, label }) => {
+          const current = config.current[key] ?? "";
+          const proposed = config.proposed[key] ?? "";
+          return (
+            <ComparisonRow
+              key={key}
+              label={label}
+              current={runtimeConfigText(current, `Current ${label}`)}
+              proposed={runtimeConfigText(proposed, `Proposed ${label}`)}
+              changed={current !== proposed}
+            />
+          );
+        })}
+        {mountTargets.map((target) => {
+          const current = currentMounts.get(target);
+          const proposed = proposedMounts.get(target);
+          return (
+            <ComparisonRow
+              key={target}
+              label={<code className="break-all text-xs">{target}</code>}
+              current={mountLabel(current, volumeNames)}
+              proposed={mountLabel(proposed, volumeNames)}
               changed={
-                config.current.memory_bytes !== config.proposed.memory_bytes
+                current?.kind !== proposed?.kind ||
+                current?.volume_id !== proposed?.volume_id ||
+                current?.read_only !== proposed?.read_only
               }
             />
-            {numericFields.map(({ key, label, unit }) => {
-              const current = config.current[key] || 0;
-              const proposed = config.proposed[key] || 0;
-              const suffix = unit ? ` ${unit}` : "";
-              return (
-                <RuntimeComparisonRow
-                  key={key}
-                  label={
-                    key === "shm_size_mib"
-                      ? label
-                      : `Health check ${label.toLowerCase()}`
-                  }
-                  current={current ? `${current}${suffix}` : "Default"}
-                  proposed={proposed ? `${proposed}${suffix}` : "Default"}
-                  changed={current !== proposed}
-                />
-              );
-            })}
-            {configFields.map(({ key, label }) => {
-              const current = config.current[key] ?? "";
-              const proposed = config.proposed[key] ?? "";
-              return (
-                <RuntimeComparisonRow
-                  key={key}
-                  label={label}
-                  current={runtimeConfigText(current, `Current ${label}`)}
-                  proposed={runtimeConfigText(proposed, `Proposed ${label}`)}
-                  changed={current !== proposed}
-                />
-              );
-            })}
-            {mountTargets.map((target) => {
-              const current = currentMounts.get(target);
-              const proposed = proposedMounts.get(target);
-              return (
-                <RuntimeComparisonRow
-                  key={target}
-                  label={<code className="break-all text-xs">{target}</code>}
-                  current={mountLabel(current, volumeNames)}
-                  proposed={mountLabel(proposed, volumeNames)}
-                  changed={
-                    current?.kind !== proposed?.kind ||
-                    current?.volume_id !== proposed?.volume_id ||
-                    current?.read_only !== proposed?.read_only
-                  }
-                />
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+          );
+        })}
+      </ComparisonTable>
       {startupChanges.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="font-medium">Startup changes</span>
@@ -159,37 +140,6 @@ export function PostgresRuntimeConfigDiff({
         </div>
       )}
     </section>
-  );
-}
-
-function RuntimeComparisonRow({
-  label,
-  current,
-  proposed,
-  changed,
-}: {
-  label: ReactNode;
-  current: ReactNode;
-  proposed: ReactNode;
-  changed: boolean;
-}) {
-  return (
-    <tr className="align-top">
-      <th scope="row" className="p-2 font-medium sm:px-3">
-        {label}
-      </th>
-      <td className="p-2 break-words sm:px-3">{current}</td>
-      <td
-        className={
-          changed
-            ? "bg-accent/40 p-2 break-words sm:px-3"
-            : "p-2 break-words sm:px-3"
-        }
-      >
-        {changed && <span className="sr-only">Changed. </span>}
-        {proposed}
-      </td>
-    </tr>
   );
 }
 

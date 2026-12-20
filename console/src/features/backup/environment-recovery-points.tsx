@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, Check, CircleAlert, Database, Trash2 } from "lucide-react";
+import { ArrowRight, CircleAlert, Database, Trash2 } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { TaskLink } from "@/components/common/task-link";
 import { AdvancedDetails } from "@/components/common/resource-panel";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Segment, SegmentedControl } from "@/components/ui/segmented-control";
 import { formatTimestamp } from "@/lib/format-timestamp";
 import { useStore } from "@/lib/store";
 import type { Attach, Environment } from "@/lib/types";
@@ -13,7 +16,11 @@ import {
   type DatabaseReplacementReview,
 } from "./database-replacement";
 import type { RecoveryPoint, RecoveryPointState } from "./types";
-import { backupSourceLabel } from "./environment-backup-projection";
+import {
+  adapterLabel,
+  backupSourceLabel,
+} from "./environment-backup-projection";
+import { ReplacementImpact } from "./replacement-impact";
 import {
   groupRecoveryPoints,
   type RecoveryPointGroup,
@@ -40,6 +47,11 @@ export function EnvironmentRecoveryPoints({
 }: Actions & { points: RecoveryPointState }) {
   const { env } = actions;
   const store = useStore();
+  const [params] = useSearchParams();
+  const initialSource = params.get("backupSource") ?? "";
+  const source = store
+    .getBackupPolicyState(env.id)
+    .policy.sources.find((candidate) => candidate.id === initialSource);
   const [deleting, setDeleting] = useState<RecoveryPointGroup | null>(null);
   const groups = groupRecoveryPoints(points.items, points.nextCursor);
   const names = new Map(
@@ -57,14 +69,27 @@ export function EnvironmentRecoveryPoints({
   );
   const items = points.items.map((p) => {
     const destination =
-      store.connectors.find((c) => c.id === p.connectorId)?.name ??
-      p.connectorBucket;
-    const label = names.get(p.id);
+      store.connectors.find(
+        (c) => c.scopeRef === env.id && c.id === p.connectorId,
+      )?.name ??
+      (p.connectorBucket || "Unknown destination");
     return {
       id: p.id,
       createdAt: p.createdAt,
       sizeBytes: p.sizeBytes,
-      description: label + " · " + destination,
+      sourceId: p.sourceId,
+      source: names.get(p.id) ?? p.targetId,
+      kind: p.database
+        ? adapterLabel(p.database.family)
+        : p.sourceKind === "attach"
+          ? "Database"
+          : p.sourceKind === "volume"
+            ? "Volume"
+            : "Environment configuration",
+      status: p.status,
+      destinationId:
+        p.connectorId || `archive:${p.connectorEndpoint}/${p.connectorBucket}`,
+      destination,
       search: [
         p.sourceKind,
         p.database?.family,
@@ -76,7 +101,12 @@ export function EnvironmentRecoveryPoints({
   });
   return (
     <>
-      <RecoveryWorkspace items={items}>
+      <RecoveryWorkspace
+        key={initialSource}
+        items={items}
+        initialSource={initialSource}
+        sourceName={source && backupSourceLabel(store, env, source)}
+      >
         {(id) => {
           const point = points.items.find((p) => p.id === id)!;
           const group = byPoint.get(id)!;
@@ -185,43 +215,22 @@ function PointDetail({
     attach?.database && attach.database !== "—" ? attach.database : label;
   const db = point.sourceKind === "attach";
   return (
-    <>
-      {target && (
-        <div
-          className="grid gap-2 sm:grid-cols-2"
-          role="group"
-          aria-label="Restore mode"
-        >
-          {[false, true].map((value) => (
-            <button
-              type="button"
-              key={String(value)}
-              aria-pressed={replace === value}
-              onClick={() => setReplace(value)}
-              className="flex items-center gap-3 rounded-lg border bg-background/30 p-3 text-left text-sm hover:bg-muted/50 selection-surface"
-            >
-              {value ? (
-                <CircleAlert className="size-4 shrink-0 text-destructive" />
-              ) : (
-                <Database className="size-4 shrink-0 text-primary" />
-              )}
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                <strong className="font-medium">
-                  {value ? "Replace instance" : "Restore database"}
-                </strong>
-                <span className="block text-xs text-muted-foreground">
-                  {value
-                    ? "Rebuild with " + name + " only"
-                    : "Roll back " + name + " in place"}
-                </span>
-              </span>
-              {replace === value && (
-                <Check className="size-4 shrink-0 text-primary" />
-              )}
-            </button>
-          ))}
-        </div>
-      )}
+    <Card className="grid gap-4 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h4 className="flex items-center gap-2 font-semibold">
+          <Database className="size-4 text-muted-foreground" /> Restore impact
+        </h4>
+        {target && (
+          <SegmentedControl label="Restore mode">
+            <Segment selected={!replace} onClick={() => setReplace(false)}>
+              Restore database
+            </Segment>
+            <Segment selected={replace} onClick={() => setReplace(true)}>
+              Replace instance
+            </Segment>
+          </SegmentedControl>
+        )}
+      </div>
       {replace && target && endpoints && onReplaceInstance ? (
         <ReplacementPreview
           key={target.backingProjectId + target.backingServiceId}
@@ -234,7 +243,8 @@ function PointDetail({
       ) : (
         <>
           <SourceImpact {...{ point, attach, name, env }} />
-          <p className="rounded-lg border border-warning/25 bg-warning/5 p-3 text-xs text-warning">
+          <p className="flex items-start gap-2 rounded-lg border border-warning/25 bg-warning/5 p-3 text-sm text-warning">
+            <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
             {point.sourceKind === "config"
               ? "Entries missing from this backup will be removed. Running services pick up restored values on their next deployment."
               : "Changes after capture will be lost on the selected target. Services using it briefly stop during restore."}
@@ -252,7 +262,7 @@ function PointDetail({
           </div>
         </>
       )}
-    </>
+    </Card>
   );
 }
 
@@ -354,8 +364,6 @@ function ReplacementPreview({
   endpoints: DatabaseReplacementEndpoints;
   open: () => void;
 }) {
-  const store = useStore();
-  const backing = store.getBackingProject(target.backingProjectId);
   const [review, setReview] = useState<DatabaseReplacementReview>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -382,14 +390,6 @@ function ReplacementPreview({
     target.backingProjectId,
     target.backingServiceId,
   ]);
-  const consumers = new Map(
-    backing?.consumers?.map((c) => [
-      c.attachId,
-      [c.tenant, c.project, c.environment, c.service].join(" / "),
-    ]),
-  );
-  const names = (ids: string[]) =>
-    ids.map((id) => consumers.get(id) ?? id).join(", ");
   return (
     <>
       {error ? (
@@ -397,49 +397,7 @@ function ReplacementPreview({
           {error}
         </p>
       ) : review ? (
-        <>
-          <p className="text-sm font-medium">
-            {backing?.name ?? target.name} ·{" "}
-            {review.mode === "direct"
-              ? "Maintenance required"
-              : "Managed switchover"}
-          </p>
-          <RestoreComparison
-            rows={review.databases.map((db) => ({
-              id: db.database,
-              name: db.database,
-              detail: db.in_current_inventory
-                ? "Current database"
-                : "Missing database",
-              live:
-                names([
-                  ...db.retained_consumer_attach_ids,
-                  ...db.excluded_consumer_attach_ids,
-                ]) || (db.in_current_inventory ? "No connections" : "Absent"),
-              tone: db.change === "remove" ? "exclude" : "restore",
-              after:
-                db.change === "remove"
-                  ? "Excluded"
-                  : formatTimestamp(point.createdAt, "Selected point", {
-                      seconds: true,
-                    }),
-              note: [
-                db.retained_consumer_attach_ids.length
-                  ? "Retained · " + names(db.retained_consumer_attach_ids)
-                  : "",
-                db.excluded_consumer_attach_ids.length
-                  ? "Access lost · " + names(db.excluded_consumer_attach_ids)
-                  : "",
-              ]
-                .filter(Boolean)
-                .join("\n"),
-            }))}
-          />
-          <p className="rounded-lg border border-destructive/25 bg-destructive/5 p-3 text-xs text-destructive">
-            Only {review.selected_database} remains on the replacement. Later
-            writes are lost. Excluded connections lose access.
-          </p>
-        </>
+        <ReplacementImpact review={review} point={point} />
       ) : (
         <p role="status">Checking affected databases and connections…</p>
       )}

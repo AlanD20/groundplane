@@ -1,13 +1,12 @@
+import { EntryList } from "./entry-list";
 import { Segment, SegmentedControl } from "@/components/ui/segmented-control";
 import { ConfigurationTypeOptions } from "@/components/common/configuration-type-options";
-import { ConfigurationTypeFilter } from "@/components/common/configuration-type-filter";
 import {
   BulkConfigurationMenu,
   type BulkConfigurationKind,
 } from "@/components/common/bulk-configuration-menu";
 import { EntryRemoveDialog } from "./entry-remove-dialog";
 import { TaskRunAfterSelector } from "@/features/task/task-run-after-selector";
-import { EmptyState } from "@/components/common/empty-state";
 import { CreationButton } from "@/components/common/creation-button";
 import { IconTile } from "@/components/common/icon-tile";
 import {
@@ -17,12 +16,6 @@ import {
   ResourceFormFooter as DialogFooter,
 } from "@/components/common/resource-form";
 ("use client");
-
-import {
-  ListToolbar,
-  TablePagination,
-  useTableView,
-} from "@/components/common/table-controls";
 import { Button } from "@/components/ui/button";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import { EntryReferenceFields } from "./entry-reference-fields";
@@ -89,8 +82,6 @@ export function EnvVarsCard({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkKind, setBulkKind] = useState<BulkConfigurationKind>("variables");
-  const [query, setQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState("all");
   const project = store.getProject(params.tenant, params.project);
   const [search, setSearch] = useSearchParams();
   const fromConnection = search.get("fromConnection");
@@ -125,28 +116,6 @@ export function EnvVarsCard({
       { replace: true },
     );
   }, [fromConnection, fromValue, fromGrant, env.attaches, setSearch]);
-
-  const table = useTableView(
-    entries.filter(
-      (entry) =>
-        (typeFilter === "all" ||
-          (entry.type === "file"
-            ? "file"
-            : entry.secret
-              ? "secret"
-              : "variable") === typeFilter) &&
-        `${entry.key ?? entry.path ?? ""} ${entry.exposure.join(" ")} ${entry.source.kind}`
-          .toLowerCase()
-          .includes(query.trim().toLowerCase()),
-    ),
-    {
-      name: (entry) => entry.key ?? entry.path ?? "",
-      type: (entry) => entry.type,
-    },
-    "name",
-    "asc",
-    `${env.id}/${query}/${typeFilter}`,
-  );
 
   function startEdit(entry: EnvironmentEntry) {
     setKind(entry.type);
@@ -579,47 +548,12 @@ export function EnvVarsCard({
             affects all listed Services.
           </p>
         )}
-        <ListToolbar
-          label="configuration"
-          query={query}
-          onQueryChange={setQuery}
-          sort={table}
-          fields={[
-            { value: "name", label: "Key / path" },
-            { value: "type", label: "Type" },
-          ]}
-        >
-          <ConfigurationTypeFilter
-            value={typeFilter}
-            onChange={setTypeFilter}
-          />
-        </ListToolbar>
-        <ul
-          aria-label="Configuration values"
-          className="min-w-0 divide-y divide-border rounded-xl border border-border empty:hidden"
-        >
-          {editing &&
-            open &&
-            !table.rows.some((entry) => entry.id === editing.id) &&
-            renderEntry(editing)}
-          {table.rows.map(renderEntry)}
-        </ul>
-        {!table.total && (
-          <EmptyState
-            embedded
-            title={
-              entries.length
-                ? "No matching configuration"
-                : "No configuration yet"
-            }
-            description={
-              entries.length
-                ? "Try another search or type filter."
-                : "Add configuration values or files and select the Services that receive them."
-            }
-          />
-        )}
-        <TablePagination table={table} label="Configuration values" />
+        <EntryList
+          environmentId={env.id}
+          entries={entries}
+          editing={open ? editing : null}
+          renderEntry={renderEntry}
+        />
         <p className="mt-2 text-xs text-muted-foreground">
           Saving updates desired configuration only. Deploy or apply the
           Blueprint to update managed files and running processes.

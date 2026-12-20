@@ -1,8 +1,12 @@
-import { ResourcePanel, SettingsRow } from "@/components/common/resource-panel";
+import { SettingRow, SettingsGroup } from "@/components/common/settings-layout";
+import {
+  ResourceForm,
+  ResourceFormFooter,
+} from "@/components/common/resource-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useStore } from "@/lib/store";
-import { Save, SquareTerminal } from "lucide-react";
+import { SquareTerminal } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { parseDocument } from "yaml";
 
@@ -20,6 +24,7 @@ export function HostTerminalSettings() {
     () => readMinutes(controllerConfig?.content),
     [controllerConfig?.content],
   );
+  const [editing, setEditing] = useState(false);
   const [minutes, setMinutes] = useState(configuredMinutes);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -44,6 +49,7 @@ export function HostTerminalSettings() {
         content: String(document),
         expected_revision: controllerConfig.revision,
       });
+      setEditing(false);
     } catch (cause) {
       setSaveError(
         cause instanceof Error
@@ -56,57 +62,96 @@ export function HostTerminalSettings() {
   }
 
   return (
-    <ResourcePanel
-      title={
-        <span className="flex items-center gap-2">
-          <SquareTerminal className="size-4 text-muted-foreground" /> Terminals
-        </span>
-      }
-    >
-      <SettingsRow
-        title="Operator-input inactivity"
-        help="Host and container sessions terminate after this period without keyboard input. Shell output does not reset the timer. Maximum 8 hours."
+    <SettingsGroup title="Host terminal" icon={SquareTerminal}>
+      <SettingRow
+        label="Inactivity timeout"
+        detail="Keyboard inactivity before disconnecting. Applies after the next Controller restart. Existing sessions keep their original timeout."
+        value={
+          controllerConfig
+            ? `${configuredMinutes} minutes`
+            : controllerConfigLoading
+              ? "Loading…"
+              : "Unavailable"
+        }
+        action={
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label="Edit terminal inactivity timeout"
+            aria-expanded={editing}
+            disabled={!controllerConfig || saving}
+            onClick={() => {
+              if (editing) return;
+              setMinutes(configuredMinutes);
+              setSaveError(null);
+              setEditing(true);
+            }}
+          >
+            Edit
+          </Button>
+        }
       >
-        <Input
-          type="number"
-          min={1}
-          max={480}
-          className="w-24"
-          aria-label="Terminal inactivity minutes"
-          value={minutes}
-          disabled={controllerConfigLoading || saving || !controllerConfig}
-          onChange={(event) => setMinutes(Number(event.target.value))}
-        />
-        <span className="text-xs text-muted-foreground">minutes</span>
-        <Button
-          size="sm"
-          disabled={
-            !controllerConfig ||
-            saving ||
-            minutes < 1 ||
-            minutes > 480 ||
-            minutes === configuredMinutes
-          }
-          onClick={() => void save()}
+        <ResourceForm
+          open={editing}
+          onOpenChange={(open) => {
+            if (!saving) setEditing(open);
+          }}
         >
-          <Save className="size-4" /> {saving ? "Saving…" : "Save"}
-        </Button>
-      </SettingsRow>
-      <p className="text-xs text-muted-foreground">
-        Applies after the next Controller restart. Existing terminal sessions
-        keep the timeout they opened with.
-      </p>
-      {controllerConfigError && !controllerConfig ? (
-        <p role="alert" className="text-sm text-destructive">
+          <form
+            aria-label="Edit terminal inactivity timeout"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (minutes !== configuredMinutes) void save();
+            }}
+          >
+            <Input
+              type="number"
+              min={1}
+              max={480}
+              className="w-24"
+              aria-label="Terminal inactivity minutes"
+              value={minutes}
+              disabled={controllerConfigLoading || saving || !controllerConfig}
+              onChange={(event) => setMinutes(Number(event.target.value))}
+            />
+            {saveError && (
+              <p role="alert" className="mt-2 text-sm text-destructive">
+                {saveError}
+              </p>
+            )}
+            <ResourceFormFooter>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={saving}
+                onClick={() => setEditing(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={
+                  !controllerConfig ||
+                  saving ||
+                  minutes < 1 ||
+                  minutes > 480 ||
+                  minutes === configuredMinutes
+                }
+              >
+                {saving ? "Saving…" : "Save"}
+              </Button>
+            </ResourceFormFooter>
+          </form>
+        </ResourceForm>
+      </SettingRow>
+      {controllerConfigError && !controllerConfig && (
+        <p role="alert" className="px-4 py-3 text-sm text-destructive">
           {controllerConfigError}
         </p>
-      ) : null}
-      {saveError ? (
-        <p role="alert" className="text-sm text-destructive">
-          {saveError}
-        </p>
-      ) : null}
-    </ResourcePanel>
+      )}
+    </SettingsGroup>
   );
 }
 

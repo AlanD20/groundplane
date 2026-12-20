@@ -22,7 +22,6 @@ import {
   ResourceFormTitle as DialogTitle,
 } from "@/components/common/resource-form";
 import { Input } from "@/components/ui/input";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import type { Runner } from "@/lib/types";
 import { TaskRunAfterSelector } from "@/features/task/task-run-after-selector";
@@ -57,10 +56,6 @@ export default function RunnerManager({
       ),
     [projects],
   );
-  const [editing, setEditing] = useState<Runner | null>(null);
-  const [slug, setSlug] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [editError, setEditError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Runner | null>(null);
   const [creating, setCreating] = useState(false);
   const [createSlug, setCreateSlug] = useState("");
@@ -69,7 +64,6 @@ export default function RunnerManager({
   const [githubUrl, setGithubUrl] = useState("");
   const [runnerGroup, setRunnerGroup] = useState("Default");
   const [autoUpdate, setAutoUpdate] = useState(true);
-  const [editAutoUpdate, setEditAutoUpdate] = useState(true);
   const [githubName, setGithubName] = useState("");
   const [cpus, setCpus] = useState("2");
   const [memoryGiB, setMemoryGiB] = useState("4");
@@ -77,10 +71,6 @@ export default function RunnerManager({
   const [registrationToken, setRegistrationToken] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   const [submittingCreate, setSubmittingCreate] = useState(false);
-  const [retrying, setRetrying] = useState<Runner | null>(null);
-  const [retryToken, setRetryToken] = useState("");
-  const [retryError, setRetryError] = useState<string | null>(null);
-  const [submittingRetry, setSubmittingRetry] = useState(false);
   const [acceptedTaskId, setAcceptedTaskId] = useState<string | null>(null);
   const [createAfter, setCreateAfter] = useState<string[]>([]);
   const [afterLoading, setAfterLoading] = useState(false);
@@ -106,8 +96,10 @@ export default function RunnerManager({
     (runner) => runner.tenantId === tenant.id,
   );
   const owners = [
-    { value: "all", label: "All owners in this Tenant" },
+    { value: "all", label: "All scopes" },
     { value: "tenant", label: `Tenant · ${tenant.name}` },
+    { value: "scope:project", label: "All Projects" },
+    { value: "scope:environment", label: "All Environments" },
     ...projects.map((project) => ({
       value: project.id,
       label: `Project · ${project.name}`,
@@ -124,16 +116,15 @@ export default function RunnerManager({
   const visibleRunners = runners.filter(
     (runner) =>
       owner === "all" ||
-      (runner.environmentId ?? runner.projectId ?? "tenant") === owner,
+      (runner.environmentId ?? runner.projectId ?? "tenant") === owner ||
+      (owner === "scope:project" &&
+        !!runner.projectId &&
+        !runner.environmentId) ||
+      (owner === "scope:environment" && !!runner.environmentId),
   );
-  const normalizedSlug = slug.trim();
-  const validSlug =
-    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(normalizedSlug) &&
-    !normalizedSlug.includes("--");
-  const slugTaken = runners.some(
-    (runner) => runner.id !== editing?.id && runner.slug === normalizedSlug,
+  const selected = visibleRunners.some(
+    (runner) => runner.id === search.get("runner"),
   );
-
   const createAction = (
     <CreationButton
       active={creating}
@@ -141,7 +132,9 @@ export default function RunnerManager({
       onOpenChange={(open) => {
         setCreating(open);
         if (!open) return;
-        setCreateOwner(owner === "all" ? "tenant" : owner);
+        setCreateOwner(
+          owner === "all" || owner.startsWith("scope:") ? "tenant" : owner,
+        );
         setCreateAfter([]);
         setCreateError(null);
       }}
@@ -149,206 +142,33 @@ export default function RunnerManager({
       <Plus className="size-4" /> Create Runner
     </CreationButton>
   );
-  const rowEditor = (
-    <>
-      <Dialog
-        open={retrying !== null}
-        onOpenChange={(open) => {
-          if (!open && !submittingRetry) {
-            setRetrying(null);
-            setRetryToken("");
-          }
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>Retry Runner creation</DialogTitle>
-          <DialogDescription>
-            Enter a fresh GitHub registration token.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!retrying || !retryToken) return;
-            void (async () => {
-              setSubmittingRetry(true);
-              setRetryError(null);
-              try {
-                const taskId = await store.retryRunner(retrying.id, retryToken);
-                setAcceptedTaskId(taskId);
-                setRetryToken("");
-                setRetrying(null);
-                await store.refreshRunners(tenant.id);
-              } catch (error) {
-                setRetryError(
-                  error instanceof Error
-                    ? error.message
-                    : "Unable to retry Runner",
-                );
-              } finally {
-                setSubmittingRetry(false);
-              }
-            })();
-          }}
-        >
-          <div className="space-y-2">
-            <Label htmlFor="runner-retry-token">Fresh registration token</Label>
-            <Input
-              id="runner-retry-token"
-              type="password"
-              autoComplete="off"
-              value={retryToken}
-              onChange={(event) => setRetryToken(event.target.value)}
-              autoFocus
-            />
-            {retryError && (
-              <p className="text-sm text-destructive">{retryError}</p>
-            )}
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={submittingRetry}
-              onClick={() => {
-                setRetrying(null);
-                setRetryToken("");
-              }}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={submittingRetry || !retryToken}>
-              {submittingRetry ? "Dispatching..." : "Retry Runner"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </Dialog>
-
-      <Dialog
-        open={editing !== null}
-        onOpenChange={(open) => {
-          if (!open && !saving) setEditing(null);
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>Runner settings</DialogTitle>
-          <DialogDescription>
-            Configure the GP slug and automatic software updates.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (
-              !editing ||
-              !validSlug ||
-              slugTaken ||
-              (normalizedSlug === editing.slug &&
-                editAutoUpdate === editing.autoUpdate)
-            )
-              return;
-            void (async () => {
-              setSaving(true);
-              setEditError(null);
-              try {
-                await store.editRunner(
-                  editing.id,
-                  normalizedSlug,
-                  editAutoUpdate,
-                );
-                setEditing(null);
-              } catch (error) {
-                setEditError(
-                  error instanceof Error
-                    ? error.message
-                    : "Unable to save Runner settings",
-                );
-              } finally {
-                setSaving(false);
-              }
-            })();
-          }}
-        >
-          <div className="space-y-2">
-            <Label htmlFor="runner-slug">Slug</Label>
-            <Input
-              id="runner-slug"
-              value={slug}
-              onChange={(event) => setSlug(event.target.value)}
-              autoFocus
-            />
-            {slugTaken && (
-              <p className="text-sm text-destructive">
-                This Tenant already has a Runner with that slug.
-              </p>
-            )}
-            {editError && (
-              <p className="text-sm text-destructive">{editError}</p>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="runner-edit-auto-update"
-              checked={editAutoUpdate}
-              onChange={(event) => setEditAutoUpdate(event.target.checked)}
-              disabled={saving}
-            />
-            <Label htmlFor="runner-edit-auto-update">
-              Automatically update GitHub runner software
-            </Label>
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={saving}
-              onClick={() => setEditing(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={
-                saving ||
-                !validSlug ||
-                slugTaken ||
-                (normalizedSlug === editing?.slug &&
-                  editAutoUpdate === editing?.autoUpdate)
-              }
-            >
-              {saving ? "Saving..." : "Save settings"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </Dialog>
-    </>
-  );
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {embedded ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-muted-foreground">
-            GitHub Actions Runners owned by this {scope?.kind}.
-          </p>
-          {createAction}
-        </div>
-      ) : (
-        <PageHeader
-          eyebrow={
-            scope ? `${scope.kind} · ${scope.name}` : `Tenant · ${tenant.name}`
-          }
-          title="GitHub Runners"
-          description={
-            scope
-              ? `Runners owned by this ${scope.kind}.`
-              : "Trusted CI/CD · Tenant, Project or Environment ownership."
-          }
-          icon={<GitBranch />}
-          actions={createAction}
-        />
-      )}
+      {!selected &&
+        (embedded ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">
+              GitHub Actions Runners owned by this {scope?.kind}.
+            </p>
+            {createAction}
+          </div>
+        ) : (
+          <PageHeader
+            eyebrow={
+              scope
+                ? `${scope.kind} · ${scope.name}`
+                : `Tenant · ${tenant.name}`
+            }
+            title="GitHub Runners"
+            description={
+              scope
+                ? `Runners owned by this ${scope.kind}.`
+                : "Trusted CI/CD · Tenant, Project or Environment ownership."
+            }
+            icon={<GitBranch />}
+            actions={createAction}
+          />
+        ))}
 
       {acceptedTaskId && (
         <div className="rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm">
@@ -357,21 +177,8 @@ export default function RunnerManager({
         </div>
       )}
 
-      {!scope && (
-        <div className="max-w-md space-y-2">
-          <Label htmlFor="runner-owner-filter">Owner</Label>
-          <Select
-            id="runner-owner-filter"
-            value={owner}
-            options={owners}
-            onValueChange={(value) =>
-              setSearch(value === "all" ? {} : { owner: value })
-            }
-          />
-        </div>
-      )}
       <Dialog
-        open={creating}
+        open={creating && !selected}
         onOpenChange={(open) => {
           if (!open && !submittingCreate) {
             setCreating(false);
@@ -548,10 +355,6 @@ export default function RunnerManager({
       </Dialog>
 
       <RunnerInventory
-        expandedId={editing?.id ?? retrying?.id}
-        editingId={editing?.id}
-        saving={saving}
-        editor={rowEditor}
         runners={visibleRunners}
         tenantCount={runners.length}
         loading={store.runnersLoading}
@@ -571,21 +374,23 @@ export default function RunnerManager({
                 }
               : { scope: "Tenant", name: tenant.slug }
         }
-        onEdit={(runner) => {
-          if (editing?.id === runner.id) {
-            setEditing(null);
-            return;
-          }
-          setEditing(runner);
-          setSlug(runner.slug);
-          setEditAutoUpdate(runner.autoUpdate);
-          setEditError(null);
-        }}
-        onRetry={(runner) => {
-          setRetrying(runner);
-          setRetryToken("");
-          setRetryError(null);
-        }}
+        ownerFilter={
+          scope
+            ? undefined
+            : {
+                label: "Scope",
+                value: owner,
+                options: owners,
+                onValueChange: (value) => {
+                  const next = new URLSearchParams(search);
+                  next.delete("runner");
+                  if (value === "all") next.delete("owner");
+                  else next.set("owner", value);
+                  setSearch(next);
+                },
+              }
+        }
+        onAccepted={setAcceptedTaskId}
         onRemove={setRemoving}
       />
 

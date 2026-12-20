@@ -6,6 +6,11 @@ import {
 } from "@/components/common/table-controls";
 import { readRoute } from "./network-api";
 import { RouteFormDialog } from "./route-form";
+import {
+  HostIngressLink,
+  RouteExposureField,
+  RouteServingStatus,
+} from "./route-exposure";
 import { TaskRunAfterSelector } from "@/features/task/task-run-after-selector";
 import { EmptyState } from "@/components/common/empty-state";
 import { CreationButton } from "@/components/common/creation-button";
@@ -22,8 +27,6 @@ import { CompactReference } from "@/components/common/compact-reference";
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
 import { useRequiredParams } from "@/lib/router";
 import { useStore } from "@/lib/store";
 import type { Environment, Route } from "@/lib/types";
@@ -258,22 +261,12 @@ function SelectedRoute({
         <DialogHeader>
           <DialogTitle>Edit exposure</DialogTitle>
         </DialogHeader>
-        <div className="space-y-1.5">
-          <Label htmlFor="route-edit-exposure">Exposure</Label>
-          <Select
-            id="route-edit-exposure"
-            value={exposure}
-            disabled={saving}
-            onValueChange={(value) => setExposure(value as Route["exposure"])}
-            options={[
-              {
-                value: "public",
-                label: "Public · publish through ingress",
-              },
-              { value: "internal", label: "Internal · no host port" },
-            ]}
-          />
-        </div>
+        <RouteExposureField
+          id="route-edit-exposure"
+          value={exposure}
+          disabled={saving}
+          onChange={setExposure}
+        />
         {editError && (
           <p role="alert" className="text-sm text-destructive">
             {editError}
@@ -336,10 +329,19 @@ function SelectedRoute({
           </p>
         </div>
       </div>
-      <p className="mt-4 text-sm">
-        <span className="text-muted-foreground">Serving status: </span>
-        {detailRoute.status}
-      </p>
+      <div className="space-y-1.5 text-sm">
+        <p className="flex flex-wrap items-center gap-2">
+          <span className="text-muted-foreground">
+            Controller serving status
+          </span>
+          <RouteServingStatus status={detailRoute.status} />
+        </p>
+        {detailRoute.exposure === "public" && (
+          <p className="text-xs text-muted-foreground">
+            Direct HTTPS publication is managed in <HostIngressLink />.
+          </p>
+        )}
+      </div>
       {detailRoute.exposure === "public" && (
         <div className="mt-4">
           <RouteAccessCheck

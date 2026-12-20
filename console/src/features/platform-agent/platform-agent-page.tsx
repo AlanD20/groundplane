@@ -1,12 +1,11 @@
 "use client";
 
-import { ArrowLeft, Download, Workflow } from "lucide-react";
+import { ArrowLeft, Workflow } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { PageHeader } from "@/components/common/page-header";
 import { MetaPill } from "@/components/common/meta-pill";
 import { StatusBadge } from "@/components/common/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { buttonVariants } from "@/components/ui/button";
 import { useStore } from "@/lib/store";
 import { formatAgentLabels, formatLastReportAt } from "@/lib/agent-read-model";
 import { AgentConfigCard } from "@/features/platform-agent/agent-config-card";
@@ -64,17 +63,7 @@ export default function PlatformAgentPage() {
             <StatusBadge status={agent.status} />
           </>
         }
-        actions={
-          <>
-            <Link
-              to="/platform/settings?tab=updates&component=agent"
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              <Download aria-hidden /> Update from release
-            </Link>
-            <PlatformAgentActions agent={agent} allowRemove />
-          </>
-        }
+        actions={<PlatformAgentActions agent={agent} allowRemove />}
       />
 
       <div className="grid gap-6 lg:grid-cols-2">

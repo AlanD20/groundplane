@@ -207,19 +207,20 @@ export default function ImagesPage() {
                 query={search}
                 onQueryChange={setSearch}
                 label="images"
+                filters={[
+                  {
+                    label: "Image usage",
+                    value: usage,
+                    onValueChange: setUsage,
+                    options: [
+                      { value: "all", label: "All images" },
+                      { value: "containers", label: "Used by containers" },
+                      { value: "removable", label: "Removable" },
+                      { value: "protected", label: "Protected" },
+                    ],
+                  },
+                ]}
               >
-                <Select
-                  aria-label="Image usage"
-                  value={usage}
-                  onValueChange={setUsage}
-                  className="w-full sm:w-44"
-                  options={[
-                    { value: "all", label: "All images" },
-                    { value: "containers", label: "Used by containers" },
-                    { value: "removable", label: "Removable" },
-                    { value: "protected", label: "Protected" },
-                  ]}
-                />
                 <div className="flex w-full items-center gap-2 md:hidden">
                   <Select
                     aria-label="Sort images by"

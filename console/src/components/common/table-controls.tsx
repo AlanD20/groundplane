@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
+import { Select, type SelectOption } from "@/components/ui/select";
 import { TableHead } from "@/components/ui/table";
 import { tablePageSizes, type TablePageSize } from "@/lib/console-preferences";
 import { useStore } from "@/lib/store";
@@ -10,6 +10,7 @@ import {
   ArrowUpDown,
   ChevronLeft,
   ChevronRight,
+  Search,
 } from "lucide-react";
 import {
   useEffect,
@@ -25,28 +26,83 @@ type SortState = {
   sortBy: (field: string) => void;
 };
 
+type CollectionFilter = {
+  label: string;
+  value: string;
+  options: SelectOption[];
+  onValueChange: (value: string) => void;
+  defaultValue?: string;
+  searchable?: boolean;
+};
+
+function initialValue(filter: CollectionFilter) {
+  return filter.defaultValue ?? filter.options[0]?.value ?? "";
+}
+
 export function CollectionToolbar({
   query,
   onQueryChange,
   label,
+  filters = [],
+  onReset,
   children,
 }: {
   query: string;
   onQueryChange: (value: string) => void;
   label: string;
+  filters?: CollectionFilter[];
+  onReset?: () => void;
   children?: ReactNode;
 }) {
+  const active = filters.filter(
+    (filter) => filter.value !== initialValue(filter),
+  );
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2 [&_:is([role=combobox],[aria-haspopup=listbox])]:bg-card">
-      <Input
-        type="search"
-        aria-label={`Search ${label}`}
-        placeholder={`Search ${label}…`}
-        value={query}
-        onChange={(event) => onQueryChange(event.target.value)}
-        className="min-w-40 flex-1 bg-card"
-      />
+    <div className="@container flex min-w-0 flex-wrap items-center gap-2">
+      <div className="relative min-w-0 grow basis-50">
+        <Search
+          aria-hidden
+          className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground"
+        />
+        <Input
+          type="search"
+          aria-label={`Search ${label}`}
+          placeholder={`Search ${label}…`}
+          value={query}
+          onChange={(event) => onQueryChange(event.target.value)}
+          className="pl-9"
+        />
+      </div>
+      {filters.map((filter) => (
+        <Select
+          key={filter.label}
+          aria-label={filter.label}
+          value={filter.value}
+          searchable={filter.searchable}
+          options={filter.options}
+          onValueChange={filter.onValueChange}
+          className="w-auto grow basis-32 @2xl:grow-0 @2xl:basis-40"
+        />
+      ))}
       {children}
+      {filters.length > 0 && (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={!query && !active.length}
+          aria-label={`Reset ${label} search and filters`}
+          onClick={
+            onReset ??
+            (() => {
+              if (query) onQueryChange("");
+              for (const filter of active)
+                filter.onValueChange(initialValue(filter));
+            })
+          }
+        >
+          Reset
+        </Button>
+      )}
     </div>
   );
 }
