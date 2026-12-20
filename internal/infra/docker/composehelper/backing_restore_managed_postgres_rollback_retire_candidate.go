@@ -5,14 +5,12 @@ import (
 	"errors"
 	"time"
 
-	"github.com/AlanD20/groundplane/internal/common/backingchange"
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/networkname"
 	"github.com/AlanD20/groundplane/internal/common/runner"
 	"github.com/AlanD20/groundplane/internal/infra/docker/backingfence"
 	"github.com/AlanD20/groundplane/internal/infra/docker/backingproxy"
 	"github.com/AlanD20/groundplane/pkg/errs"
-	"github.com/moby/moby/client"
 )
 
 // RetireManagedPostgresRollbackCandidate removes the exact discarded container
@@ -59,9 +57,13 @@ func RetireManagedPostgresRollbackCandidate(
 	if err != nil {
 		return err
 	}
-	storage, err := InspectPostgresRetainedData(ctx, input.VolumeRoot, target)
-	if err != nil || backingchange.PostgresStorageIdentity(storage) != saved.Fenced.Candidate.Storage {
-		return errs.WrapJoined(errs.KindStateConflict, invalidManagedPostgresRollbackCandidateRetirement(), err)
+	if err := verifyPostgresRollbackRetirementStorage(
+		ctx,
+		input.VolumeRoot,
+		target,
+		saved.Fenced.Candidate.Storage,
+	); err != nil {
+		return err
 	}
 	if actual.Status == backingfence.Absent {
 		return nil
@@ -70,23 +72,8 @@ func RetireManagedPostgresRollbackCandidate(
 	if !sameManagedPostgresCleanupFence(actual, expected) {
 		return invalidManagedPostgresRollbackCandidateRetirement()
 	}
-	docker, err := client.New(client.WithHost("unix:///var/run/docker.sock"))
-	if err != nil {
-		return errs.Wrap(errs.KindInternal, err)
-	}
-	defer func() { resultErr = errors.Join(resultErr, docker.Close()) }()
-
-	// No force and no Volume removal. An interrupted reply is reconciled
-	// against this full Docker ID while the rollback still owns the claim.
-	_, removeErr := docker.ContainerRemove(ctx, target.ContainerID, client.ContainerRemoveOptions{})
-	actual, err = engine.Inspect(ctx, target)
-	if err != nil || actual.Status != backingfence.Absent {
-		return errs.WrapJoined(
-			errs.KindStateConflict,
-			invalidManagedPostgresRollbackCandidateRetirement(),
-			removeErr,
-			err,
-		)
+	if err := removeFencedPostgresRollbackContainer(ctx, engine, target); err != nil {
+		return err
 	}
 	return readServing()
 }

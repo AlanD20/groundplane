@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/backingchange"
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
@@ -27,10 +28,13 @@ func (session *backingChangeSession) runRollback(ctx context.Context, attempt wo
 	}
 	if len(saved.Progress.Receipts) == 5 &&
 		saved.Progress.Receipts[4].Effect.Step == backingchange.VerifyOriginalServing {
-		if needsDirectPostgresRollbackRestartPolicy(saved) {
-			if err := session.resumeDirectPostgresRollbackRestartPolicy(ctx, attempt, saved); err != nil {
-				return zero, err
-			}
+		// After the host-effect deadline, only a fully acknowledged
+		// rollback may settle. Leave the discarded container fenced.
+		if !time.Now().Before(attempt.Deadline) && !needsDirectPostgresRollbackRestartPolicy(saved) {
+			return session.native.completeDirectPostgresRollback(ctx, attempt, saved.Plan, saved.Progress)
+		}
+		if err := session.resumeDirectPostgresRollbackCleanup(ctx, attempt, saved); err != nil {
+			return zero, err
 		}
 		// Native completion remains retryable after all host effects are proved.
 		return session.native.completeDirectPostgresRollback(ctx, attempt, saved.Plan, saved.Progress)
@@ -69,16 +73,14 @@ func (session *backingChangeSession) runRollback(ctx context.Context, attempt wo
 	if err != nil {
 		return zero, err
 	}
-	if needsDirectPostgresRollbackRestartPolicy(saved) {
-		if err := session.native.restoreDirectPostgresRollbackRestartPolicy(effectContext, attempt, saved, verified.Observation,
-			started, serving, session.volumeRoot, session.rollback); err != nil {
-			return zero, err
-		}
+	if err := session.native.finishDirectPostgresRollbackHost(effectContext, attempt, saved, verified.Observation,
+		started, serving, session.volumeRoot, session.rollback); err != nil {
+		return zero, err
 	}
 	return session.native.completeDirectPostgresRollback(ctx, attempt, saved.Plan, serving.Progress)
 }
 
-func (session *backingChangeSession) resumeDirectPostgresRollbackRestartPolicy(
+func (session *backingChangeSession) resumeDirectPostgresRollbackCleanup(
 	ctx context.Context,
 	attempt workexecution.Attempt,
 	saved executionplan.PostgresRollbackAssignment,
@@ -99,7 +101,7 @@ func (session *backingChangeSession) resumeDirectPostgresRollbackRestartPolicy(
 			EndpointProof: progress.Receipts[3].Proof,
 			ServingProof:  progress.Receipts[4].Proof,
 		}}
-	return session.native.restoreDirectPostgresRollbackRestartPolicy(
+	return session.native.finishDirectPostgresRollbackHost(
 		ctx,
 		attempt,
 		saved,

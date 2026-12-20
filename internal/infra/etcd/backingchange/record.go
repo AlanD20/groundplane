@@ -171,7 +171,9 @@ func recordLimit(kind string) int {
 	// together, including their rollback receipts and JSON byte encoding.
 	switch kind {
 	case postgresServingPublicationKind, postgresReplicationPublicationKind:
-		return 256 * 1024
+		// Reserve at least a quarter of the transaction for the new
+		// projection and settlement. The aggregate budget is checked at commit.
+		return 3 * keyvalue.MaximumBytes / 4
 	default:
 		return maxRecord
 	}

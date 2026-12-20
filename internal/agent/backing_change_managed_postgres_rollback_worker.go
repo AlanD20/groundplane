@@ -44,6 +44,14 @@ func (session *backingChangeSession) runManagedPostgresRollback(ctx context.Cont
 	if saved.Serving == nil {
 		return zero, invalidNativeManagedPostgresRollback()
 	}
+	if !time.Now().Before(attempt.Deadline) {
+		encoded, err := executionplan.EncodeManagedPostgresRollbackAssignment(attempt, saved)
+		if err != nil {
+			return zero, err
+		}
+		clear(encoded.GetManagedPostgresRollback())
+		return session.native.publishBackingChangeCompletion(ctx, attempt, saved.ServingProof)
+	}
 	// Only the acknowledged serving checkpoint authorizes retiring the
 	// discarded container. Replays must verify retirement before completion.
 	retire, cancel := context.WithDeadline(ctx, attempt.Deadline)

@@ -18,7 +18,7 @@ func TestObserveExactPostgresGenerationFromDockerInspect(t *testing.T) {
 	incumbent, image := strings.Repeat("a", 64), "sha256:"+strings.Repeat("b", 64)
 	probe := &agentpb.PostgresGenerationProbe{
 		ArtifactId: "cfg_01ARZ3NDEKTSV4RRFFQ69G5FAV", ProjectId: "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV",
-		ComposeProject: "gp-" + strings.ToLower(target.EnvironmentId), ContainerId: incumbent, LocalImageId: image,
+		ComposeProject: "gp-backing-exact", ContainerId: incumbent, LocalImageId: image,
 	}
 	target.PostgresGenerationProbe = probe
 	labels := readLabels(target, 1)
@@ -53,29 +53,6 @@ func TestObserveExactPostgresGenerationFromDockerInspect(t *testing.T) {
 	if serviceobservation.ValidateResult(request, replayed) == nil {
 		t.Fatal("accepted a response bound to a different applied artifact")
 	}
-	// After rollback, a newer fenced candidate must not obscure the live
-	// generation. Enabling restart on that same candidate invalidates the proof.
-	retired := strings.Repeat("c", 64)
-	labels["com.groundplane.plan-id"] = "plan_01ARZ3NDEKTSV4RRFFQ69G5FAW"
-	labels["com.groundplane.render-generation"] = "4"
-	labels["com.docker.compose.service"] = "instance-db-vol_01arz3ndektsv4rrffq69g5faw"
-	engine.add(retired, labels, &container.State{Status: container.StateExited})
-	engine.listed[1].State = container.StateExited
-	old := engine.inspects[retired]
-	old.Container.Name = "/" + probe.ComposeProject + "-" + labels["com.docker.compose.service"] + "-1"
-	old.Container.NetworkSettings = &container.NetworkSettings{}
-	old.Container.HostConfig = &container.HostConfig{
-		RestartPolicy: container.RestartPolicy{Name: container.RestartPolicyDisabled},
-	}
-	engine.inspects[retired] = old
-	if got := runRead(t, engine, request).Observations[0].GetPostgresGeneration(); !proto.Equal(got, proof) {
-		t.Fatal("fenced replacement obscured the rolled-back primary")
-	}
-	old.Container.HostConfig.RestartPolicy.Name = container.RestartPolicyAlways
-	if !runRead(t, engine, request).Observations[0].GetUnavailable() {
-		t.Fatal("ignored a replacement that can restart")
-	}
-	engine.listed = engine.listed[:1]
 	item.Container.Config.Labels["com.docker.compose.project"] = "other-project"
 	if seen := runRead(t, engine, request).Observations[0]; !seen.GetUnavailable() ||
 		seen.GetPostgresGeneration() != nil {

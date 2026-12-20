@@ -15,7 +15,7 @@ func needsDirectPostgresRollbackRestartPolicy(saved executionplan.PostgresRollba
 	return policy.Name != "" && policy.Name != "no" && saved.Stages.RestartPolicyReceiptRevision == 0
 }
 
-func (exchange *nativeExchange) restoreDirectPostgresRollbackRestartPolicy(
+func (exchange *nativeExchange) finishDirectPostgresRollbackHost(
 	ctx context.Context,
 	attempt workexecution.Attempt,
 	saved executionplan.PostgresRollbackAssignment,
@@ -55,6 +55,16 @@ func (exchange *nativeExchange) restoreDirectPostgresRollbackRestartPolicy(
 		return err
 	}
 	defer material.Clear()
+	retire := func() error {
+		return composehelper.RetireDirectPostgresRollbackCandidate(ctx,
+			composehelper.DirectPostgresRollbackRetirementInput{
+				Inspection: directPostgresRollbackInspectionInput(saved, volumeRoot, material),
+				Attempt:    attempt, Progress: progress, Serving: serving.Observation, Receipt: receipt,
+			})
+	}
+	if !needsDirectPostgresRollbackRestartPolicy(saved) {
+		return retire()
+	}
 	original, err := exchange.RequestPostgresRollbackInspectionMaterial(
 		ctx, attempt, saved.ForwardPlan, saved.OriginalRuntime, verified.FenceRevision, true, saved.OriginalReplication)
 	if err != nil {
@@ -88,12 +98,13 @@ func (exchange *nativeExchange) restoreDirectPostgresRollbackRestartPolicy(
 		saved.Stages.RestartPolicyActionRevision,
 	)
 	original.Clear()
-	material.Clear()
 	if err != nil {
 		return err
 	}
-	_, err = exchange.reportPostgresRollbackRestart(ctx, attempt, action, readback)
-	return err
+	if _, err := exchange.reportPostgresRollbackRestart(ctx, attempt, action, readback); err != nil {
+		return err
+	}
+	return retire()
 }
 
 func (exchange *nativeExchange) applyDirectPostgresRollbackRestartPolicy(
