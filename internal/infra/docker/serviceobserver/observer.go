@@ -120,9 +120,8 @@ func (observer *Observer) observeTarget(
 		pinnedPostgres := target.GetPostgresGenerationProbe().GetContainerId()
 		if !valid && (postgresVersions || pinnedPostgres != "" && pinnedPostgres != candidate.ID) &&
 			target.RuntimeRole == "backing" && len(target.Workloads) == 1 && candidate.State == container.StateExited {
-			// Instance Restore retains the old container under the same Service
-			// identity. An exact fenced predecessor is outside either probe.
-			retained, err := observer.isFencedBackingPredecessor(ctx, candidate, target)
+			// Restore and rollback retain fenced containers under the same Service.
+			retained, err := observer.isFencedBackingGeneration(ctx, candidate, target)
 			if err != nil {
 				return nil, err
 			}
@@ -201,7 +200,7 @@ func (observer *Observer) observeTarget(
 	return row, nil
 }
 
-func (observer *Observer) isFencedBackingPredecessor(ctx context.Context, candidate container.Summary,
+func (observer *Observer) isFencedBackingGeneration(ctx context.Context, candidate container.Summary,
 	target *agentpb.ServiceObservationTarget,
 ) (bool, error) {
 	if candidate.ID == "" {
@@ -227,7 +226,7 @@ func (observer *Observer) isFencedBackingPredecessor(ctx context.Context, candid
 	planID := labels["com.groundplane.plan-id"]
 	renderLabel := labels["com.groundplane.render-generation"]
 	render, err := strconv.ParseUint(renderLabel, 10, 64)
-	if err != nil || render == 0 || render >= selected.RenderGeneration ||
+	if err != nil || render == 0 || render >= selected.RenderGeneration && !retiredPostgresCandidate(actual, target) ||
 		strconv.FormatUint(render, 10) != renderLabel ||
 		planID == selected.PlanId ||
 		ids.Validate(ids.KindPlan, planID) != nil ||
@@ -242,6 +241,23 @@ func (observer *Observer) isFencedBackingPredecessor(ctx context.Context, candid
 		}
 	}
 	return true, nil
+}
+
+// Rollback restores an earlier generation. A subsequent change can reuse
+// the discarded generation number, but never its volume or plan identity.
+// The caller also verifies the stopped container's full restart and network fence.
+func retiredPostgresCandidate(actual container.InspectResponse, target *agentpb.ServiceObservationTarget) bool {
+	probe := target.GetPostgresGenerationProbe()
+	if probe.GetContainerId() == "" || probe.ContainerId == actual.ID {
+		return false
+	}
+	labels := actual.Config.Labels
+	name := labels["com.docker.compose.service"]
+	suffix, ok := strings.CutPrefix(name, "instance-db-vol_")
+	return ok && ids.Validate(ids.KindVolume, "vol_"+strings.ToUpper(suffix)) == nil &&
+		name == strings.ToLower(name) && name != target.Workloads[0].ComposeName &&
+		labels["com.groundplane.project-id"] == probe.ProjectId &&
+		actual.Name == "/"+probe.ComposeProject+"-"+name+"-1"
 }
 
 func (observer *Observer) observeProxy(
