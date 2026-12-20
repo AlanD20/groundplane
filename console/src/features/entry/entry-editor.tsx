@@ -273,18 +273,14 @@ export function EntryEditor({
     }
   }
 
-  let reviewValue: string | undefined;
-  if (sourceKind === "entry_ref") reviewValue = entryRef;
-  if (sourceKind === "secret_ref") {
-    reviewValue = entrySourceLabel(
-      { source: { kind: "secret_ref", secretRef } },
-      env,
-      store.reusableSecrets,
-      projectId,
-    );
-  }
-  if (sourceKind === "fact")
-    reviewValue = `${env.attaches.find((attach) => attach.id === fact.attachId)?.name ?? fact.attachId} / ${fact.key}`;
+  const reviewSource: EnvironmentEntry["source"] =
+    sourceKind === "entry_ref"
+      ? { kind: "entry_ref", entryRef }
+      : sourceKind === "secret_ref"
+        ? { kind: "secret_ref", secretRef: secretRef.trim() }
+        : sourceKind === "fact"
+          ? { kind: "fact", attachId: fact.attachId, fact: fact.key }
+          : { kind: "literal" };
 
   return (
     <ResourceForm open onOpenChange={(open) => !open && !saving && onClose()}>
@@ -312,7 +308,16 @@ export function EntryEditor({
             sensitive={secret}
             encryption={encryption}
             alias={alias}
-            source={reviewValue}
+            source={
+              reviewSource.kind === "literal"
+                ? undefined
+                : entrySourceLabel(
+                    { source: reviewSource },
+                    env,
+                    store.reusableSecrets,
+                    projectId,
+                  )
+            }
             value={value}
             availableTo={entryExposureLabel(exposure)}
             ownership={kind === "file" ? uid + " / " + gid : undefined}

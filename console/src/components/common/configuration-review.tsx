@@ -48,7 +48,9 @@ export function ConfigurationReview({
           </dd>
         </>
       )}
-      <dt>{source !== undefined ? "Source" : file ? "Contents" : "Value"}</dt>
+      <dt>
+        {source !== undefined ? "Value source" : file ? "Contents" : "Value"}
+      </dt>
       <dd>
         {source !== undefined ? (
           <code>{source}</code>

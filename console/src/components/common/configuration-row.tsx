@@ -35,7 +35,7 @@ export function ConfigurationRow({
   secret,
   encrypted,
   emptySecretValue,
-  sourceKey,
+  alias = false,
   availability,
   availabilityTitle,
   detail,
@@ -45,6 +45,7 @@ export function ConfigurationRow({
   focused = false,
   source,
   sourceHref,
+  reference,
   value,
   loadValue,
   disabled,
@@ -59,7 +60,7 @@ export function ConfigurationRow({
   secret: boolean;
   encrypted: boolean;
   emptySecretValue?: boolean;
-  sourceKey?: string;
+  alias?: boolean;
   availability: string;
   availabilityTitle?: string;
   detail?: ReactNode;
@@ -67,7 +68,8 @@ export function ConfigurationRow({
   editing: boolean;
   editor?: ReactNode;
   focused?: boolean;
-  source?: ReactNode;
+  source?: string;
+  reference?: ReactNode;
   sourceHref?: string;
   value?: string;
   loadValue?: () => Promise<string>;
@@ -83,7 +85,6 @@ export function ConfigurationRow({
     row.current?.focus({ preventScroll: true });
   }, [focused]);
 
-  const alias = !!sourceKey;
   const kindLabel = alias
     ? secret
       ? "Secret alias"
@@ -161,22 +162,24 @@ export function ConfigurationRow({
         </div>
 
         <div className="col-span-2 min-w-0 space-y-1 @3xl:col-span-1 @3xl:col-start-2 @3xl:row-start-1">
-          {sourceKey && sourceHref ? (
-            <Link
-              to={sourceHref}
-              preventScrollReset
-              className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm font-mono text-xs font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-              aria-label={"Go to source variable " + sourceKey}
-            >
-              <Link2 aria-hidden className="size-3.5 shrink-0" />
-              <span className="[overflow-wrap:anywhere]">{sourceKey}</span>
-            </Link>
-          ) : (
-            source && (
-              <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                {source}
-              </p>
-            )
+          {reference}
+          {source && (
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground">
+              <span className="font-medium">Value source ·</span>
+              {sourceHref ? (
+                <Link
+                  to={sourceHref}
+                  preventScrollReset
+                  className="min-w-0 rounded-sm text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring [overflow-wrap:anywhere]"
+                >
+                  {source}
+                </Link>
+              ) : (
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  {source}
+                </span>
+              )}
+            </div>
           )}
           {viewer ? (
             <RevealValue
@@ -188,7 +191,7 @@ export function ConfigurationRow({
             />
           ) : (
             (preview ??
-            (!source && !sourceKey && (
+            (!source && !reference && (
               <span className="text-xs text-muted-foreground">
                 Value unavailable
               </span>

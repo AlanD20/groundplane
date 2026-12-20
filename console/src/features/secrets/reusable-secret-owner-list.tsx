@@ -76,7 +76,7 @@ export function ReusableSecretOwnerList({
               file={secret.kind === "file"}
               secret={secret.sensitive}
               encrypted={secret.encryption === "age"}
-              source={
+              reference={
                 <CompactReference
                   value={secret.ref}
                   label="configuration reference"

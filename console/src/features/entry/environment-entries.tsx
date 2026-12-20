@@ -190,7 +190,7 @@ function EntryConfiguration({
           (entry.encryption ?? (entry.secret ? "age" : "none")) === "age"
         }
         emptySecretValue={entry.emptySecretValue}
-        sourceKey={aliasKey}
+        alias={!!aliasKey}
         availability={entryExposureLabel(entry.exposure, true)}
         availabilityTitle={entryExposureLabel(entry.exposure)}
         editing={editing}

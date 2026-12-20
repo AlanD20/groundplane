@@ -12,12 +12,13 @@ export function entrySourceLabel(
 ): string {
   const source = entry.source;
   if (source.kind === "literal") return "Stored in this Entry";
-  if (source.kind === "entry_ref") return `Alias of ${source.entryRef}`;
+  if (source.kind === "entry_ref")
+    return `Environment alias · ${source.entryRef}`;
   if (source.kind === "fact") {
     const connection = env.attaches.find(
       (attach) => attach.id === source.attachId,
     );
-    return `Connection value: ${connection?.name ?? source.attachId} / ${source.fact}`;
+    return `Connection · ${connection?.name ?? source.attachId} / ${source.fact}`;
   }
   const matches = (secret: ReusableSecret) =>
     secret.id === source.secretRef || secret.key === source.secretRef;
@@ -29,6 +30,6 @@ export function entrySourceLabel(
         matches(secret),
     ) ??
     secrets.find((secret) => secret.scope === "platform" && matches(secret));
-  if (!selected) return `Configuration reference: ${source.secretRef}`;
-  return `${selected.scope === "project" ? "Project" : "Platform"} ${selected.sensitive ? "Secret" : selected.kind === "file" ? "file" : "variable"}: ${selected.key}`;
+  if (!selected) return `Configuration reference · ${source.secretRef}`;
+  return `${selected.scope === "project" ? "Project" : "Platform"} ${selected.sensitive ? "secret" : selected.kind === "file" ? "file" : "variable"} · ${selected.key}`;
 }
