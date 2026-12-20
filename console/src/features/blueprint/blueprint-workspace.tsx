@@ -22,13 +22,8 @@ import {
 import { createTaskDetailRefresh } from "@/features/task/task-detail-refresh";
 import { subscribeTerminalTasks } from "@/features/task/task-observation";
 import { TaskRunAfterSelector } from "@/features/task/task-run-after-selector";
-import {
-  createBlueprintApplyRequest,
-  createBlueprintTextApplyRequest,
-  inspectBlueprintBundleFiles,
-  validateBlueprintSelection,
-  type BlueprintApplyRequest,
-} from "@/lib/blueprint-bundle";
+import type { BlueprintApplyRequest } from "@/lib/blueprint-bundle";
+import { draftApplyRequest } from "./blueprint-draft-request";
 import { useStore } from "@/lib/store";
 import { newULID } from "@/lib/utils";
 import type { Environment } from "@/lib/types";
@@ -67,44 +62,6 @@ type PreparedBlueprint = {
   current: string;
   draft: BlueprintDraft;
 };
-
-async function draftApplyRequest(
-  saved: SavedBlueprint,
-  draft: BlueprintDraft,
-  serviceName?: string,
-) {
-  if (serviceName) {
-    const document = mergeServiceBlueprint(
-      saved.document,
-      draft.document,
-      serviceName,
-    );
-    return createBlueprintTextApplyRequest(document);
-  }
-  const files = await inspectBlueprintBundleFiles([
-    {
-      path: draft.rootPath,
-      content: new File([draft.document], draft.rootPath, {
-        type: "application/yaml",
-      }),
-    },
-    ...(draft.companions ?? []),
-  ]);
-  const { rootPath, composeSources, interpolation } = draft;
-  const errors = validateBlueprintSelection(
-    files,
-    rootPath,
-    composeSources,
-    interpolation,
-  );
-  if (errors.length > 0) throw new Error(errors.join("\n"));
-  return createBlueprintApplyRequest(
-    files,
-    rootPath,
-    composeSources,
-    interpolation,
-  );
-}
 
 export function BlueprintWorkspace({
   environment,
