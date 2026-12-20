@@ -29,7 +29,6 @@ export function ImageUsage({ image }: { image: HostImage }) {
   return (
     <section className="space-y-3">
       <div>
-        <h3 className="text-sm font-medium">Containers using this image</h3>
         <p className="mt-1 text-xs text-muted-foreground">
           Includes stopped containers. Each one keeps this image in use.
         </p>

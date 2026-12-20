@@ -132,7 +132,8 @@ sudo docker pull docker.io/library/busybox@sha256:a7dbc319b1438115a207e11930dc4b
 
 ## Find a saved chat
 
-Open **Chat history** from the AI Chat header. Chats are sorted by most
+Open **Chat history** from the AI Chat header. In the expanded view, this
+button hides or shows the saved chats sidebar. Chats are sorted by most
 recent activity. Select a chat to read its transcript. If its live session has
 expired or the Controller has restarted, it opens read-only with no hosts
 selected and a fresh model context. You can continue on the original model

@@ -10,24 +10,11 @@ import {
 
 type Catalog = { id: string; models?: ChatModel[]; failed?: boolean };
 
-export function ChatComposerModel({
-  visible,
-  busy,
-  connections,
-  account,
-  activeModel,
-  selectAccount,
-  selectModel,
-}: {
-  visible: boolean;
-  busy: boolean;
-  connections: ChatConnection[];
-  account?: ChatConnection;
-  activeModel?: string;
-  selectAccount: (id: string) => void;
-  selectModel: (id: string) => void;
-}) {
-  const id = useId();
+export function useComposerModels(
+  visible: boolean,
+  account?: ChatConnection,
+  activeModel?: string,
+) {
   const [catalog, setCatalog] = useState<Catalog>();
   const [attempt, setAttempt] = useState(0);
   const accountId = account?.id;
@@ -47,8 +34,6 @@ export function ChatComposerModel({
     return () => request.abort();
   }, [visible, accountId, usesCatalog, attempt]);
 
-  if (!connections.length) return null;
-  const multiple = connections.length > 1;
   const observed = catalog?.id === accountId ? catalog : undefined;
   const models = usesCatalog
     ? observed?.models
@@ -68,6 +53,37 @@ export function ChatComposerModel({
     );
   const modelAvailable = options.some(({ value }) => value === activeModel);
 
+  function retry() {
+    setCatalog(undefined);
+    setAttempt((value) => value + 1);
+  }
+  return { options, modelAvailable, usesCatalog, observed, loading, retry };
+}
+
+export function ChatComposerModel({
+  catalog,
+  busy,
+  connections,
+  account,
+  activeModel,
+  selectAccount,
+  selectModel,
+}: {
+  catalog: ReturnType<typeof useComposerModels>;
+  busy: boolean;
+  connections: ChatConnection[];
+  account?: ChatConnection;
+  activeModel?: string;
+  selectAccount: (id: string) => void;
+  selectModel: (id: string) => void;
+}) {
+  const id = useId();
+
+  if (!connections.length) return null;
+  const multiple = connections.length > 1;
+  const accountId = account?.id;
+  const { options, modelAvailable, usesCatalog, observed, loading, retry } =
+    catalog;
   return (
     <div className="@container">
       <div className="flex items-end gap-2">
@@ -75,7 +91,7 @@ export function ChatComposerModel({
           className={
             multiple
               ? "grid min-w-0 flex-1 gap-2 @xs:grid-cols-2"
-              : "min-w-0 max-w-80 flex-1"
+              : "min-w-0 flex-1"
           }
         >
           {multiple && (
@@ -125,18 +141,6 @@ export function ChatComposerModel({
             </div>
           )}
         </div>
-        {activeModel && modelAvailable && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="h-8"
-            disabled={busy}
-            onClick={() => selectModel(activeModel)}
-          >
-            New chat
-          </Button>
-        )}
       </div>
       {usesCatalog &&
         observed &&
@@ -155,10 +159,7 @@ export function ChatComposerModel({
               size="xs"
               variant="outline"
               disabled={busy}
-              onClick={() => {
-                setCatalog(undefined);
-                setAttempt((value) => value + 1);
-              }}
+              onClick={retry}
             >
               Retry
             </Button>

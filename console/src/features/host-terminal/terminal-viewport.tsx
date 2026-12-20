@@ -1,21 +1,34 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { useEffect, useRef } from "react";
+import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
 import { useHostTerminal } from "./terminal-provider";
 
 export function TerminalViewport({
   id,
   active,
+  ref,
 }: {
   id: string;
   active: boolean;
+  ref?: Ref<{ clear: () => void }>;
 }) {
   const terminal = useHostTerminal(id);
   const connection = terminal.connection;
   const containerRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      clear() {
+        xtermRef.current?.clear();
+        xtermRef.current?.focus();
+      },
+    }),
+    [],
+  );
 
   useEffect(() => {
     const container = containerRef.current;
@@ -28,10 +41,10 @@ export function TerminalViewport({
       fontSize: 13,
       lineHeight: 1.25,
       theme: {
-        background: "#111318",
-        foreground: "#e8eaf0",
-        cursor: "#f5a524",
-        selectionBackground: "#46505f99",
+        background: "#191724",
+        foreground: "#eae5f5",
+        cursor: "#c6a9ff",
+        selectionBackground: "#75699499",
       },
     });
     const fit = new FitAddon();
@@ -90,7 +103,7 @@ export function TerminalViewport({
       aria-labelledby={`terminal-tab-${id}`}
       ref={containerRef}
       hidden={!active}
-      className="min-h-0 flex-1 px-2 py-1"
+      className="min-h-0 min-w-0 flex-1 bg-[#191724] px-3 py-2"
     />
   );
 }

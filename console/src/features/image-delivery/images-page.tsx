@@ -32,11 +32,9 @@ import { imageReferences, imageSize, type HostImage } from "./api";
 import { ImageDetails } from "./image-details";
 import { ImageFetchAction } from "./image-fetch-action";
 import {
-  compactDigest,
   imageCurrentTags,
   imageName,
   selectedImageTags,
-  imageRepositories,
   shortImageId,
 } from "./image-presentation";
 import { RemoveImageDialog } from "./remove-image-dialog";
@@ -67,13 +65,13 @@ export default function ImagesPage() {
   }
   const setSearch = (value: string) => setFilter("q", value);
   const setUsage = (value: string) => setFilter("usage", value);
-  function setSelected(id: string | null, tab = "overview") {
+  function setSelected(id: string | null) {
+    setRemoving(null);
     setParams((current) => {
       const next = new URLSearchParams(current);
       next.delete("imageTab");
       if (id) {
         next.set("image", id);
-        next.set("imageTab", tab);
       } else next.delete("image");
       return next;
     });
@@ -110,6 +108,17 @@ export default function ImagesPage() {
               ...imageReferences(image),
               ...selectedImageTags(image),
               ...image.fetches.map((fetch) => fetch.requested),
+              ...image.container_uses.flatMap(({ name, owner }) => [
+                name,
+                [
+                  owner?.tenant_slug,
+                  owner?.project_slug,
+                  owner?.environment_name,
+                  owner?.service_name,
+                ]
+                  .filter(Boolean)
+                  .join("/"),
+              ]),
             ].some((value) =>
               value.toLowerCase().includes(search.toLowerCase()),
             ),
@@ -165,7 +174,10 @@ export default function ImagesPage() {
                 >
                   <RefreshCw className="size-4" />
                 </Button>
-                <Button onClick={() => setFetchOpen(true)}>
+                <Button
+                  aria-expanded={fetchOpen}
+                  onClick={() => setFetchOpen(!fetchOpen)}
+                >
                   <Download /> Fetch image
                 </Button>
               </>
@@ -306,9 +318,6 @@ export default function ImagesPage() {
                           <TableSortHead sort={table} field="name">
                             Image
                           </TableSortHead>
-                          <TableHead className="hidden w-[18%] lg:table-cell">
-                            Tags
-                          </TableHead>
                           <TableSortHead
                             sort={table}
                             field="created"
@@ -337,26 +346,7 @@ export default function ImagesPage() {
                             : []),
                           ...table.rows,
                         ].map((image) => {
-                          const repositories = imageRepositories(image);
                           const tags = imageCurrentTags(image);
-                          const containerOwners = [
-                            ...new Set(
-                              image.container_uses.map((use) =>
-                                use.owner?.backing
-                                  ? use.owner.project_slug
-                                  : use.owner
-                                    ? [
-                                        use.owner.tenant_slug,
-                                        use.owner.project_slug,
-                                        use.owner.environment_name,
-                                        use.owner.service_name,
-                                      ]
-                                        .filter(Boolean)
-                                        .join("/")
-                                    : use.name,
-                              ),
-                            ),
-                          ];
                           return (
                             <Fragment key={image.id}>
                               <ResourceRow
@@ -394,38 +384,14 @@ export default function ImagesPage() {
                                     <span className="w-full truncate text-sm font-medium">
                                       {imageName(image)}
                                     </span>
-                                    <span className="w-full truncate text-xs font-normal text-muted-foreground">
-                                      {tags.length > 1
-                                        ? `${tags.length} current tags`
-                                        : tags.length === 0
-                                          ? compactDigest(image.id)
-                                          : repositories[0]}
-                                    </span>
-                                  </Button>
-                                </TableCell>
-                                <TableCell className="hidden lg:table-cell">
-                                  <div className="flex flex-wrap gap-1">
-                                    {tags.slice(0, 2).map((tag) => (
-                                      <Badge
-                                        key={tag}
-                                        variant="outline"
-                                        className="max-w-full"
-                                        title={tag}
-                                      >
-                                        <span className="truncate">{tag}</span>
-                                      </Badge>
-                                    ))}
-                                    {tags.length > 2 && (
-                                      <Badge variant="muted">
-                                        +{tags.length - 2} tags
-                                      </Badge>
-                                    )}
-                                    {!tags.length && (
-                                      <span className="text-xs text-muted-foreground">
-                                        Untagged
+                                    {tags.length !== 1 && (
+                                      <span className="w-full truncate text-xs font-normal text-muted-foreground">
+                                        {tags.length
+                                          ? `+${tags.length - 1} more`
+                                          : `Untagged · ${shortImageId(image.id)}`}
                                       </span>
                                     )}
-                                  </div>
+                                  </Button>
                                 </TableCell>
                                 <TableCell
                                   className="hidden text-xs text-muted-foreground md:table-cell"
@@ -446,11 +412,11 @@ export default function ImagesPage() {
                                   <Button
                                     variant="ghost"
                                     size="content"
-                                    className="flex max-w-64 flex-col items-start gap-1 whitespace-normal text-left"
+                                    className="whitespace-nowrap"
                                     aria-label={`Show usage of ${imageName(image)}`}
                                     onClick={(event) => {
                                       event.stopPropagation();
-                                      setSelected(image.id, "usage");
+                                      setSelected(image.id);
                                     }}
                                   >
                                     <Badge
@@ -472,14 +438,6 @@ export default function ImagesPage() {
                                           ? "Protected"
                                           : "No containers"}
                                     </Badge>
-                                    {containerOwners.length > 0 && (
-                                      <span className="text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">
-                                        {containerOwners.slice(0, 2).join(", ")}
-                                        {containerOwners.length > 2
-                                          ? `, +${containerOwners.length - 2} more`
-                                          : ""}
-                                      </span>
-                                    )}
                                   </Button>
                                 </TableCell>
                                 <TableCell className="px-1">
@@ -506,7 +464,7 @@ export default function ImagesPage() {
                                   </Button>
                                 </TableCell>
                               </ResourceRow>
-                              <TableExpansion columns={7}>
+                              <TableExpansion columns={6}>
                                 {removing?.id === image.id && (
                                   <RemoveImageDialog
                                     image={removing}
@@ -531,9 +489,9 @@ export default function ImagesPage() {
                   )}
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     <HelpHint label="About image usage">
-                      One row per image, including all its tags. Container
-                      counts include stopped containers. Open a row for usage,
-                      tag history and removal protection.
+                      One row per image. Open an image to see all its tags.
+                      Container counts include stopped containers. Open a row
+                      for usage, tag history and removal protection.
                     </HelpHint>
                     Image usage
                   </div>
@@ -569,7 +527,7 @@ export default function ImagesPage() {
       {detail && (
         <ImageDetails
           actionForm={
-            removing && (
+            removing?.id === detail.id && (
               <RemoveImageDialog
                 image={removing}
                 onClose={() => setRemoving(null)}

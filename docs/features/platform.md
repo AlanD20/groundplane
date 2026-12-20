@@ -126,6 +126,8 @@ The panel's Close terminal button offers Keep in background or Terminate all
 sessions. The latter ends all shells in this browser's terminal panel and closes
 their tabs after acknowledgment; it does not affect other operators' sessions.
 
+Clear screen clears the active terminal display locally. It does not stop the running command.
+
 Switching tabs or hiding the panel keeps shells and their output running. Closing
 an active tab asks to terminate its shell and removes the tab only after the
 session ends. Terminate session asks for confirmation and ends only that tab's
@@ -412,13 +414,13 @@ Docker images, tags, digests, size and container count. This is a live daemon
 observation, not the registry catalog. Counts include stopped containers; zero
 does not mean an image can safely be removed. The MVP has one local Agent host.
 
-Each row represents one image ID. Names, compact tags, size and usage are shown
-in the list; open the image as a full workspace for Overview, Containers, Tags & digests,
-and Fetch history. Its URL retains the selected image and section. Links to
+Each row represents one image ID. Search by image, tag, digest, container
+name or owning workload path. Open a row or its usage badge to see all
+containers on the image page. Expand **Tags, image ID and digests** or
+**Fetch history** for more detail. The URL retains the image and expanded section. Links to
 Services and Environments provide a return to the image; returning to the image
 list preserves its search and usage filters. Several tags or repository names can point to that same image.
-Click the usage badge to see container names and states, including stopped
-containers. Matched Services and Environments link to their current Console
+Matched Services and Environments link to their current Console
 pages; containers outside GP are identified separately. Missing GP resource
 records do not hide a container or imply that removal is safe. Other removal
 protection, such as retained rollback inputs, appears separately from container use.

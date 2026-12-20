@@ -1,3 +1,4 @@
+import { MessagesSquare, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { readChatHistory, type ChatHistoryItem } from "./api";
@@ -29,7 +30,10 @@ export function ChatHistory({
     const request = new AbortController();
     void readChatHistory(pageSize + 1, offset, request.signal).then(
       (items) => {
-        if (!request.signal.aborted) setItems(items);
+        if (!request.signal.aborted) {
+          setItems(items);
+          setError("");
+        }
       },
       () => {
         if (!request.signal.aborted)
@@ -37,7 +41,7 @@ export function ChatHistory({
       },
     );
     return () => request.abort();
-  }, [offset, retry]);
+  }, [offset, retry, chat.session?.id, chat.running]);
 
   function showPage(next: number) {
     setItems(undefined);
@@ -58,9 +62,15 @@ export function ChatHistory({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Chat history</h3>
-        <Button type="button" size="sm" variant="outline" onClick={close}>
-          Close
+        <h3 className="text-sm font-semibold">Conversations</h3>
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Close chat history"
+          onClick={close}
+        >
+          <X aria-hidden />
         </Button>
       </div>
       {error ? (
@@ -87,13 +97,13 @@ export function ChatHistory({
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">No saved chats.</p>
       ) : (
-        <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+        <ul className="space-y-1">
           {items.slice(0, pageSize).map((item) => (
-            <li key={item.id} className="px-3 py-2">
-              <div className="flex items-center gap-2">
+            <li key={item.id} className="min-w-0">
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  className="selection-surface min-w-0 flex-1 rounded-md px-2 py-1 text-left hover:text-primary"
+                  className="selection-surface min-w-0 flex-1 rounded-lg px-2 py-2 text-left hover:text-primary"
                   aria-current={
                     item.id === chat.session?.id ? "true" : undefined
                   }
@@ -102,10 +112,13 @@ export function ChatHistory({
                   }
                   onClick={() => void open(item.id)}
                 >
-                  <span className="block truncate text-sm font-medium">
-                    {item.title || "Untitled chat"}
+                  <span className="flex items-center gap-2 text-xs font-medium">
+                    <MessagesSquare className="size-3.5 shrink-0" aria-hidden />
+                    <span className="truncate" title={item.title}>
+                      {item.title || "Untitled chat"}
+                    </span>
                   </span>
-                  <span className="block truncate text-xs text-muted-foreground">
+                  <span className="block truncate pl-5 text-xs text-muted-foreground">
                     {item.model} ·{" "}
                     <time dateTime={item.updated_at}>
                       {date.format(new Date(item.updated_at))}
@@ -115,7 +128,7 @@ export function ChatHistory({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
+                  size="icon-sm"
                   disabled={busy}
                   aria-expanded={confirm === item.id}
                   aria-label={`Delete ${item.title || "untitled chat"}`}
@@ -125,7 +138,7 @@ export function ChatHistory({
                     )
                   }
                 >
-                  Delete
+                  <Trash2 aria-hidden />
                 </Button>
               </div>
               {confirm === item.id && (

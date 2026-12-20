@@ -7,11 +7,13 @@ import {
   type CSSProperties,
 } from "react";
 import {
-  History,
+  PanelLeft,
+  SquarePen,
+  ChevronDown,
   LockKeyhole,
   Maximize,
   Minimize,
-  Send,
+  ArrowUp,
   Server,
   Sparkles,
   Square,
@@ -23,7 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { initialAccess } from "./api";
 import { ChatAccessForm, hostScopeLabel } from "./chat-access";
-import { ChatComposerModel } from "./chat-composer-model";
+import { ChatComposerModel, useComposerModels } from "./chat-composer-model";
 import { ChatConnections } from "./chat-connections";
 import { ChatHistory } from "./chat-history";
 import { ChatMessageRetry } from "./chat-message-retry";
@@ -60,6 +62,16 @@ export function ChatPanel({
   close: () => void;
 }) {
   const [full, setFull] = useState(false);
+  const [historyHidden, setHistoryHidden] = useState(false);
+  const [wide, setWide] = useState(
+    () => window.matchMedia("(min-width: 48rem)").matches,
+  );
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 48rem)");
+    const update = () => setWide(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   const [width, setWidth] = useState(readWidth);
   const [settings, setSettings] = useState<
     "provider" | "access" | "delete" | "history" | null
@@ -85,7 +97,45 @@ export function ChatPanel({
   const browserAvailable =
     window.location.protocol === "https:" && chat.capability?.available;
   const browserReady = browserAvailable && chat.capability?.authenticated;
-  const showSettings = open && browserReady ? settings : null;
+  const activeModel = activeComposerAccount ? chat.session?.model : undefined;
+  const catalog = useComposerModels(
+    Boolean(open && browserReady),
+    composerAccount,
+    activeModel,
+  );
+  const expanded = full && wide;
+  const showSettings =
+    open && browserReady && !(expanded && settings === "history")
+      ? settings
+      : null;
+  useEffect(() => {
+    if (expanded && settings === "history") {
+      setHistoryHidden(false);
+      setSettings(null);
+    }
+  }, [expanded, settings]);
+  const sidebar = expanded && !historyHidden;
+  const title =
+    browserReady && chat.session
+      ? (!chat.historyGap &&
+          chat.entries
+            .find((entry) => entry.kind === "user")
+            ?.text?.trim()
+            .slice(0, 80)) ||
+        (chat.entries.length ? "AI Chat" : "New chat")
+      : "AI Chat";
+  const history = open && browserReady && (
+    <ChatHistory
+      chat={chat}
+      close={() => (expanded ? setHistoryHidden(true) : setSettings(null))}
+      open={async (id) => {
+        if (await chat.openConversation(id)) {
+          setComposerAccountId(undefined);
+          setSettings(null);
+        }
+      }}
+    />
+  );
   const canSend = Boolean(
     chat.session &&
     activeComposerAccount &&
@@ -189,387 +239,411 @@ export function ChatPanel({
           }}
         />
       )}
-      <div className="@container shrink-0 border-b border-border">
-        <header className="mx-auto flex max-w-3xl items-center gap-2 px-4 py-3 sm:px-5">
-          <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-            <Sparkles className="size-4" aria-hidden />
-          </div>
-          <h2 className="min-w-0 flex-1 text-sm font-semibold">AI Chat</h2>
-          {browserReady && (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Chat history"
-              title="Chat history"
-              aria-expanded={showSettings === "history"}
-              onClick={() => toggleSettings("history")}
-            >
-              <History aria-hidden />
-            </Button>
-          )}
-          {browserReady && (
-            <Button
-              ref={providerButton}
-              type="button"
-              size="sm"
-              variant="outline"
-              className="max-w-[58%] min-w-0"
-              aria-expanded={showSettings === "provider"}
-              onClick={() => toggleSettings("provider")}
-            >
-              <span className="min-w-0 truncate">
-                {selected
-                  ? `${selected.label} · ${chat.session?.model ?? selected.model}`
-                  : "Connect model"}
-              </span>
-            </Button>
-          )}
+      <header className="flex shrink-0 items-center gap-1 border-b px-3 py-2">
+        {browserReady ? (
           <Button
             type="button"
             size="icon-sm"
             variant="ghost"
-            className="hidden xl:inline-flex"
-            aria-label={
-              full ? "Restore chat side panel" : "Expand chat to full tab"
+            aria-label="Chat history"
+            title="Chat history"
+            aria-expanded={sidebar || showSettings === "history"}
+            onClick={() =>
+              expanded
+                ? setHistoryHidden(!historyHidden)
+                : toggleSettings("history")
             }
-            onClick={() => setFull((value) => !value)}
           >
-            {full ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
+            <PanelLeft aria-hidden />
           </Button>
+        ) : (
+          <Sparkles className="mx-1 size-4 text-primary" aria-hidden />
+        )}
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
+          {title}
+        </h2>
+        {browserReady && selected && activeModel && catalog.modelAvailable && (
           <Button
-            ref={closeButton}
             type="button"
             size="icon-sm"
             variant="ghost"
-            aria-label="Close AI Chat"
-            onClick={close}
-          >
-            <X aria-hidden />
-          </Button>
-        </header>
-        {browserReady && (
-          <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 border-t border-border/70 px-4 py-2 sm:px-5">
-            <Button
-              size="sm"
-              type="button"
-              variant="outline"
-              aria-expanded={showSettings === "access"}
-              className={cn(
-                "text-xs",
-                access.mode === "read_write" &&
-                  "border-warning/40 bg-warning/10",
-              )}
-              onClick={() => toggleSettings("access")}
-            >
-              <LockKeyhole aria-hidden />
-              {access.mode === "read_write" ? "Read + write" : "Read only"}
-            </Button>
-            <Button
-              size="sm"
-              type="button"
-              variant="outline"
-              className="text-xs"
-              aria-expanded={showSettings === "access"}
-              onClick={() => toggleSettings("access")}
-            >
-              <Server aria-hidden /> {hostScopeLabel(access)}
-            </Button>
-            {chat.session && (
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                className="ml-auto"
-                aria-label="Delete conversation"
-                aria-expanded={showSettings === "delete"}
-                onClick={() => toggleSettings("delete")}
-              >
-                <Trash2 aria-hidden />
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
-      {!browserReady ? (
-        <ChatAvailabilityPanel
-          chat={chat}
-          available={Boolean(browserAvailable)}
-        />
-      ) : (
-        <>
-          {showSettings && (
-            <section
-              aria-label={
-                showSettings === "access"
-                  ? "Session access"
-                  : showSettings === "provider"
-                    ? "Model connections"
-                    : showSettings === "history"
-                      ? "Saved chats"
-                      : "Delete conversation"
+            title="New chat"
+            aria-label="New chat"
+            disabled={Boolean(chat.operation) || chat.running}
+            onClick={async () => {
+              if (await chat.connect(selected.id, activeModel)) {
+                setComposerAccountId(undefined);
+                setSettings(null);
               }
-              className="@container max-h-[45%] shrink-0 overflow-auto border-b border-border bg-muted/40"
-            >
-              <div className="mx-auto max-w-3xl p-4 sm:px-5">
-                {showSettings === "provider" ? (
-                  <ChatConnections
-                    chat={chat}
-                    close={() => setSettings(null)}
-                  />
-                ) : showSettings === "history" ? (
-                  <ChatHistory
-                    chat={chat}
-                    close={() => setSettings(null)}
-                    open={async (id) => {
-                      if (await chat.openConversation(id)) {
-                        setComposerAccountId(undefined);
-                        setSettings(null);
-                      }
-                    }}
-                  />
-                ) : showSettings === "delete" ? (
-                  <div className="space-y-3">
-                    <p className="text-sm">
-                      Delete this transcript and revoke its pending proposals?
-                      Accepted Tasks continue.
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="destructive"
-                        disabled={Boolean(chat.operation)}
-                        onClick={async () => {
-                          if (await chat.deleteConversation())
-                            setSettings(null);
-                        }}
-                      >
-                        Delete conversation
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setSettings(null)}
-                      >
-                        Cancel
-                      </Button>
-                    </div>
-                  </div>
-                ) : chat.session ? (
-                  <ChatAccessForm
-                    access={access}
-                    hosts={chat.capability?.hosts ?? []}
-                    busy={Boolean(chat.operation)}
-                    save={chat.changeAccess}
-                    close={() => setSettings(null)}
-                  />
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    Choose a model connection to start a chat before changing
-                    access.
-                  </p>
+            }}
+          >
+            <SquarePen aria-hidden />
+          </Button>
+        )}
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          className="hidden xl:inline-flex"
+          aria-label={
+            full ? "Restore chat side panel" : "Expand chat to full tab"
+          }
+          onClick={() => setFull((value) => !value)}
+        >
+          {full ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
+        </Button>
+        <Button
+          ref={closeButton}
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Close AI Chat"
+          onClick={close}
+        >
+          <X aria-hidden />
+        </Button>
+      </header>
+      <div className="flex min-h-0 flex-1">
+        {sidebar && history && (
+          <aside
+            aria-label="Saved chats"
+            className="w-64 shrink-0 overflow-y-auto border-r bg-muted/40 p-3"
+          >
+            {history}
+          </aside>
+        )}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {browserReady && (
+            <div className="flex shrink-0 flex-wrap items-center gap-1 border-b px-3 py-1.5">
+              <Button
+                ref={providerButton}
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="max-w-52 min-w-0 text-xs"
+                aria-expanded={showSettings === "provider"}
+                aria-label={selected ? "Model connections" : "Connect model"}
+                title={selected?.label}
+                onClick={() => toggleSettings("provider")}
+              >
+                <span className="truncate">
+                  {selected ? "Connections" : "Connect model"}
+                </span>
+                <ChevronDown aria-hidden />
+              </Button>
+              <Button
+                size="sm"
+                type="button"
+                variant="ghost"
+                aria-expanded={showSettings === "access"}
+                className={cn(
+                  "text-xs",
+                  access.mode === "read_write" &&
+                    "border-warning/40 bg-warning/10",
                 )}
-              </div>
-            </section>
-          )}
-          {chat.historyGap && (
-            <p
-              role="status"
-              className="shrink-0 border-b border-warning/40 bg-warning/10 px-4 py-2 text-xs"
-            >
-              Earlier events are outside the retained chat history.
-            </p>
-          )}
-          <Suspense fallback={<div className="min-h-0 flex-1" />}>
-            <ChatTimeline
-              chat={chat}
-              open={open}
-              revealTask={() => setFull(false)}
-            />
-          </Suspense>
-          <footer className="shrink-0 border-t border-border bg-card">
-            <form
-              className="mx-auto max-w-3xl space-y-2 px-4 py-3 sm:px-5"
-              onSubmit={(event) => {
-                event.preventDefault();
-                send();
-              }}
-            >
-              {chat.requestError && (
-                <p
-                  role="alert"
-                  className="text-xs text-destructive whitespace-pre-wrap"
+                onClick={() => toggleSettings("access")}
+              >
+                <LockKeyhole aria-hidden />
+                {access.mode === "read_write" ? "Read + write" : "Read only"}
+              </Button>
+              <Button
+                size="sm"
+                type="button"
+                variant="ghost"
+                className="text-xs"
+                aria-expanded={showSettings === "access"}
+                onClick={() => toggleSettings("access")}
+              >
+                <Server aria-hidden /> {hostScopeLabel(access)}
+              </Button>
+              {chat.session && (
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  className="ml-auto"
+                  aria-label="Delete conversation"
+                  aria-expanded={showSettings === "delete"}
+                  onClick={() => toggleSettings("delete")}
                 >
-                  {chat.requestError}
+                  <Trash2 aria-hidden />
+                </Button>
+              )}
+            </div>
+          )}
+          {!browserReady ? (
+            <ChatAvailabilityPanel
+              chat={chat}
+              available={Boolean(browserAvailable)}
+            />
+          ) : (
+            <>
+              {showSettings && (
+                <section
+                  aria-label={
+                    showSettings === "access"
+                      ? "Session access"
+                      : showSettings === "provider"
+                        ? "Model connections"
+                        : showSettings === "history"
+                          ? "Saved chats"
+                          : "Delete conversation"
+                  }
+                  className="@container max-h-[45%] shrink-0 overflow-auto border-b border-border bg-muted/40"
+                >
+                  <div className="mx-auto max-w-3xl p-4 sm:px-5">
+                    {showSettings === "provider" ? (
+                      <ChatConnections
+                        chat={chat}
+                        close={() => setSettings(null)}
+                      />
+                    ) : showSettings === "history" ? (
+                      history
+                    ) : showSettings === "delete" ? (
+                      <div className="space-y-3">
+                        <p className="text-sm">
+                          Delete this transcript and revoke its pending
+                          proposals? Accepted Tasks continue.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="destructive"
+                            disabled={Boolean(chat.operation)}
+                            onClick={async () => {
+                              if (await chat.deleteConversation())
+                                setSettings(null);
+                            }}
+                          >
+                            Delete conversation
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setSettings(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : chat.session ? (
+                      <ChatAccessForm
+                        access={access}
+                        hosts={chat.capability?.hosts ?? []}
+                        busy={Boolean(chat.operation)}
+                        save={chat.changeAccess}
+                        close={() => setSettings(null)}
+                      />
+                    ) : (
+                      <p className="text-sm text-muted-foreground">
+                        Choose a model connection to start a chat before
+                        changing access.
+                      </p>
+                    )}
+                  </div>
+                </section>
+              )}
+              {chat.historyGap && (
+                <p
+                  role="status"
+                  className="shrink-0 border-b border-warning/40 bg-warning/10 px-4 py-2 text-xs"
+                >
+                  Earlier events are outside the retained chat history.
                 </p>
               )}
-              {chat.retryPending && (
-                <ChatMessageRetry
-                  pendingTaskID={chat.retryTaskID}
-                  draftTaskID={attachment?.taskId}
-                  retry={() => void chat.retryMessage()}
+              <Suspense fallback={<div className="min-h-0 flex-1" />}>
+                <ChatTimeline
+                  chat={chat}
+                  open={open}
+                  revealTask={() => setFull(false)}
                 />
-              )}
-              {activeComposerAccount &&
-                !chat.entries.length &&
-                !chat.running && (
+              </Suspense>
+              <footer className="max-h-[50%] shrink-0 overflow-y-auto bg-card">
+                <form
+                  className="mx-auto max-w-3xl space-y-2 px-4 py-3 sm:px-5"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    send();
+                  }}
+                >
+                  {chat.requestError && (
+                    <p
+                      role="alert"
+                      className="text-xs text-destructive whitespace-pre-wrap"
+                    >
+                      {chat.requestError}
+                    </p>
+                  )}
+                  {chat.retryPending && (
+                    <ChatMessageRetry
+                      pendingTaskID={chat.retryTaskID}
+                      draftTaskID={attachment?.taskId}
+                      retry={() => void chat.retryMessage()}
+                    />
+                  )}
+                  {activeComposerAccount &&
+                    !chat.entries.length &&
+                    !chat.running && (
+                      <div
+                        className="flex flex-wrap gap-2"
+                        aria-label="Suggested questions"
+                      >
+                        {[
+                          [
+                            "Check health",
+                            "Which Groundplane resources need attention?",
+                          ],
+                          [
+                            "Review deployments",
+                            "Summarize recent deployments and any failed Tasks.",
+                          ],
+                        ].map(([label, message]) => (
+                          <Button
+                            key={label}
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            onClick={() => {
+                              chat.setDraft(message);
+                              composer.current?.focus();
+                            }}
+                          >
+                            {label}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
                   <div
-                    className="flex flex-wrap gap-2"
-                    aria-label="Suggested questions"
+                    className="flex flex-wrap items-center gap-2"
+                    role="status"
                   >
-                    {[
-                      [
-                        "Check health",
-                        "Which Groundplane resources need attention?",
-                      ],
-                      [
-                        "Review deployments",
-                        "Summarize recent deployments and any failed Tasks.",
-                      ],
-                    ].map(([label, message]) => (
+                    {chat.operation && (
+                      <span className="text-xs text-muted-foreground">
+                        {chat.operation}
+                      </span>
+                    )}
+                    {chat.session && chat.stream !== "connected" && (
+                      <>
+                        <span className="text-xs text-muted-foreground">
+                          {chat.streamError ||
+                            (chat.stream === "connecting"
+                              ? "Connecting to chat…"
+                              : "Chat disconnected. Reconnecting…")}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          onClick={chat.resume}
+                        >
+                          Reconnect
+                        </Button>
+                      </>
+                    )}
+                    {chat.pendingApproval && !chat.running && (
                       <Button
-                        key={label}
                         type="button"
                         size="xs"
                         variant="outline"
+                        disabled={Boolean(chat.operation)}
+                        onClick={() => void chat.stop()}
+                      >
+                        Revoke pending proposals
+                      </Button>
+                    )}
+                  </div>
+                  <ChatComposerModel
+                    catalog={catalog}
+                    busy={Boolean(chat.operation) || chat.running}
+                    connections={connections}
+                    account={composerAccount}
+                    activeModel={activeModel}
+                    selectAccount={setComposerAccountId}
+                    selectModel={(model) => {
+                      if (composerAccount)
+                        void chat.connect(composerAccount.id, model);
+                    }}
+                  />
+                  {attachment && (
+                    <div
+                      aria-label="Task attached to the next message"
+                      className="flex items-center gap-2 rounded-md border border-border bg-muted px-2 py-1 text-xs"
+                    >
+                      <span className="shrink-0 font-medium">Task</span>
+                      <code className="min-w-0 flex-1 break-all">
+                        {attachment.taskId}
+                      </code>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="Remove Task attachment"
                         onClick={() => {
-                          chat.setDraft(message);
+                          chat.setAttachment(undefined);
                           composer.current?.focus();
                         }}
                       >
-                        {label}
+                        <X aria-hidden />
                       </Button>
-                    ))}
+                    </div>
+                  )}
+                  <div className="flex items-end gap-2 rounded-xl border border-input bg-background p-2 focus-within:ring-1 focus-within:ring-ring">
+                    <Textarea
+                      ref={composer}
+                      aria-label="Message"
+                      placeholder={
+                        activeComposerAccount
+                          ? "Ask about Groundplane…"
+                          : connections.length
+                            ? "Choose a model to send a message"
+                            : "Connect a model to start chatting"
+                      }
+                      rows={2}
+                      maxLength={8192}
+                      className="min-h-12 resize-none border-0 bg-transparent px-1.5 py-1 text-sm focus-visible:ring-0"
+                      disabled={!connections.length}
+                      value={chat.draft}
+                      onChange={(event) => chat.setDraft(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === "Enter" &&
+                          !event.shiftKey &&
+                          !event.nativeEvent.isComposing
+                        ) {
+                          event.preventDefault();
+                          send();
+                        }
+                      }}
+                    />
+                    {chat.running ? (
+                      <Button
+                        type="button"
+                        size="icon"
+                        aria-label="Stop response"
+                        disabled={Boolean(chat.operation)}
+                        onClick={() => void chat.stop()}
+                      >
+                        <Square aria-hidden />
+                      </Button>
+                    ) : (
+                      <Button
+                        type="submit"
+                        size="icon"
+                        aria-label="Send message"
+                        disabled={!canSend}
+                      >
+                        <ArrowUp aria-hidden />
+                      </Button>
+                    )}
                   </div>
-                )}
-              <div className="flex flex-wrap items-center gap-2" role="status">
-                {chat.operation && (
-                  <span className="text-xs text-muted-foreground">
-                    {chat.operation}
-                  </span>
-                )}
-                {chat.session && chat.stream !== "connected" && (
-                  <>
-                    <span className="text-xs text-muted-foreground">
-                      {chat.streamError ||
-                        (chat.stream === "connecting"
-                          ? "Connecting to chat…"
-                          : "Chat disconnected. Reconnecting…")}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      onClick={chat.resume}
-                    >
-                      Reconnect
-                    </Button>
-                  </>
-                )}
-                {chat.pendingApproval && !chat.running && (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    disabled={Boolean(chat.operation)}
-                    onClick={() => void chat.stop()}
-                  >
-                    Revoke pending proposals
-                  </Button>
-                )}
-              </div>
-              <ChatComposerModel
-                visible={open}
-                busy={Boolean(chat.operation) || chat.running}
-                connections={connections}
-                account={composerAccount}
-                activeModel={
-                  activeComposerAccount ? chat.session?.model : undefined
-                }
-                selectAccount={setComposerAccountId}
-                selectModel={(model) => {
-                  if (composerAccount)
-                    void chat.connect(composerAccount.id, model);
-                }}
-              />
-              {attachment && (
-                <div
-                  aria-label="Task attached to the next message"
-                  className="flex items-center gap-2 rounded-md border border-border bg-muted px-2 py-1 text-xs"
-                >
-                  <span className="shrink-0 font-medium">Task</span>
-                  <code className="min-w-0 flex-1 break-all">
-                    {attachment.taskId}
-                  </code>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label="Remove Task attachment"
-                    onClick={() => {
-                      chat.setAttachment(undefined);
-                      composer.current?.focus();
-                    }}
-                  >
-                    <X aria-hidden />
-                  </Button>
-                </div>
-              )}
-              <div className="flex items-end gap-2">
-                <Textarea
-                  ref={composer}
-                  aria-label="Message"
-                  placeholder={
-                    activeComposerAccount
-                      ? "Ask about Groundplane…"
-                      : connections.length
-                        ? "Choose a model to send a message"
-                        : "Connect a model to start chatting"
-                  }
-                  rows={2}
-                  maxLength={8192}
-                  className="min-h-12 resize-none px-3 py-2 text-sm"
-                  disabled={!connections.length}
-                  value={chat.draft}
-                  onChange={(event) => chat.setDraft(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (
-                      event.key === "Enter" &&
-                      !event.shiftKey &&
-                      !event.nativeEvent.isComposing
-                    ) {
-                      event.preventDefault();
-                      send();
-                    }
-                  }}
-                />
-                {chat.running ? (
-                  <Button
-                    type="button"
-                    size="icon"
-                    aria-label="Stop response"
-                    disabled={Boolean(chat.operation)}
-                    onClick={() => void chat.stop()}
-                  >
-                    <Square aria-hidden />
-                  </Button>
-                ) : (
-                  <Button
-                    type="submit"
-                    size="icon"
-                    aria-label="Send message"
-                    disabled={!canSend}
-                  >
-                    <Send aria-hidden />
-                  </Button>
-                )}
-              </div>
-            </form>
-          </footer>
-        </>
-      )}
+                </form>
+              </footer>
+            </>
+          )}
+        </div>
+      </div>
     </aside>
   );
 }

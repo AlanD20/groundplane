@@ -6,10 +6,7 @@ import {
   settingsDestinations,
   settingsDestination,
 } from "@/features/platform-settings/workspace-navigation";
-import {
-  coreDNSDestinations,
-  imageDestinations,
-} from "@/features/platform-host/workspace-navigation";
+import { coreDNSDestinations } from "@/features/platform-host/workspace-navigation";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -203,7 +200,9 @@ export function Sidebar({
             ...item("Projects", tenantPath, FolderKanban),
             active:
               pathname === tenantPath &&
-              !["monitoring", "integrations"].includes(search.get("view") ?? ""),
+              !["monitoring", "integrations"].includes(
+                search.get("view") ?? "",
+              ),
           },
           {
             ...item("Monitoring", `${tenantPath}?view=monitoring`, Activity),
@@ -235,26 +234,16 @@ export function Sidebar({
         })),
       },
     ];
-  } else if (
-    (parts[1] === "components" && parts[2] === "coredns") ||
-    (parts[1] === "host" && parts[2] === "images" && search.has("image"))
-  ) {
-    const isImage = parts[2] === "images";
-    const key = isImage ? "imageTab" : "tab";
-    const destinations = isImage ? imageDestinations : coreDNSDestinations;
+  } else if (parts[1] === "components" && parts[2] === "coredns") {
+    const destinations = coreDNSDestinations;
+    const key = "tab";
     const selected = destinations.some((entry) => entry.key === search.get(key))
       ? search.get(key)
       : "overview";
-    const parentSearch = new URLSearchParams(search);
-    parentSearch.delete("image");
-    parentSearch.delete("imageTab");
-    parent = {
-      label: isImage ? "All images" : "Components",
-      href: isImage ? `${pathname}?${parentSearch}` : "/platform/components",
-    };
+    parent = { label: "Components", href: "/platform/components" };
     groups = [
       {
-        label: isImage ? "Image" : "CoreDNS",
+        label: "CoreDNS",
         items: destinations.map((entry) => {
           const next = new URLSearchParams(search);
           next.set(key, entry.key);

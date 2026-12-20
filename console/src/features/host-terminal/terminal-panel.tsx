@@ -17,8 +17,11 @@ import {
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import {
-  ChevronsDownUp,
-  ChevronsUpDown,
+  Box,
+  Eraser,
+  Maximize,
+  Minimize,
+  Server,
   GripHorizontal,
   Minus,
   SquareTerminal,
@@ -27,18 +30,39 @@ import {
   Pencil,
   Square,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useHostTerminal } from "./terminal-provider";
 import { TerminalViewport } from "./terminal-viewport";
 
 export function HostTerminalPanel() {
   const terminal = useHostTerminal();
+  const activeViewport = useRef<{ clear: () => void }>(null);
+  const activeTab = terminal.tabs.find((tab) => tab.id === terminal.activeId);
+  const session = terminal.session;
+  const target =
+    session?.kind === "container"
+      ? session.container_name || session.container_id?.slice(0, 12)
+      : session?.host;
+  const maximizeLabel = terminal.maximized
+    ? "Restore terminal panel"
+    : "Maximize terminal in this tab";
   const [confirmCloseAll, setConfirmCloseAll] = useState(false);
   const [confirmClose, setConfirmClose] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [closeAfterTerminate, setCloseAfterTerminate] = useState(false);
   const [pendingClose, setPendingClose] = useState<string[]>([]);
+  const rename = (tab: { id: string; name: string }) => {
+    setName(tab.name);
+    setRenaming(tab.id);
+  };
+  useEffect(() => {
+    if (terminal.visible && terminal.activeId) {
+      document
+        .getElementById(`terminal-tab-${terminal.activeId}`)
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [terminal.activeId, terminal.visible]);
   const requestClose = (id: string) => {
     const tab = terminal.tabs.find((item) => item.id === id);
     if (tab?.connection.getSnapshot().session.state === "active") {
@@ -86,7 +110,7 @@ export function HostTerminalPanel() {
       <section
         aria-label="Terminal"
         className={cn(
-          "flex flex-col border-t border-border bg-[#111318] text-zinc-100 shadow-[0_-12px_36px_rgba(0,0,0,0.2)]",
+          "@container flex min-h-0 min-w-0 flex-col overflow-hidden border-t border-border bg-card text-foreground",
           !terminal.visible && "hidden",
           terminal.maximized && "fixed inset-0 z-50 border-0",
         )}
@@ -98,7 +122,7 @@ export function HostTerminalPanel() {
             aria-label="Resize terminal"
             aria-orientation="horizontal"
             tabIndex={0}
-            className="group flex h-2 cursor-row-resize touch-none items-center justify-center bg-zinc-900 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400"
+            className="group flex h-2 shrink-0 cursor-row-resize touch-none items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             onPointerDown={(event) => {
               event.currentTarget.setPointerCapture(event.pointerId);
               const startY = event.clientY;
@@ -121,96 +145,129 @@ export function HostTerminalPanel() {
               }
             }}
           >
-            <GripHorizontal className="size-4 text-zinc-500 group-hover:text-zinc-300" />
+            <GripHorizontal className="size-4 text-muted-foreground group-hover:text-primary" />
           </div>
         ) : null}
-        <div className="flex h-11 items-center gap-3 border-b border-white/10 px-3 text-xs">
-          <SquareTerminal className="size-4 text-amber-400" aria-hidden />
-          <span className="font-medium">
-            {terminal.session?.kind === "container"
-              ? "Container shell"
-              : "Host terminal"}
+        <div className="flex shrink-0 items-center gap-2 border-b px-2 py-1.5 text-xs @lg:gap-3 @lg:px-3">
+          <span className="flex shrink-0 items-center gap-2 text-sm font-semibold">
+            <SquareTerminal className="size-4 text-primary" aria-hidden />
+            <span className="hidden @lg:inline">Terminal</span>
           </span>
-          {terminal.session ? (
-            <>
-              <span className="rounded bg-white/10 px-2 py-1 font-mono text-[11px]">
-                {terminal.session.user}@
-                {terminal.session.kind === "container"
-                  ? terminal.session.container_name ||
-                    terminal.session.container_id?.slice(0, 12)
-                  : terminal.session.host}
-              </span>
-              <span className="flex items-center gap-1.5 text-zinc-400">
+          {session ? (
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 @lg:gap-x-3">
+              <span className="flex items-center gap-1.5">
                 <span
                   className={cn(
-                    "size-2 rounded-full",
-                    terminal.connected ? "bg-emerald-400" : "bg-amber-400",
+                    "size-1.5 rounded-full",
+                    session.state !== "active"
+                      ? "bg-muted-foreground"
+                      : terminal.connected
+                        ? "bg-success"
+                        : "bg-warning",
                   )}
                 />
                 {status}
-                {terminal.session.state === "terminated" &&
-                terminal.session.exit_code != null
-                  ? ` · exit ${terminal.session.exit_code}`
+                {session.state === "terminated" && session.exit_code != null
+                  ? ` · exit ${session.exit_code}`
                   : null}
               </span>
-              {terminal.session.state === "active" ? (
-                <span className="ml-auto text-zinc-400">
-                  Input idle limit ·{" "}
-                  {formatRemaining(terminal.remainingSeconds)} remaining
+              <code
+                className="order-last w-full truncate @lg:order-none @lg:w-auto @lg:max-w-[38%]"
+                title={`${session.user}@${target}`}
+              >
+                {session.user}@{target}
+              </code>
+              <span className="hidden text-muted-foreground @3xl:inline">
+                {session.kind === "container"
+                  ? "Container shell"
+                  : "Host terminal"}
+              </span>
+              {session.state === "active" && (
+                <span
+                  className="text-muted-foreground tabular-nums @lg:ml-auto"
+                  title="Time remaining before inactivity disconnect"
+                >
+                  <span className="hidden @lg:inline">Idle limit · </span>
+                  {formatRemaining(terminal.remainingSeconds)}
                 </span>
-              ) : (
-                <span className="ml-auto text-zinc-400">{status}</span>
               )}
-            </>
+            </div>
           ) : (
-            <span className="text-zinc-400">Opening root shell…</span>
+            <span className="text-muted-foreground">
+              {terminal.opening ? "Opening shell…" : "No active session"}
+            </span>
           )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="text-zinc-400 hover:bg-white/10 hover:text-white"
-            aria-label={
-              terminal.maximized
-                ? "Restore terminal panel"
-                : "Maximize terminal in this tab"
-            }
-            onClick={() => terminal.setMaximized(!terminal.maximized)}
-          >
-            {terminal.maximized ? <ChevronsDownUp /> : <ChevronsUpDown />}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="text-zinc-400 hover:bg-white/10 hover:text-white"
-            aria-label="Hide terminal"
-            onClick={terminal.hide}
-          >
-            <Minus />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="text-zinc-400 hover:bg-white/10 hover:text-white"
-            aria-label="Close terminal"
-            onClick={() => setConfirmCloseAll(true)}
-          >
-            <X />
-          </Button>
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
+            {activeTab && (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Rename tab"
+                  aria-label="Rename tab"
+                  onClick={() => rename(activeTab)}
+                >
+                  <Pencil />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Clear screen"
+                  aria-label="Clear screen"
+                  onClick={() => activeViewport.current?.clear()}
+                >
+                  <Eraser />
+                </Button>
+                <span className="mx-1 h-4 border-l" />
+              </>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              title={maximizeLabel}
+              aria-label={maximizeLabel}
+              onClick={() => terminal.setMaximized(!terminal.maximized)}
+            >
+              {terminal.maximized ? <Minimize /> : <Maximize />}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              title="Hide terminal"
+              aria-label="Hide terminal"
+              onClick={terminal.hide}
+            >
+              <Minus />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              title="Close terminal"
+              aria-label="Close terminal"
+              onClick={() => setConfirmCloseAll(true)}
+            >
+              <X />
+            </Button>
+          </div>
         </div>
         <div
           role="tablist"
           aria-label="Host shells"
-          className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/10 px-2 py-1"
+          className="flex shrink-0 items-center gap-1 overflow-x-auto bg-muted/30 px-2 py-1"
         >
           {terminal.tabs.map((tab, index) => (
             <ContextMenu key={tab.id}>
               <ContextMenuTrigger
                 className={cn(
                   "flex shrink-0 items-center rounded-md",
-                  terminal.activeId === tab.id && "bg-white/10",
+                  terminal.activeId === tab.id
+                    ? "bg-primary/10 text-primary"
+                    : "text-muted-foreground hover:bg-muted",
                 )}
               >
                 <Button
@@ -221,11 +278,10 @@ export function HostTerminalPanel() {
                   tabIndex={terminal.activeId === tab.id ? 0 : -1}
                   variant="ghost"
                   size="sm"
-                  className={cn(
-                    "shrink-0 text-zinc-400 hover:bg-white/10 hover:text-white",
-                    terminal.activeId === tab.id && "bg-white/10 text-white",
-                  )}
+                  className="gap-2 text-xs hover:bg-transparent hover:text-inherit"
+                  title={tab.name}
                   onClick={() => terminal.selectTab(tab.id)}
+                  onDoubleClick={() => rename(tab)}
                   onPointerDown={(event) => {
                     // Pointer selection returns directly to shell input; arrow-key
                     // navigation keeps focus on the tablist.
@@ -259,7 +315,12 @@ export function HostTerminalPanel() {
                     }
                   }}
                 >
-                  <span className="max-w-48 truncate">
+                  {tab.connection.getSnapshot().session.kind === "container" ? (
+                    <Box aria-hidden />
+                  ) : (
+                    <Server aria-hidden />
+                  )}
+                  <span className="max-w-36 truncate">
                     {tab.name}
                     {pendingClose.includes(tab.id) ? " · Closing…" : ""}
                   </span>
@@ -269,19 +330,14 @@ export function HostTerminalPanel() {
                   variant="ghost"
                   size="icon-sm"
                   aria-label={`Close ${tab.name}`}
-                  className="mr-1 shrink-0 text-zinc-400 hover:bg-white/10 hover:text-white"
+                  title={`Close ${tab.name}`}
                   onClick={() => requestClose(tab.id)}
                 >
                   <X className="size-3.5" />
                 </Button>
               </ContextMenuTrigger>
               <ContextMenuContent>
-                <ContextMenuItem
-                  onClick={() => {
-                    setName(tab.name);
-                    setRenaming(tab.id);
-                  }}
-                >
+                <ContextMenuItem onClick={() => rename(tab)}>
                   <Pencil />
                   Rename
                 </ContextMenuItem>
@@ -308,7 +364,7 @@ export function HostTerminalPanel() {
             variant="ghost"
             size="icon-sm"
             aria-label="New terminal tab"
-            className="shrink-0 text-zinc-400 hover:bg-white/10 hover:text-white"
+            title="New terminal tab"
             disabled={terminal.opening || pendingClose.length > 0}
             onClick={() => void terminal.newTab()}
           >
@@ -318,7 +374,7 @@ export function HostTerminalPanel() {
         {terminal.error || terminal.openError ? (
           <div
             role="alert"
-            className="border-b border-red-400/20 bg-red-400/10 px-4 py-2 text-xs text-red-200"
+            className="overflow-auto border-b border-destructive/20 bg-destructive/10 px-4 py-2 text-xs text-destructive"
           >
             {terminal.openError ?? terminal.error}
           </div>
@@ -326,6 +382,7 @@ export function HostTerminalPanel() {
         {terminal.tabs.map((tab) => (
           <TerminalViewport
             key={tab.id}
+            ref={terminal.activeId === tab.id ? activeViewport : undefined}
             id={tab.id}
             active={terminal.activeId === tab.id}
           />
