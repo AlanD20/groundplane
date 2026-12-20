@@ -78,6 +78,10 @@ export function CollectionToolbar({
           key={filter.label}
           aria-label={filter.label}
           value={filter.value}
+          placeholder={
+            filter.options.find((option) => option.value === filter.value)
+              ?.label ?? filter.label
+          }
           searchable={filter.searchable}
           options={filter.options}
           onValueChange={filter.onValueChange}
