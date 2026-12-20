@@ -144,12 +144,12 @@ func (service *Service) ResolveProjectPreviewIdentity(
 		connection = githubconnection.Scope{Kind: ids.KindTenant, ID: tenant.ID}
 	}
 	return gitpreview.Identity{
-			TenantID: tenant.ID, ProjectID: project.ID, Connection: connection, ConnectionID: selector.ConnectionID,
-			InstallationID: selector.InstallationID, RepositoryID: selector.RepositoryID, Number: selector.PullRequestNumber,
-		}, revision, []keyvalue.Condition{
-			{Key: projectEntry.Key, ModRevision: projectEntry.ModRevision},
-			{Key: tenantEntry.Key, ModRevision: tenantEntry.ModRevision},
-		}, nil
+		TenantID: tenant.ID, ProjectID: project.ID, Connection: connection, ConnectionID: selector.ConnectionID,
+		InstallationID: selector.InstallationID, RepositoryID: selector.RepositoryID, Number: selector.PullRequestNumber,
+	}, revision, []keyvalue.Condition{
+		{Key: projectEntry.Key, ModRevision: projectEntry.ModRevision},
+		{Key: tenantEntry.Key, ModRevision: tenantEntry.ModRevision},
+	}, nil
 }
 
 func (service *Service) read(

@@ -47,12 +47,12 @@ func TestPostgresRestoreEnableReconcilesOneExactStart(t *testing.T) {
 						Aliases: []string{backingendpoint.New(spec.service.GetServiceId())}}
 				}
 				return runner.Result{
-						ExitCode: 1,
-						Stderr:   []byte("protected daemon output"),
-					}, errs.New(
-						errs.KindRequestFailed,
-						"injected lost daemon response",
-					)
+					ExitCode: 1,
+					Stderr:   []byte("protected daemon output"),
+				}, errs.New(
+					errs.KindRequestFailed,
+					"injected lost daemon response",
+				)
 			}
 			claims, fences := 0, 0
 			guard := PostgresRestoreStartGuard{

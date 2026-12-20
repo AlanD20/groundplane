@@ -47,12 +47,12 @@ func PrepareRouteGenerations(
 	}
 	key := RouteGenerationsKey(owned.EnvironmentID, owned.RevisionID)
 	return keyvalue.Condition{
-			Key: key,
-		}, keyvalue.Mutation{
-			Type:  keyvalue.MutationPut,
-			Key:   key,
-			Value: value,
-		}, true, nil
+		Key: key,
+	}, keyvalue.Mutation{
+		Type:  keyvalue.MutationPut,
+		Key:   key,
+		Value: value,
+	}, true, nil
 }
 
 func readRouteGenerations(

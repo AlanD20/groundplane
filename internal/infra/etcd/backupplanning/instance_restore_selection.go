@@ -180,9 +180,9 @@ func wireInstanceRestoreEvidence(point backupruntime.BackupRecoveryPointRecord) 
 		digests[index] = decoded
 	}
 	return &agentpb.BackupArtifactEvidence{SourceSizeBytes: point.Evidence.SourceSizeBytes, SourceSha256: digests[0],
-			StoredSizeBytes: point.Evidence.StoredSizeBytes, StoredSha256: digests[1]}, &agentpb.BackupInstanceArchiveEvidence{
-			Format: format, AdapterContractVersion: archive.AdapterContractVersion, SourceServerVersion: archive.SourceServerVersion,
-			BackupToolVersion: archive.BackupToolVersion, CatalogInventorySha256: digests[2], ContentManifestSha256: digests[3],
-			FullTreeSha256: digests[4], EntryCount: archive.EntryCount, TreeSizeBytes: archive.TreeSizeBytes,
-		}, nil
+		StoredSizeBytes: point.Evidence.StoredSizeBytes, StoredSha256: digests[1]}, &agentpb.BackupInstanceArchiveEvidence{
+		Format: format, AdapterContractVersion: archive.AdapterContractVersion, SourceServerVersion: archive.SourceServerVersion,
+		BackupToolVersion: archive.BackupToolVersion, CatalogInventorySha256: digests[2], ContentManifestSha256: digests[3],
+		FullTreeSha256: digests[4], EntryCount: archive.EntryCount, TreeSizeBytes: archive.TreeSizeBytes,
+	}, nil
 }

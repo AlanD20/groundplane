@@ -137,13 +137,13 @@ func remoteReleaseFixture() *agentpb.ComposeArtifact {
       id: %s
       parent: {environment_id: %s}
 `, composeName, dockerName, remoteNetworkEnv, subnet, networkID, remoteNetworkEnv), &agentpb.ComposeNetwork{
-				ComposeName: composeName, NetworkId: networkID, DockerName: dockerName,
-				ExpectedLabels: []*agentpb.LabelPair{
-					{Key: labelEnvironmentID, Value: remoteNetworkEnv},
-					{Key: labelKind, Value: "network"},
-					{Key: labelManaged, Value: "true"},
-				},
-			}
+			ComposeName: composeName, NetworkId: networkID, DockerName: dockerName,
+			ExpectedLabels: []*agentpb.LabelPair{
+				{Key: labelEnvironmentID, Value: remoteNetworkEnv},
+				{Key: labelKind, Value: "network"},
+				{Key: labelManaged, Value: "true"},
+			},
+		}
 	}
 	first, firstIdentity := bridge("zeta", remoteNetworkID, "10.62.0.0/24")
 	second, secondIdentity := bridge("alpha", remoteSecondID, "10.62.1.0/24")

@@ -217,10 +217,10 @@ func (repository *Repository) readMySQLHandoffAccessProof(
 		return zero, keyvalue.Condition{}, nil, err
 	}
 	return proof, keyvalue.Condition{
-			Key:         key,
-			ModRevision: rows[0].ModRevision,
-		}, append(
-			reviewed.Conditions,
-			processGuard,
-		), nil
+		Key:         key,
+		ModRevision: rows[0].ModRevision,
+	}, append(
+		reviewed.Conditions,
+		processGuard,
+	), nil
 }

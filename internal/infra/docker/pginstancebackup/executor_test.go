@@ -495,12 +495,12 @@ func (fixture *toolboxFixture) run(ctx context.Context, options runner.RunCmdOpt
 		case "pg_verifybackup":
 			if fixture.mutate == "verify" {
 				return runner.Result{
-						Stderr:   []byte("private WAL diagnostic"),
-						ExitCode: 1,
-					}, errs.New(
-						errs.KindInternal,
-						"private WAL diagnostic",
-					)
+					Stderr:   []byte("private WAL diagnostic"),
+					ExitCode: 1,
+				}, errs.New(
+					errs.KindInternal,
+					"private WAL diagnostic",
+				)
 			}
 		default:
 			fixture.t.Fatal("unrecognized executable")

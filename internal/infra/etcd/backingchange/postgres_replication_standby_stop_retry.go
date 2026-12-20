@@ -252,10 +252,10 @@ func (repository *Repository) openStandbyStopRetryRow(ctx context.Context, ref A
 		return zero, change.PostgresReplicationStandbyStopGrant{}, guard, proof, invalidPostgresReplicationStandbyStop()
 	}
 	return saved, grant, keyvalue.Condition{
-			Key:         key,
-			ModRevision: row.ModRevision,
-		}, evidence(
-			row.Value,
-			scope.Cutover.Plan,
-		), nil
+		Key:         key,
+		ModRevision: row.ModRevision,
+	}, evidence(
+		row.Value,
+		scope.Cutover.Plan,
+	), nil
 }

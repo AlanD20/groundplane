@@ -113,12 +113,12 @@ func (source *OriginAuthority) captureGitRefreshRoute(
 		return empty, nil, err
 	}
 	return GitRefreshSourceRoute{
-			Route:   resolved,
-			Binding: binding,
-		}, append(
-			guards,
-			observation...,
-		), nil
+		Route:   resolved,
+		Binding: binding,
+	}, append(
+		guards,
+		observation...,
+	), nil
 }
 
 func observeGitRefreshProcess(

@@ -367,13 +367,13 @@ func (repository *Repository) readInterruptedDirectPostgresDispatch(
 	}
 	stopped := fence.Request.Present
 	return dispatch, executionplan.PostgresOriginalRecoveryFence{
-			ContainerID: stopped.ContainerID,
-			StartedAt:   stopped.StartedAt,
-			FinishedAt:  stopped.FinishedAt,
-			Data:        stopped.Storage,
-		}, append(
-			guards,
-			keyvalue.Condition{Key: executorKey, ModRevision: view.ExecutorRevision},
-			keyvalue.Condition{Key: dispatchKey, ModRevision: request.DispatchRevision},
-		), nil
+		ContainerID: stopped.ContainerID,
+		StartedAt:   stopped.StartedAt,
+		FinishedAt:  stopped.FinishedAt,
+		Data:        stopped.Storage,
+	}, append(
+		guards,
+		keyvalue.Condition{Key: executorKey, ModRevision: view.ExecutorRevision},
+		keyvalue.Condition{Key: dispatchKey, ModRevision: request.DispatchRevision},
+	), nil
 }

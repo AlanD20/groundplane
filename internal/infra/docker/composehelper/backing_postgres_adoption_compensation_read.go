@@ -55,13 +55,13 @@ func (resume *adoptionCompensation) readCandidate(
 	}
 	if actual.ID == "" {
 		return adoptionCompensationState{
-				id:     expectedID,
-				absent: true,
-			}, requireManagedProvisionContainerAbsent(
-				ctx,
-				resume.commands,
-				expectedID,
-			)
+			id:     expectedID,
+			absent: true,
+		}, requireManagedProvisionContainerAbsent(
+			ctx,
+			resume.commands,
+			expectedID,
+		)
 	}
 	create, issued := resume.boundaries[created]
 	if !issued || expectedID != "" && actual.ID != expectedID ||

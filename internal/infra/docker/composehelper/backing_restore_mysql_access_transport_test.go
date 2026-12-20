@@ -87,11 +87,11 @@ func TestPrivateMySQLRestoreAccessTransportMasksDiagnosticsAndRejectsUnsafeCatal
 				switch fault {
 				case "raw failure":
 					return runner.Result{
-							Stdout: []byte("fixture-private-pass"),
-							Stderr: []byte("fixture-bootstrap"),
-						}, errors.New(
-							"fixture-private-pass",
-						)
+						Stdout: []byte("fixture-private-pass"),
+						Stderr: []byte("fixture-bootstrap"),
+					}, errors.New(
+						"fixture-private-pass",
+					)
 				case "raw logging":
 					raw := privateMySQLAccessCatalogFixture(t, input, 0)
 					return runner.Result{Stdout: bytes.Replace(raw, []byte(`"policy":1`), []byte(`"policy":0`), 1)}, nil

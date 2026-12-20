@@ -84,35 +84,35 @@ func TestPostgresRecoveryCatalogRefusesChangedIncarnation(t *testing.T) {
 func postgresRecoveryCatalogFixture() (PostgresRecoveryCatalogInput, postgres16protocol.RecoveryCatalog) {
 	started := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 	return PostgresRecoveryCatalogInput{
-			PostgresRecoveryCatalogTarget: executionplan.PostgresRecoveryCatalogTarget{
-				Predecessor: backingchange.DirectPredecessor{
-					Target: backingchange.FenceTarget{StartedAt: started},
-				},
+		PostgresRecoveryCatalogTarget: executionplan.PostgresRecoveryCatalogTarget{
+			Predecessor: backingchange.DirectPredecessor{
+				Target: backingchange.FenceTarget{StartedAt: started},
 			},
-		}, postgres16protocol.RecoveryCatalog{
-			Primary: postgres16protocol.RecoveryCatalogPrimary{
-				ServerVersion: "16.13", SystemID: "7516445958384335921", PostmasterStartedAt: started.Add(time.Second),
+		},
+	}, postgres16protocol.RecoveryCatalog{
+		Primary: postgres16protocol.RecoveryCatalogPrimary{
+			ServerVersion: "16.13", SystemID: "7516445958384335921", PostmasterStartedAt: started.Add(time.Second),
+		},
+		Databases: []postgres16protocol.RecoveryCatalogDatabase{
+			{
+				OID:         5,
+				Name:        "postgres",
+				Owner:       10,
+				AllowsLogin: true,
+				ACL:         []postgres16protocol.RecoveryCatalogGrant{},
 			},
-			Databases: []postgres16protocol.RecoveryCatalogDatabase{
-				{
-					OID:         5,
-					Name:        "postgres",
-					Owner:       10,
-					AllowsLogin: true,
-					ACL:         []postgres16protocol.RecoveryCatalogGrant{},
-				},
-				{
-					OID:         101,
-					Name:        "independent finance",
-					Owner:       19,
-					AllowsLogin: true,
-					ACL:         []postgres16protocol.RecoveryCatalogGrant{},
-				},
+			{
+				OID:         101,
+				Name:        "independent finance",
+				Owner:       19,
+				AllowsLogin: true,
+				ACL:         []postgres16protocol.RecoveryCatalogGrant{},
 			},
-			Roles: []postgres16protocol.RecoveryCatalogRole{
-				{OID: 10, Name: "postgres", Login: true, Superuser: true},
-				{OID: 19, Name: "Outside operator", Inherits: true},
-			},
-			Memberships: []postgres16protocol.RecoveryCatalogMembership{{OID: 100, Role: 10, Member: 19, Grantor: 10}},
-		}
+		},
+		Roles: []postgres16protocol.RecoveryCatalogRole{
+			{OID: 10, Name: "postgres", Login: true, Superuser: true},
+			{OID: 19, Name: "Outside operator", Inherits: true},
+		},
+		Memberships: []postgres16protocol.RecoveryCatalogMembership{{OID: 100, Role: 10, Member: 19, Grantor: 10}},
+	}
 }

@@ -72,10 +72,10 @@ func (access *defaultTestAccess) ResolveRunnerDefault(
 ) (gitselector.Selector, []keyvalue.Condition, error) {
 	current := access.store.lookup(defaultTestKey)
 	return gitselector.Selector{
-			Label: string(current.Value),
-		}, []keyvalue.Condition{
-			{Key: defaultTestKey, ModRevision: current.ModRevision},
-		}, nil
+		Label: string(current.Value),
+	}, []keyvalue.Condition{
+		{Key: defaultTestKey, ModRevision: current.ModRevision},
+	}, nil
 }
 
 func (access *defaultTestAccess) Capture(ctx context.Context, binding Binding) ([]int64, error) {

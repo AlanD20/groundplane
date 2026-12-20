@@ -58,11 +58,11 @@ func ValidateURL(raw string) error {
 func (client *Client) Send(ctx context.Context, webhook, content string) (Result, error) {
 	if utf8.RuneCountInString(content) > 2000 {
 		return Result{
-				Permanent: true,
-			}, errs.New(
-				errs.KindValidationFailed,
-				"Discord notification exceeds its message limit",
-			)
+			Permanent: true,
+		}, errs.New(
+			errs.KindValidationFailed,
+			"Discord notification exceeds its message limit",
+		)
 	}
 	if err := ValidateURL(webhook); err != nil {
 		return Result{Permanent: true}, err
@@ -103,11 +103,11 @@ func (client *Client) Send(ctx context.Context, webhook, content string) (Result
 	}
 	if response.StatusCode != http.StatusOK {
 		return Result{
-				Permanent: response.StatusCode >= 300 && response.StatusCode < 500,
-			}, errs.New(
-				errs.KindRequestFailed,
-				"Discord rejected this notification",
-			)
+			Permanent: response.StatusCode >= 300 && response.StatusCode < 500,
+		}, errs.New(
+			errs.KindRequestFailed,
+			"Discord rejected this notification",
+		)
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, 65537))
 	defer clear(body)

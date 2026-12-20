@@ -152,12 +152,12 @@ func (repository *Repository) readOriginalRecoveryInspection(ctx context.Context
 		)
 	}
 	return saved, row.ModRevision, evidence(
-			row.Value,
-			saved.Plan,
-		), keyvalue.Condition{
-			Key:         key,
-			ModRevision: row.ModRevision,
-		}, nil
+		row.Value,
+		saved.Plan,
+	), keyvalue.Condition{
+		Key:         key,
+		ModRevision: row.ModRevision,
+	}, nil
 }
 
 func freshOriginalRecoveryRetirementInspection(inspection storedPostgresOriginalRecoveryInspection, at time.Time) bool {

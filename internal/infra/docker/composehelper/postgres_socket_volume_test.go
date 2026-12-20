@@ -46,11 +46,11 @@ func TestEnsurePostgresSocketVolumeRequiresCorrectOwner(t *testing.T) {
 				case "inspect":
 					if state == "missing" {
 						return runner.Result{
-								ExitCode: 1,
-							}, errs.New(
-								errs.KindRequestFailed,
-								"Docker reported a missing volume",
-							)
+							ExitCode: 1,
+						}, errs.New(
+							errs.KindRequestFailed,
+							"Docker reported a missing volume",
+						)
 					}
 					observed := postgresSocketInspection{
 						Name:   socket.DockerName(),

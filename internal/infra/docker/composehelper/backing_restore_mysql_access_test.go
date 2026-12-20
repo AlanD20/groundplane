@@ -176,27 +176,27 @@ func mysqlRestoreAccessFixture(t *testing.T) (MySQLRestoreAccessReview, MySQLRes
 		}
 	}
 	return MySQLRestoreAccessReview{
-			Closure: workexecution.Input{ID: ids.New(ids.KindPlan), SHA256: strings.Repeat("e", 64)},
-			Credentials: []MySQLRestoreCredential{
-				{
-					Generation:     generation(first),
-					Account:        firstName,
-					Database:       firstName,
-					GrantAttachIDs: []string{next},
-				},
-				{Generation: generation(next), Account: nextName, Database: nextName},
+		Closure: workexecution.Input{ID: ids.New(ids.KindPlan), SHA256: strings.Repeat("e", 64)},
+		Credentials: []MySQLRestoreCredential{
+			{
+				Generation:     generation(first),
+				Account:        firstName,
+				Database:       firstName,
+				GrantAttachIDs: []string{next},
 			},
-		}, MySQLRestoreAccessCatalog{
-			Identity: MySQLRestoreAccessIdentity{ContainerID: strings.Repeat("f", 64),
-				ServerUUID: "11111111-2222-3333-4444-555555555555", StartedAt: at, DataDevice: 5, DataInode: 16},
-			Complete:              true,
-			CredentialSQLRedacted: true,
-			GrantMode:             MySQLRestoreEscapedDatabaseGrants,
-			Databases:             []string{firstName, nextName},
-			Accounts: []MySQLRestoreAccessAccount{
-				{User: firstName, Host: "%", SecondaryPassword: true, OtherObjectPrivileges: true,
-					DatabaseGrants: []MySQLRestoreDatabaseGrant{{DatabaseKey: "archive-only", All: true}}},
-				{User: "root", Host: "localhost", GlobalOrSystemAccess: true},
-			},
-		}
+			{Generation: generation(next), Account: nextName, Database: nextName},
+		},
+	}, MySQLRestoreAccessCatalog{
+		Identity: MySQLRestoreAccessIdentity{ContainerID: strings.Repeat("f", 64),
+			ServerUUID: "11111111-2222-3333-4444-555555555555", StartedAt: at, DataDevice: 5, DataInode: 16},
+		Complete:              true,
+		CredentialSQLRedacted: true,
+		GrantMode:             MySQLRestoreEscapedDatabaseGrants,
+		Databases:             []string{firstName, nextName},
+		Accounts: []MySQLRestoreAccessAccount{
+			{User: firstName, Host: "%", SecondaryPassword: true, OtherObjectPrivileges: true,
+				DatabaseGrants: []MySQLRestoreDatabaseGrant{{DatabaseKey: "archive-only", All: true}}},
+			{User: "root", Host: "localhost", GlobalOrSystemAccess: true},
+		},
+	}
 }
