@@ -177,6 +177,23 @@ func (planner *authoredUnitPlanner) plan() ([]blueprintunits.Unit, bool, error) 
 		if err != nil {
 			return nil, false, err
 		}
+		if spec.Source.EntryRef != "" {
+			source, found := planner.identities[ids.KindEnvEntry][spec.Source.EntryRef]
+			if !found || source.ValueGenerationID == "" {
+				return nil, false, planner.missingInput("Entry alias source", spec.Source.EntryRef)
+			}
+			target := authoredResourceKey(ids.KindEnvEntry, source.ID)
+			reads = append(reads, target)
+			after = append(after, target)
+			fingerprint, err = composerender.AuthoredUnitFingerprint("entry-alias", struct {
+				Definition        string
+				SourceID          string
+				ValueGenerationID string
+			}{fingerprint, source.ID, source.ValueGenerationID})
+			if err != nil {
+				return nil, false, err
+			}
+		}
 		planner.addUnit(identity, fingerprint, reads, after)
 	}
 	for name, identity := range planner.identities[ids.KindAttach] {

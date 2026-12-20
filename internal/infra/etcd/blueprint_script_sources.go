@@ -1,6 +1,7 @@
 package etcd
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -237,21 +238,25 @@ func (ledger *ReleaseLedger) ReleaseHookSourceMembers(
 			})
 		}
 
+		seenValues := make(map[sourceref.SourceIdentity]struct{}, len(snapshot.EntryBindings))
 		for _, binding := range snapshot.EntryBindings {
 			encrypted, storageErr := scriptBindingValueEncrypted(binding)
 			if storageErr != nil {
 				return nil, storageErr
 			}
-			key := entryvalues.PlainKey(
-				binding.EntryId,
-				binding.ValueGenerationId,
-			)
+			source := sourceref.SourceIdentity{
+				Kind:              sourceref.SourceEntryValue,
+				EntryID:           cmp.Or(binding.ValueSourceEntryId, binding.EntryId),
+				ValueGenerationID: binding.ValueGenerationId,
+			}
+			if _, duplicate := seenValues[source]; duplicate {
+				continue
+			}
+			seenValues[source] = struct{}{}
+			key := entryvalues.PlainKey(source.EntryID, source.ValueGenerationID)
 			sourceDigest := ""
 			if encrypted {
-				key = entryvalues.SecretKey(
-					binding.EntryId,
-					binding.ValueGenerationId,
-				)
+				key = entryvalues.SecretKey(source.EntryID, source.ValueGenerationID)
 			}
 			value, readErr := scriptexecutions.ScriptExecutionValueAt(
 				ctx,
@@ -278,11 +283,7 @@ func (ledger *ReleaseLedger) ReleaseHookSourceMembers(
 				clear(generation.Content)
 			}
 			reference := base
-			reference.Source = sourceref.SourceIdentity{
-				Kind:              sourceref.SourceEntryValue,
-				EntryID:           binding.EntryId,
-				ValueGenerationID: binding.ValueGenerationId,
-			}
+			reference.Source = source
 			reference.SourceModRevision = value.ModRevision
 			reference.SourceDigest = sourceDigest
 			members = append(members, scriptsourceevidence.ScriptSourcePreparationMember{

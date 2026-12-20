@@ -1,16 +1,14 @@
-import { useMemo, useRef, useState } from "react";
-import { BulkRevealConfirmation } from "@/components/common/bulk-reveal-confirmation";
-import type { BulkConfigurationKind } from "@/components/common/bulk-configuration-menu";
+import { useMemo, useState } from "react";
 import {
-  ResourceForm,
-  ResourceFormHeader,
-  ResourceFormTitle,
-  ResourceFormFooter,
-} from "@/components/common/resource-form";
+  BulkConfigurationPanel,
+  type BulkConfigurationChange,
+} from "@/components/common/bulk-configuration-panel";
+import { BulkRevealConfirmation } from "@/components/common/bulk-reveal-confirmation";
+import {
+  useConfigurationLock,
+  type BulkConfigurationKind,
+} from "@/components/common/configuration-actions";
 import { Button } from "@/components/ui/button";
-import { CodeEditor } from "@/components/ui/code-editor";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useStore } from "@/lib/store";
 import { controllerRequest } from "@/lib/controller-json-request";
@@ -31,174 +29,245 @@ type EditRequest =
 type Write = {
   key: string;
   value: string;
-  id?: string;
-  revision?: number;
+  existing?: ReusableSecret;
   idempotencyKey: string;
   done: boolean;
-  sensitive: boolean;
   encryption: "age" | "none";
 };
 const maximumBytes = 1024 * 1024;
+const encoder = new TextEncoder();
 
-// Bulk editing orchestrates ordinary scope-bound create/value-edit operations.
-// Each accepted write is retained if a later one fails; retries keep exact inputs.
-export function BulkSecretEditor({
-  open,
-  onOpenChange,
-  secrets,
-  projectId,
-  kind,
-}: {
+type Props = {
+  onLockChange: (locked: boolean) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   secrets: ReusableSecret[];
   projectId?: string;
+  ownerName?: string;
   kind: BulkConfigurationKind;
-}) {
+  onKindChange?: (kind: BulkConfigurationKind) => void;
+};
+
+export function BulkSecretEditor({ open, ...props }: Props) {
+  if (!open) return null;
+  const scopeKey = props.projectId ?? "platform";
+  return (
+    <>
+      <BulkSecretMode
+        {...props}
+        key={scopeKey + "/variables"}
+        kind="variables"
+        visible={props.kind === "variables"}
+      />
+      <BulkSecretMode
+        {...props}
+        key={scopeKey + "/secrets"}
+        kind="secrets"
+        visible={props.kind === "secrets"}
+      />
+    </>
+  );
+}
+
+// Each accepted write is retained if a later one fails; uncertain retries keep exact inputs.
+function BulkSecretMode({
+  visible,
+  onLockChange,
+  onOpenChange,
+  secrets,
+  projectId,
+  ownerName,
+  kind,
+  onKindChange,
+}: Omit<Props, "open"> & { visible: boolean }) {
   const store = useStore();
+  const sensitive = kind === "secrets";
+  const scope = ownerName ?? (projectId ? "Project" : "Platform");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [completed, setCompleted] = useState<string[]>([]);
   const [uncertain, setUncertain] = useState(false);
-  const sensitive = kind === "secrets";
-  const [encryption, setEncryption] = useState<"age" | "none">(sensitive ? "age" : "none");
+  const [encryption, setEncryption] = useState<"age" | "none">("age");
   const [confirmReveal, setConfirmReveal] = useState(false);
-  const pending = useRef<Write[] | null>(null);
-  const scope = projectId ? "Project" : "Platform";
+  const [revealed, setRevealed] = useState<
+    Map<string, { revision: number; value: string }>
+  >(new Map());
+  const [review, setReview] = useState<{
+    writes: Write[];
+    changes: BulkConfigurationChange[];
+  } | null>(null);
   const scoped = useMemo(
     () =>
-      secrets.filter((secret) =>
-        projectId
-          ? secret.scope === "project" && secret.projectId === projectId
-          : secret.scope === "platform",
+      new Map(
+        secrets
+          .filter((secret) =>
+            projectId
+              ? secret.scope === "project" && secret.projectId === projectId
+              : secret.scope === "platform",
+          )
+          .map((secret) => [secret.key, secret]),
       ),
     [secrets, projectId],
   );
-  const owned = useMemo(() => scoped.filter((secret) =>
-    secret.kind === "env" && secret.sensitive === sensitive), [scoped, sensitive]);
+  const owned = useMemo(
+    () =>
+      [...scoped.values()].filter(
+        (secret) => secret.kind === "env" && secret.sensitive === sensitive,
+      ),
+    [scoped, sensitive],
+  );
   const preview = useMemo(() => {
-    if (!text.trim()) return { entries: [], error: null };
+    if (!text.trim()) return { changes: [], writes: [], error: null };
     try {
-      if (new TextEncoder().encode(text).length > maximumBytes)
-        throw new Error("Import at most 1 MiB per batch.");
+      if (encoder.encode(text).length > maximumBytes)
+        throw new Error("Enter at most 1 MiB per batch.");
       const entries = parseBulkEnvironmentEntries(text);
       if (entries.length > 256)
-        throw new Error("Import at most 256 keys per batch.");
-      for (const entry of entries) {
-        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(entry.key))
-          throw new Error(`${entry.key}: use an environment-variable key.`);
-        if (new TextEncoder().encode(entry.value).length > 255 * 1024)
-          throw new Error(`${entry.key}: value exceeds 255 KiB.`);
-        const existing = scoped.find((secret) => secret.key === entry.key);
+        throw new Error("Enter at most 256 keys per batch.");
+      const changes: BulkConfigurationChange[] = [];
+      const writes: Omit<Write, "idempotencyKey" | "done">[] = [];
+      for (const { key, value } of entries) {
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
+          throw new Error(key + " must be an environment-variable key.");
+        if (encoder.encode(value).length > 255 * 1024)
+          throw new Error(key + " exceeds the 255 KiB value limit.");
+        const existing = scoped.get(key);
         if (existing?.kind === "file")
-          throw new Error(
-            `${entry.key} is a file Secret; .env import cannot replace its kind.`,
-          );
+          throw new Error(key + " is a file. Edit it individually.");
         if (existing && existing.sensitive !== sensitive)
-          throw new Error(`${entry.key} belongs to ${existing.sensitive ? "Secrets" : "Variables"}. Open that bulk editor instead.`);
+          throw new Error(
+            key +
+              " belongs to " +
+              (existing.sensitive ? "Secrets." : "Variables."),
+          );
+        const storage = sensitive
+          ? encryption
+          : (existing?.encryption ?? "none");
+        const prior = existing ? revealed.get(existing.id) : undefined;
+        const previous =
+          prior && prior.revision === existing?.revision
+            ? prior.value
+            : undefined;
+        const unchanged =
+          previous === value && storage === existing?.encryption;
+        const hidden = sensitive || storage === "age";
+        changes.push({
+          key,
+          action: existing ? (unchanged ? "Unchanged" : "Update") : "Add",
+          hidden,
+          storage: storage === "age" ? "Encrypted" : "Unencrypted",
+          ...(hidden ? {} : { value, previous }),
+        });
+        if (!unchanged) {
+          if (existing && !existing.revision)
+            throw new Error(
+              "Refresh configuration before replacing " +
+                key +
+                ". Its revision is unavailable.",
+            );
+          writes.push({ key, value, existing, encryption: storage });
+        }
       }
-      return { entries, error: null };
+      return { changes, writes, error: null };
     } catch (cause) {
       return {
-        entries: [],
-        error: cause instanceof Error ? cause.message : "Unable to parse input",
+        changes: [],
+        writes: [],
+        error:
+          cause instanceof Error ? cause.message : "Unable to parse input.",
       };
     }
-  }, [text, scoped, sensitive]);
+  }, [text, scoped, sensitive, revealed, encryption]);
+
   function changeText(next: string) {
-    if (pending.current || busy) return;
     setText(next);
     setError(null);
     setCompleted([]);
   }
+
+  async function importFile(file: File) {
+    if (file.size > maximumBytes) {
+      setError("Import at most 1 MiB per file.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      changeText(await file.text());
+    } catch {
+      setError("Unable to read selected file.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function loadValues() {
     setBusy(true);
     setError(null);
     try {
-      const values: { key: string; value: string }[] = [];
-      let bytes = 0;
-      const env = owned.filter((secret) => secret.kind === "env");
-      if (env.length > 256)
+      if (owned.length > 256)
         throw new Error(
-          "There are more than 256 keys; paste a smaller batch instead.",
+          "There are more than 256 keys. Paste a smaller batch instead.",
         );
-      for (const secret of env) {
+      const snapshot = new Map<string, { revision: number; value: string }>();
+      const lines: string[] = [];
+      let bytes = 0;
+      for (const secret of owned) {
         const value = await store.revealReusableSecret(secret.id);
-        bytes +=
-          new TextEncoder().encode(
-            formatBulkEnvironmentEntries([{ key: secret.key, value }]),
-          ).length + (values.length ? 1 : 0);
+        const line = formatBulkEnvironmentEntries([{ key: secret.key, value }]);
+        bytes += encoder.encode(line).length + (lines.length ? 1 : 0);
         if (bytes > maximumBytes)
           throw new Error(
-            "Existing values exceed the 1 MiB editor limit; paste a smaller batch instead.",
+            "Existing values exceed the 1 MiB editor limit. Paste a smaller batch instead.",
           );
-        values.push({ key: secret.key, value });
+        lines.push(line);
+        snapshot.set(secret.id, { revision: secret.revision, value });
       }
-      const next = formatBulkEnvironmentEntries(values);
-      if (new TextEncoder().encode(next).length > maximumBytes)
-        throw new Error(
-          "Existing values exceed the 1 MiB editor limit; paste a smaller batch instead.",
-        );
-      setText(next);
-      setCompleted([]);
+      setRevealed(snapshot);
+      changeText(lines.join("\n"));
     } catch (cause) {
       setError(
         cause instanceof Error
           ? cause.message
-          : "Unable to load existing values",
+          : "Unable to load existing values.",
       );
     } finally {
       setBusy(false);
     }
   }
+
   async function save() {
-    if (busy || preview.error || !preview.entries.length) return;
-    setBusy(true);
+    if (saving || !review) return;
+    setSaving(true);
     setError(null);
     setUncertain(false);
     try {
-      if (!pending.current)
-        pending.current = preview.entries.map((entry) => {
-          const existing = owned.find((secret) => secret.key === entry.key);
-          if (existing && !existing.revision)
-            throw new Error(
-              `${entry.key}: refresh Secrets before replacing an existing value; its revision is missing.`,
-            );
-          return {
-            ...entry,
-            id: existing?.id,
-            revision: existing?.revision,
-            idempotencyKey: crypto.randomUUID(),
-            done: false,
-            sensitive,
-            encryption: sensitive ? encryption : existing?.encryption ?? "none",
-          };
-        });
-      for (const write of pending.current) {
+      for (const write of review.writes) {
         if (write.done) continue;
         try {
-          if (write.id) {
-            if (!write.revision)
-              throw new Error(
-                "Refresh Secrets before replacing an existing value; its revision is missing.",
-              );
+          if (write.existing) {
             const body: EditRequest = {
-              revision: write.revision,
+              revision: write.existing.revision,
               value: write.value,
               ...(sensitive ? { encryption: write.encryption } : {}),
             };
             await controllerRequest<SecretResponse>(
-              `/secrets/${encodeURIComponent(write.id)}`,
+              "/secrets/" + encodeURIComponent(write.existing.id),
               200,
-              { method: "PATCH", body, idempotencyKey: write.idempotencyKey },
+              {
+                method: "PATCH",
+                body,
+                idempotencyKey: write.idempotencyKey,
+              },
             );
           } else {
             const body: CreateRequest = {
               key: write.key,
               kind: "env_var",
               value: write.value,
-              sensitive: write.sensitive,
+              sensitive,
               encryption: write.encryption,
               ...(projectId ? { project_id: projectId } : { platform: true }),
             };
@@ -216,172 +285,160 @@ export function BulkSecretEditor({
           setUncertain(!known);
           const reason =
             cause instanceof Error ? cause.message : "Write failed";
-          throw new Error(
-            `${write.key}: ${reason}. Earlier successful keys remain saved.${known ? " Refresh and review the remaining draft." : " Retry to resolve this exact submission."}`,
+          setError(
+            write.key +
+              ": " +
+              reason +
+              ". Earlier successful keys remain saved." +
+              (known
+                ? " Go back to refresh and review the remaining keys."
+                : " Retry to resolve this exact submission."),
           );
+          return;
         }
       }
-      pending.current = null;
+      setReview(null);
       setText("");
+      setRevealed(new Map());
       await store.refreshReusableSecrets();
+      onOpenChange(false);
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "Unable to save Secrets",
+        cause instanceof Error
+          ? cause.message
+          : "Unable to refresh configuration.",
       );
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
-  async function discardPending() {
-    if (busy || uncertain) return;
-    const remaining = pending.current
-      ?.filter((write) => !write.done)
-      .map(({ key, value }) => ({ key, value }));
-    pending.current = null;
-    if (remaining) setText(formatBulkEnvironmentEntries(remaining));
-    await store.refreshReusableSecrets();
+
+  async function back() {
+    if (!review || uncertain) return;
+    if (error || completed.length) {
+      setBusy(true);
+      try {
+        await store.refreshReusableSecrets();
+        const remaining = review.writes.filter((write) => !write.done);
+        setText(formatBulkEnvironmentEntries(remaining));
+      } catch (cause) {
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Unable to refresh configuration.",
+        );
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
+    setReview(null);
     setError(null);
   }
-  function close(next: boolean) {
-    if (busy || uncertain) return;
-    onOpenChange(next);
-    if (!next) {
-      setText("");
-      setError(null);
-      setCompleted([]);
-      pending.current = null;
-    }
-  }
+
+  useConfigurationLock(
+    visible && (busy || saving || confirmReveal || uncertain),
+    onLockChange,
+  );
+  const disabled = busy || saving || confirmReveal;
   return (
-    <ResourceForm open={open} onOpenChange={close}>
-      <ResourceFormHeader>
-        <ResourceFormTitle>Bulk edit {kind} · {scope}</ResourceFormTitle>
-      </ResourceFormHeader>
-      <div className="space-y-4">
-        <p className="text-sm text-muted-foreground">
-          Create or update {scope.toLowerCase()} {kind}. Files, omitted keys and
-          {sensitive ? " variables" : " secrets"} stay unchanged.
-          {!sensitive && " New variables are unencrypted. Existing encryption settings are preserved; change them individually when needed."}
-        </p>
-        {sensitive && (
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={encryption === "age"} disabled={busy || !!pending.current}
-              onChange={(event) => setEncryption(event.target.checked ? "age" : "none")} />
-            Encrypt every secret in this batch
-          </label>
-        )}
-        {sensitive && encryption === "none" && (
-          <p className="text-sm text-muted-foreground">Values stay hidden in the Console but will be stored unencrypted.</p>
-        )}
-        <div className="flex flex-wrap items-center gap-3">
-          <Input
-            aria-label="Import .env file"
-            type="file"
-            accept=".env,text/plain"
-            disabled={busy || !!pending.current}
-            onChange={async (event) => {
-              const file = event.target.files?.[0];
-              if (!file) return;
-              if (file.size > maximumBytes) {
-                setError("Import at most 1 MiB per batch.");
-                event.target.value = "";
-                return;
-              }
-              try {
-                changeText(await file.text());
-              } catch {
-                setError("Unable to read selected file");
-              }
-              event.target.value = "";
-            }}
-          />
+    <BulkConfigurationPanel
+      open={visible}
+      close={() => {
+        if (busy || saving || uncertain) return;
+        if (completed.length) void store.refreshReusableSecrets();
+        onOpenChange(false);
+      }}
+      scope={scope}
+      kind={kind}
+      onKindChange={onKindChange}
+      text={text}
+      onTextChange={changeText}
+      onImport={(file) => void importFile(file)}
+      changes={review?.changes ?? preview.changes}
+      reviewing={!!review}
+      disabled={disabled}
+      blocked={disabled || uncertain}
+      inputError={review ? undefined : preview.error}
+      error={error}
+      tools={
+        owned.length > 0 && (
           <Button
+            type="button"
             variant="outline"
             size="sm"
-            disabled={
-              busy ||
-              !!pending.current ||
-              !owned.some((secret) => secret.kind === "env")
-            }
+            disabled={disabled}
             onClick={() => {
               if (
                 store.requireRevealConfirm &&
-                owned.some(
-                  (secret) => secret.kind === "env" && secret.sensitive,
-                )
-              ) {
+                (sensitive ||
+                  owned.some((secret) => secret.encryption === "age"))
+              )
                 setConfirmReveal(true);
-              } else void loadValues();
+              else void loadValues();
             }}
           >
-            Reveal existing values in editor
+            {sensitive ? "Reveal existing secrets" : "Load existing values"}
           </Button>
+        )
+      }
+      options={
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">
+            {sensitive
+              ? "Files and variables stay unchanged."
+              : "Files and secrets stay unchanged. New variables are unencrypted. Existing variables keep their storage settings."}
+          </p>
+          {sensitive && (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={encryption === "age"}
+                disabled={disabled}
+                onChange={(event) =>
+                  setEncryption(event.target.checked ? "age" : "none")
+                }
+              />
+              Encrypt every secret in this batch
+            </label>
+          )}
+          {sensitive && encryption === "none" && (
+            <p className="text-sm text-muted-foreground">
+              Secrets stay hidden in the Console and are stored unencrypted.
+            </p>
+          )}
+          <BulkRevealConfirmation
+            open={confirmReveal}
+            onOpenChange={setConfirmReveal}
+            subject={scope + " " + kind}
+            onConfirm={() => void loadValues()}
+          />
         </div>
-        <BulkRevealConfirmation open={confirmReveal} onOpenChange={setConfirmReveal}
-          subject={`${scope.toLowerCase()} ${kind}`} onConfirm={() => void loadValues()} />
-        <CodeEditor
-          id={`bulk-${projectId || "platform"}-secrets`}
-          label="Configuration · KEY=value"
-          language="shell"
-          value={text}
-          onValueChange={changeText}
-          disabled={busy || !!pending.current}
-        />
-        {preview.error && (
-          <p role="alert" className="text-sm text-destructive">
-            {preview.error}
+      }
+      details={
+        completed.length > 0 && (
+          <p role="status" className="break-words text-sm">
+            Saved {completed.length} {completed.length === 1 ? "key" : "keys"}.{" "}
+            {completed.join(", ")}
           </p>
-        )}
-        {preview.entries.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {preview.entries.map((entry) => (
-              <Badge key={entry.key} variant="muted">
-                {owned.some((secret) => secret.key === entry.key)
-                  ? "Update"
-                  : "Create"}{" "}
-                {entry.key}
-              </Badge>
-            ))}
-          </div>
-        )}
-        {completed.length > 0 && (
-          <p role="status" className="text-sm">
-            Saved {completed.length} keys: {completed.join(", ")}
-          </p>
-        )}
-        {error && (
-          <p
-            role="alert"
-            className="whitespace-pre-wrap text-sm text-destructive"
-          >
-            {error}
-          </p>
-        )}
-      </div>
-      <ResourceFormFooter>
-        <Button
-          variant="outline"
-          disabled={busy || uncertain}
-          onClick={() => close(false)}
-        >
-          Close
-        </Button>
-        {pending.current && !uncertain && (
-          <Button variant="outline" disabled={busy} onClick={discardPending}>
-            Review remaining keys
-          </Button>
-        )}
-        <Button
-          disabled={busy || !!preview.error || !preview.entries.length}
-          onClick={save}
-        >
-          {busy
-            ? "Saving…"
-            : uncertain
-              ? "Resolve submission"
-              : "Save submitted keys"}
-        </Button>
-      </ResourceFormFooter>
-    </ResourceForm>
+        )
+      }
+      onReview={() => {
+        setError(null);
+        setCompleted([]);
+        setReview({
+          changes: preview.changes,
+          writes: preview.writes.map((write) => ({
+            ...write,
+            idempotencyKey: crypto.randomUUID(),
+            done: false,
+          })),
+        });
+      }}
+      onBack={uncertain ? undefined : () => void back()}
+      onSave={() => void save()}
+      saveLabel={
+        saving ? "Saving…" : uncertain ? "Resolve submission" : "Save changes"
+      }
+    />
   );
 }

@@ -16,7 +16,7 @@ func (snapshot Snapshot) ReferencesEntry(entryID string) bool {
 				continue
 			}
 			for _, value := range file.Source.GeneratedEnvironment.Values {
-				if value.Value.EntryID == entryID {
+				if value.DestinationEntryID() == entryID || value.Value.EntryID == entryID {
 					return true
 				}
 			}

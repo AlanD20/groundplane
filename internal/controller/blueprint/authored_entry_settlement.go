@@ -60,6 +60,11 @@ func (service *Service) PrepareEntrySettlement(
 		if record.Entry.ID != unit.Target.ID {
 			continue
 		}
+		if record.Entry.Source.Kind == core.SourceEntryRef {
+			return settler.PrepareBlueprintEntrySettlement(ctx, etcd.BlueprintEntrySettlement{
+				Work: work, Unit: unit, Entry: record, At: service.now().UTC(),
+			})
+		}
 		spec, found := input.desired.Input.Entries[record.BlueprintKey]
 		if !found {
 			return workqueue.Change{}, errs.New(errs.KindStateConflict, "Blueprint Entry authored source is missing")

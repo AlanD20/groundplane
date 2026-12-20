@@ -198,20 +198,9 @@ func (repository *EnvironmentBlueprintRepository) entryMetadataHostProof(ctx con
 		}
 	}
 	// Removal needs Agent-owned cleanup before forgetting an applied file.
-	targets := make(map[string]bool, len(changed))
 	for _, id := range changed {
-		targets[id] = true
-	}
-	for _, file := range snapshot.Files {
-		if file.Source.EntryValue != nil && targets[file.Source.EntryValue.EntryID] {
+		if snapshot.ReferencesEntry(id) {
 			return 0, nil, entryDefinitionConflict()
-		}
-		if generated := file.Source.GeneratedEnvironment; generated != nil {
-			for _, value := range generated.Values {
-				if targets[value.Value.EntryID] {
-					return 0, nil, entryDefinitionConflict()
-				}
-			}
 		}
 	}
 	return head, guards, nil

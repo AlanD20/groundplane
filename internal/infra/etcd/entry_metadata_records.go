@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/core"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/entries"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/entryvalues"
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -66,6 +67,9 @@ func (repository *EnvironmentBlueprintRepository) validateEntryMetadataRecords(
 func (repository *EnvironmentBlueprintRepository) entryMetadataGenerationExists(
 	ctx context.Context, record entries.Record,
 ) (bool, error) {
+	if record.Entry.Source.Kind == core.SourceEntryRef {
+		return true, nil
+	}
 	key := entryvalues.PlainKey(record.Entry.ID, record.CurrentValueGenerationID)
 	if record.Entry.Encrypted() {
 		key = entryvalues.SecretKey(record.Entry.ID, record.CurrentValueGenerationID)

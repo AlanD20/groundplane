@@ -213,6 +213,10 @@ func validateEnvironment(reference GeneratedEnvironmentValueReference) error {
 		if hasEntry == (value.Secret != nil) {
 			return errs.New(errs.KindValidationFailed, "generated Environment value source union is invalid")
 		}
+		if value.AliasEntryID != "" && (!hasEntry || value.AliasEntryID == value.Value.EntryID ||
+			ids.Validate(ids.KindEnvEntry, value.AliasEntryID) != nil) {
+			return errs.New(errs.KindValidationFailed, "generated Environment Entry alias identity is invalid")
+		}
 		if hasEntry {
 			if err := validateEntryValueReference(value.Value); err != nil {
 				return err

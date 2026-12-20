@@ -78,7 +78,8 @@ same submission. Reveal confirmation applies when enabled in Preferences.
 
 Platform and Project Configuration pages provide **Bulk edit → Variables** and
 **Bulk edit → Secrets** for pasted dotenv text
-or a local file. The editor uses the existing bulk Entry grammar: `KEY=value`,
+or a local file. Review the proposed additions and replacements inline before
+saving. The editor uses the existing bulk Entry grammar: `KEY=value`,
 blank/comment lines, first-`=` splitting and JSON-quoted strings for escaped or
 multiline values. It does not expand shell variables or execute the file. Only
 submitted env-var keys are created/replaced; omitted keys and file Secrets remain

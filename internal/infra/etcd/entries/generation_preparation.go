@@ -11,6 +11,12 @@ func PrepareEntryGeneration(
 	record Record,
 	generation EntryValueGeneration,
 ) (string, []byte, error) {
+	if record.Entry.Source.Kind == core.SourceEntryRef {
+		if record.CurrentValueGenerationID != "" || generation.Plain != nil || generation.Secret != nil {
+			return "", nil, errs.New(errs.KindValidationFailed, "Entry alias cannot own a value generation")
+		}
+		return "", nil, nil
+	}
 	if (generation.Plain == nil) == (generation.Secret == nil) {
 		return "", nil, errs.New(
 			errs.KindValidationFailed,

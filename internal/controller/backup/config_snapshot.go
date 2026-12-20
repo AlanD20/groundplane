@@ -221,6 +221,8 @@ func configSnapshotEntry(source backupconfiguration.CaptureSourceEntry) (backupc
 	entry.Exposure = backupconfig.Exposure{Kind: backupconfig.ExposureAll}
 	if desired.ExposesBackupConnector() {
 		entry.Exposure.Kind = backupconfig.ExposureBackupConnector
+	} else if desired.ExposesReferences() {
+		entry.Exposure.Kind = backupconfig.ExposureReferences
 	} else if len(desired.Exposure) == 1 && desired.Exposure[0] == core.EntryExposureEdgeTunnel {
 		entry.Exposure.Kind = backupconfig.ExposureEdgeTunnel
 	} else if !desired.ExposesAll() {
@@ -230,6 +232,8 @@ func configSnapshotEntry(source backupconfiguration.CaptureSourceEntry) (backupc
 		}
 	}
 	switch desired.Source.Kind {
+	case core.SourceEntryRef:
+		entry.Source = backupconfig.Source{Kind: backupconfig.SourceEntryReference, EntryRef: desired.Source.EntryRef}
 	case core.SourceLiteral:
 		entry.Source.Kind = backupconfig.SourceLiteral
 	case core.SourceSecretRef:
@@ -285,6 +289,10 @@ func configSnapshotMetadata(
 		metadata.Exposure = &agentpb.BackupConfigEntry_ExposureBackupConnector{
 			ExposureBackupConnector: &agentpb.BackupConfigExposureBackupConnector{},
 		}
+	} else if entry.Exposure.Kind == backupconfig.ExposureReferences {
+		metadata.Exposure = &agentpb.BackupConfigEntry_ExposureReferences{
+			ExposureReferences: &agentpb.BackupConfigExposureReferences{},
+		}
 	} else if entry.Exposure.Kind == backupconfig.ExposureEdgeTunnel {
 		metadata.Exposure = &agentpb.BackupConfigEntry_ExposureEdgeTunnel{
 			ExposureEdgeTunnel: &agentpb.BackupConfigExposureEdgeTunnel{},
@@ -295,6 +303,10 @@ func configSnapshotMetadata(
 		metadata.Exposure = &agentpb.BackupConfigEntry_ExposureServices{ExposureServices: &agentpb.BackupConfigExposureServices{ServiceIds: append([]string(nil), entry.Exposure.ServiceIDs...)}}
 	}
 	switch entry.Source.Kind {
+	case backupconfig.SourceEntryReference:
+		metadata.Source = &agentpb.BackupConfigEntry_EntryRef{
+			EntryRef: &agentpb.BackupConfigEntryRefSource{Key: entry.Source.EntryRef},
+		}
 	case backupconfig.SourceLiteral:
 		metadata.Source = &agentpb.BackupConfigEntry_Literal{Literal: &agentpb.BackupConfigLiteral{}}
 	case backupconfig.SourceSecretReference:
@@ -331,6 +343,9 @@ func (producer *ConfigSnapshotProducer) withConfigSnapshotValue(
 	source backupconfiguration.CaptureSourceEntry,
 	consume secretvalue.PlaintextConsumer,
 ) error {
+	if source.Record.Entry.Source.Kind == core.SourceEntryRef {
+		return consume(nil)
+	}
 	raw, err := reader.ReadGeneration(ctx, source)
 	if err != nil {
 		return err

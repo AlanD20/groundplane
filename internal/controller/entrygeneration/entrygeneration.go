@@ -97,7 +97,6 @@ func (service *EntryGenerationService) Generate(
 		{ids.KindProject, projectID, "Entry Project"},
 		{ids.KindEnvironment, environmentID, "Entry Environment"},
 		{ids.KindEnvEntry, entry.ID, "Entry"},
-		{ids.KindConfig, generationID, "Entry generation"},
 	} {
 		if ids.Validate(check.kind, check.value) != nil {
 			return entries.EntryValueGeneration{}, errs.Newf(
@@ -113,6 +112,21 @@ func (service *EntryGenerationService) Generate(
 	}
 	if err := validationEntry.Validate(); err != nil {
 		return entries.EntryValueGeneration{}, errs.Wrap(errs.KindValidationFailed, err)
+	}
+	if entry.Source.Kind == core.SourceEntryRef {
+		if generationID != "" {
+			return entries.EntryValueGeneration{}, errs.New(
+				errs.KindValidationFailed,
+				"Entry aliases own no value generation",
+			)
+		}
+		return entries.EntryValueGeneration{}, nil
+	}
+	if ids.Validate(ids.KindConfig, generationID) != nil {
+		return entries.EntryValueGeneration{}, errs.New(
+			errs.KindValidationFailed,
+			"Entry generation stable id is invalid",
+		)
 	}
 	if createdAt.IsZero() {
 		return entries.EntryValueGeneration{}, errs.New(

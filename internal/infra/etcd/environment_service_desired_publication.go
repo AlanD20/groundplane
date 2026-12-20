@@ -362,9 +362,12 @@ func equalDirectServiceEnvironmentEntry(left core.EnvEntry, right core.EnvEntry)
 		equalDirectServiceUint32Pointer(left.UID, right.UID) &&
 		equalDirectServiceUint32Pointer(left.GID, right.GID) &&
 		left.Source.Kind == right.Source.Kind && left.Source.Literal == right.Source.Literal &&
-		left.Source.SecretRef == right.Source.SecretRef &&
+		left.Source.SecretRef == right.Source.SecretRef && left.Source.EntryRef == right.Source.EntryRef &&
 		equalDirectServiceFactReference(left.Source.Fact, right.Source.Fact) &&
-		slices.Equal(left.Exposure, right.Exposure) && left.Secret == right.Secret
+		slices.Equal(
+			left.Exposure,
+			right.Exposure,
+		) && left.Secret == right.Secret && left.Encryption == right.Encryption
 }
 
 func equalDirectServiceUint32Pointer(left *uint32, right *uint32) bool {

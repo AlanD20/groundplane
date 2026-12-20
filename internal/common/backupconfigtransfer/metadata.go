@@ -111,6 +111,11 @@ func captureMetadata(value *agentpb.BackupConfigEntry, entry *backupconfig.Entry
 
 func captureExposure(value *agentpb.BackupConfigEntry, entry *backupconfig.Entry) error {
 	switch exposure := value.Exposure.(type) {
+	case *agentpb.BackupConfigEntry_ExposureReferences:
+		if exposure == nil || exposure.ExposureReferences == nil {
+			return invalid("capture Config references exposure is invalid")
+		}
+		entry.Exposure.Kind = backupconfig.ExposureReferences
 	case *agentpb.BackupConfigEntry_ExposureBackupConnector:
 		if exposure == nil || exposure.ExposureBackupConnector == nil {
 			return invalid("capture Config Backup Connector exposure is invalid")
@@ -140,6 +145,11 @@ func captureExposure(value *agentpb.BackupConfigEntry, entry *backupconfig.Entry
 
 func captureSource(value *agentpb.BackupConfigEntry, entry *backupconfig.Entry) error {
 	switch source := value.Source.(type) {
+	case *agentpb.BackupConfigEntry_EntryRef:
+		if source == nil || source.EntryRef == nil {
+			return invalid("capture Config Entry reference is invalid")
+		}
+		entry.Source = backupconfig.Source{Kind: backupconfig.SourceEntryReference, EntryRef: source.EntryRef.Key}
 	case *agentpb.BackupConfigEntry_Literal:
 		if source == nil || source.Literal == nil {
 			return invalid("capture Config literal source is invalid")
@@ -205,6 +215,11 @@ func restoreExposure(value *agentpb.BackupConfigEntryExposure, entry *backupconf
 		return invalid("restore Config Entry exposure is required")
 	}
 	switch exposure := value.Exposure.(type) {
+	case *agentpb.BackupConfigEntryExposure_References:
+		if exposure == nil || exposure.References == nil {
+			return invalid("restore Config references exposure is invalid")
+		}
+		entry.Exposure.Kind = backupconfig.ExposureReferences
 	case *agentpb.BackupConfigEntryExposure_BackupConnector:
 		if exposure == nil || exposure.BackupConnector == nil {
 			return invalid("restore Config Backup Connector exposure is invalid")
@@ -237,6 +252,11 @@ func restoreSource(value *agentpb.BackupConfigArtifactDesiredSource, entry *back
 		return invalid("restore Config Entry source is required")
 	}
 	switch source := value.Source.(type) {
+	case *agentpb.BackupConfigArtifactDesiredSource_EntryRef:
+		if source == nil || source.EntryRef == nil {
+			return invalid("restore Config Entry reference is invalid")
+		}
+		entry.Source = backupconfig.Source{Kind: backupconfig.SourceEntryReference, EntryRef: source.EntryRef.Key}
 	case *agentpb.BackupConfigArtifactDesiredSource_Literal:
 		if source == nil || source.Literal == nil {
 			return invalid("restore Config literal source is invalid")

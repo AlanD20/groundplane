@@ -54,13 +54,17 @@ func BlueprintAuthoring(
 		source := core.EntrySourceSpec{
 			Literal:   entry.Source.Literal,
 			SecretRef: entry.Source.SecretRef,
+			EntryRef:  entry.Source.EntryRef,
 			Fact:      entry.Source.Fact,
 		}
-		result[key] = core.EntrySpec{
+		spec := core.EntrySpec{
 			Kind: entry.Kind, Path: entry.Path, UID: entry.UID, GID: entry.GID,
-			Source: source, Exposure: append([]string(nil), entry.Exposure...), Secret: entry.Secret,
-			Encryption: entry.Encryption,
+			Source: source, Exposure: append([]string(nil), entry.Exposure...),
 		}
+		if entry.Source.Kind != core.SourceEntryRef {
+			spec.Secret, spec.Encryption = entry.Secret, entry.Encryption
+		}
+		result[key] = spec
 	}
 	return result, nil
 }

@@ -42,7 +42,7 @@ func RemoveEntry(ctx context.Context, entryID string, snapshot runtimeconfigurat
 			file.Source.GeneratedEnvironment.Values = slices.DeleteFunc(
 				values,
 				func(value taskmaterialization.GeneratedEnvironmentEntryReference) bool {
-					return value.Value.EntryID == entryID
+					return value.DestinationEntryID() == entryID || value.Value.EntryID == entryID
 				},
 			)
 			changed = len(values) != len(file.Source.GeneratedEnvironment.Values)

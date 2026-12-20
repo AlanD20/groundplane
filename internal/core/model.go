@@ -210,24 +210,23 @@ const (
 	EntryKindFile EntryKind = "file"
 )
 
-// EntrySourceKind is exactly one of the three, mutually exclusive
-// (api-cli.md: "Literal, secret_ref, and fact sources are mutually
-// exclusive"):
+// EntrySourceKind identifies the Entry's single value source.
 type EntrySourceKind string
 
 const (
 	SourceLiteral   EntrySourceKind = "literal"
 	SourceSecretRef EntrySourceKind = "secret_ref"
 	SourceFact      EntrySourceKind = "fact"
+	SourceEntryRef  EntrySourceKind = "entry_ref"
 )
 
-// EntrySource is a tagged union over SourceKind — exactly one of
-// Literal/SecretRef/Fact is populated, matching SourceKind.
+// EntrySource is a tagged union with one value matching Kind.
 type EntrySource struct {
 	Kind      EntrySourceKind `yaml:"kind"                 json:"kind"`
 	Literal   string          `yaml:"literal,omitempty"    json:"literal,omitempty"`
 	SecretRef string          `yaml:"secret_ref,omitempty" json:"secret_ref,omitempty"` // secret-store id/ref
 	Fact      *FactRef        `yaml:"fact,omitempty"       json:"fact,omitempty"`
+	EntryRef  string          `yaml:"entry_ref,omitempty"  json:"entry_ref,omitempty"` // literal Environment variable key
 }
 
 // FactRef is a LIVE reference: the Controller resolves {attach, key}
@@ -252,11 +251,9 @@ type EnvEntry struct {
 	UID    *uint32     `yaml:"uid,omitempty"  json:"uid,omitempty"`  // Kind=file: explicit numeric workload owner
 	GID    *uint32     `yaml:"gid,omitempty"  json:"gid,omitempty"`  // Kind=file: explicit numeric workload group
 	Source EntrySource `yaml:"source"         json:"source"`
-	// Exposure is a list of service names, OR the single literal
-	// sentinel "all" meaning every service in the environment
-	// (blueprint.md: "exposure: [all] means the entry is written to the
-	// canonical secrets/.env.<environment-id> file"). Multiple explicit
-	// service names create per-service generated files.
+	// Exposure is a list of Service names, the all-Services sentinel, or
+	// a closed grant to another consumer. Explicit Service names select
+	// per-Service generated files.
 	Exposure   []string `yaml:"exposure"           json:"exposure"`
 	Secret     bool     `yaml:"secret"             json:"secret"` // confidentiality classification; independent of storage encryption
 	Encryption string   `yaml:"encryption,omitempty" json:"encryption,omitempty"`

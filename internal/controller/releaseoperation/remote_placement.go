@@ -273,7 +273,8 @@ func validateRemoteDeploymentProjection(scope releasequeries.ReleasePlanningScop
 		return unsupportedRemoteEnvironment()
 	}
 	for _, entry := range projection.Entries {
-		if entry.Entry.Kind != core.EntryKindEnv || entry.Entry.Source.Kind != core.SourceLiteral {
+		if entry.Entry.Kind != core.EntryKindEnv ||
+			(entry.Entry.Source.Kind != core.SourceLiteral && entry.Entry.Source.Kind != core.SourceEntryRef) {
 			return unsupportedRemoteEnvironment()
 		}
 	}

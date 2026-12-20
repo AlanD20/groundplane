@@ -4917,6 +4917,8 @@ export interface components {
         };
         EntrySource: {
             attach_id?: string;
+            /** @description Key of a literal variable in the same Environment. */
+            entry_ref?: string;
             fact?: string;
             grant_attach_id?: string;
             kind: string;

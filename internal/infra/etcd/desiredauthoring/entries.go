@@ -34,6 +34,9 @@ func PrepareEntryDefinitions(ctx context.Context, store Store, environmentID str
 	if (snapshot.projection == nil) != (projection == nil) {
 		return Publication{}, errs.New(errs.KindStateConflict, "Entry desired runtime availability changed")
 	}
+	if err := entries.ValidateAliases(records); err != nil {
+		return Publication{}, err
+	}
 	if projection != nil {
 		if projection.EnvironmentID != environmentID || projection.RevisionID != marker.TaskID ||
 			projection.RenderGeneration <= snapshot.input.RenderGeneration {
@@ -75,13 +78,18 @@ func PrepareEntryDefinitions(ctx context.Context, store Store, environmentID str
 				}
 			}
 		}
-		authored[key] = core.EntrySpec{Kind: value.Kind, Path: value.Path, UID: value.UID, GID: value.GID,
+		spec := core.EntrySpec{Kind: value.Kind, Path: value.Path, UID: value.UID, GID: value.GID,
 			Secret: value.Secret, Encryption: value.Encryption, Exposure: append([]string(nil), value.Exposure...),
 			Source: core.EntrySourceSpec{
 				Literal:   value.Source.Literal,
 				SecretRef: value.Source.SecretRef,
 				Fact:      value.Source.Fact,
+				EntryRef:  value.Source.EntryRef,
 			}}
+		if value.Source.Kind == core.SourceEntryRef {
+			spec.Secret, spec.Encryption = false, ""
+		}
+		authored[key] = spec
 		identity, exists := byID[value.ID]
 		if !exists {
 			identity = environmentprojection.OwnedIdentity{ID: value.ID, BirthRevisionID: marker.TaskID}

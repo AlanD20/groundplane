@@ -26,7 +26,7 @@ func (service *entryBulkUpsertService) bulkEntryDefinitions(ctx context.Context,
 	changed := make([]string, 0, len(candidate.changes))
 	for _, change := range candidate.changes {
 		if err := service.desired.prepareEntryGeneration(ctx, project.Record.ID, environment.Record.ID,
-			change.desired, change.record, at); err != nil {
+			change.literal, change.record, at); err != nil {
 			return taskdependencies.Prepared{}, err
 		}
 		changed = append(changed, change.record.Entry.ID)

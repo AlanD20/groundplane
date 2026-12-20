@@ -33,14 +33,19 @@ func (plan *Plan) Render(ctx context.Context, index int, read ReadValue) ([]byte
 			return nil, err
 		}
 		expected := plan.entries[ordinal]
-		entry, content, err := read(ctx, ordinal)
+		valueOrdinal := ordinal
+		if target, alias := plan.aliases[ordinal]; alias {
+			valueOrdinal = target
+		}
+		selected := plan.entries[valueOrdinal]
+		entry, content, err := read(ctx, valueOrdinal)
 		if err != nil {
 			clear(content)
 			return nil, err
 		}
-		if entry.ID != expected.ID || entry.Value != expected.Value ||
-			uint64(len(content)) != expected.Value.SizeBytes ||
-			sha256.Sum256(content) != expected.Value.SHA256 {
+		if entry.ID != selected.ID || entry.Value != selected.Value ||
+			uint64(len(content)) != selected.Value.SizeBytes ||
+			sha256.Sum256(content) != selected.Value.SHA256 {
 			clear(content)
 			return nil, invalid()
 		}

@@ -10,7 +10,7 @@ import (
 )
 
 type entryBulkChange struct {
-	desired  core.EnvEntry
+	literal  string
 	record   entryrecord.Record
 	previous *entryrecord.Record
 }
@@ -52,6 +52,10 @@ func buildEntryBulkCandidate(
 		}
 		var prior *entryrecord.Record
 		if existing, found := byKey[item.key]; found {
+			if existing.Entry.Source.Kind == core.SourceEntryRef {
+				return entryBulkCandidate{}, errs.Newf(errs.KindValidationFailed,
+					"Entry %q is an alias and must be edited individually", item.key)
+			}
 			if existing.Entry.Secret != input.secret {
 				return entryBulkCandidate{}, errs.Newf(
 					errs.KindValidationFailed, "Entry %q already uses the %s confidentiality class", item.key,
@@ -90,7 +94,7 @@ func buildEntryBulkCandidate(
 		} else {
 			record.BlueprintKey = entryrecord.BlueprintIdentityKey(record)
 		}
-		changes = append(changes, entryBulkChange{desired: desired, record: record, previous: prior})
+		changes = append(changes, entryBulkChange{literal: item.value, record: record, previous: prior})
 	}
 	entries := make([]entryrecord.Record, 0, len(current)+len(changes))
 	for _, record := range current {
@@ -100,6 +104,9 @@ func buildEntryBulkCandidate(
 	}
 	for _, change := range changes {
 		entries = append(entries, change.record)
+	}
+	if err := entryrecord.ValidateAliases(entries); err != nil {
+		return entryBulkCandidate{}, err
 	}
 	sort.Slice(entries, func(left, right int) bool { return entries[left].Entry.ID < entries[right].Entry.ID })
 	sort.Slice(previous, func(left, right int) bool { return previous[left].Entry.ID < previous[right].Entry.ID })

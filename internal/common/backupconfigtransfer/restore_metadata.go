@@ -44,6 +44,10 @@ func EncodeRestoreMetadata(ctx context.Context, direction backupconfig.TransferD
 		}
 	}
 	switch entry.Exposure.Kind {
+	case backupconfig.ExposureReferences:
+		value.Exposure.Exposure = &agentpb.BackupConfigEntryExposure_References{
+			References: &agentpb.BackupConfigExposureReferences{},
+		}
 	case backupconfig.ExposureBackupConnector:
 		value.Exposure.Exposure = &agentpb.BackupConfigEntryExposure_BackupConnector{
 			BackupConnector: &agentpb.BackupConfigExposureBackupConnector{},
@@ -62,6 +66,10 @@ func EncodeRestoreMetadata(ctx context.Context, direction backupconfig.TransferD
 		}
 	}
 	switch entry.Source.Kind {
+	case backupconfig.SourceEntryReference:
+		value.Source.Source = &agentpb.BackupConfigArtifactDesiredSource_EntryRef{
+			EntryRef: &agentpb.BackupConfigEntryRefSource{Key: entry.Source.EntryRef},
+		}
 	case backupconfig.SourceLiteral:
 		value.Source.Source = &agentpb.BackupConfigArtifactDesiredSource_Literal{
 			Literal: &agentpb.BackupConfigLiteralSource{},

@@ -2,9 +2,12 @@ package backupconfig
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"slices"
+	"unicode/utf8"
+
 	"github.com/AlanD20/groundplane/internal/common/entrymaterialization"
 	"github.com/AlanD20/groundplane/internal/common/ids"
-	"unicode/utf8"
 )
 
 func validateEntries(entries []Entry) error {
@@ -25,7 +28,8 @@ func validateEntries(entries []Entry) error {
 		}
 		total += entry.Value.SizeBytes
 	}
-	return nil
+	_, err := ResolveAliasOrdinals(entries)
+	return err
 }
 
 // ValidateEntry is the single archive-level Entry grammar used after decoding
@@ -68,6 +72,11 @@ func ValidateEntry(entry Entry) error {
 	}
 
 	switch entry.Exposure.Kind {
+	case ExposureReferences:
+		if len(entry.Exposure.ServiceIDs) != 0 || entry.Metadata.Kind != MetadataEnvironment ||
+			entry.Source.Kind != SourceLiteral {
+			return archiveError("Config references exposure requires a literal Environment variable")
+		}
 	case ExposureBackupConnector:
 		if len(entry.Exposure.ServiceIDs) != 0 || !entry.Secret && entry.Encryption != "age" ||
 			entry.Source.Kind != SourceLiteral {
@@ -98,6 +107,9 @@ func ValidateEntry(entry Entry) error {
 		return archiveError("Config Entry exposure kind is invalid")
 	}
 
+	if entry.Source.Kind != SourceEntryReference && entry.Source.EntryRef != "" {
+		return archiveError("Config source carries an unexpected Entry reference")
+	}
 	switch entry.Source.Kind {
 	case SourceLiteral:
 		if entry.Source.SecretReference != (SecretReference{}) ||
@@ -122,10 +134,77 @@ func ValidateEntry(entry Entry) error {
 			ids.Validate(ids.KindAttach, entry.Source.Fact.GrantAttachID) != nil {
 			return archiveError("Config fact grant stable ID is invalid")
 		}
+	case SourceEntryReference:
+		if entry.Metadata.Kind != MetadataEnvironment || !validEnvironmentKey(entry.Source.EntryRef) ||
+			(entry.Exposure.Kind != ExposureAll && entry.Exposure.Kind != ExposureServices) ||
+			entry.Source.SecretReference != (SecretReference{}) || entry.Source.Fact != (FactReference{}) ||
+			entry.Value.SizeBytes != 0 || entry.Value.SHA256 != sha256.Sum256(nil) {
+			return archiveError("Config alias source must select a literal Environment variable without its own value")
+		}
 	default:
 		return archiveError("Config Entry source kind is invalid")
 	}
 	return nil
+}
+
+// ResolveAliasOrdinals binds each alias to its literal value in a catalog of
+// individually validated Entries.
+func ResolveAliasOrdinals(entries []Entry) (map[int]int, error) {
+	variables := make(map[string]int)
+	for index, entry := range entries {
+		if entry.Metadata.Kind != MetadataEnvironment {
+			continue
+		}
+		key := entry.Metadata.Environment.Key
+		if _, exists := variables[key]; exists {
+			variables[key] = -1
+		} else {
+			variables[key] = index
+		}
+	}
+	aliases := make(map[int]int)
+	for index, alias := range entries {
+		if alias.Source.Kind != SourceEntryReference {
+			continue
+		}
+		target, found := variables[alias.Source.EntryRef]
+		if !found || target < 0 || alias.Metadata.Environment.Key == alias.Source.EntryRef {
+			return nil, archiveError("Config alias source is missing or ambiguous")
+		}
+		source := entries[target]
+		if source.Source.Kind != SourceLiteral ||
+			source.Secret != alias.Secret || effectiveEncryption(source) != effectiveEncryption(alias) ||
+			!allowsAliasExposure(source.Exposure, alias.Exposure) {
+			return nil, archiveError("Config alias exceeds its source grant or changes its protection")
+		}
+		aliases[index] = target
+	}
+	return aliases, nil
+}
+
+func effectiveEncryption(entry Entry) string {
+	if entry.Encryption != "" {
+		return entry.Encryption
+	}
+	if entry.Secret {
+		return "age"
+	}
+	return "none"
+}
+
+func allowsAliasExposure(source, alias Exposure) bool {
+	if source.Kind == ExposureReferences || source.Kind == ExposureAll {
+		return true
+	}
+	if source.Kind != ExposureServices || alias.Kind != ExposureServices {
+		return false
+	}
+	for _, serviceID := range alias.ServiceIDs {
+		if _, found := slices.BinarySearch(source.ServiceIDs, serviceID); !found {
+			return false
+		}
+	}
+	return true
 }
 
 func validEnvironmentKey(value string) bool {

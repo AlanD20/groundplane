@@ -60,7 +60,7 @@ preserved. File Entries are managed through their own path and exposure settings
 
 ## Entries
 
-An Entry can use a literal value, a reusable Secret or an Attach fact. Exposure is
+An Entry can use a literal value, a reusable Secret, an Attach fact or an alias. Exposure is
 explicit: it applies to all Services or the selected Services. GP does not inject
 every backing-service credential automatically.
 
@@ -69,6 +69,20 @@ a Service to see its Entry definitions. Each row identifies the owning
 Environment, its exposure and value source. The Environment owns entries for
 individual Services as well as entries that reference Project and Platform
 Secrets.
+
+To supply a different key to an application, save a literal Environment
+variable with **References only** exposure. Add an alias, select that source
+and choose the Services that should receive the new key. For example, with
+the Environment selected, run
+`groundplane entry add --key R2_ACCESS_KEY_ID --entry-ref APP_R2_ACCESS_KEY_ID --service app-api`.
+Use `--references-only` when creating the source. The API alias source is
+`{"kind":"entry_ref","entry_ref":"APP_R2_ACCESS_KEY_ID"}`.
+
+Rotate the value at the source and redeploy affected Services. The alias
+inherits protection. If the source itself is exposed to Services, the alias
+can only reach those same Services or a subset. Remove or redirect aliases
+before deleting the source. Files, aliases and connector-only credentials
+cannot supply an alias.
 
 Entry type, destination, confidentiality and file ownership cannot change
 through edit. Source and exposure can change. File Entries require numeric `uid`
@@ -91,7 +105,9 @@ aborted. A value that has not been materialized is unavailable, not empty: no
 empty-value badge is shown, and Reveal directs you to the Apply or creation Task.
 
 Console **Bulk edit → Variables** and **Bulk edit → Secrets** use separate
-buffers and exclude files and the other classification. From a Service, only
+inline editors. Paste values or import a local `.env` file, then review the
+changes before saving. Files, aliases and the other classification are
+excluded. Edit an alias individually or rotate its literal source. From a Service, only
 Entries exposed exclusively to that Service can be edited. Secrets load only
 after an explicit reveal action. New ordinary variables are unencrypted; existing
 variable encryption is preserved. The Secrets editor defaults to encryption and

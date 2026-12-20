@@ -86,6 +86,9 @@ func (planner *authoredUnitPlanner) entryReads(spec core.EntrySpec) ([]blueprint
 }
 
 func (planner *authoredUnitPlanner) entryExposureNames(spec core.EntrySpec) []string {
+	if len(spec.Exposure) == 1 && spec.Exposure[0] == core.ExposureReferences {
+		return nil
+	}
 	if len(spec.Exposure) == 1 && spec.Exposure[0] == "all" {
 		return sortedIdentityNames(planner.identities[ids.KindService])
 	}

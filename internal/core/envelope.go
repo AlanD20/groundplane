@@ -159,17 +159,17 @@ type EntrySpec struct {
 	Encryption string          `yaml:"encryption,omitempty"`
 }
 
-// EntrySourceSpec is the authored YAML shape of a fact/secret_ref/
-// literal source — a nested object per kind, e.g.:
+// EntrySourceSpec is the authored YAML shape with one source key, e.g.:
 //
 //	source:
 //	  fact: {attach: api-db, key: pg_URL}
 //
-// or `source: {secret_ref: sec_01J...}`, or a bare literal value.
+// Other source keys are literal, secret_ref, and entry_ref.
 type EntrySourceSpec struct {
 	Fact      *FactRef `yaml:"fact,omitempty"`
 	SecretRef string   `yaml:"secret_ref,omitempty"`
 	Literal   string   `yaml:"literal,omitempty"`
+	EntryRef  string   `yaml:"entry_ref,omitempty" json:"entry_ref,omitempty"`
 }
 
 // RouteSpec is one x-gp-routes entry. See blueprint.md, "x-gp-route".

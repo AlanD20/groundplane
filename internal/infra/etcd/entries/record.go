@@ -12,8 +12,8 @@ import (
 const entryRecordPrefix = "/v1/records/entries/"
 
 // Record is the durable metadata boundary for one environment Entry.
-// CurrentValueGenerationID selects immutable bytes; secret bytes never enter
-// this primary record.
+// CurrentValueGenerationID selects immutable bytes for a value-owning Entry.
+// An alias selects its literal source through the Environment's desired state.
 type Record struct {
 	EnvironmentID            string        `json:"environment_id"`
 	BlueprintKey             string        `json:"blueprint_key,omitempty"`
@@ -113,9 +113,15 @@ func DecodeRecord(value []byte) (Record, error) {
 
 func ValidateRecord(record Record) error {
 	if recordcodec.ValidateID(ids.KindEnvironment, record.EnvironmentID) != nil ||
-		recordcodec.ValidateID(ids.KindEnvEntry, record.Entry.ID) != nil ||
-		recordcodec.ValidateID(ids.KindConfig, record.CurrentValueGenerationID) != nil {
+		recordcodec.ValidateID(ids.KindEnvEntry, record.Entry.ID) != nil {
 		return errs.New(errs.KindValidationFailed, "Entry record identity is invalid")
+	}
+	if record.Entry.Source.Kind == core.SourceEntryRef {
+		if record.CurrentValueGenerationID != "" {
+			return errs.New(errs.KindValidationFailed, "Entry alias cannot own a value generation")
+		}
+	} else if recordcodec.ValidateID(ids.KindConfig, record.CurrentValueGenerationID) != nil {
+		return errs.New(errs.KindValidationFailed, "Entry value generation identity is invalid")
 	}
 	if err := record.Entry.Validate(); err != nil {
 		return errs.New(errs.KindValidationFailed, err.Error())
@@ -143,7 +149,8 @@ func equalEnvEntry(left core.EnvEntry, right core.EnvEntry) bool {
 }
 
 func equalEntrySource(left core.EntrySource, right core.EntrySource) bool {
-	if left.Kind != right.Kind || left.Literal != right.Literal || left.SecretRef != right.SecretRef {
+	if left.Kind != right.Kind || left.Literal != right.Literal || left.SecretRef != right.SecretRef ||
+		left.EntryRef != right.EntryRef {
 		return false
 	}
 	if left.Fact == nil || right.Fact == nil {

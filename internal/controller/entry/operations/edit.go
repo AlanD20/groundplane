@@ -197,17 +197,8 @@ func canonicalEntryEditSource(source core.EntrySource) requestidempotency.Value 
 				Value: requestidempotency.String(hex.EncodeToString(digest[:])),
 			},
 		)
-	case core.SourceSecretRef:
-		return requestidempotency.Object(
-			requestidempotency.Field{
-				Name:  "kind",
-				Value: requestidempotency.String(string(source.Kind)),
-			},
-			requestidempotency.Field{
-				Name:  "secret_ref",
-				Value: requestidempotency.String(source.SecretRef),
-			},
-		)
+	case core.SourceSecretRef, core.SourceEntryRef:
+		return canonicalEntrySource(core.EnvEntry{Source: source})
 	case core.SourceFact:
 		return requestidempotency.Object(
 			requestidempotency.Field{

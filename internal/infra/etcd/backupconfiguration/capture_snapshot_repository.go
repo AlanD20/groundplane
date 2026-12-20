@@ -235,7 +235,7 @@ func (repository *CaptureSnapshotRepository) AppendEntry(
 			encoded,
 		)
 	}
-	if !entry.Secret &&
+	if (!entry.Secret || entry.ValueGenerationID == "") &&
 		(plainLength != entry.PlainValueLength || hex.EncodeToString(plainHash.Sum(nil)) != entry.PlainValueSHA256) {
 		return etcdstore.Versioned[BackupConfigSnapshotRecord]{}, captureSnapshotConflict()
 	}

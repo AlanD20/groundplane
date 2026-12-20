@@ -9,6 +9,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/composerender"
 	"github.com/AlanD20/groundplane/internal/controller/entryfiles"
 	"github.com/AlanD20/groundplane/internal/controller/taskplanning"
+	"github.com/AlanD20/groundplane/internal/core"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprintunits"
 	entryrecord "github.com/AlanD20/groundplane/internal/infra/etcd/entries"
@@ -42,14 +43,24 @@ func (owner *EntryRemovalPreparation) prepareFileInput(ctx context.Context, view
 	}
 	// Earlier omission units may already have retired their values. They must
 	// not be reintroduced into this file-only candidate's Entry decorations.
+	removedIDs := make(map[string]bool)
+	for _, unit := range snapshot.Desired.Record.Units {
+		if unit.Removal && unit.Target.Kind == ids.KindEnvEntry {
+			removedIDs[unit.Target.ID] = true
+		}
+	}
+	removedKeys := make(map[string]bool)
+	for _, record := range source.Projection.Entries {
+		if removedIDs[record.Entry.ID] && record.Entry.Kind == core.EntryKindEnv {
+			removedKeys[record.Entry.Key] = true
+		}
+	}
 	entries := slices.Clone(source.Projection.Entries)
 	entries = slices.DeleteFunc(entries, func(entry entryrecord.Record) bool {
-		for _, unit := range snapshot.Desired.Record.Units {
-			if unit.Removal && unit.Target.Kind == ids.KindEnvEntry && unit.Target.ID == entry.Entry.ID {
-				return true
-			}
-		}
-		return false
+		// A retained alias may point to a new source in desired state. The
+		// cleanup artifact uses acknowledged metadata, so withdraw the old
+		// decoration with the old source and let the Service reconcile the new one.
+		return removedIDs[entry.Entry.ID] || removedKeys[entry.Entry.Source.EntryRef]
 	})
 	candidate, _, err := composerender.ProjectEnvironmentEntryMutation(source.Projection,
 		composerender.EnvironmentEntryArtifactMutation{RevisionID: task.ID, RenderGeneration: source.Generation,

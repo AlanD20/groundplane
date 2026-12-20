@@ -298,7 +298,7 @@ func (reader *CapturedSnapshotReader) readEntry(
 			inventory.values++
 		}
 	}
-	if !record.Secret &&
+	if (!record.Secret || record.ValueGenerationID == "") &&
 		(plainBytes != record.PlainValueLength || hex.EncodeToString(plainHash.Sum(nil)) != record.PlainValueSHA256) {
 		return nil, capturedSnapshotCorrupt()
 	}

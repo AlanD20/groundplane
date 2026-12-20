@@ -298,6 +298,16 @@ with the selected storage mode. Confidential Attach facts remain encrypted.
 Attach facts are not reusable Secrets and are never injected automatically;
 operators choose Entry mappings and exposure. A Task that needs an exact Secret
 for recovery blocks deletion until that use is released.
+
+An Environment variable may alias a literal variable in the same Environment.
+The alias has its own destination key and Service exposure, inherits the
+source's confidentiality and encryption, and never stores a second value.
+Only a references-only source can grant aliases access without also injecting
+its own key. Otherwise an alias cannot widen the source's Service exposure.
+Component and Backup Connector credentials cannot be aliased. Accepted Tasks
+pin the resolved source identity and value generation. Reject edits or removals
+that would break a remaining alias.
+
 Accepted Component configuration also protects its selected credential before
 execution input or runtime metadata exists. Replace or remove that selection
 before deleting the credential. Recreating the same key creates a new identity

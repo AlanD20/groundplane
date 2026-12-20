@@ -31,17 +31,8 @@ func (repository *HierarchyRepository) prepareEntryDefinitionPublication(
 		return workexecution.Item{}, workqueue.Change{}, entryDefinitionConflict()
 	}
 	entryID := request.Capture.Removal.EntryID
-	for _, file := range snapshot.Files {
-		if file.Source.EntryValue != nil && file.Source.EntryValue.EntryID == entryID {
-			return workexecution.Item{}, workqueue.Change{}, entryDefinitionConflict()
-		}
-		if file.Source.GeneratedEnvironment != nil {
-			for _, value := range file.Source.GeneratedEnvironment.Values {
-				if value.Value.EntryID == entryID {
-					return workexecution.Item{}, workqueue.Change{}, entryDefinitionConflict()
-				}
-			}
-		}
+	if snapshot.ReferencesEntry(entryID) {
+		return workexecution.Item{}, workqueue.Change{}, entryDefinitionConflict()
 	}
 	removal, err := inputs.PrepareDefinitionRemoval(ctx, workqueue.View{
 		Task: workqueue.TaskSnapshot{

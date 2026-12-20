@@ -168,7 +168,7 @@ func (reader *CapturedConfigSnapshot) readSelectedValue(
 		return nil, configSnapshotInvalid()
 	}
 	expectedChunks := (entry.Value.SizeBytes + backupconfiguration.MaximumBackupConfigChunkPayloadBytes - 1) / backupconfiguration.MaximumBackupConfigChunkPayloadBytes
-	if entry.Secret && expectedChunks == 0 {
+	if entry.Secret && expectedChunks == 0 && entry.Source.Kind != backupconfig.SourceEntryReference {
 		expectedChunks = 1
 	}
 	if uint64(len(stored.Values)) != expectedChunks {
@@ -232,7 +232,7 @@ func (reader *CapturedConfigSnapshot) readSelectedValue(
 		(entry.Metadata.Kind == backupconfig.MetadataEnvironment && bytes.IndexByte(value, 0) >= 0) {
 		return nil, configSnapshotInvalid()
 	}
-	if !entry.Secret &&
+	if (!entry.Secret || entry.Source.Kind == backupconfig.SourceEntryReference) &&
 		(stored.Record.PlainValueLength != uint64(len(value)) || stored.Record.PlainValueSHA256 != hex.EncodeToString(entry.Value.SHA256[:])) {
 		return nil, configSnapshotInvalid()
 	}
@@ -268,6 +268,9 @@ func decodeCapturedConfigMetadata(
 	entry, err := backupconfigtransfer.CaptureEntry(metadata)
 	if err != nil {
 		return nil, backupconfig.Entry{}, err
+	}
+	if (entry.Source.Kind == backupconfig.SourceEntryReference) != (stored.Record.ValueGenerationID == "") {
+		return nil, backupconfig.Entry{}, configSnapshotInvalid()
 	}
 	return metadata, entry, nil
 }

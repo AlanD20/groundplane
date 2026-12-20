@@ -14,6 +14,7 @@ func Response(record entryrecord.Record) apiTypes.Entry {
 		ID: entry.ID, Type: string(entry.Kind), Key: entry.Key, Path: entry.Path,
 		Source: apiTypes.EntrySource{
 			Kind: string(entry.Source.Kind), Literal: entry.Source.Literal, SecretRef: entry.Source.SecretRef,
+			EntryRef: entry.Source.EntryRef,
 		},
 		Exposure: append([]string(nil), entry.Exposure...), Secret: entry.Secret,
 		Encryption:        entry.EffectiveEncryption(),

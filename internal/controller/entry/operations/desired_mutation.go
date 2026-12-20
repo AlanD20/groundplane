@@ -211,12 +211,16 @@ func (service *entryDesiredMutationService) prepareEntryMutation(
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
+	preflightEntries := replaceProjectedEntry(current.Record.Entries, previous, candidateRecord)
+	if err := validateEntryMutationAliases(preflightEntries, previous, candidateRecord); err != nil {
+		return taskdependencies.Prepared{}, err
+	}
 	candidate, _, err := composerender.ProjectEnvironmentEntryMutation(
 		runtime.Projection,
 		composerender.EnvironmentEntryArtifactMutation{
 			RevisionID: candidateTaskID, ArtifactID: entryStableIDFromRevision(ids.KindConfig, candidateTaskID),
 			PlanID: entryStableIDFromRevision(ids.KindPlan, candidateTaskID), RenderGeneration: generation,
-			Entries: replaceProjectedEntry(current.Record.Entries, previous, candidateRecord),
+			Entries: preflightEntries,
 		},
 	)
 	if err != nil {
@@ -254,7 +258,7 @@ func (service *entryDesiredMutationService) prepareEntryMutation(
 	}
 	if request.action != entryDesiredMutationRemove {
 		if err := service.prepareEntryGeneration(
-			ctx, project.Record.ID, request.environmentID, request.desired, *candidateRecord, request.at,
+			ctx, project.Record.ID, request.environmentID, request.desired.Source.Literal, *candidateRecord, request.at,
 		); err != nil {
 			return taskdependencies.Prepared{}, err
 		}

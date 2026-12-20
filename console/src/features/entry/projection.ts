@@ -14,7 +14,9 @@ export function entryFromAPI(entry: EntryResponse): EnvironmentEntry {
   }
   const encryption = entry.encryption ?? (entry.secret ? "age" : "none");
   if (encryption !== "age" && encryption !== "none") {
-    throw new Error("Controller returned invalid Configuration encryption metadata");
+    throw new Error(
+      "Controller returned invalid Configuration encryption metadata",
+    );
   }
   let source: EnvironmentEntry["source"];
   switch (entry.source.kind) {
@@ -27,6 +29,14 @@ export function entryFromAPI(entry: EntryResponse): EnvironmentEntry {
           `Controller returned invalid secret_ref Entry ${entry.id}`,
         );
       source = { kind: "secret_ref", secretRef: entry.source.secret_ref };
+      break;
+    case "entry_ref":
+      if (!entry.source.entry_ref) {
+        throw new Error(
+          `Controller returned invalid entry_ref Entry ${entry.id}`,
+        );
+      }
+      source = { kind: "entry_ref", entryRef: entry.source.entry_ref };
       break;
     case "fact":
       if (!entry.source.attach_id || !entry.source.fact) {

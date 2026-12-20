@@ -9,6 +9,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/backupconfig"
 	"github.com/AlanD20/groundplane/internal/controller/secretvalue"
+	"github.com/AlanD20/groundplane/internal/core"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupconfiguration"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/entries"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/entryvalues"
@@ -47,7 +48,14 @@ func (publication *ConfigRestorePublication) StageValues(ctx context.Context,
 			return configSnapshotGuardConflict()
 		}
 		record := publication.Projection.Entries[ordinal-1]
-		if record.Entry.ID != archived.ID || record.CurrentValueGenerationID != generation.owner.GenerationID ||
+		expectedGeneration := generation.owner.GenerationID
+		alias := archived.Source.Kind == backupconfig.SourceEntryReference
+		if alias {
+			expectedGeneration = ""
+		}
+		if record.Entry.ID != archived.ID || record.CurrentValueGenerationID != expectedGeneration ||
+			(record.Entry.Source.Kind == core.SourceEntryRef) != alias ||
+			alias && record.Entry.Source.EntryRef != archived.Source.EntryRef ||
 			record.Entry.Secret != archived.Secret || record.Entry.Encryption != archived.Encryption {
 			return configSnapshotGuardConflict()
 		}
@@ -62,6 +70,12 @@ func (publication *ConfigRestorePublication) StageValues(ctx context.Context,
 			return err
 		}
 		defer clearRestoredEntryValue(stored)
+		if alias {
+			if stored.Plain != nil || stored.Secret != nil || len(value) != 0 {
+				return configSnapshotGuardConflict()
+			}
+			return nil
+		}
 		return verifyRestoredEntryValue(ctx, protector, stored, value, createdAt)
 	})
 }
@@ -69,6 +83,9 @@ func (publication *ConfigRestorePublication) StageValues(ctx context.Context,
 func sealRestoredEntryValue(ctx context.Context, protector *secretvalue.Protector,
 	record entries.Record, value []byte, createdAt time.Time,
 ) (entries.EntryValueGeneration, error) {
+	if record.Entry.Source.Kind == core.SourceEntryRef {
+		return entries.EntryValueGeneration{}, nil
+	}
 	if !record.Entry.Encrypted() {
 		digest := sha256.Sum256(value)
 		return entries.EntryValueGeneration{Plain: &entryvalues.PlainGeneration{EnvironmentID: record.EnvironmentID,

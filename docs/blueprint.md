@@ -536,7 +536,8 @@ x-gp-entry:
 - `source.literal`, a string of at most 256 KiB;
 - `source.secret_ref`, a reusable Configuration key or allowed stable id;
   a sensitive source requires `secret: true`, checked against its captured
-  metadata during preparation; or
+  metadata during preparation;
+- `source.entry_ref`, the key of a literal variable in this Environment; or
 - `source.fact` with `attach`, optional `grant`, and fact `key`.
 
 `encryption` optionally selects `age` or `none`, independently of `secret`.
@@ -558,7 +559,7 @@ the Environment's managed volume directory and always supplies explicit numeric
 `uid` and `gid`, including when either is zero. Ownership is never inferred
 from an image.
 
-`exposure` is a nonempty list of Service names, the sole value `all`, or
+`exposure` is a nonempty list of Service names, the sole value `all`, `["@references"]`,
 `[component:edge-tunnel]` or `[connector:backup]`. The Component grant is restricted to protected literal
 variables, grants only the Environment Cloudflare Tunnel access, and cannot be
 combined with Service grants. `all` does not grant a token Entry to a Component.
@@ -567,6 +568,28 @@ must be the only exposure. It can be declared before the Connector exists.
 Groundplane never exposes an Entry merely because a Service has an Attach.
 Script Entry grants are also limited to Entries already exposed to that
 Script's associated Service.
+
+Use an alias to supply a value under the key an application expects.
+The source below is never injected under its own name. Set its secret value
+through Configuration. The alias inherits secrecy and encryption automatically.
+
+```yaml
+x-gp-entry:
+  APP_R2_SECRET_ACCESS_KEY:
+    kind: env
+    source: {literal: ""}
+    secret: true
+    exposure: ["@references"]
+  R2_SECRET_ACCESS_KEY:
+    kind: env
+    source: {entry_ref: APP_R2_SECRET_ACCESS_KEY}
+    exposure: [api]
+```
+
+Only a literal Environment variable can have references-only exposure.
+An alias can also point to a Service-exposed literal variable if its own
+Service exposure is equal or narrower. Aliases cannot chain, reference
+files or use Component or Backup Connector grants.
 
 A secret literal can be declared explicitly:
 

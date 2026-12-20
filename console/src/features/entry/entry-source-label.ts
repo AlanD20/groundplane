@@ -5,13 +5,14 @@ import type {
 } from "@/lib/types";
 
 export function entrySourceLabel(
-  entry: EnvironmentEntry,
+  entry: Pick<EnvironmentEntry, "source">,
   env: Environment,
   secrets: ReusableSecret[],
   projectId?: string,
 ): string {
   const source = entry.source;
   if (source.kind === "literal") return "Stored in this Entry";
+  if (source.kind === "entry_ref") return `Alias of ${source.entryRef}`;
   if (source.kind === "fact") {
     const connection = env.attaches.find(
       (attach) => attach.id === source.attachId,

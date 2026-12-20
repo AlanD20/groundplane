@@ -38,7 +38,7 @@ func validateScriptContextResources(sources ScriptExecutionSources, snapshot *ag
 		}
 		if _, duplicate := entries[record.Entry.ID]; duplicate || record.EnvironmentID != environmentID ||
 			entryrecord.ValidateRecord(record) != nil || (!record.Entry.ExposesAll() &&
-			!slices.Contains(record.Entry.Exposure, sources.Service.Record.Desired.Name)) {
+			!slices.Contains(record.Entry.ServiceExposure(), sources.Service.Record.Desired.Name)) {
 			return errs.New(errs.KindValidationFailed, "captured Script Entry is not uniquely exposed in its source")
 		}
 		entries[record.Entry.ID] = record
@@ -46,22 +46,33 @@ func validateScriptContextResources(sources ScriptExecutionSources, snapshot *ag
 	if len(entries) != len(context.EntryIds) || len(snapshot.EntryBindings) != len(context.EntryIds) {
 		return errs.New(errs.KindValidationFailed, "captured Script Entry source coverage is incomplete")
 	}
+	valueRecords := entryrecord.IndexValueRecords(projection.Entries)
 	for index, id := range context.EntryIds {
 		binding := snapshot.EntryBindings[index]
-		if binding == nil || binding.EntryId != id || !scriptContextEntryBindingMatches(entries[id], binding) {
+		record := entries[id]
+		valueRecord, err := valueRecords.Resolve(record)
+		if err != nil {
+			return err
+		}
+		if binding == nil || binding.EntryId != id || !scriptContextEntryBindingMatches(record, valueRecord, binding) {
 			return errs.New(errs.KindValidationFailed, "captured Script Entry differs from its stored metadata")
 		}
 	}
 	return nil
 }
 
-func scriptContextEntryBindingMatches(record entryrecord.Record, binding *agentpb.ScriptRunnerEntryBinding) bool {
+func scriptContextEntryBindingMatches(
+	record, valueRecord entryrecord.Record, binding *agentpb.ScriptRunnerEntryBinding,
+) bool {
 	expected := &agentpb.ScriptRunnerEntryBinding{
-		EntryId: record.Entry.ID, ValueGenerationId: record.CurrentValueGenerationID, Secret: record.Entry.Secret,
-		ValueStorage: scriptContextEntryValueStorage(record.Entry),
+		EntryId: record.Entry.ID, ValueGenerationId: valueRecord.CurrentValueGenerationID, Secret: record.Entry.Secret,
+		ValueStorage: scriptContextEntryValueStorage(valueRecord.Entry),
 		// Private value preparation owns the plaintext hash; metadata must match
 		// independently without decrypting anything at the publication boundary.
 		Sha256: binding.Sha256,
+	}
+	if record.Entry.Source.Kind == core.SourceEntryRef {
+		expected.ValueSourceEntryId = valueRecord.Entry.ID
 	}
 	if record.Entry.Kind == "file" {
 		if entrymaterialization.ValidateDesiredDestination(record.Entry.Path) != nil {

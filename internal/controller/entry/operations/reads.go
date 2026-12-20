@@ -154,6 +154,13 @@ func (service *entryReadService) openSelectedValue(
 	record entryrecord.Record,
 	consume secretvalue.PlaintextConsumer,
 ) (bool, error) {
+	if record.Entry.Source.Kind == core.SourceEntryRef {
+		resolved, found, err := service.selectedAliasValueRecord(ctx, record)
+		if err != nil || !found {
+			return false, err
+		}
+		record = resolved
+	}
 	if !record.Entry.Encrypted() {
 		stored, found, err := service.repository.GetPlainEntryValue(
 			ctx,
@@ -203,6 +210,23 @@ func (service *entryReadService) openSelectedValue(
 	}
 	defer envelope.Clear()
 	return true, service.protector.Open(ctx, envelope, consume)
+}
+
+func (service *entryReadService) selectedAliasValueRecord(
+	ctx context.Context,
+	alias entryrecord.Record,
+) (entryrecord.Record, bool, error) {
+	projection, found, err := service.repository.GetEnvironmentEntryDeclarations(ctx, alias.EnvironmentID)
+	if err != nil || !found {
+		return entryrecord.Record{}, false, err
+	}
+	for _, record := range projection.Record.Entries {
+		if entryrecord.EqualRecord(record, alias) {
+			resolved, err := entryrecord.IndexValueRecords(projection.Record.Entries).Resolve(record)
+			return resolved, err == nil, err
+		}
+	}
+	return entryrecord.Record{}, false, nil
 }
 
 type durableEntryReadRepository struct {

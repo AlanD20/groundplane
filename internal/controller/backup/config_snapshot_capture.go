@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 
+	"github.com/AlanD20/groundplane/internal/common/backupconfig"
+	"github.com/AlanD20/groundplane/internal/core"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupconfiguration"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupplanning"
 	"github.com/AlanD20/groundplane/proto/agentpb"
@@ -99,7 +101,7 @@ func (producer *ConfigSnapshotProducer) CapturePublished(
 			return err
 		}
 		entryRecord.ValueChunks = uint32(len(chunks))
-		if !entry.Secret {
+		if !entry.Secret || entry.Source.Kind == backupconfig.SourceEntryReference {
 			entryRecord.PlainValueLength = entry.Value.SizeBytes
 			entryRecord.PlainValueSHA256 = hex.EncodeToString(entry.Value.SHA256[:])
 		}
@@ -136,6 +138,9 @@ func (producer *ConfigSnapshotProducer) configSnapshotChunks(
 	source backupconfiguration.CaptureSourceEntry,
 	value []byte,
 ) (_ []backupconfiguration.BackupConfigSnapshotValueChunkRecord, resultErr error) {
+	if source.Record.Entry.Source.Kind == core.SourceEntryRef {
+		return nil, nil
+	}
 	var chunks []backupconfiguration.BackupConfigSnapshotValueChunkRecord
 	defer func() {
 		if resultErr != nil {

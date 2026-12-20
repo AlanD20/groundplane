@@ -1,6 +1,7 @@
 package etcd
 
 import (
+	"cmp"
 	"context"
 	"encoding/hex"
 
@@ -67,14 +68,24 @@ func (ledger *ReleaseLedger) BlueprintProxyHookSourceMembers(ctx context.Context
 		body.SourceDigest = sources.BodyGeneration.Record.BodySHA256
 		members = append(members, existingProxyHookSource(body, scriptrecord.ScriptSetBodyGenerationKey(
 			parent.Scope.EnvironmentID, parent.ID, body.Source.ScriptID, body.Source.BodyGeneration)))
+		seenValues := make(map[sourceref.SourceIdentity]struct{}, len(snapshot.GetEntryBindings()))
 		for _, binding := range snapshot.GetEntryBindings() {
 			encrypted, err := scriptBindingValueEncrypted(binding)
 			if err != nil {
 				return nil, err
 			}
-			key := entryvalues.PlainKey(binding.GetEntryId(), binding.GetValueGenerationId())
+			source := sourceref.SourceIdentity{Kind: sourceref.SourceEntryValue,
+				EntryID: cmp.Or(
+					binding.ValueSourceEntryId,
+					binding.EntryId,
+				), ValueGenerationID: binding.ValueGenerationId}
+			if _, duplicate := seenValues[source]; duplicate {
+				continue
+			}
+			seenValues[source] = struct{}{}
+			key := entryvalues.PlainKey(source.EntryID, source.ValueGenerationID)
 			if encrypted {
-				key = entryvalues.SecretKey(binding.GetEntryId(), binding.GetValueGenerationId())
+				key = entryvalues.SecretKey(source.EntryID, source.ValueGenerationID)
 			}
 			value, err := scriptexecutions.ScriptExecutionValueAt(
 				ctx,
@@ -86,8 +97,7 @@ func (ledger *ReleaseLedger) BlueprintProxyHookSourceMembers(ctx context.Context
 				return nil, err
 			}
 			entry := base
-			entry.Source = sourceref.SourceIdentity{Kind: sourceref.SourceEntryValue,
-				EntryID: binding.GetEntryId(), ValueGenerationID: binding.GetValueGenerationId()}
+			entry.Source = source
 			entry.SourceModRevision = value.ModRevision
 			if encrypted {
 				generation, err := entryvalues.DecodeSecret(value.Value)

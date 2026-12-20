@@ -13,6 +13,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/environmentfile"
 	"github.com/AlanD20/groundplane/internal/core"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backingpostgresruntime"
+	entryrecord "github.com/AlanD20/groundplane/internal/infra/etcd/entries"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releasequeries"
@@ -212,25 +213,39 @@ func acknowledgedRestoreEnvironmentFile(
 	if materialization.ValidateRecord(file, snapshot.Generation) != nil ||
 		file.EnvironmentID != desired.EnvironmentID ||
 		file.OutputKind != materialization.OutputGeneratedEnvironment ||
-		generated == nil ||
-		len(generated.Values) != len(desired.Entries) {
+		generated == nil {
 		return zero, invalidBackingRestoreConfiguration()
 	}
-	refs := make(map[string]materialization.EntryValueReference, len(generated.Values))
+	refs := make(map[string]materialization.GeneratedEnvironmentEntryReference, len(generated.Values))
 	for _, value := range generated.Values {
-		refs[value.Name] = value.Value
+		refs[value.Name] = value
 	}
+	valueRecords := entryrecord.IndexValueRecords(desired.Entries)
 	for _, entry := range desired.Entries {
-		storage := materialization.EntryValueStoragePlain
-		if entry.Entry.Encrypted() {
-			storage = materialization.EntryValueStorageSecret
-		}
-		if entry.EnvironmentID != desired.EnvironmentID || entry.Entry.Kind != core.EntryKindEnv ||
-			!entry.Entry.ExposesAll() ||
-			refs[entry.Entry.Key] != (materialization.EntryValueReference{EntryID: entry.Entry.ID,
-				ValueGenerationID: entry.CurrentValueGenerationID, Storage: storage}) {
+		if entry.EnvironmentID != desired.EnvironmentID || entry.Entry.Kind != core.EntryKindEnv {
 			return zero, invalidBackingRestoreConfiguration()
 		}
+		if entry.Entry.ExposesReferences() {
+			continue
+		}
+		valueRecord, err := valueRecords.Resolve(entry)
+		if err != nil {
+			return zero, invalidBackingRestoreConfiguration()
+		}
+		storage := materialization.EntryValueStoragePlain
+		if valueRecord.Entry.Encrypted() {
+			storage = materialization.EntryValueStorageSecret
+		}
+		value := refs[entry.Entry.Key]
+		if !entry.Entry.ExposesAll() || value.DestinationEntryID() != entry.Entry.ID ||
+			value.Value != (materialization.EntryValueReference{EntryID: valueRecord.Entry.ID,
+				ValueGenerationID: valueRecord.CurrentValueGenerationID, Storage: storage}) {
+			return zero, invalidBackingRestoreConfiguration()
+		}
+		delete(refs, entry.Entry.Key)
+	}
+	if len(refs) != 0 {
+		return zero, invalidBackingRestoreConfiguration()
 	}
 	return file, nil
 }

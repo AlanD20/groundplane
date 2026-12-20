@@ -133,6 +133,9 @@ func (reader *CaptureSourceReader) ReadEntries(
 	if len(projection.Record.Entries) > backupconfig.MaxEntries {
 		return nil, errs.New(errs.KindValidationFailed, "Config snapshot Entry count exceeds its limit")
 	}
+	if err := entries.ValidateAliases(projection.Record.Entries); err != nil {
+		return nil, err
+	}
 	result := make([]CaptureSourceEntry, 0, len(projection.Record.Entries))
 	for _, record := range projection.Record.Entries {
 		entry, err := reader.readEntry(ctx, environmentID, environment.ProjectID, record, projection.Revision)
@@ -164,12 +167,14 @@ func (reader *CaptureSourceReader) readEntry(
 		EntryRevision: revision,
 		EntrySHA256:   sha256.Sum256(encoded),
 	}
-	value, err := reader.ReadGeneration(ctx, entry)
-	if err != nil {
-		return CaptureSourceEntry{}, err
+	if record.Entry.Source.Kind != core.SourceEntryRef {
+		value, err := reader.ReadGeneration(ctx, entry)
+		if err != nil {
+			return CaptureSourceEntry{}, err
+		}
+		entry.ValueGenerationRevision = value.ModRevision
+		clear(value.Value)
 	}
-	entry.ValueGenerationRevision = value.ModRevision
-	clear(value.Value)
 	services := environmentqueries.NewServiceReader(reader)
 	if !record.Entry.ExposesAll() {
 		for _, reference := range record.Entry.ServiceExposure() {
@@ -195,7 +200,7 @@ func (reader *CaptureSourceReader) readEntry(
 		sort.Strings(entry.ServiceIDs)
 	}
 	switch record.Entry.Source.Kind {
-	case core.SourceLiteral:
+	case core.SourceLiteral, core.SourceEntryRef:
 	case core.SourceSecretRef:
 		selected, err := secrets.NewReader(reader).
 			ResolveSecretAtRevision(ctx, projectID, record.Entry.Source.SecretRef, reader.revision)

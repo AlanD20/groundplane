@@ -69,7 +69,7 @@ func explicitScriptEntries(
 		}
 		if previous.Entry.ID != "" || record.EnvironmentID != environmentID ||
 			!scriptEntryExposesService(record.Entry, sources.Service.Record.Desired.Name) ||
-			record.Entry.Validate() != nil || ids.Validate(ids.KindConfig, record.CurrentValueGenerationID) != nil {
+			entryrecord.ValidateRecord(record) != nil {
 			return nil, errs.New(
 				errs.KindValidationFailed,
 				"explicit Script Entry ownership, exposure or metadata is invalid",

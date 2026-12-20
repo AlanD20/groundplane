@@ -58,9 +58,13 @@ func (service *entryDesiredMutationService) prepareEntryDefinition(ctx context.C
 	if err != nil {
 		return taskdependencies.Prepared{}, err
 	}
+	records := replaceProjectedEntry(source.Entries, previous, next)
+	if err := validateEntryMutationAliases(records, previous, next); err != nil {
+		return taskdependencies.Prepared{}, err
+	}
 	if next != nil {
 		if err := service.prepareEntryGeneration(ctx, project.Record.ID, environment.Record.ID,
-			request.desired, *next, request.at); err != nil {
+			request.desired.Source.Literal, *next, request.at); err != nil {
 			return taskdependencies.Prepared{}, err
 		}
 	}
@@ -105,7 +109,6 @@ func (service *entryDesiredMutationService) prepareEntryDefinition(ctx context.C
 		Locator: request.locator, Intent: claim.Intent, Response: response, ReplayTarget: &replayTarget,
 		TaskID: task.ID, CreatedAt: claim.CreatedAt, UpdatedAt: claim.CreatedAt,
 	}
-	records := replaceProjectedEntry(source.Entries, previous, next)
 	projection, err := entryDefinitionProjection(source, records, task.ID)
 	if err != nil {
 		return taskdependencies.Prepared{}, err

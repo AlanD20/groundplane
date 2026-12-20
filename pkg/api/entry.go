@@ -1,11 +1,11 @@
 package api
 
-// EntrySource is the discriminated union api-cli.md section 4 shows:
-// literal, secret_ref, and fact are mutually exclusive.
+// EntrySource is a discriminated union with one source matching Kind.
 type EntrySource struct {
-	Kind          string `json:"kind"` // "literal" | "secret_ref" | "fact"
+	Kind          string `json:"kind"` // "literal" | "secret_ref" | "fact" | "entry_ref"
 	Literal       string `json:"literal,omitempty"`
 	SecretRef     string `json:"secret_ref,omitempty"`
+	EntryRef      string `json:"entry_ref,omitempty" doc:"Key of a literal variable in the same Environment."`
 	AttachID      string `json:"attach_id,omitempty"`
 	GrantAttachID string `json:"grant_attach_id,omitempty"`
 	Fact          string `json:"fact,omitempty"` // e.g. "pg_URL"
@@ -19,7 +19,7 @@ type Entry struct {
 	UID               *int64      `json:"uid,omitempty"`  // Type=file; required even when zero
 	GID               *int64      `json:"gid,omitempty"`  // Type=file; required even when zero
 	Source            EntrySource `json:"source"`
-	Exposure          []string    `json:"exposure"` // Service names, ["all"], or the closed ["component:edge-tunnel"] grant.
+	Exposure          []string    `json:"exposure"` // Service names, ["all"], or one closed consumer grant.
 	Secret            bool        `json:"secret"`
 	Encryption        string      `json:"encryption" enum:"age,none"`
 	EmptySecretValue  bool        `json:"empty_secret_value,omitempty"` // True only for an empty selected secret generation.

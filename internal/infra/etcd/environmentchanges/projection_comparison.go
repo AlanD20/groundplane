@@ -282,6 +282,7 @@ func sameServiceRemovalEnvEntry(left, right core.EnvEntry) bool {
 	return left.ID == right.ID && left.Kind == right.Kind && left.Key == right.Key && left.Path == right.Path &&
 		sameServiceRemovalOptionalUint32(left.UID, right.UID) &&
 		sameServiceRemovalOptionalUint32(left.GID, right.GID) && left.Secret == right.Secret &&
+		left.Encryption == right.Encryption &&
 		sameServiceRemovalEntrySource(left.Source, right.Source) &&
 		SameServiceRemovalComparableSlices(left.Exposure, right.Exposure)
 }
@@ -294,7 +295,8 @@ func sameServiceRemovalOptionalUint32(left, right *uint32) bool {
 }
 
 func sameServiceRemovalEntrySource(left, right core.EntrySource) bool {
-	if left.Kind != right.Kind || left.Literal != right.Literal || left.SecretRef != right.SecretRef {
+	if left.Kind != right.Kind || left.Literal != right.Literal || left.SecretRef != right.SecretRef ||
+		left.EntryRef != right.EntryRef {
 		return false
 	}
 	if left.Fact == nil || right.Fact == nil {

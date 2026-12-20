@@ -5623,6 +5623,10 @@
           "attach_id": {
             "type": "string"
           },
+          "entry_ref": {
+            "description": "Key of a literal variable in the same Environment.",
+            "type": "string"
+          },
           "fact": {
             "type": "string"
           },

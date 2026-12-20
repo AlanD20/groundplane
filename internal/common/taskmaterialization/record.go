@@ -87,9 +87,17 @@ type GeneratedEnvironmentValueReference struct {
 }
 
 type GeneratedEnvironmentEntryReference struct {
-	Name   string                `json:"name"`
-	Value  EntryValueReference   `json:"value"`
-	Secret *SecretValueReference `json:"secret,omitempty"`
+	Name         string                `json:"name"`
+	Value        EntryValueReference   `json:"value"`
+	Secret       *SecretValueReference `json:"secret,omitempty"`
+	AliasEntryID string                `json:"alias_entry_id,omitempty"`
+}
+
+func (reference GeneratedEnvironmentEntryReference) DestinationEntryID() string {
+	if reference.AliasEntryID != "" {
+		return reference.AliasEntryID
+	}
+	return reference.Value.EntryID
 }
 
 // SecretValueReference pins one reusable Secret without copying value

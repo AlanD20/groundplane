@@ -38,7 +38,8 @@ func equalSource(left, right Source) bool {
 	}
 	for index, value := range first.Values {
 		other := second.Values[index]
-		if value.Name != other.Name || value.Value != other.Value || !equalReference(value.Secret, other.Secret) {
+		if value.Name != other.Name || value.Value != other.Value || value.AliasEntryID != other.AliasEntryID ||
+			!equalReference(value.Secret, other.Secret) {
 			return false
 		}
 	}

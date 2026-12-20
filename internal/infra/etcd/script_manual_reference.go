@@ -126,11 +126,14 @@ func (repository *ScriptRepository) manualScriptEntrySourceMembers(
 	}
 	explicit := execution != nil && execution.Mode == core.ScriptExecutionExplicit
 	selected := make(map[string]entryrecord.Record)
-	for _, record := range sources.DesiredProjection.Record.Entries {
+	records := sources.DesiredProjection.Record.Entries
+	valueRecords := entryrecord.IndexValueRecords(records)
+	for _, record := range records {
 		if explicit && !slices.Contains(execution.EntryIDs, record.Entry.ID) {
 			continue
 		}
-		if !record.Entry.ExposesAll() && !slices.Contains(record.Entry.Exposure, sources.Service.Record.Desired.Name) {
+		if !record.Entry.ExposesAll() &&
+			!slices.Contains(record.Entry.ServiceExposure(), sources.Service.Record.Desired.Name) {
 			if explicit {
 				return nil, errs.New(
 					errs.KindValidationFailed,
@@ -149,30 +152,44 @@ func (repository *ScriptRepository) manualScriptEntrySourceMembers(
 	}
 	members := make([]scriptsourceevidence.ScriptSourcePreparationMember, 0, len(bindings))
 	secrets := make(map[string]struct{})
+	values := make(map[sourceref.SourceIdentity]struct{})
 	for _, binding := range bindings {
 		if binding == nil {
 			return nil, errs.New(errs.KindValidationFailed, "manual Script Entry binding is invalid")
 		}
 		record, found := selected[binding.EntryId]
-		if !found || record.CurrentValueGenerationID != binding.ValueGenerationId ||
-			record.Entry.Secret != binding.Secret || binding.ValueStorage != manualScriptEntryValueStorage(record.Entry) {
+		valueRecord, err := valueRecords.Resolve(record)
+		if err != nil {
+			return nil, err
+		}
+		expectedSource := ""
+		if record.Entry.Source.Kind == core.SourceEntryRef {
+			expectedSource = valueRecord.Entry.ID
+		}
+		if !found || expectedSource != binding.ValueSourceEntryId ||
+			valueRecord.CurrentValueGenerationID != binding.ValueGenerationId || record.Entry.Secret != binding.Secret ||
+			binding.ValueStorage != manualScriptEntryValueStorage(valueRecord.Entry) {
 			return nil, errs.New(errs.KindValidationFailed, "manual Script Entry binding does not match its source")
 		}
 		delete(selected, binding.EntryId)
-		key := entryvalues.PlainKey(binding.EntryId, binding.ValueGenerationId)
-		if record.Entry.Encrypted() {
-			key = entryvalues.SecretKey(binding.EntryId, binding.ValueGenerationId)
+		reference := base
+		reference.Source = sourceref.SourceIdentity{
+			Kind: sourceref.SourceEntryValue, EntryID: valueRecord.Entry.ID, ValueGenerationID: binding.ValueGenerationId,
+		}
+		if _, duplicate := values[reference.Source]; duplicate {
+			continue
+		}
+		values[reference.Source] = struct{}{}
+		key := entryvalues.PlainKey(valueRecord.Entry.ID, binding.ValueGenerationId)
+		if valueRecord.Entry.Encrypted() {
+			key = entryvalues.SecretKey(valueRecord.Entry.ID, binding.ValueGenerationId)
 		}
 		value, err := scriptexecutions.ScriptExecutionValueAt(ctx, repository.store, key, sources.Revision)
 		if err != nil {
 			return nil, err
 		}
-		reference := base
-		reference.Source = sourceref.SourceIdentity{
-			Kind: sourceref.SourceEntryValue, EntryID: binding.EntryId, ValueGenerationID: binding.ValueGenerationId,
-		}
 		reference.SourceModRevision = value.ModRevision
-		if record.Entry.Encrypted() {
+		if valueRecord.Entry.Encrypted() {
 			generation, decodeErr := entryvalues.DecodeSecret(value.Value)
 			if decodeErr != nil {
 				return nil, decodeErr

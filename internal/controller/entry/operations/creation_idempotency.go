@@ -184,6 +184,11 @@ func canonicalEntrySource(entry core.EnvEntry) requestidempotency.Value {
 			requestidempotency.Field{Name: "kind", Value: requestidempotency.String(string(source.Kind))},
 			requestidempotency.Field{Name: "secret_ref", Value: requestidempotency.String(source.SecretRef)},
 		)
+	case core.SourceEntryRef:
+		return requestidempotency.Object(
+			requestidempotency.Field{Name: "kind", Value: requestidempotency.String(string(source.Kind))},
+			requestidempotency.Field{Name: "entry_ref", Value: requestidempotency.String(source.EntryRef)},
+		)
 	case core.SourceFact:
 		return requestidempotency.Object(
 			requestidempotency.Field{Name: "attach_id", Value: requestidempotency.String(source.Fact.Attach)},

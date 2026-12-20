@@ -2,16 +2,22 @@ package backupconfiguration
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 
 	"github.com/AlanD20/groundplane/internal/common/backupconfig"
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/core"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/entries"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/entryvalues"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
 )
 
-// A receipt pins the original immutable value, including its exact ciphertext.
-// Reconnect may verify it, but cannot reseal the same generation differently.
+const configRestoreAliasStorage = "alias"
+
+// A receipt pins Entry metadata and any original immutable value. An alias
+// receipt binds the definition alone because the literal owns its generation.
 type ConfigRestoreEntryReceipt struct {
 	Owner          ConfigRestoreTransferOwner `json:"owner"`
 	Ordinal        uint32                     `json:"ordinal"`
@@ -39,6 +45,9 @@ func ConfigRestoreEntryCursorKey(owner ConfigRestoreTransferOwner) string {
 }
 
 func (receipt ConfigRestoreEntryReceipt) ValueKey() string {
+	if receipt.ValueStorage == configRestoreAliasStorage {
+		return ""
+	}
 	if receipt.valueEncrypted() {
 		return entryvalues.SecretKey(receipt.EntryID, receipt.Owner.GenerationID)
 	}
@@ -61,18 +70,48 @@ func encodeConfigRestoreEntryReceipt(receipt ConfigRestoreEntryReceipt) ([]byte,
 		receipt.Ordinal > backupconfig.MaxEntries ||
 		ids.Validate(ids.KindEnvEntry, receipt.EntryID) != nil ||
 		receipt.ValueSizeBytes > backupconfig.MaxSelectedValueBytes ||
-		!recordcodec.ValidSHA256(receipt.MetadataSHA256) ||
-		!recordcodec.ValidSHA256(receipt.StoredSHA256) {
+		!recordcodec.ValidSHA256(receipt.MetadataSHA256) {
 		return nil, captureSnapshotConflict()
+	}
+	if receipt.ValueStorage == configRestoreAliasStorage {
+		if receipt.ValueSizeBytes != 0 || receipt.ValueSHA256 != "" || receipt.StoredSHA256 != "" {
+			return nil, captureSnapshotConflict()
+		}
+		return recordcodec.Encode("backup-config-restore-entry", receipt)
 	}
 	if receipt.ValueStorage != "" && receipt.ValueStorage != "plain" && receipt.ValueStorage != "secret" {
 		return nil, captureSnapshotConflict()
 	}
-	if receipt.Secret && (receipt.ValueSizeBytes != 0 || receipt.ValueSHA256 != "") ||
+	if !recordcodec.ValidSHA256(receipt.StoredSHA256) ||
+		receipt.Secret && (receipt.ValueSizeBytes != 0 || receipt.ValueSHA256 != "") ||
 		!receipt.Secret && !recordcodec.ValidSHA256(receipt.ValueSHA256) {
 		return nil, captureSnapshotConflict()
 	}
 	return recordcodec.Encode("backup-config-restore-entry", receipt)
+}
+
+func configRestoreEntryReceipt(
+	owner ConfigRestoreTransferOwner,
+	ordinal uint32,
+	record entries.Record,
+) (ConfigRestoreEntryReceipt, error) {
+	storage := configRestoreValueStorage(record.Entry.Encryption)
+	generationID := owner.GenerationID
+	if record.Entry.Source.Kind == core.SourceEntryRef {
+		storage = configRestoreAliasStorage
+		generationID = ""
+	}
+	if record.EnvironmentID != owner.EnvironmentID || record.CurrentValueGenerationID != generationID {
+		return ConfigRestoreEntryReceipt{}, captureSnapshotConflict()
+	}
+	metadata, err := entries.EncodeRecord(record)
+	if err != nil {
+		return ConfigRestoreEntryReceipt{}, err
+	}
+	digest := sha256.Sum256(metadata)
+	clear(metadata)
+	return ConfigRestoreEntryReceipt{Owner: owner, Ordinal: ordinal, EntryID: record.Entry.ID,
+		Secret: record.Entry.Secret, ValueStorage: storage, MetadataSHA256: hex.EncodeToString(digest[:])}, nil
 }
 
 func decodeConfigRestoreEntryReceipt(raw []byte) (ConfigRestoreEntryReceipt, error) {

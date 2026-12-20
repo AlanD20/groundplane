@@ -388,6 +388,11 @@ func validateScriptEntryBindings(values []*agentpb.ScriptRunnerEntryBinding) err
 			value.EntryId <= previous || !validScriptEntryStorage(value.ValueStorage) {
 			return errs.New(errs.KindValidationFailed, "Script runner Entry binding is invalid or unsorted")
 		}
+		if value.ValueSourceEntryId != "" && (value.ValueSourceEntryId == value.EntryId ||
+			validateID(ids.KindEnvEntry, value.ValueSourceEntryId) != nil ||
+			value.Kind != agentpb.ScriptEntryBindingKind_SCRIPT_ENTRY_BINDING_KIND_ENV) {
+			return errs.New(errs.KindValidationFailed, "Script runner Entry alias source is invalid")
+		}
 		switch value.Kind {
 		case agentpb.ScriptEntryBindingKind_SCRIPT_ENTRY_BINDING_KIND_ENV:
 			if value.EnvironmentKey == "" || !validScriptString(value.EnvironmentKey) ||

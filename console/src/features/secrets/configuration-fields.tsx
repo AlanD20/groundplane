@@ -44,17 +44,19 @@ export function ConfigurationFields({
       <div className="md:col-span-2">
         <ConfigurationTypeOptions
           value={type}
-          onChange={(candidate) =>
+          onChange={(candidate) => {
+            if (candidate === type) return;
             update(
               candidate === "file"
-                ? { kind: "file" }
+                ? { kind: "file", value: "" }
                 : {
                     kind: "env",
+                    value: "",
                     sensitive: candidate === "secret",
                     encryption: candidate === "secret" ? "age" : "none",
                   },
-            )
-          }
+            );
+          }}
         />
       </div>
       <div className="space-y-1.5">
@@ -119,8 +121,11 @@ export function ConfigurationFields({
         </div>
       )}
       <div className="space-y-2 border-t border-border pt-4 md:col-span-2">
-        <ConfigurationEncryption value={draft.encryption} sensitive={draft.sensitive}
-          onChange={(encryption) => update({ encryption })} />
+        <ConfigurationEncryption
+          value={draft.encryption}
+          sensitive={draft.sensitive}
+          onChange={(encryption) => update({ encryption })}
+        />
       </div>
     </div>
   );

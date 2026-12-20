@@ -306,7 +306,7 @@ func validateApplied(record AppliedRecord) error {
 			record.ControllerComponentRuntimeRevision == 0 && record.ControllerScriptSetRevision == 0 &&
 			record.ControllerDNS == nil && record.ControllerServiceDeclarationAbsence == nil
 		validEntry := record.Target.Kind == ids.KindEnvEntry &&
-			ids.Validate(ids.KindConfig, record.ControllerValueGenerationID) == nil &&
+			(record.ControllerValueGenerationID == "" || ids.Validate(ids.KindConfig, record.ControllerValueGenerationID) == nil) &&
 			record.ControllerRuntimeRevision == 0 && record.ControllerAuthoredRevision == 0 &&
 			record.ControllerComponentRecordRevision == 0 && record.ControllerComponentRuntimeRevision == 0 &&
 			record.ControllerScriptSetRevision == 0

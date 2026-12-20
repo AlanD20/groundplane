@@ -1,31 +1,47 @@
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { backupConnectorEntryGrant, tunnelEntryGrant } from "@/lib/entry-types";
+import {
+  backupConnectorEntryGrant,
+  referencesEntryGrant,
+  tunnelEntryGrant,
+} from "@/lib/entry-types";
 import type { Service } from "@/lib/types";
 
 export function EntryExposure({
-  services, value, allowTunnel, allowBackup, onChange, onTunnelSelect, onBackupSelect,
+  services,
+  value,
+  allowTunnel,
+  allowBackup,
+  allowReferences,
+  onChange,
+  onTunnelSelect,
+  onBackupSelect,
+  label = "Available to",
 }: {
   services: Service[];
   value: string[];
   allowTunnel: boolean;
   allowBackup: boolean;
+  allowReferences: boolean;
   onChange: (value: string[]) => void;
-  onTunnelSelect: () => void;
-  onBackupSelect: () => void;
+  onTunnelSelect?: () => void;
+  onBackupSelect?: () => void;
+  label?: string;
 }) {
   function toggleService(name: string) {
     const selected = value.filter((candidate) =>
-      candidate !== "all" && candidate !== tunnelEntryGrant && candidate !== backupConnectorEntryGrant,
+      services.some((service) => service.name === candidate),
     );
-    onChange(selected.includes(name)
-      ? selected.filter((candidate) => candidate !== name)
-      : [...selected, name]);
+    onChange(
+      selected.includes(name)
+        ? selected.filter((candidate) => candidate !== name)
+        : [...selected, name],
+    );
   }
 
   return (
     <div className="flex flex-col gap-1.5 md:col-span-2">
-      <Label>Available to</Label>
+      <Label>{label}</Label>
       <div className="flex flex-wrap gap-2">
         <Button
           variant={value.includes("all") ? "default" : "outline"}
@@ -35,6 +51,18 @@ export function EntryExposure({
         >
           All services
         </Button>
+        {allowReferences && (
+          <Button
+            variant={
+              value.includes(referencesEntryGrant) ? "default" : "outline"
+            }
+            aria-pressed={value.includes(referencesEntryGrant)}
+            size="sm"
+            onClick={() => onChange([referencesEntryGrant])}
+          >
+            References only
+          </Button>
+        )}
         {allowTunnel && (
           <Button
             variant={value.includes(tunnelEntryGrant) ? "default" : "outline"}
@@ -42,7 +70,7 @@ export function EntryExposure({
             size="sm"
             onClick={() => {
               onChange([tunnelEntryGrant]);
-              onTunnelSelect();
+              onTunnelSelect?.();
             }}
           >
             Cloudflare Tunnel only
@@ -50,12 +78,14 @@ export function EntryExposure({
         )}
         {allowBackup && (
           <Button
-            variant={value.includes(backupConnectorEntryGrant) ? "default" : "outline"}
+            variant={
+              value.includes(backupConnectorEntryGrant) ? "default" : "outline"
+            }
             aria-pressed={value.includes(backupConnectorEntryGrant)}
             size="sm"
             onClick={() => {
               onChange([backupConnectorEntryGrant]);
-              onBackupSelect();
+              onBackupSelect?.();
             }}
           >
             Backup Connectors only
@@ -73,6 +103,25 @@ export function EntryExposure({
           </Button>
         ))}
       </div>
+      {value.includes(referencesEntryGrant) && (
+        <p className="text-xs text-muted-foreground">
+          Services receive this value through aliases.
+        </p>
+      )}
     </div>
   );
+}
+
+export function entryExposureLabel(
+  exposure: string[],
+  compact = false,
+): string {
+  if (exposure.includes(referencesEntryGrant)) return "References only";
+  if (exposure.includes(backupConnectorEntryGrant))
+    return "Backup Connectors only";
+  if (exposure.includes(tunnelEntryGrant)) return "Cloudflare Tunnel only";
+  if (exposure.includes("all")) return "All Services";
+  if (exposure.length === 0) return "No Services";
+  if (exposure.length === 1) return `Only ${exposure[0]}`;
+  return compact ? `Shared · ${exposure.length} Services` : exposure.join(", ");
 }

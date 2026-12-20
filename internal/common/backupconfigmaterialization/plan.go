@@ -19,6 +19,7 @@ type output struct {
 type Plan struct {
 	authority *agentpb.BackupConfigRestoreAuthority
 	entries   []backupconfig.Entry
+	aliases   map[int]int
 	outputs   []output
 }
 
@@ -41,7 +42,15 @@ func NewPlan(
 		actual.ManifestSizeBytes != expected.ManifestSizeBytes || actual.SourceSizeBytes != expected.SourceSizeBytes {
 		return nil, invalid()
 	}
-	plan := &Plan{authority: proto.CloneOf(authority), entries: append([]backupconfig.Entry(nil), entries...)}
+	aliases, err := backupconfig.ResolveAliasOrdinals(entries)
+	if err != nil {
+		return nil, err
+	}
+	plan := &Plan{
+		authority: proto.CloneOf(authority),
+		entries:   append([]backupconfig.Entry(nil), entries...),
+		aliases:   aliases,
+	}
 	for index := range plan.entries {
 		plan.entries[index].Exposure.ServiceIDs = append([]string(nil), entries[index].Exposure.ServiceIDs...)
 	}
@@ -55,7 +64,8 @@ func NewPlan(
 	}
 	byPath := map[string]output{global: {metadata: plan.metadata(global, entrymaterialization.OutputGeneratedEnv)}}
 	for index, entry := range entries {
-		if entry.Exposure.Kind == backupconfig.ExposureBackupConnector {
+		if entry.Exposure.Kind == backupconfig.ExposureBackupConnector ||
+			entry.Exposure.Kind == backupconfig.ExposureReferences {
 			continue
 		}
 		for _, serviceID := range entry.Exposure.ServiceIDs {

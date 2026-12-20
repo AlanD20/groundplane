@@ -235,6 +235,9 @@ func parseRoot(content []byte) (core.Envelope, Extensions, []byte, error) {
 	if err := validateScriptNodes(typed); err != nil {
 		return core.Envelope{}, Extensions{}, nil, err
 	}
+	if err := validateEntryReferenceNodes(typed); err != nil {
+		return core.Envelope{}, Extensions{}, nil, err
+	}
 	if err := decodeKnownFields(typed, &authored); err != nil {
 		return core.Envelope{}, Extensions{}, nil, validationError("blueprint root extension is invalid")
 	}
@@ -300,15 +303,16 @@ func parseRoot(content []byte) (core.Envelope, Extensions, []byte, error) {
 }
 
 func normalizeEntries(entries map[string]core.EntrySpec) (map[string]core.EntrySpec, error) {
+	projectedEntries := make([]core.EnvEntry, 0, len(entries))
 	for key, spec := range entries {
-		if spec.Secret && spec.Source.Literal != "" {
-			return nil, validationError(
-				"Blueprint secret Entry values must be empty; set the value through the Entry action",
-			)
-		}
 		projected, err := core.ProjectEntrySpec(key, spec, "ev_00000000000000000000000000")
 		if err != nil {
 			return nil, validationError(err.Error())
+		}
+		if projected.ValueMetadataProtected() && spec.Source.Literal != "" {
+			return nil, validationError(
+				"Blueprint protected Entry values must be empty; set the value through the Entry action",
+			)
 		}
 		if projected.Kind == core.EntryKindFile &&
 			entrymaterialization.ValidateDesiredDestination(projected.Path) != nil {
@@ -316,6 +320,10 @@ func normalizeEntries(entries map[string]core.EntrySpec) (map[string]core.EntryS
 		}
 		spec.Exposure = append([]string(nil), projected.Exposure...)
 		entries[key] = spec
+		projectedEntries = append(projectedEntries, projected)
+	}
+	if err := core.ResolveEntryAliases(projectedEntries); err != nil {
+		return nil, validationError(err.Error())
 	}
 	return entries, nil
 }

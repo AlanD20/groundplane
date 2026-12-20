@@ -67,9 +67,15 @@ func (repository *EnvironmentBlueprintRepository) PrepareBlueprintEntrySettlemen
 		return workqueue.Change{}, err
 	}
 	defer clear(entryValue)
-	generationKey := entryvalues.PlainKey(record.Entry.ID, record.CurrentValueGenerationID)
-	if record.Entry.Encrypted() {
-		generationKey = entryvalues.SecretKey(record.Entry.ID, record.CurrentValueGenerationID)
+	hasGeneration := record.Entry.Source.Kind != core.SourceEntryRef
+	var generationKey string
+	if hasGeneration {
+		generationKey = entryvalues.PlainKey(record.Entry.ID, record.CurrentValueGenerationID)
+		if record.Entry.Encrypted() {
+			generationKey = entryvalues.SecretKey(record.Entry.ID, record.CurrentValueGenerationID)
+		}
+	} else if input.Generation.Plain != nil || input.Generation.Secret != nil {
+		return workqueue.Change{}, errs.New(errs.KindValidationFailed, "Blueprint Entry alias cannot store a value")
 	}
 
 	parentKey := workqueue.TaskKey(parent.ID)
@@ -80,8 +86,11 @@ func (repository *EnvironmentBlueprintRepository) PrepareBlueprintEntrySettlemen
 	ownerKey := entries.EntryOwnerKey(record.EnvironmentID, record.Entry.ID)
 	bindingKey := entries.BlueprintEntryEnvironmentPrefix + record.Entry.ID
 	keys := []string{parentKey, workKey, rootKey, identitiesKey, entryKey, ownerKey,
-		generationKey, bindingKey,
+		bindingKey,
 		deletions.TombstoneKey(string(deletions.DeletionTargetEntry), record.Entry.ID)}
+	if hasGeneration {
+		keys = append(keys, generationKey)
+	}
 	read, err := repository.store.GetMany(ctx, keyvalue.GetManyRequest{Keys: keys, Revision: snapshot.ReadRevision})
 	if err != nil {
 		return workqueue.Change{}, err
@@ -113,41 +122,28 @@ func (repository *EnvironmentBlueprintRepository) PrepareBlueprintEntrySettlemen
 		owned.RevisionID != parent.ID || desired.RenderGeneration != owned.RenderGeneration {
 		return workqueue.Change{}, errs.New(errs.KindStateConflict, "Blueprint Entry authored input changed")
 	}
+	expected, err := environmentprojection.AuthoredEntryRecords(desired, owned)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
 	matched := false
-	for _, identity := range owned.Entries {
-		if identity.ID != record.Entry.ID {
-			continue
+	for _, candidate := range expected {
+		if candidate.Entry.ID == record.Entry.ID {
+			matched = entries.EqualRecord(candidate, record)
+			break
 		}
-		spec, found := desired.Input.Entries[identity.Name]
-		if !found || identity.ValueGenerationID != record.CurrentValueGenerationID ||
-			identity.Name != record.BlueprintKey {
-			return workqueue.Change{}, errs.New(errs.KindStateConflict, "Blueprint Entry identity changed")
-		}
-		projected, err := core.ProjectEntrySpec(identity.Name, spec, identity.ID)
-		if err != nil {
-			return workqueue.Change{}, errs.Wrap(errs.KindInternal, err)
-		}
-		if projected.ValueMetadataProtected() && projected.Source.Kind == core.SourceLiteral {
-			projected.Source.Literal = ""
-		}
-		expected, err := entries.NewBlueprintRecord(
-			record.EnvironmentID,
-			identity.Name,
-			projected,
-			identity.ValueGenerationID,
+	}
+	if !matched || read.Values[7] != nil {
+		return workqueue.Change{}, errs.New(
+			errs.KindStateConflict,
+			"Blueprint Entry metadata differs from authored input or was removed",
 		)
-		if err != nil || !entries.EqualRecord(expected, record) {
-			return workqueue.Change{}, errs.New(
-				errs.KindStateConflict,
-				"Blueprint Entry metadata differs from authored input",
-			)
-		}
-		matched = true
-		break
 	}
-	if !matched || read.Values[8] != nil {
-		return workqueue.Change{}, errs.New(errs.KindStateConflict, "Blueprint Entry value generation is not available")
+	var storedGeneration *keyvalue.KeyValue
+	if hasGeneration {
+		storedGeneration = read.Values[8]
 	}
+	binding := read.Values[6]
 	entryRevision, ownerRevision := int64(0), int64(0)
 	if read.Values[4] != nil {
 		current, err := entries.DecodeRecord(read.Values[4].Value)
@@ -165,7 +161,8 @@ func (repository *EnvironmentBlueprintRepository) PrepareBlueprintEntrySettlemen
 		if !entries.EqualRecord(identity, record) {
 			return workqueue.Change{}, errs.New(errs.KindStateConflict, "Blueprint Entry immutable identity changed")
 		}
-		if current.CurrentValueGenerationID == record.CurrentValueGenerationID && read.Values[6] == nil {
+		if hasGeneration && current.CurrentValueGenerationID == record.CurrentValueGenerationID &&
+			storedGeneration == nil {
 			return workqueue.Change{}, errs.New(
 				errs.KindStateConflict,
 				"Blueprint Entry selected value generation disappeared",
@@ -185,7 +182,7 @@ func (repository *EnvironmentBlueprintRepository) PrepareBlueprintEntrySettlemen
 			adopted.Entry.Exposure = record.Entry.Exposure
 			adopted.Entry.Encryption = record.Entry.Encryption
 		}
-		if current.CurrentValueGenerationID == record.CurrentValueGenerationID &&
+		if hasGeneration && current.CurrentValueGenerationID == record.CurrentValueGenerationID &&
 			!entries.EqualRecord(adopted, record) {
 			return workqueue.Change{}, errs.New(
 				errs.KindStateConflict,
@@ -196,14 +193,14 @@ func (repository *EnvironmentBlueprintRepository) PrepareBlueprintEntrySettlemen
 	} else if read.Values[5] != nil {
 		return workqueue.Change{}, errs.New(errs.KindStateConflict, "Blueprint Entry owner index is occupied")
 	}
-	if read.Values[7] != nil && string(read.Values[7].Value) != record.EnvironmentID {
+	if binding != nil && string(binding.Value) != record.EnvironmentID {
 		return workqueue.Change{}, errs.New(
 			errs.KindStateConflict,
 			"Blueprint Entry lookup belongs to another Environment",
 		)
 	}
 	var generationValue []byte
-	if read.Values[6] == nil {
+	if hasGeneration && storedGeneration == nil {
 		preparedKey, value, err := entries.PrepareEntryGeneration(record, input.Generation)
 		if err != nil || preparedKey != generationKey {
 			return workqueue.Change{}, errs.New(
@@ -212,16 +209,16 @@ func (repository *EnvironmentBlueprintRepository) PrepareBlueprintEntrySettlemen
 			)
 		}
 		generationValue = value
-	} else {
+	} else if hasGeneration {
 		// The immutable authored identity above selects the value generation.
 		// Flat Entry rows may lag a completed metadata edit and cannot override
 		// that selection. Require its scoped lookup and validate the immutable
 		// generation itself rather than treating a lagging row as corruption.
-		if read.Values[7] == nil || string(read.Values[7].Value) != record.EnvironmentID {
+		if binding == nil {
 			return workqueue.Change{}, errs.New(errs.KindStateConflict, "Blueprint Entry selected generation has no authored binding")
 		}
 		if record.Entry.Encrypted() {
-			generation, err := entryvalues.DecodeSecret(read.Values[6].Value)
+			generation, err := entryvalues.DecodeSecret(storedGeneration.Value)
 			if err != nil || generation.EnvironmentID != record.EnvironmentID ||
 				generation.EntryID != record.Entry.ID || generation.GenerationID != record.CurrentValueGenerationID {
 				clear(generation.Ciphertext)
@@ -229,10 +226,10 @@ func (repository *EnvironmentBlueprintRepository) PrepareBlueprintEntrySettlemen
 			}
 			clear(generation.Ciphertext)
 		} else {
-			generation, err := entryvalues.DecodePlain(read.Values[6].Value)
+			generation, err := entryvalues.DecodePlain(storedGeneration.Value)
 			if err != nil || generation.EnvironmentID != record.EnvironmentID ||
 				generation.EntryID != record.Entry.ID || generation.GenerationID != record.CurrentValueGenerationID ||
-				(record.Entry.Source.Kind == core.SourceLiteral &&
+				(record.Entry.Source.Kind == core.SourceLiteral && !record.Entry.ValueMetadataProtected() &&
 					!bytes.Equal(generation.Content, []byte(record.Entry.Source.Literal))) {
 				clear(generation.Content)
 				return workqueue.Change{}, errs.New(errs.KindStateConflict, "Blueprint Entry reused plain generation is invalid")
@@ -257,10 +254,15 @@ func (repository *EnvironmentBlueprintRepository) PrepareBlueprintEntrySettlemen
 		keyvalue.Condition{Key: identitiesKey, ModRevision: read.Values[3].ModRevision},
 		keyvalue.Condition{Key: entryKey, ModRevision: entryRevision},
 		keyvalue.Condition{Key: ownerKey, ModRevision: ownerRevision},
-		keyvalue.Condition{Key: generationKey, ModRevision: revisionOf(read.Values[6])},
-		keyvalue.Condition{Key: bindingKey, ModRevision: revisionOf(read.Values[7])},
-		keyvalue.Condition{Key: keys[8]},
+		keyvalue.Condition{Key: bindingKey, ModRevision: revisionOf(binding)},
+		keyvalue.Condition{Key: keys[7]},
 	)
+	if hasGeneration {
+		conditions = append(
+			conditions,
+			keyvalue.Condition{Key: generationKey, ModRevision: revisionOf(storedGeneration)},
+		)
+	}
 	conditions = append(conditions, fence.TransactionConditions()...)
 	mutations := append(claim.Mutations,
 		keyvalue.Mutation{Type: keyvalue.MutationPut, Key: entryKey, Value: entryValue},
@@ -278,7 +280,7 @@ func (repository *EnvironmentBlueprintRepository) PrepareBlueprintEntrySettlemen
 			keyvalue.Mutation{Type: keyvalue.MutationPut, Key: ownerKey, Value: []byte(record.Entry.ID)},
 		)
 	}
-	if read.Values[7] == nil {
+	if binding == nil {
 		mutations = append(
 			mutations,
 			keyvalue.Mutation{Type: keyvalue.MutationPut, Key: bindingKey, Value: []byte(record.EnvironmentID)},

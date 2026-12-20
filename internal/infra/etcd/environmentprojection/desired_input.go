@@ -210,6 +210,7 @@ func validateDesiredEntries(values map[string]core.EntrySpec) error {
 	if len(values) > 512 {
 		return errs.New(errs.KindValidationFailed, "Environment desired Entries exceed the supported bound")
 	}
+	entries := make([]core.EnvEntry, 0, len(values))
 	for key, entry := range values {
 		projected, err := core.ProjectEntrySpec(key, entry, "ev_00000000000000000000000000")
 		if err != nil {
@@ -218,6 +219,10 @@ func validateDesiredEntries(values map[string]core.EntrySpec) error {
 		if projected.ValueMetadataProtected() && entry.Source.Literal != "" {
 			return errs.New(errs.KindValidationFailed, "Environment desired input contains protected plaintext")
 		}
+		entries = append(entries, projected)
+	}
+	if err := core.ResolveEntryAliases(entries); err != nil {
+		return errs.Wrap(errs.KindValidationFailed, err)
 	}
 	return nil
 }

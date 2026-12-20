@@ -1,15 +1,15 @@
+import { useConfigurationLock } from "@/components/common/configuration-actions";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CodeEditor } from "@/components/ui/code-editor";
 import { ConfigurationEncryption } from "@/components/common/configuration-encryption";
+import { FormActions } from "@/components/common/form-actions";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  ResourceForm,
+  ResourceFormDescription,
+  ResourceFormHeader,
+  ResourceFormTitle,
+} from "@/components/common/resource-form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { controllerRequest } from "@/lib/controller-json-request";
@@ -17,6 +17,8 @@ import { controllerUpdateRejected } from "@/lib/controller-request-errors";
 import { useStore } from "@/lib/store";
 import type { operations } from "@/lib/api.generated";
 import type { ReusableSecret } from "@/lib/types";
+import { ArrowRight, X } from "lucide-react";
+import { ConfigurationReview } from "@/components/common/configuration-review";
 
 type Metadata =
   operations["secret.show"]["responses"][200]["content"]["application/json"];
@@ -29,10 +31,12 @@ type Submission = { body: Edit; key: string };
 export function ConfigurationValueEditor({
   secret,
   onClose,
+  onLockChange,
   onSaved,
 }: {
   secret: ReusableSecret;
   onClose: () => void;
+  onLockChange: (locked: boolean) => void;
   onSaved: () => Promise<void>;
 }) {
   const { requireRevealConfirm } = useStore();
@@ -48,6 +52,7 @@ export function ConfigurationValueEditor({
   const [revision, setRevision] = useState<number>();
   const [loading, setLoading] = useState(authorized);
   const [saving, setSaving] = useState(false);
+  const [review, setReview] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const pending = useRef<Submission | null>(null);
@@ -109,9 +114,15 @@ export function ConfigurationValueEditor({
   }, [authorized, path, reload, secret.id, secret.kind]);
 
   const oversized = new TextEncoder().encode(draft).length > 255 * 1024;
+  const changed = draft !== initial || encryption !== initialEncryption;
+  const canSubmit = !loading && !saving && !!revision && !oversized && changed;
+  const locked = saving || pending.current !== null;
+  useConfigurationLock(locked, onLockChange);
+  const close = () => {
+    if (!saving && !pending.current) onClose();
+  };
   async function save() {
-    if (saving || loading || !revision || oversized || (draft === initial && encryption === initialEncryption))
-      return;
+    if (!canSubmit || !revision) return;
     setSaving(true);
     setError(null);
     const submission = pending.current ?? {
@@ -145,115 +156,153 @@ export function ConfigurationValueEditor({
     if (mounted.current) onClose();
   }
   return (
-    <Dialog
+    <ResourceForm
       open
       onOpenChange={(open) => {
-        if (!open && !saving && !pending.current) onClose();
+        if (!open) close();
       }}
+      className="p-0"
     >
-      <DialogContent className="max-w-5xl">
-        <form
-          className="min-w-0 space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!authorized) {
-              if (typed === "reveal") setAuthorized(true);
-            } else void save();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>Edit {secret.key}</DialogTitle>
-            <DialogDescription>
-              {secret.scope === "platform" ? "Platform" : "Project"} ·{" "}
-              {secret.kind === "file"
-                ? "File"
-                : secret.sensitive
-                  ? "Secret"
-                  : "Variable"}{" "}
-              · {secret.encryption === "age" ? "Encrypted" : "Not encrypted"}
-            </DialogDescription>
-          </DialogHeader>
-          {!authorized ? (
-            <div className="space-y-2">
-              <Label htmlFor={`${id}-confirm`}>
-                Type reveal to load the current value
-              </Label>
-              <Input
-                id={`${id}-confirm`}
-                value={typed}
-                onChange={(event) => setTyped(event.target.value)}
-                autoFocus
-                autoComplete="off"
-              />
-            </div>
-          ) : loading ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              Loading current value…
-            </p>
-          ) : revision ? (
-            <CodeEditor
-              id={id}
-              label={secret.key}
-              value={draft}
-              onValueChange={setDraft}
-              disabled={saving || !!pending.current}
+      <form
+        className="min-w-0 space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!authorized) {
+            if (typed === "reveal") setAuthorized(true);
+          } else if (canSubmit) {
+            if (review) void save();
+            else {
+              setError(null);
+              setReview(true);
+            }
+          }
+        }}
+      >
+        <ResourceFormHeader className="flex items-start justify-between gap-2 space-y-0 pb-2">
+          <div className="min-w-0 space-y-1">
+            <ResourceFormTitle className="[overflow-wrap:anywhere]">
+              {review ? "Review changes" : `Edit ${secret.key}`}
+            </ResourceFormTitle>
+            {!review && (
+              <ResourceFormDescription>
+                {secret.kind === "file"
+                  ? secret.ref
+                  : secret.sensitive
+                    ? "Secret"
+                    : "Variable"}
+              </ResourceFormDescription>
+            )}
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Close configuration editor"
+            disabled={locked}
+            onClick={close}
+          >
+            <X className="size-4" />
+          </Button>
+        </ResourceFormHeader>
+        {review ? (
+          <ConfigurationReview
+            name={secret.key}
+            file={secret.kind === "file"}
+            path={secret.kind === "file" ? secret.ref : undefined}
+            sensitive={secret.sensitive}
+            encryption={encryption}
+            value={draft}
+          />
+        ) : !authorized ? (
+          <div className="space-y-2">
+            <Label htmlFor={`${id}-confirm`}>
+              Type reveal to load the current value
+            </Label>
+            <Input
+              id={`${id}-confirm`}
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              autoFocus
+              autoComplete="off"
             />
-          ) : null}
-          {authorized && revision && <ConfigurationEncryption value={encryption}
-            sensitive={secret.sensitive} disabled={loading || saving || !!pending.current}
-            onChange={setEncryption} />}
-          {oversized && (
-            <p role="alert" className="text-sm text-destructive">
-              Values must not exceed 255 KiB.
-            </p>
-          )}
-          {error && (
-            <p
-              role="alert"
-              className="whitespace-pre-wrap text-sm text-destructive"
+          </div>
+        ) : loading ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Loading current value…
+          </p>
+        ) : revision ? (
+          <CodeEditor
+            id={id}
+            label={secret.key}
+            value={draft}
+            onValueChange={setDraft}
+            className="[&_.cm-content]:min-h-28!"
+            disabled={locked}
+          />
+        ) : null}
+        {!review && authorized && revision && (
+          <ConfigurationEncryption
+            value={encryption}
+            sensitive={secret.sensitive}
+            disabled={loading || locked}
+            onChange={setEncryption}
+          />
+        )}
+        {oversized && (
+          <p role="alert" className="text-sm text-destructive">
+            Values must not exceed 255 KiB.
+          </p>
+        )}
+        {error && (
+          <p
+            role="alert"
+            className="whitespace-pre-wrap text-sm text-destructive"
+          >
+            {error}
+          </p>
+        )}
+        <FormActions
+          pinned={false}
+          dirty={locked || changed}
+          className="border-t border-border pt-3"
+        >
+          <Button
+            type="button"
+            variant="outline"
+            disabled={locked}
+            onClick={review ? () => setReview(false) : close}
+          >
+            {review ? "Back" : "Cancel"}
+          </Button>
+          {authorized && !review && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="order-first mr-auto"
+              disabled={loading || locked}
+              onClick={() => setReload((value) => value + 1)}
             >
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            {authorized && (
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={loading || saving || !!pending.current}
-                onClick={() => setReload((value) => value + 1)}
-              >
-                Reload
-              </Button>
-            )}
-            <Button type="button" variant="outline" onClick={onClose} disabled={saving || !!pending.current}>
-              Cancel
+              Reload
             </Button>
-            {!authorized ? (
-              <Button type="submit" disabled={typed !== "reveal"}>
-                Load contents
-              </Button>
-            ) : (
-              <Button
-                type="submit"
-                disabled={
-                  loading ||
-                  saving ||
-                  !revision ||
-                  oversized ||
-                  (draft === initial && encryption === initialEncryption)
-                }
-              >
-                {saving
-                  ? "Saving…"
-                  : pending.current
-                    ? "Retry save"
-                    : "Save contents"}
-              </Button>
-            )}
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          )}
+          {!authorized ? (
+            <Button type="submit" disabled={typed !== "reveal"}>
+              Load contents
+            </Button>
+          ) : (
+            <Button type="submit" disabled={!canSubmit}>
+              {saving
+                ? "Saving…"
+                : pending.current
+                  ? "Retry save"
+                  : review
+                    ? "Save changes"
+                    : "Review"}
+              {!review && <ArrowRight className="size-4" />}
+            </Button>
+          )}
+        </FormActions>
+      </form>
+    </ResourceForm>
   );
 }

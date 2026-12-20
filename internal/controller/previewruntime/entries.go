@@ -33,7 +33,7 @@ func ValidateAuthoredEntries(values map[string]core.EntrySpec, approved []string
 			entry.Encryption != "" &&
 				entry.Encryption != "age" || len(entry.Exposure) != 1 || entry.Exposure[0] != ServiceName ||
 			entry.Path != "" || entry.UID != nil || entry.GID != nil || entry.Source.SecretRef != "" ||
-			entry.Source.Fact != nil || entry.Source.Literal != "" {
+			entry.Source.Fact != nil || entry.Source.Literal != "" || entry.Source.EntryRef != "" {
 			return false
 		}
 	}

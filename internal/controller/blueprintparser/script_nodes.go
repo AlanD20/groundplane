@@ -18,11 +18,11 @@ func validateScriptNodes(root *yaml.Node) error {
 			return validationError("x-gp-scripts must be a Script mapping")
 		}
 		for _, script := range scripts {
-			order := resolvedScriptNode(&script.Order)
+			order := resolvedYAMLNode(&script.Order)
 			if order.Kind != 0 && (order.Kind != yaml.ScalarNode || order.Tag != "!!int") {
 				return validationError("x-gp-scripts order must be an integer from 0 through 65535")
 			}
-			execution := resolvedScriptNode(&script.Execution)
+			execution := resolvedYAMLNode(&script.Execution)
 			if execution.Kind != 0 && execution.Kind != yaml.MappingNode {
 				return validationError("x-gp-scripts execution must be a context mapping")
 			}
@@ -31,7 +31,7 @@ func validateScriptNodes(root *yaml.Node) error {
 	return nil
 }
 
-func resolvedScriptNode(node *yaml.Node) *yaml.Node {
+func resolvedYAMLNode(node *yaml.Node) *yaml.Node {
 	// Preflight has already proved the alias graph is acyclic and depth-bounded.
 	for node.Kind == yaml.AliasNode {
 		node = node.Alias

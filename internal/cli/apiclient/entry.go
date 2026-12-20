@@ -33,6 +33,9 @@ func (c *Client) CreateEntry(
 	if input.Path != "" {
 		body.Path = &input.Path
 	}
+	if input.ExpectedExposureServiceID != "" {
+		body.ExpectedExposureServiceId = &input.ExpectedExposureServiceID
+	}
 	if input.UID != nil {
 		value := *input.UID
 		body.Uid = &value
@@ -299,6 +302,9 @@ func entrySourceToGenerated(source apiTypes.EntrySource) generated.EntrySource {
 	if source.SecretRef != "" {
 		result.SecretRef = &source.SecretRef
 	}
+	if source.EntryRef != "" {
+		result.EntryRef = &source.EntryRef
+	}
 	if source.AttachID != "" {
 		result.AttachId = &source.AttachID
 	}
@@ -318,6 +324,9 @@ func entrySourceFromGenerated(source generated.EntrySource) apiTypes.EntrySource
 	}
 	if source.SecretRef != nil {
 		result.SecretRef = *source.SecretRef
+	}
+	if source.EntryRef != nil {
+		result.EntryRef = *source.EntryRef
 	}
 	if source.AttachId != nil {
 		result.AttachID = *source.AttachId

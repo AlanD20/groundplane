@@ -143,6 +143,22 @@ export function ListToolbar({
       label={label}
     >
       {children}
+      <ListSortControls label={label} fields={fields} sort={sort} />
+    </CollectionToolbar>
+  );
+}
+
+export function ListSortControls({
+  label,
+  fields,
+  sort,
+}: {
+  label: string;
+  fields: { value: string; label: string }[];
+  sort: SortState;
+}) {
+  return (
+    <div className="flex items-center gap-1">
       <Select
         aria-label={`Sort ${label} by`}
         className="w-36"
@@ -162,7 +178,7 @@ export function ListToolbar({
           <ArrowDown className="size-4" />
         )}
       </Button>
-    </CollectionToolbar>
+    </div>
   );
 }
 

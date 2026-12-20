@@ -6,6 +6,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/backingprovision"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
+	"github.com/AlanD20/groundplane/internal/core"
 	backingpostgresrelease "github.com/AlanD20/groundplane/internal/infra/etcd/backingpostgresrelease"
 	entries "github.com/AlanD20/groundplane/internal/infra/etcd/entries"
 	hierarchyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
@@ -144,6 +145,12 @@ func validateBackingServiceCreation(ctx context.Context, creation BackingService
 	for index, entry := range creation.Entries {
 		if entry.EnvironmentID != creation.Environment.ID {
 			return errs.New(errs.KindValidationFailed, "Backing-service bootstrap Entry ownership is invalid")
+		}
+		if entry.Entry.Source.Kind == core.SourceEntryRef {
+			return errs.New(
+				errs.KindValidationFailed,
+				"Backing-service bootstrap Entries must own their value generation",
+			)
 		}
 		if _, exists := seenEntries[entry.Entry.ID]; exists {
 			return errs.New(errs.KindValidationFailed, "Backing-service bootstrap Entry identity is duplicated")

@@ -109,6 +109,7 @@ func newEntryBulkEditCmd() *cobra.Command {
 		services   []string
 		all        bool
 		backupOnly bool
+		references bool
 		plain      bool
 		secret     bool
 		encryption string
@@ -139,7 +140,7 @@ func newEntryBulkEditCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			exposure, err := entryExposure(cmd, services, all, backupOnly)
+			exposure, err := entryExposure(cmd, services, all, backupOnly, references)
 			if err != nil {
 				return err
 			}
@@ -164,6 +165,7 @@ func newEntryBulkEditCmd() *cobra.Command {
 	cmd.Flags().
 		StringVar(&encryption, "encryption", "", "at-rest encryption: age or none; omitted preserves existing values and defaults by classification")
 	cmd.Flags().BoolVar(&backupOnly, "backup-only", false, "expose only to this Environment’s Backup Connectors")
+	addReferencesOnlyFlag(cmd, &references)
 	addTaskAfterFlag(cmd, &runAfter)
 	return cmd
 }
@@ -208,12 +210,14 @@ func newEntryAddCmd() *cobra.Command {
 		key, path           string
 		literal, valueFile  string
 		secretRef           string
+		entryRef            string
 		factAttach, factKey string
 		factGrantAttach     string
 		services            []string
 		expectedServiceID   string
 		all                 bool
 		backupOnly          bool
+		references          bool
 		secret              bool
 		encryption          string
 		uid, gid            uint32
@@ -237,18 +241,13 @@ func newEntryAddCmd() *cobra.Command {
 			if (secret || encryption == "age") && literalSet {
 				return fmt.Errorf("a protected literal must use --value-file so plaintext is not placed in argv")
 			}
-			if valueFileSet {
-				var err error
-				literal, err = readEntryValue(valueFile, cmd.InOrStdin())
-				if err != nil {
-					return err
-				}
-			}
 			source, err := buildEntrySource(entrySourceOptions{
 				literal:      literal,
 				literalSet:   literalSet || valueFileSet,
 				secretRef:    secretRef,
 				secretRefSet: cmd.Flags().Changed("secret-ref"),
+				entryRef:     entryRef,
+				entryRefSet:  cmd.Flags().Changed("entry-ref"),
 				factAttach:   factAttach,
 				factGrant:    factGrantAttach,
 				factKey:      factKey,
@@ -258,8 +257,11 @@ func newEntryAddCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			exposure, err := entryExposure(cmd, services, all, backupOnly)
+			exposure, err := entryExposure(cmd, services, all, backupOnly, references)
 			if err != nil {
+				return err
+			}
+			if err := validateEntryReferenceFlags(cmd, entryType, source.Kind, services, all, backupOnly, references); err != nil {
 				return err
 			}
 			uidValue, gidValue, err := entryFileOwnership(
@@ -271,6 +273,12 @@ func newEntryAddCmd() *cobra.Command {
 			)
 			if err != nil {
 				return err
+			}
+			if valueFileSet {
+				source.Literal, err = readEntryValue(valueFile, cmd.InOrStdin())
+				if err != nil {
+					return err
+				}
 			}
 
 			environmentID, err := resolveEnvironmentTarget(cmd, app.Scope.Environment)
@@ -296,7 +304,9 @@ func newEntryAddCmd() *cobra.Command {
 	cmd.Flags().
 		StringVar(&valueFile, "value-file", "", "read a literal from PATH, or - for stdin; required for secrets")
 	cmd.Flags().
-		StringVar(&secretRef, "secret-ref", "", "a secret-store reference — mutually exclusive with --literal and --fact-*")
+		StringVar(&secretRef, "secret-ref", "", "a secret-store reference")
+	cmd.Flags().
+		StringVar(&entryRef, "entry-ref", "", "use a literal variable by KEY in this Environment; requires explicit --service or --all")
 	cmd.Flags().
 		StringVar(&factAttach, "fact-attach", "", "a live fact source: the attach name/id — pairs with --fact-key")
 	cmd.Flags().StringVar(
@@ -318,6 +328,7 @@ func newEntryAddCmd() *cobra.Command {
 	cmd.Flags().Uint32Var(&uid, "uid", 0, "numeric owner for a file Entry (required with --type file)")
 	cmd.Flags().Uint32Var(&gid, "gid", 0, "numeric group for a file Entry (required with --type file)")
 	cmd.Flags().BoolVar(&backupOnly, "backup-only", false, "expose only to this Environment’s Backup Connectors")
+	addReferencesOnlyFlag(cmd, &references)
 	addTaskAfterFlag(cmd, &runAfter)
 	return cmd
 }
@@ -327,11 +338,13 @@ func newEntryEditCmd() *cobra.Command {
 	var (
 		literal, valueFile  string
 		secretRef           string
+		entryRef            string
 		factAttach, factKey string
 		factGrantAttach     string
 		services            []string
 		all                 bool
 		backupOnly          bool
+		references          bool
 		encryption          string
 	)
 
@@ -361,18 +374,13 @@ func newEntryEditCmd() *cobra.Command {
 			if protected && literalSet {
 				return fmt.Errorf("a protected literal must use --value-file so plaintext is not placed in argv")
 			}
-			if valueFileSet {
-				literal, err = readEntryValue(valueFile, cmd.InOrStdin())
-				if err != nil {
-					return err
-				}
-			}
 			secretRefSet := cmd.Flags().Changed("secret-ref")
 			factSet := cmd.Flags().Changed("fact-attach") || cmd.Flags().Changed("fact-grant-attach") ||
 				cmd.Flags().Changed("fact-key")
 			source, err := buildEntrySource(entrySourceOptions{
 				literal: literal, literalSet: literalSet || valueFileSet,
 				secretRef: secretRef, secretRefSet: secretRefSet,
+				entryRef: entryRef, entryRefSet: cmd.Flags().Changed("entry-ref"),
 				factAttach: factAttach, factGrant: factGrantAttach, factKey: factKey, factSet: factSet,
 			})
 			if err != nil {
@@ -381,15 +389,24 @@ func newEntryEditCmd() *cobra.Command {
 			if all && len(services) > 0 {
 				return fmt.Errorf("--all and --service are mutually exclusive")
 			}
-			exposure, err := entryExposure(cmd, services, all, backupOnly)
+			exposure, err := entryExposure(cmd, services, all, backupOnly, references)
 			if err != nil {
 				return err
 			}
 			if len(exposure) == 0 {
 				return errs.New(
 					errs.KindValidationFailed,
-					"one exposure from --all, --service, or --backup-only is required",
+					"one exposure from --all, --service, --backup-only, or --references-only is required",
 				)
+			}
+			if err := validateEntryReferenceFlags(cmd, entry.Type, source.Kind, services, all, backupOnly, references); err != nil {
+				return err
+			}
+			if valueFileSet {
+				source.Literal, err = readEntryValue(valueFile, cmd.InOrStdin())
+				if err != nil {
+					return err
+				}
 			}
 			updated, err := app.Client.EditEntry(cmd.Context(), entry.ID, apiTypes.EntryEditRequest{
 				After: after, Source: source, Exposure: exposure, Encryption: encryption,
@@ -407,6 +424,8 @@ func newEntryEditCmd() *cobra.Command {
 	)
 	cmd.Flags().StringVar(&secretRef, "secret-ref", "", "replace the source with a secret-store reference")
 	cmd.Flags().
+		StringVar(&entryRef, "entry-ref", "", "replace the source with a literal variable by KEY in this Environment")
+	cmd.Flags().
 		StringVar(&factAttach, "fact-attach", "", "replace the source with a live fact reference: attach name/id")
 	cmd.Flags().StringVar(
 		&factGrantAttach,
@@ -420,56 +439,9 @@ func newEntryEditCmd() *cobra.Command {
 	cmd.Flags().
 		StringVar(&encryption, "encryption", "", "replace at-rest encryption with age or none; omitted preserves it")
 	cmd.Flags().BoolVar(&backupOnly, "backup-only", false, "expose only to this Environment’s Backup Connectors")
+	addReferencesOnlyFlag(cmd, &references)
 	addTaskAfterFlag(cmd, &runAfter)
 	return cmd
-}
-
-type entrySourceOptions struct {
-	literal      string
-	literalSet   bool
-	secretRef    string
-	secretRefSet bool
-	factAttach   string
-	factGrant    string
-	factKey      string
-	factSet      bool
-}
-
-// buildEntrySource enforces the locked mutual exclusivity: literal,
-// secret_ref, and fact are mutually exclusive (api-cli.md, section 4).
-func buildEntrySource(options entrySourceOptions) (apiTypes.EntrySource, error) {
-	set := 0
-	if options.literalSet {
-		set++
-	}
-	if options.secretRefSet {
-		set++
-	}
-	if options.factSet {
-		set++
-	}
-	if set != 1 {
-		return apiTypes.EntrySource{}, fmt.Errorf(
-			"exactly one of --literal/--value-file, --secret-ref, or --fact-attach/--fact-key is required",
-		)
-	}
-
-	switch {
-	case options.literalSet:
-		return apiTypes.EntrySource{Kind: "literal", Literal: options.literal}, nil
-	case options.secretRefSet:
-		if options.secretRef == "" {
-			return apiTypes.EntrySource{}, fmt.Errorf("--secret-ref must not be empty")
-		}
-		return apiTypes.EntrySource{Kind: "secret_ref", SecretRef: options.secretRef}, nil
-	default:
-		if options.factAttach == "" || options.factKey == "" {
-			return apiTypes.EntrySource{}, fmt.Errorf("--fact-attach and --fact-key must both be set")
-		}
-		return apiTypes.EntrySource{
-			Kind: "fact", AttachID: options.factAttach, GrantAttachID: options.factGrant, Fact: options.factKey,
-		}, nil
-	}
 }
 
 func entryFileOwnership(
@@ -501,7 +473,46 @@ func readEntryValue(path string, stdin interface{ Read([]byte) (int, error) }) (
 	return readValueFile(path, stdin, apiTypes.MaximumEntryValueBytes, "Entry")
 }
 
-func entryExposure(cmd *cobra.Command, services []string, all, backupOnly bool) ([]string, error) {
+func addReferencesOnlyFlag(cmd *cobra.Command, references *bool) {
+	cmd.Flags().
+		BoolVar(references, "references-only", false, "expose a literal Environment variable only through aliases")
+}
+
+func validateEntryReferenceFlags(
+	cmd *cobra.Command, entryType, sourceKind string, services []string, all, backupOnly, references bool,
+) error {
+	if references && (entryType != "env" || sourceKind != "literal") {
+		return fmt.Errorf("--references-only requires a literal Environment variable")
+	}
+	if sourceKind != "entry_ref" {
+		return nil
+	}
+	if entryType != "env" {
+		return fmt.Errorf("--entry-ref requires an Environment variable")
+	}
+	if cmd.Flags().Changed("secret") || cmd.Flags().Changed("encryption") {
+		return fmt.Errorf("--entry-ref inherits the source's confidentiality and encryption")
+	}
+	allExplicit := all && cmd.Flags().Changed("all")
+	serviceExplicit := len(services) > 0
+	if backupOnly || references || serviceExplicit == allExplicit {
+		return fmt.Errorf("--entry-ref requires exactly one of --service or --all")
+	}
+	for _, service := range services {
+		if service == "all" || strings.Contains(service, ":") {
+			return fmt.Errorf("--entry-ref requires Service names with --service, or explicit --all")
+		}
+	}
+	return nil
+}
+
+func entryExposure(cmd *cobra.Command, services []string, all, backupOnly, references bool) ([]string, error) {
+	if references {
+		if len(services) != 0 || all && cmd.Flags().Changed("all") || backupOnly {
+			return nil, fmt.Errorf("--references-only cannot be combined with --service, --all, or --backup-only")
+		}
+		return []string{"@references"}, nil
+	}
 	if backupOnly {
 		if len(services) != 0 || all && cmd.Flags().Changed("all") {
 			return nil, fmt.Errorf("--backup-only cannot be combined with --service or --all")
@@ -509,6 +520,11 @@ func entryExposure(cmd *cobra.Command, services []string, all, backupOnly bool) 
 		return []string{"connector:backup"}, nil
 	}
 	if len(services) > 0 {
+		for _, service := range services {
+			if service == "@references" {
+				return nil, fmt.Errorf("use --references-only for the references grant")
+			}
+		}
 		return services, nil
 	}
 	if all {
@@ -524,9 +540,13 @@ func renderEntry(cmd *cobra.Command, entry apiTypes.Entry) error {
 }
 
 func entryFields(entry apiTypes.Entry) map[string]any {
+	source := entry.Source.Kind
+	if entry.Source.EntryRef != "" {
+		source += " (" + entry.Source.EntryRef + ")"
+	}
 	return map[string]any{
 		"id": entry.ID, "type": entry.Type, "key": entry.Key, "path": entry.Path,
-		"uid": entry.UID, "gid": entry.GID, "source": entry.Source.Kind,
+		"uid": entry.UID, "gid": entry.GID, "source": source,
 		"exposure": strings.Join(entry.Exposure, ","), "secret": entry.Secret, "encryption": entry.Encryption,
 	}
 }

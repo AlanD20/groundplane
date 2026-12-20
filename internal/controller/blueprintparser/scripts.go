@@ -80,8 +80,9 @@ func validateScriptExecutionReferences(
 	}
 	for _, key := range script.Execution.Entries {
 		entry, exists := entries[key]
-		if !exists || !(len(entry.Exposure) == 1 && entry.Exposure[0] == "all") &&
-			!slices.Contains(entry.Exposure, script.Service) {
+		if !exists || slices.Contains(entry.Exposure, core.ExposureReferences) ||
+			!(len(entry.Exposure) == 1 && entry.Exposure[0] == "all") &&
+				!slices.Contains(entry.Exposure, script.Service) {
 			return validationError("script execution Entry must exist and be exposed to its Service")
 		}
 		if entry.Kind != core.EntryKindFile {

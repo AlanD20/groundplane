@@ -12,7 +12,7 @@ func decodeEntrySource(body []byte) (apiTypes.EntrySource, error) {
 	}
 	defer clearEntryJSONMembers(members)
 	allowed := map[string]struct{}{
-		"kind": {}, "literal": {}, "secret_ref": {}, "attach_id": {}, "grant_attach_id": {}, "fact": {},
+		"kind": {}, "literal": {}, "secret_ref": {}, "entry_ref": {}, "attach_id": {}, "grant_attach_id": {}, "fact": {},
 	}
 	for name := range members {
 		if _, ok := allowed[name]; !ok {
@@ -28,6 +28,7 @@ func decodeEntrySource(body []byte) (apiTypes.EntrySource, error) {
 	source := apiTypes.EntrySource{}
 	for name, target := range map[string]*string{
 		"kind": &source.Kind, "literal": &source.Literal, "secret_ref": &source.SecretRef,
+		"entry_ref": &source.EntryRef,
 		"attach_id": &source.AttachID, "grant_attach_id": &source.GrantAttachID, "fact": &source.Fact,
 	} {
 		if value, present := members[name]; present {

@@ -45,7 +45,7 @@ func prepareEntryCreation(input apiTypes.EntryCreateRequest) (core.EnvEntry, err
 	if input.ExpectedExposureServiceID != "" &&
 		(ids.Validate(ids.KindService, input.ExpectedExposureServiceID) != nil ||
 			len(exposure) != 1 || exposure[0] == "all" || exposure[0] == core.EntryExposureEdgeTunnel ||
-			exposure[0] == core.EntryExposureBackupConnector) {
+			exposure[0] == core.EntryExposureBackupConnector || exposure[0] == core.ExposureReferences) {
 		return core.EnvEntry{}, errs.New(errs.KindValidationFailed,
 			"Expected Service ID requires exactly one explicit Service exposure")
 	}
@@ -89,7 +89,12 @@ func validateEntryEncryption(value string) error {
 
 func entryCreationSource(input apiTypes.EntrySource) (core.EntrySource, error) {
 	source := core.EntrySource{
-		Kind: core.EntrySourceKind(input.Kind), Literal: input.Literal, SecretRef: input.SecretRef,
+		Kind: core.EntrySourceKind(
+			input.Kind,
+		), Literal: input.Literal, SecretRef: input.SecretRef, EntryRef: input.EntryRef,
+	}
+	if source.Kind != core.SourceEntryRef && input.EntryRef != "" {
+		return core.EntrySource{}, errs.New(errs.KindValidationFailed, "Entry source carries another source kind")
 	}
 	switch source.Kind {
 	case core.SourceLiteral:
@@ -103,6 +108,11 @@ func entryCreationSource(input apiTypes.EntrySource) (core.EntrySource, error) {
 		if input.SecretRef == "" || input.Literal != "" || input.AttachID != "" ||
 			input.GrantAttachID != "" || input.Fact != "" {
 			return core.EntrySource{}, errs.New(errs.KindValidationFailed, "Entry secret_ref source is invalid")
+		}
+	case core.SourceEntryRef:
+		if input.EntryRef == "" || input.Literal != "" || input.SecretRef != "" || input.AttachID != "" ||
+			input.GrantAttachID != "" || input.Fact != "" {
+			return core.EntrySource{}, errs.New(errs.KindValidationFailed, "Entry entry_ref source is invalid")
 		}
 	case core.SourceFact:
 		if input.Literal != "" || input.SecretRef != "" || input.AttachID == "" || input.Fact == "" ||

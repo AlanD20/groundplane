@@ -2,6 +2,7 @@ package taskplanning
 
 import (
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
@@ -129,5 +130,80 @@ func TestReconcileBlueprintEntriesPreservesProtectedLiteralGenerationAndRejectsS
 		got.Current[0].CurrentValueGenerationID != legacy.CurrentValueGenerationID ||
 		got.Current[0].Entry.Encryption != "age" {
 		t.Fatalf("equivalent explicit storage reconciliation = %#v, %v", got, err)
+	}
+}
+
+func TestReconcileBlueprintAliasStoresOnlySourceGeneration(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	environmentID := ids.NewAt(ids.KindEnvironment, now, 1)
+	sequence := int64(1)
+	allocate := func(kind ids.Kind, _ string) string {
+		sequence++
+		return ids.NewAt(kind, now, sequence)
+	}
+	specs := map[string]core.EntrySpec{
+		"ACCOUNT_TOKEN": {
+			Kind:       core.EntryKindEnv,
+			Exposure:   []string{core.ExposureReferences},
+			Secret:     true,
+			Encryption: "none",
+		},
+		"APP_TOKEN": {
+			Kind: core.EntryKindEnv, Exposure: []string{"api"},
+			Source: core.EntrySourceSpec{EntryRef: "ACCOUNT_TOKEN"},
+		},
+	}
+	created, err := ReconcileBlueprintEntries(environmentID, specs, nil, allocate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(created.Current) != 2 || len(created.Values) != 1 || created.Values[0].Record.Entry.Key != "ACCOUNT_TOKEN" {
+		t.Fatalf("expected source and alias definitions with exactly one source generation, got %#v", created)
+	}
+	alias := created.Current[0]
+	if alias.Entry.Key == "ACCOUNT_TOKEN" {
+		alias = created.Current[1]
+	}
+	if alias.Entry.Key != "APP_TOKEN" || alias.Entry.Source.EntryRef != "ACCOUNT_TOKEN" ||
+		!alias.Entry.Secret || alias.Entry.Encrypted() || alias.CurrentValueGenerationID != "" {
+		t.Fatalf("alias did not inherit metadata without cloning the value generation, got %#v", alias)
+	}
+	reapplied, err := ReconcileBlueprintEntries(environmentID, specs, created.Current, allocate)
+	if err != nil || len(reapplied.Values) != 0 || len(reapplied.Removed) != 0 {
+		t.Fatalf(
+			"exact reapply should preserve both definitions and the selected generation, got %#v, %v",
+			reapplied,
+			err,
+		)
+	}
+	stronger := maps.Clone(specs)
+	stronger["ENCRYPTED_TOKEN"] = core.EntrySpec{
+		Kind:     core.EntryKindEnv,
+		Exposure: []string{core.ExposureReferences},
+		Secret:   true,
+	}
+	authoredAlias := stronger["APP_TOKEN"]
+	authoredAlias.Source.EntryRef = "ENCRYPTED_TOKEN"
+	stronger["APP_TOKEN"] = authoredAlias
+	retargeted, err := ReconcileBlueprintEntries(environmentID, stronger, reapplied.Current, allocate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateBlueprintEntryAliasChanges(stronger, specs); !errors.Is(
+		err,
+		errs.New(errs.KindValidationFailed, ""),
+	) {
+		t.Fatalf("downgrade preview returned %v, want validation failure", err)
+	}
+	if _, err := ReconcileBlueprintEntries(environmentID, specs, retargeted.Current, allocate); !errors.Is(
+		err,
+		errs.New(errs.KindValidationFailed, ""),
+	) {
+		t.Fatalf("downgrade reconciliation returned %v, want validation failure", err)
+	}
+	delete(specs, "ACCOUNT_TOKEN")
+	_, err = ReconcileBlueprintEntries(environmentID, specs, created.Current, allocate)
+	if !errors.Is(err, errs.New(errs.KindValidationFailed, "")) {
+		t.Fatalf("source omission with a retained alias returned %v, want validation failure", err)
 	}
 }

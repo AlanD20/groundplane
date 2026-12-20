@@ -84,27 +84,34 @@ func ProjectEnvironmentEntries(
 	allValues := make([]materializationrecord.GeneratedEnvironmentEntryReference, 0)
 	serviceValues := make(map[string][]materializationrecord.GeneratedEnvironmentEntryReference)
 	materializations := make([]EnvironmentEntryMaterialization, 0, len(entries)+1)
+	valueRecords := entryrecord.IndexValueRecords(entries)
 	for _, record := range entries {
-		if record.EnvironmentID != environmentID || record.Entry.Validate() != nil ||
-			ids.Validate(ids.KindConfig, record.CurrentValueGenerationID) != nil {
+		if record.EnvironmentID != environmentID || entryrecord.ValidateRecord(record) != nil {
 			return EnvironmentEntryComposeProjection{}, errs.New(
 				errs.KindInternal,
 				"Environment Entry projection contains an invalid record",
 			)
 		}
 		entry := record.Entry
-		if entry.ExposesBackupConnector() {
+		if entry.ExposesBackupConnector() || entry.ExposesReferences() {
 			continue
 		}
+		valueRecord, err := valueRecords.Resolve(record)
+		if err != nil {
+			return EnvironmentEntryComposeProjection{}, err
+		}
 		storage := materializationrecord.EntryValueStoragePlain
-		if entry.Encrypted() {
+		if valueRecord.Entry.Encrypted() {
 			storage = materializationrecord.EntryValueStorageSecret
 		}
 		value := materializationrecord.EntryValueReference{
-			EntryID: entry.ID, ValueGenerationID: record.CurrentValueGenerationID, Storage: storage,
+			EntryID: valueRecord.Entry.ID, ValueGenerationID: valueRecord.CurrentValueGenerationID, Storage: storage,
 		}
 		if entry.Kind == core.EntryKindEnv {
 			reference := materializationrecord.GeneratedEnvironmentEntryReference{Name: entry.Key, Value: value}
+			if entry.Source.Kind == core.SourceEntryRef {
+				reference.AliasEntryID = entry.ID
+			}
 			if entry.ExposesAll() {
 				allValues = append(allValues, reference)
 				continue

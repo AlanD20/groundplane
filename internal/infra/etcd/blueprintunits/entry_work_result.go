@@ -32,7 +32,7 @@ func prepareEntryWorkResult(
 	at time.Time,
 ) (workexecution.Input, workqueue.Change, error) {
 	task, item := view.Task.Task, view.Item.Item
-	if item.Input == nil || ids.Validate(ids.KindConfig, generationID) != nil {
+	if item.Input == nil || generationID != "" && ids.Validate(ids.KindConfig, generationID) != nil {
 		return workexecution.Input{}, workqueue.Change{}, invalidRecord()
 	}
 	record := EntryWorkResult{TaskID: task.ID, WorkID: item.ID, EnvironmentID: task.Scope.EnvironmentID,

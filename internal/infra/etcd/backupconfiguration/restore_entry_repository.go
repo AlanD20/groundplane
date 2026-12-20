@@ -13,7 +13,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// StageConfigRestoreEntry writes an immutable value and its cursor together.
+// StageConfigRestoreEntry writes an Entry receipt and its cursor together.
+// An Entry with a value also stores its immutable generation in the transaction.
 // It does not publish Entry metadata or change the Environment's desired head.
 // Existing receipts return the original ciphertext for independent verification.
 func (repository *ConfigTransferRepository) StageConfigRestoreEntry(ctx context.Context,
@@ -25,8 +26,7 @@ func (repository *ConfigTransferRepository) StageConfigRestoreEntry(ctx context.
 	owner := seal.Record.Owner
 	if ctx == nil || repository == nil || repository.guard == nil || repository.restoreGuard == nil ||
 		seal.Revision <= 0 || seal.Record.Completed == nil || seal.Record.Completed.Content == nil ||
-		ordinal == 0 || ordinal > seal.Record.Completed.Content.EntryCount ||
-		record.EnvironmentID != owner.EnvironmentID || record.CurrentValueGenerationID != owner.GenerationID {
+		ordinal == 0 || ordinal > seal.Record.Completed.Content.EntryCount {
 		return zero, captureSnapshotConflict()
 	}
 	sealValue, err := EncodeConfigRestoreGeneration(seal.Record)
@@ -34,25 +34,26 @@ func (repository *ConfigTransferRepository) StageConfigRestoreEntry(ctx context.
 	if err != nil {
 		return zero, err
 	}
-	metadata, err := entries.EncodeRecord(record)
+	receipt, err := configRestoreEntryReceipt(owner, ordinal, record)
 	if err != nil {
 		return zero, err
 	}
-	defer clear(metadata)
-	metadataDigest := sha256.Sum256(metadata)
 	key, encoded, err := entries.PrepareEntryGeneration(record, generation)
 	if err != nil {
 		return zero, err
 	}
 	defer clear(encoded)
-	storedDigest := sha256.Sum256(encoded)
-	receipt := ConfigRestoreEntryReceipt{Owner: owner, Ordinal: ordinal, EntryID: record.Entry.ID,
-		Secret: record.Entry.Secret, ValueStorage: configRestoreValueStorage(record.Entry.Encryption),
-		MetadataSHA256: hex.EncodeToString(metadataDigest[:]),
-		ValueSizeBytes: selectedSize, ValueSHA256: selectedSHA256, StoredSHA256: hex.EncodeToString(storedDigest[:])}
-	if receipt.Secret {
-		// Secret plaintext evidence stays in the protected transfer, not this index.
-		receipt.ValueSizeBytes, receipt.ValueSHA256 = 0, ""
+	if key != "" {
+		storedDigest := sha256.Sum256(encoded)
+		receipt.StoredSHA256 = hex.EncodeToString(storedDigest[:])
+		if !receipt.Secret {
+			receipt.ValueSizeBytes, receipt.ValueSHA256 = selectedSize, selectedSHA256
+		}
+	} else {
+		emptyDigest := sha256.Sum256(nil)
+		if selectedSize != 0 || selectedSHA256 != hex.EncodeToString(emptyDigest[:]) {
+			return zero, captureSnapshotConflict()
+		}
 	}
 	receiptValue, err := encodeConfigRestoreEntryReceipt(receipt)
 	if err != nil || receipt.ValueKey() != key {
@@ -61,7 +62,10 @@ func (repository *ConfigTransferRepository) StageConfigRestoreEntry(ctx context.
 	defer clear(receiptValue)
 	receiptKey, cursorKey := ConfigRestoreEntryReceiptKey(owner, ordinal), ConfigRestoreEntryCursorKey(owner)
 	headKey := blueprints.EnvironmentBlueprintHeadKey(record.EnvironmentID)
-	keys := []string{ConfigRestoreGenerationKey(owner), receiptKey, cursorKey, key, headKey}
+	keys := []string{ConfigRestoreGenerationKey(owner), receiptKey, cursorKey, headKey}
+	if key != "" {
+		keys = append(keys, key)
+	}
 	read, err := repository.store.GetMany(ctx, etcdstore.GetManyRequest{Keys: keys})
 	if err != nil {
 		return zero, err
@@ -70,6 +74,10 @@ func (repository *ConfigTransferRepository) StageConfigRestoreEntry(ctx context.
 		return zero, captureSnapshotConflict()
 	}
 	defer etcdstore.ClearValues(read.Values)
+	var storedValue *etcdstore.KeyValue
+	if key != "" {
+		storedValue = read.Values[4]
+	}
 	conditions, err := repository.restoreGuard(ctx, owner, read.ReadRevision)
 	if err != nil {
 		return zero, err
@@ -87,22 +95,22 @@ func (repository *ConfigTransferRepository) StageConfigRestoreEntry(ctx context.
 		if err != nil || existing.Key != receiptKey || existing.Version != 1 || stored.Owner != owner ||
 			stored.Ordinal != ordinal || stored.EntryID != receipt.EntryID || stored.Secret != receipt.Secret || stored.ValueStorage != receipt.ValueStorage ||
 			stored.MetadataSHA256 != receipt.MetadataSHA256 || stored.ValueSizeBytes != receipt.ValueSizeBytes || stored.ValueSHA256 != receipt.ValueSHA256 ||
-			read.Values[2] == nil || read.Values[3] == nil {
+			read.Values[2] == nil || key != "" && (storedValue == nil || existing.ModRevision != storedValue.ModRevision) {
 			return zero, captureSnapshotConflict()
 		}
 		cursor, err := decodeConfigRestoreEntryCursor(read.Values[2].Value)
 		if err != nil || read.Values[2].Key != cursorKey || read.Values[2].ModRevision <= 0 ||
 			cursor.Owner != owner || cursor.LastOrdinal < ordinal ||
-			existing.ModRevision != read.Values[3].ModRevision || existing.ModRevision > read.Values[2].ModRevision {
+			existing.ModRevision > read.Values[2].ModRevision {
 			return zero, captureSnapshotConflict()
 		}
-		return decodeConfigRestoreStoredValue(stored, read.Values[3])
+		return decodeConfigRestoreStoredValue(stored, storedValue)
 	}
-	if read.Values[3] != nil || read.Values[4] == nil || read.Values[4].Key != headKey ||
-		read.Values[4].ModRevision != owner.BaselineHeadRevision {
+	if storedValue != nil || read.Values[3] == nil || read.Values[3].Key != headKey ||
+		read.Values[3].ModRevision != owner.BaselineHeadRevision {
 		return zero, captureSnapshotConflict()
 	}
-	head, err := idempotency.DecodeTaskReference(read.Values[4].Value)
+	head, err := idempotency.DecodeTaskReference(read.Values[3].Value)
 	if err != nil || head != owner.BaselineRevisionID {
 		return zero, captureSnapshotConflict()
 	}
@@ -126,10 +134,14 @@ func (repository *ConfigTransferRepository) StageConfigRestoreEntry(ctx context.
 	defer clear(cursorValue)
 	conditions = append(conditions, etcdstore.Condition{Key: keys[0], ModRevision: seal.Revision},
 		etcdstore.Condition{Key: receiptKey}, etcdstore.Condition{Key: cursorKey, ModRevision: previousRevision},
-		etcdstore.Condition{Key: key}, etcdstore.Condition{Key: headKey, ModRevision: owner.BaselineHeadRevision})
-	mutations := []etcdstore.Mutation{{Type: etcdstore.MutationPut, Key: key, Value: encoded},
-		{Type: etcdstore.MutationPut, Key: receiptKey, Value: receiptValue},
+		etcdstore.Condition{Key: headKey, ModRevision: owner.BaselineHeadRevision})
+	mutations := []etcdstore.Mutation{{Type: etcdstore.MutationPut, Key: receiptKey, Value: receiptValue},
 		{Type: etcdstore.MutationPut, Key: cursorKey, Value: cursorValue}}
+	if key != "" {
+		conditions = append(conditions, etcdstore.Condition{Key: key})
+		mutations = append(mutations, etcdstore.Mutation{Type: etcdstore.MutationPut, Key: key, Value: encoded})
+		storedValue = &etcdstore.KeyValue{Key: key, Value: encoded, Version: 1}
+	}
 	budget, err := repository.store.MeasureTransaction(ctx, conditions, mutations)
 	if err != nil {
 		return zero, err
@@ -145,7 +157,7 @@ func (repository *ConfigTransferRepository) StageConfigRestoreEntry(ctx context.
 	if !result.Succeeded || result.Revision <= 0 {
 		return zero, captureSnapshotConflict()
 	}
-	return decodeConfigRestoreStoredValue(receipt, &etcdstore.KeyValue{Key: key, Value: encoded, Version: 1})
+	return decodeConfigRestoreStoredValue(receipt, storedValue)
 }
 
 func decodeConfigRestoreStoredValue(
@@ -153,6 +165,12 @@ func decodeConfigRestoreStoredValue(
 	value *etcdstore.KeyValue,
 ) (entries.EntryValueGeneration, error) {
 	var result entries.EntryValueGeneration
+	if receipt.ValueStorage == configRestoreAliasStorage {
+		if value != nil {
+			return result, captureSnapshotConflict()
+		}
+		return result, nil
+	}
 	if value == nil || value.Key != receipt.ValueKey() || value.Version != 1 {
 		return result, captureSnapshotConflict()
 	}

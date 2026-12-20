@@ -91,6 +91,9 @@ func BuildConfigRestorePublication(ctx context.Context, generation *ConfigRestor
 	}); err != nil {
 		return nil, err
 	}
+	if err := entries.ValidateAliases(restored); err != nil {
+		return nil, err
+	}
 	projection, materializations, err := composerender.ProjectEnvironmentEntryMutation(baselineProjection,
 		composerender.EnvironmentEntryArtifactMutation{RevisionID: owner.Transfer.Binding.Attempt.TaskID,
 			ArtifactID: owner.GenerationID, PlanID: planID, RenderGeneration: owner.RenderGeneration, Entries: restored})
@@ -176,6 +179,8 @@ func restoreConfigEntryRecord(environmentID, generationID string, archived backu
 	}
 	if archived.Exposure.Kind == backupconfig.ExposureBackupConnector {
 		desired.Exposure = []string{core.EntryExposureBackupConnector}
+	} else if archived.Exposure.Kind == backupconfig.ExposureReferences {
+		desired.Exposure = []string{core.ExposureReferences}
 	} else if archived.Exposure.Kind == backupconfig.ExposureEdgeTunnel {
 		desired.Exposure = []string{core.EntryExposureEdgeTunnel}
 	} else if archived.Exposure.Kind == backupconfig.ExposureAll {
@@ -191,6 +196,9 @@ func restoreConfigEntryRecord(environmentID, generationID string, archived backu
 		sort.Strings(desired.Exposure)
 	}
 	switch archived.Source.Kind {
+	case backupconfig.SourceEntryReference:
+		desired.Source = core.EntrySource{Kind: core.SourceEntryRef, EntryRef: archived.Source.EntryRef}
+		generationID = ""
 	case backupconfig.SourceLiteral:
 		desired.Source.Kind = core.SourceLiteral
 		if !desired.ValueMetadataProtected() {

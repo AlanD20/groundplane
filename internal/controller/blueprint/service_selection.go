@@ -185,7 +185,8 @@ func invalidSelectedBlueprintChange() error {
 
 func exclusiveBlueprintEntry(spec core.EntrySpec, service string) bool {
 	return len(spec.Exposure) == 1 && spec.Exposure[0] == service && service != "all" &&
-		service != core.EntryExposureEdgeTunnel && service != core.EntryExposureBackupConnector && spec.Source.Fact == nil
+		service != core.ExposureReferences && service != core.EntryExposureEdgeTunnel &&
+		service != core.EntryExposureBackupConnector && spec.Source.Fact == nil
 }
 
 func preserveUnselectedBlueprintEntries(previous, next map[string]core.EntrySpec, service string) (
@@ -211,6 +212,7 @@ func equalBlueprintEntry(left, right core.EntrySpec) bool {
 		equalOptionalBlueprintValue(left.UID, right.UID) && equalOptionalBlueprintValue(left.GID, right.GID) &&
 		equalOptionalBlueprintValue(left.Source.Fact, right.Source.Fact) &&
 		left.Source.SecretRef == right.Source.SecretRef && left.Source.Literal == right.Source.Literal &&
+		left.Source.EntryRef == right.Source.EntryRef &&
 		(left.Exposure == nil) == (right.Exposure == nil) && slices.Equal(left.Exposure, right.Exposure) &&
 		left.Secret == right.Secret && left.Encryption == right.Encryption
 }

@@ -2,6 +2,7 @@ package entries
 
 import (
 	"context"
+	"github.com/AlanD20/groundplane/internal/core"
 	deletionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
 	environmentfence "github.com/AlanD20/groundplane/internal/infra/etcd/environmentfence"
 	hierarchyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
@@ -93,6 +94,7 @@ func EntryWriteConditions(
 		{Key: EntryOwnerKey(record.EnvironmentID, record.Entry.ID), ModRevision: ownerRevision},
 		{Key: generationKey},
 		{Key: deletionrecord.TombstoneKey(string(deletionrecord.DeletionTargetEntry), record.Entry.ID)},
+		{Key: BlueprintEntryEnvironmentPrefix + record.Entry.ID},
 	}
 	return conditions
 }
@@ -105,6 +107,7 @@ func entryDeleteConditions(
 		{Key: RecordKey(current.Record.Entry.ID), ModRevision: current.Revision},
 		{Key: EntryOwnerKey(current.Record.EnvironmentID, current.Record.Entry.ID), ModRevision: ownerRevision},
 		{Key: deletionrecord.TombstoneKey(string(deletionrecord.DeletionTargetEntry), current.Record.Entry.ID)},
+		{Key: BlueprintEntryEnvironmentPrefix + current.Record.Entry.ID},
 	}
 	return conditions
 }
@@ -126,6 +129,9 @@ func ValidateEntryHierarchy(
 	}
 	if err := ValidateRecord(record); err != nil {
 		return err
+	}
+	if record.Entry.Source.Kind == core.SourceEntryRef {
+		return errs.New(errs.KindValidationFailed, "Entry aliases require Environment desired-state publication")
 	}
 	if environment.Revision <= 0 || environment.ReadRevision < environment.Revision ||
 		project.Revision <= 0 || project.ReadRevision < project.Revision ||

@@ -61,15 +61,34 @@ func entryDesiredCandidateRecord(
 		if request.action == entryDesiredMutationRemove {
 			return nil, previous, nil
 		}
-		desired.ID = previous.Entry.ID
+		desired = previous.Entry
+		desired.Source, desired.Exposure = request.desired.Source, request.desired.Exposure
+		if request.desired.Encryption != "" {
+			desired.Encryption = request.desired.Encryption
+		}
+	}
+	if desired.Source.Kind == core.SourceEntryRef {
+		var err error
+		desired, err = inheritEntryAliasProtection(desired, request.desired.Encryption, previous, current)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	if previous != nil &&
+		(previous.Entry.Source.Kind == core.SourceEntryRef || desired.Source.Kind == core.SourceEntryRef) &&
+		previous.Entry.Encrypted() &&
+		!desired.Encrypted() {
+		return nil, nil, errs.New(errs.KindValidationFailed, "Entry edit involving an alias cannot reduce encryption")
 	}
 	persisted := desired
 	if persisted.ValueMetadataProtected() && persisted.Source.Kind == core.SourceLiteral {
 		persisted.Source.Literal = ""
 	}
-	record, err := entryrecord.NewRecord(
-		environmentID, persisted, entryStableIDFromRevision(ids.KindConfig, revisionID),
-	)
+	generationID := entryStableIDFromRevision(ids.KindConfig, revisionID)
+	if desired.Source.Kind == core.SourceEntryRef {
+		generationID = ""
+	}
+	record, err := entryrecord.NewRecord(environmentID, persisted, generationID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -127,7 +146,8 @@ func (service *entryDesiredMutationService) validateExposure(
 	environmentID string,
 	exposure []string,
 ) error {
-	if len(exposure) == 1 && (exposure[0] == "all" || exposure[0] == core.EntryExposureBackupConnector) {
+	if len(exposure) == 1 &&
+		(exposure[0] == "all" || exposure[0] == core.EntryExposureBackupConnector || exposure[0] == core.ExposureReferences) {
 		return nil
 	}
 	missing := make(map[string]struct{}, len(exposure))

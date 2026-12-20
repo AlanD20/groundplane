@@ -51,6 +51,9 @@ func appendMetadata(destination []byte, metadata Metadata) []byte {
 }
 
 func appendExposure(destination []byte, exposure Exposure) []byte {
+	if exposure.Kind == ExposureReferences {
+		return append(destination, `{"kind":"references"}`...)
+	}
 	if exposure.Kind == ExposureBackupConnector {
 		return append(destination, `{"kind":"backup_connector"}`...)
 	}
@@ -78,6 +81,10 @@ func appendSource(destination []byte, source Source) []byte {
 		destination = append(destination, `{"kind":"secret_ref","secret_ref":`...)
 		destination = appendJSONString(destination, source.SecretReference.AuthoredKey)
 		return append(destination, '}')
+	case SourceEntryReference:
+		destination = append(destination, `{"entry_ref":`...)
+		destination = appendJSONString(destination, source.EntryRef)
+		return append(destination, `,"kind":"entry_ref"}`...)
 	default:
 		destination = append(destination, `{"attach_id":`...)
 		destination = appendJSONString(destination, source.Fact.AttachID)

@@ -102,7 +102,7 @@ func (e Environment) Validate() error {
 			return fmt.Errorf("entry: %w", err)
 		}
 		for _, target := range entry.Exposure {
-			if target == EntryExposureBackupConnector {
+			if target == EntryExposureBackupConnector || target == ExposureReferences {
 				continue
 			}
 			if target == "all" {
@@ -135,6 +135,9 @@ func (e Environment) Validate() error {
 				)
 			}
 		}
+	}
+	if err := ValidateEntryAliases(e.Entries); err != nil {
+		return err
 	}
 
 	routeMatches := make(map[string]struct{}, len(e.Routes))
@@ -259,11 +262,6 @@ func (c Connector) Validate() error {
 	return nil
 }
 
-// Validate enforces the unified entry model's shape: Kind selects which
-// of Key/Path applies, Source is exactly one of literal/secret_ref/fact,
-// Exposure is non-empty, and a secret entry must never carry a plaintext
-// literal value (mvp.md's original invariant, now generalized to the
-// discriminated source model — see blueprint.md, "x-gp-entry").
 // Validate enforces blueprint.md's required-validation case: "a route
 // targets a missing service or uses a hostname as a path, or vice
 // versa" — the missing-service-reference half needs the environment's

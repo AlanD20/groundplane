@@ -21,7 +21,7 @@ func AuthoredEntryRecords(
 		len(desired.Input.Entries) != len(identities.Entries) {
 		return nil, errs.New(errs.KindStateConflict, "Blueprint Entry desired identities changed")
 	}
-	result := make([]entryrecord.Record, len(identities.Entries))
+	values := make([]core.EnvEntry, len(identities.Entries))
 	for index, identity := range identities.Entries {
 		spec, found := desired.Input.Entries[identity.Name]
 		if !found {
@@ -34,8 +34,15 @@ func AuthoredEntryRecords(
 		if entry.ValueMetadataProtected() && entry.Source.Kind == core.SourceLiteral {
 			entry.Source.Literal = ""
 		}
+		values[index] = entry
+	}
+	if err := core.ResolveEntryAliases(values); err != nil {
+		return nil, errs.Wrap(errs.KindInternal, err)
+	}
+	result := make([]entryrecord.Record, len(identities.Entries))
+	for index, identity := range identities.Entries {
 		record, err := entryrecord.NewBlueprintRecord(
-			desired.EnvironmentID, identity.Name, entry, identity.ValueGenerationID,
+			desired.EnvironmentID, identity.Name, values[index], identity.ValueGenerationID,
 		)
 		if err != nil {
 			return nil, err

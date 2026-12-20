@@ -156,8 +156,13 @@ func scriptPreparationSourceDigest(
 	explicit *agentpb.ScriptExplicitExecutionAuthority,
 ) ([sha256.Size]byte, error) {
 	metadata := make([]*agentpb.ScriptRunnerEntryBinding, 0, len(entries))
+	valueRecords := entryrecord.IndexValueRecords(sources.DesiredProjection.Record.Entries)
 	for _, entry := range entries {
-		binding, err := scriptEntryBindingMetadata(entry)
+		valueRecord, err := valueRecords.Resolve(entry)
+		if err != nil {
+			return [sha256.Size]byte{}, err
+		}
+		binding, err := scriptEntryBindingMetadata(entry, valueRecord)
 		if err != nil {
 			return [sha256.Size]byte{}, err
 		}

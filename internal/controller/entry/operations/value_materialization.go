@@ -22,16 +22,20 @@ func (service *entryDesiredMutationService) prepareEntryGeneration(
 	ctx context.Context,
 	projectID string,
 	environmentID string,
-	desired core.EnvEntry,
+	literal string,
 	record entryrecord.Record,
 	createdAt time.Time,
 ) error {
+	if record.Entry.Source.Kind == core.SourceEntryRef {
+		return service.repository.BindBlueprintEntryEnvironment(ctx, environmentID, record.Entry.ID)
+	}
 	found, err := service.repository.BlueprintEntryValueGenerationExists(ctx, record)
 	if err != nil {
 		return err
 	}
 	if !found {
-		desired.ID = record.Entry.ID
+		desired := record.Entry
+		desired.Source.Literal = literal
 		generation, err := service.generator.Generate(ctx, projectID, environmentID, desired,
 			record.CurrentValueGenerationID, createdAt)
 		if err != nil {

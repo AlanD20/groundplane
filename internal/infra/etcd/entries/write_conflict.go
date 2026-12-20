@@ -14,7 +14,7 @@ func ClassifyEntryWriteConflict(
 	expectedOwnerRevision int64,
 	fence environmentfence.Evidence,
 ) error {
-	expected := 4 + fence.ConditionCount()
+	expected := 5 + fence.ConditionCount()
 	if len(values) != expected {
 		return errs.New(errs.KindInternal, "Entry write compare evidence is incomplete")
 	}
@@ -42,7 +42,10 @@ func ClassifyEntryWriteConflict(
 	if values[3] != nil {
 		return errs.New(errs.KindResourceInUse, "Entry deletion is in progress")
 	}
-	if conflict := fence.ClassifyConflict(values[4:]); conflict != nil {
+	if values[4] != nil {
+		return errs.New(errs.KindStateConflict, "Entry is owned by Environment desired state")
+	}
+	if conflict := fence.ClassifyConflict(values[5:]); conflict != nil {
 		return conflict
 	}
 	return recordcodec.StateConflict("entry", record.Entry.ID)
@@ -54,7 +57,7 @@ func classifyEntryDeleteConflict(
 	expectedOwnerRevision int64,
 	fence environmentfence.Evidence,
 ) error {
-	expected := 3 + fence.ConditionCount()
+	expected := 4 + fence.ConditionCount()
 	if len(values) != expected {
 		return errs.New(errs.KindInternal, "Entry delete compare evidence is incomplete")
 	}
@@ -73,7 +76,10 @@ func classifyEntryDeleteConflict(
 	if values[2] != nil {
 		return errs.New(errs.KindResourceInUse, "Entry deletion is in progress")
 	}
-	if conflict := fence.ClassifyConflict(values[3:]); conflict != nil {
+	if values[3] != nil {
+		return errs.New(errs.KindStateConflict, "Entry is owned by Environment desired state")
+	}
+	if conflict := fence.ClassifyConflict(values[4:]); conflict != nil {
 		return conflict
 	}
 	return recordcodec.StateConflict("entry", current.Record.Entry.ID)

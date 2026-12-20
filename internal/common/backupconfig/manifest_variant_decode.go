@@ -51,6 +51,8 @@ func parseExposure(payload []byte, entry *Entry) error {
 		return archiveError("Config manifest exposure is invalid JSON")
 	}
 	switch probe.Kind {
+	case "references":
+		entry.Exposure = Exposure{Kind: ExposureReferences}
 	case "backup_connector":
 		entry.Exposure = Exposure{Kind: ExposureBackupConnector}
 	case "edge_tunnel":
@@ -104,6 +106,14 @@ func parseSource(payload []byte, entry *Entry) error {
 			Kind:            SourceSecretReference,
 			SecretReference: SecretReference{AuthoredKey: value.SecretRef},
 		}
+	case "entry_ref":
+		var value struct {
+			EntryRef string `json:"entry_ref"`
+		}
+		if json.Unmarshal(payload, &value) != nil {
+			return archiveError("Config manifest Entry reference is invalid")
+		}
+		entry.Source = Source{Kind: SourceEntryReference, EntryRef: value.EntryRef}
 	case "fact":
 		var value struct {
 			AttachID      string  `json:"attach_id"`

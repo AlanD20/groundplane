@@ -66,6 +66,7 @@ const (
 	ExposureServices        ExposureKind = 2
 	ExposureEdgeTunnel      ExposureKind = 3
 	ExposureBackupConnector ExposureKind = 4
+	ExposureReferences      ExposureKind = 5
 )
 
 // Exposure is a closed union. ServiceIDs is populated only for
@@ -81,6 +82,7 @@ const (
 	SourceLiteral         SourceKind = 1
 	SourceSecretReference SourceKind = 2
 	SourceFact            SourceKind = 3
+	SourceEntryReference  SourceKind = 4
 )
 
 type SecretReference struct {
@@ -99,6 +101,7 @@ type Source struct {
 	Kind            SourceKind
 	SecretReference SecretReference
 	Fact            FactReference
+	EntryRef        string
 }
 
 type ValueEvidence struct {
@@ -107,6 +110,8 @@ type ValueEvidence struct {
 	SHA256    [32]byte
 }
 
+// Entry retains a canonical value member. An alias has an empty payload
+// because only the literal source carries selected bytes.
 type Entry struct {
 	ID         string
 	Metadata   Metadata

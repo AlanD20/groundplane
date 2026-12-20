@@ -3889,6 +3889,8 @@ message ScriptRunnerEntryBinding {
   uint32 gid = 9;
   uint32 mode = 10;
   ScriptEntryValueStorage value_storage = 11;
+  // The literal Entry owning the pinned generation, when entry_id is an alias.
+  string value_source_entry_id = 12;
 }
 
 message ScriptRunnerSecretValue {
@@ -4995,11 +4997,13 @@ message BackupConfigEntry {
     BackupConfigExposureServices exposure_services = 21;
     BackupConfigExposureEdgeTunnel exposure_edge_tunnel = 22;
     BackupConfigExposureBackupConnector exposure_backup_connector = 23;
+    BackupConfigExposureReferences exposure_references = 24;
   }
   oneof source {
     BackupConfigLiteral literal = 30;
     BackupConfigSecretRef secret_ref = 31;
     BackupConfigFactRef fact_ref = 32;
+    BackupConfigEntryRefSource entry_ref = 33;
   }
   uint64 selected_value_size_bytes = 40;
   bytes selected_value_sha256 = 41;
@@ -5022,6 +5026,8 @@ message BackupConfigExposureAll {}
 message BackupConfigExposureEdgeTunnel {}
 
 message BackupConfigExposureBackupConnector {}
+
+message BackupConfigExposureReferences {}
 
 message BackupConfigExposureServices {
   repeated string service_ids = 1;
@@ -5066,6 +5072,7 @@ message BackupConfigEntryExposure {
     BackupConfigExposureServices services = 2;
     BackupConfigExposureEdgeTunnel edge_tunnel = 3;
     BackupConfigExposureBackupConnector backup_connector = 4;
+    BackupConfigExposureReferences references = 5;
   }
 }
 
@@ -5074,10 +5081,15 @@ message BackupConfigArtifactDesiredSource {
     BackupConfigLiteralSource literal = 1;
     BackupConfigArtifactSecretRefSource secret_ref = 2;
     BackupConfigArtifactFactSource fact_ref = 3;
+    BackupConfigEntryRefSource entry_ref = 4;
   }
 }
 
 message BackupConfigLiteralSource {}
+
+message BackupConfigEntryRefSource {
+  string key = 1;
+}
 
 message BackupConfigArtifactSecretRefSource {
   string authored_key = 1;

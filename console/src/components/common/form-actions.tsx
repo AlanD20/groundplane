@@ -59,7 +59,7 @@ export function FormActionsProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Fixed visually, retained in its native form for submit and disabled semantics. */
+/** Keeps inline and fixed actions in their native form for submit and disabled semantics. */
 export function FormActions({
   children,
   className,
@@ -76,8 +76,8 @@ export function FormActions({
 }) {
   const dock = useContext(Dock);
   const active = useContext(FormActionsActive);
-  const eligible = pinned && active && !!dock;
   const session = useEditorSession();
+  const eligible = active && !!session;
   const contextDiscard = useContext(EditorDiscard);
   const discard = onDiscard ?? contextDiscard;
   const contextDirty = useContext(FormDirty);
@@ -88,7 +88,8 @@ export function FormActions({
   latestDiscard.current = discard;
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
-  const fixed = eligible && (!session || session.active === id);
+  const fixed =
+    pinned && active && !!dock && (!session || session.active === id);
   const enter = session?.enter;
   const leave = session?.leave;
   useLayoutEffect(() => {

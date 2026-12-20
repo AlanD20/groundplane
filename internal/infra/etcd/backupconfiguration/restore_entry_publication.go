@@ -2,8 +2,6 @@ package backupconfiguration
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 
 	"github.com/AlanD20/groundplane/internal/infra/etcd/entries"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
@@ -17,25 +15,24 @@ func PrepareConfigRestoreEntryPublication(ctx context.Context, store interface {
 }, owner ConfigRestoreTransferOwner, ordinal uint32, record entries.Record, revision int64,
 ) ([]etcdstore.Condition, error) {
 	if ctx == nil || store == nil || revision <= 0 || ValidateConfigRestoreTransferOwner(owner) != nil ||
-		ordinal == 0 || record.EnvironmentID != owner.EnvironmentID || record.CurrentValueGenerationID != owner.GenerationID {
+		ordinal == 0 {
 		return nil, captureSnapshotConflict()
 	}
-	metadata, err := entries.EncodeRecord(record)
+	receiptIdentity, err := configRestoreEntryReceipt(owner, ordinal, record)
 	if err != nil {
 		return nil, err
 	}
-	digest := sha256.Sum256(metadata)
-	clear(metadata)
 	receiptKey := ConfigRestoreEntryReceiptKey(owner, ordinal)
-	receiptIdentity := ConfigRestoreEntryReceipt{Owner: owner, EntryID: record.Entry.ID, Secret: record.Entry.Secret,
-		ValueStorage: configRestoreValueStorage(record.Entry.Encryption)}
 	valueKey := receiptIdentity.ValueKey()
-	keys := []string{receiptKey, valueKey}
+	keys := []string{receiptKey}
+	if valueKey != "" {
+		keys = append(keys, valueKey)
+	}
 	read, err := store.GetMany(ctx, etcdstore.GetManyRequest{Keys: keys, Revision: revision})
 	if err != nil {
 		return nil, err
 	}
-	if read == nil || read.ReadRevision != revision || len(read.Values) != 2 {
+	if read == nil || read.ReadRevision != revision || len(read.Values) != len(keys) {
 		return nil, captureSnapshotConflict()
 	}
 	defer etcdstore.ClearValues(read.Values)
@@ -47,11 +44,19 @@ func PrepareConfigRestoreEntryPublication(ctx context.Context, store interface {
 	receipt, err := decodeConfigRestoreEntryReceipt(read.Values[0].Value)
 	if err != nil || receipt.Owner != owner || receipt.Ordinal != ordinal || receipt.EntryID != record.Entry.ID ||
 		receipt.Secret != record.Entry.Secret || receipt.ValueStorage != receiptIdentity.ValueStorage ||
-		receipt.MetadataSHA256 != hex.EncodeToString(digest[:]) ||
-		read.Values[0].ModRevision != read.Values[1].ModRevision {
+		receipt.MetadataSHA256 != receiptIdentity.MetadataSHA256 {
 		return nil, captureSnapshotConflict()
 	}
-	stored, err := decodeConfigRestoreStoredValue(receipt, read.Values[1])
+	conditions := []etcdstore.Condition{{Key: receiptKey, ModRevision: read.Values[0].ModRevision}}
+	var value *etcdstore.KeyValue
+	if valueKey != "" {
+		value = read.Values[1]
+		if read.Values[0].ModRevision != value.ModRevision {
+			return nil, captureSnapshotConflict()
+		}
+		conditions = append(conditions, etcdstore.Condition{Key: valueKey, ModRevision: value.ModRevision})
+	}
+	stored, err := decodeConfigRestoreStoredValue(receipt, value)
 	if stored.Plain != nil {
 		clear(stored.Plain.Content)
 	}
@@ -61,6 +66,5 @@ func PrepareConfigRestoreEntryPublication(ctx context.Context, store interface {
 	if err != nil {
 		return nil, err
 	}
-	return []etcdstore.Condition{{Key: receiptKey, ModRevision: read.Values[0].ModRevision},
-		{Key: valueKey, ModRevision: read.Values[1].ModRevision}}, nil
+	return conditions, nil
 }

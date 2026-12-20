@@ -67,7 +67,8 @@ func ReconcileBlueprintEntries(
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	for _, key := range keys {
+	projected := make([]core.EnvEntry, len(keys))
+	for index, key := range keys {
 		existing, found := currentByKey[key]
 		entryID := ""
 		if found {
@@ -78,6 +79,19 @@ func ReconcileBlueprintEntries(
 		desired, err := core.ProjectEntrySpec(key, authored[key], entryID)
 		if err != nil {
 			return BlueprintEntryReconciliation{}, errs.Wrap(errs.KindValidationFailed, err)
+		}
+		projected[index] = desired
+	}
+	if err := core.ResolveEntryAliases(projected); err != nil {
+		return BlueprintEntryReconciliation{}, errs.Wrap(errs.KindValidationFailed, err)
+	}
+	for index, desired := range projected {
+		key := keys[index]
+		existing, found := currentByKey[key]
+		if found && (existing.Entry.Source.Kind == core.SourceEntryRef || desired.Source.Kind == core.SourceEntryRef) {
+			if err := validateBlueprintAliasProtectionChange(key, existing.Entry, desired); err != nil {
+				return BlueprintEntryReconciliation{}, err
+			}
 		}
 		if desired.Kind == core.EntryKindFile && entrymaterialization.ValidateDesiredDestination(desired.Path) != nil {
 			return BlueprintEntryReconciliation{}, errs.New(
@@ -112,16 +126,19 @@ func ReconcileBlueprintEntries(
 			desired.ValueMetadataProtected() && desired.Source.Kind == core.SourceLiteral && desired.Source.Literal == "" {
 			valueChanged = false
 		}
-		generationID := existing.CurrentValueGenerationID
-		if valueChanged {
-			generationID = allocate(ids.KindConfig, "entry-generation/"+key)
+		var generationID string
+		if desired.Source.Kind != core.SourceEntryRef {
+			generationID = existing.CurrentValueGenerationID
+			if valueChanged {
+				generationID = allocate(ids.KindConfig, "entry-generation/"+key)
+			}
 		}
 		record, err := entryrecord.NewBlueprintRecord(environmentID, key, persisted, generationID)
 		if err != nil {
 			return BlueprintEntryReconciliation{}, err
 		}
 		result.Current = append(result.Current, record)
-		if valueChanged {
+		if valueChanged && generationID != "" {
 			result.Values = append(result.Values, BlueprintEntryValueCandidate{Record: record, Desired: desired})
 		}
 		delete(currentByKey, key)
@@ -145,10 +162,49 @@ func blueprintEntryIdentityChanged(current core.EnvEntry, desired core.EnvEntry)
 		current.Secret != desired.Secret || !sameUint32(current.UID, desired.UID) || !sameUint32(current.GID, desired.GID)
 }
 
+// ValidateBlueprintEntryAliasChanges checks protection transitions in the
+// operator preview. Both sets have already passed authored input validation.
+func ValidateBlueprintEntryAliasChanges(current, desired map[string]core.EntrySpec) error {
+	for key, next := range desired {
+		previous, found := current[key]
+		if !found || previous.Source.EntryRef == "" && next.Source.EntryRef == "" {
+			continue
+		}
+		if previous.Source.EntryRef != "" {
+			previous = current[previous.Source.EntryRef]
+		}
+		if next.Source.EntryRef != "" {
+			next = desired[next.Source.EntryRef]
+		}
+		if err := validateBlueprintAliasProtectionChange(key,
+			core.EnvEntry{Secret: previous.Secret, Encryption: previous.Encryption},
+			core.EnvEntry{Secret: next.Secret, Encryption: next.Encryption},
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateBlueprintAliasProtectionChange(key string, current, desired core.EnvEntry) error {
+	if current.Secret != desired.Secret {
+		return errs.Newf(
+			errs.KindValidationFailed,
+			"Blueprint Entry %q cannot change confidentiality through an alias",
+			key,
+		)
+	}
+	if current.Encrypted() && !desired.Encrypted() {
+		return errs.Newf(errs.KindValidationFailed, "Blueprint Entry %q cannot reduce encryption through an alias", key)
+	}
+	return nil
+}
+
 func sameBlueprintEntryDesired(current core.EnvEntry, desired core.EnvEntry) bool {
 	if blueprintEntryIdentityChanged(current, desired) || current.Encryption != desired.Encryption ||
 		current.Source.Kind != desired.Source.Kind ||
 		current.Source.Literal != desired.Source.Literal || current.Source.SecretRef != desired.Source.SecretRef ||
+		current.Source.EntryRef != desired.Source.EntryRef ||
 		len(current.Exposure) != len(desired.Exposure) {
 		return false
 	}

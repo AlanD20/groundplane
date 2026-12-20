@@ -81,7 +81,7 @@ func (resources BlueprintScriptResources) resolveExecutionEntry(
 			continue
 		}
 		if candidate.EnvironmentID != environmentID || candidate.Entry.Validate() != nil ||
-			!candidate.Entry.ExposesAll() && !slices.Contains(candidate.Entry.Exposure, serviceName) {
+			!candidate.Entry.ExposesAll() && !slices.Contains(candidate.Entry.ServiceExposure(), serviceName) {
 			return core.EnvEntry{}, errs.New(
 				errs.KindValidationFailed,
 				"script execution Entry is not exposed in its Environment",

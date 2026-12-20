@@ -32,7 +32,7 @@ func validTunnelTokenKey(value string) bool {
 func (entry EnvEntry) ServiceExposure() []string {
 	result := make([]string, 0, len(entry.Exposure))
 	for _, target := range entry.Exposure {
-		if target != EntryExposureEdgeTunnel && target != EntryExposureBackupConnector {
+		if target != EntryExposureEdgeTunnel && target != EntryExposureBackupConnector && target != ExposureReferences {
 			result = append(result, target)
 		}
 	}

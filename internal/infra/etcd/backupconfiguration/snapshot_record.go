@@ -68,6 +68,7 @@ type BackupConfigSnapshotRecord struct {
 
 // BackupConfigSnapshotEntryRecord binds one finalized Entry to the exact
 // metadata and immutable value generation read at Snapshot.ReadRevision.
+// An alias snapshot has only a descriptor.
 type BackupConfigSnapshotEntryRecord struct {
 	SnapshotID              string `json:"snapshot_id"`
 	EntryOrdinal            uint64 `json:"entry_ordinal"`
@@ -357,12 +358,15 @@ func validateBackupConfigSnapshotRecord(record BackupConfigSnapshotRecord) error
 func validateBackupConfigSnapshotEntryRecord(record BackupConfigSnapshotEntryRecord) error {
 	if recordcodec.ValidateID(ids.KindTask, record.SnapshotID) != nil ||
 		recordcodec.ValidateID(ids.KindEnvEntry, record.EntryID) != nil ||
-		recordcodec.ValidateID(ids.KindConfig, record.ValueGenerationID) != nil || record.EntryRevision <= 0 ||
-		record.ValueGenerationRevision <= 0 {
+		record.EntryRevision <= 0 ||
+		(record.ValueGenerationID != "" && (recordcodec.ValidateID(ids.KindConfig, record.ValueGenerationID) != nil ||
+			record.ValueGenerationRevision <= 0)) ||
+		(record.ValueGenerationID == "" && (record.ValueGenerationRevision != 0 ||
+			record.PlainValueLength != 0 || record.ValueChunks != 0)) {
 		return errs.New(errs.KindValidationFailed, "backup config snapshot Entry identity is invalid")
 	}
 	return validateBackupConfigEntryChunkSummary(
-		record.Secret,
+		record.Secret && record.ValueGenerationID != "",
 		record.DescriptorLength,
 		record.DescriptorSHA256,
 		record.DescriptorChunks,
@@ -377,7 +381,7 @@ func validateBackupConfigSnapshotDescriptorChunkRecord(
 ) error {
 	if recordcodec.ValidateID(ids.KindTask, record.SnapshotID) != nil ||
 		recordcodec.ValidateID(ids.KindEnvEntry, record.EntryID) != nil ||
-		recordcodec.ValidateID(ids.KindConfig, record.ValueGenerationID) != nil {
+		record.ValueGenerationID != "" && recordcodec.ValidateID(ids.KindConfig, record.ValueGenerationID) != nil {
 		return errs.New(errs.KindValidationFailed, "backup config snapshot descriptor identity is invalid")
 	}
 	return validateBackupConfigDescriptorChunk(

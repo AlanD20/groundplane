@@ -28,8 +28,15 @@ func ProjectEntrySpec(logicalKey string, spec EntrySpec, entryID string) (EnvEnt
 		fact := *spec.Source.Fact
 		source = EntrySource{Kind: SourceFact, Fact: &fact}
 	}
+	if spec.Source.EntryRef != "" {
+		sourceKinds++
+		source = EntrySource{Kind: SourceEntryRef, EntryRef: spec.Source.EntryRef}
+	}
 	if sourceKinds > 1 {
 		return EnvEntry{}, fmt.Errorf("entry %s: source kinds are mutually exclusive", logicalKey)
+	}
+	if source.Kind == SourceEntryRef && (spec.Secret || spec.Encryption != "") {
+		return EnvEntry{}, fmt.Errorf("entry %s: aliases inherit secret and encryption from their source", logicalKey)
 	}
 	if len(spec.Source.Literal) > maximumAuthoredEntryValueBytes {
 		return EnvEntry{}, fmt.Errorf("entry %s: literal exceeds 256 KiB", logicalKey)
@@ -95,27 +102,36 @@ func (e EnvEntry) Validate() error {
 
 	switch e.Source.Kind {
 	case SourceLiteral:
-		if e.Source.SecretRef != "" || e.Source.Fact != nil {
+		if e.Source.SecretRef != "" || e.Source.Fact != nil || e.Source.EntryRef != "" {
 			return fmt.Errorf("entry %s: literal source carries another source kind", e.ID)
 		}
 	case SourceSecretRef:
-		if e.Source.SecretRef == "" || e.Source.Literal != "" || e.Source.Fact != nil {
+		if e.Source.SecretRef == "" || e.Source.Literal != "" || e.Source.Fact != nil || e.Source.EntryRef != "" {
 			return fmt.Errorf("entry %s: source.kind=%q requires secret_ref", e.ID, SourceSecretRef)
 		}
 	case SourceFact:
-		if e.Source.Fact == nil || e.Source.Literal != "" || e.Source.SecretRef != "" {
+		if e.Source.Fact == nil || e.Source.Literal != "" || e.Source.SecretRef != "" || e.Source.EntryRef != "" {
 			return fmt.Errorf("entry %s: source.kind=%q requires fact", e.ID, SourceFact)
 		}
 		if e.Source.Fact.Attach == "" || e.Source.Fact.Key == "" {
 			return fmt.Errorf("entry %s: fact source requires attach and key", e.ID)
 		}
+	case SourceEntryRef:
+		if e.Source.EntryRef == "" || e.Source.Literal != "" || e.Source.SecretRef != "" || e.Source.Fact != nil {
+			return fmt.Errorf(
+				"entry %s: source.kind=%q requires the entry_ref source field alone",
+				e.ID,
+				SourceEntryRef,
+			)
+		}
 	default:
 		return fmt.Errorf(
-			"entry %s: source.kind must be %q, %q, or %q",
+			"entry %s: source.kind must be %q, %q, %q, or %q",
 			e.ID,
 			SourceLiteral,
 			SourceSecretRef,
 			SourceFact,
+			SourceEntryRef,
 		)
 	}
 
@@ -125,6 +141,9 @@ func (e EnvEntry) Validate() error {
 			e.ID,
 			"all",
 		)
+	}
+	if err := validateEntryReferenceExposure(e); err != nil {
+		return err
 	}
 	for _, target := range e.Exposure {
 		if target == EntryExposureBackupConnector &&

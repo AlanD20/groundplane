@@ -26,7 +26,7 @@ func (removal BlueprintRemoval) matches(view workqueue.View) error {
 		ids.Validate(
 			ids.KindEnvEntry,
 			removal.EntryID,
-		) != nil || ids.Validate(ids.KindConfig, removal.ValueGenerationID) != nil ||
+		) != nil || removal.ValueGenerationID != "" && ids.Validate(ids.KindConfig, removal.ValueGenerationID) != nil ||
 		removal.RecordRevision <= 0 || removal.OwnerRevision <= 0 || removal.BindingRevision <= 0 ||
 		removal.RecordRevision > view.ReadRevision || removal.OwnerRevision > view.ReadRevision || removal.BindingRevision > view.ReadRevision {
 		return conflict("Entry file cleanup has no matching Blueprint omission authority")

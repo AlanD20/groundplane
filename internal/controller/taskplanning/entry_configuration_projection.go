@@ -45,19 +45,30 @@ func entryMutationConsumerIDs(
 	for _, entry := range baseline.Entries {
 		previous[entry.Entry.ID] = entry
 	}
+	previousValues := entryrecord.IndexValueRecords(baseline.Entries)
+	candidateValues := entryrecord.IndexValueRecords(candidate.Entries)
 	exposed := make(map[string]bool)
 	for _, entry := range candidate.Entries {
 		prior, exists := previous[entry.Entry.ID]
 		delete(previous, entry.Entry.ID)
-		if exists &&
-			prior.CurrentValueGenerationID == entry.CurrentValueGenerationID &&
-			slices.Equal(prior.Entry.Exposure, entry.Entry.Exposure) {
-			continue
+		if exists && slices.Equal(prior.Entry.Exposure, entry.Entry.Exposure) {
+			previousValue, err := previousValues.Resolve(prior)
+			if err != nil {
+				return nil, err
+			}
+			candidateValue, err := candidateValues.Resolve(entry)
+			if err != nil {
+				return nil, err
+			}
+			if previousValue.Entry.ID == candidateValue.Entry.ID &&
+				previousValue.CurrentValueGenerationID == candidateValue.CurrentValueGenerationID {
+				continue
+			}
 		}
-		for _, name := range entry.Entry.Exposure {
+		for _, name := range entry.Entry.ServiceExposure() {
 			exposed[name] = true
 		}
-		for _, name := range prior.Entry.Exposure {
+		for _, name := range prior.Entry.ServiceExposure() {
 			exposed[name] = true
 		}
 	}

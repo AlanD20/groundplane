@@ -170,6 +170,9 @@ func (service *Service) ValidateBlueprint(
 	if err != nil {
 		return apiTypes.EnvironmentBlueprintValidation{}, err
 	}
+	if err := taskplanning.ValidateBlueprintEntryAliasChanges(current.Entries, parsed.Extensions.Entries); err != nil {
+		return apiTypes.EnvironmentBlueprintValidation{}, err
+	}
 	if err := validateCurrentAttachmentDeclarations(parsed.Extensions.Attachments, current.Attachments, attaches); err != nil {
 		return apiTypes.EnvironmentBlueprintValidation{}, err
 	}
@@ -456,7 +459,8 @@ func environmentBlueprintChanges(
 			}
 			if resource == "entry" && action == apiTypes.BlueprintChangeCreate {
 				spec := candidate.Extensions.Entries[key]
-				change.EmptySecretValue = spec.Secret && spec.Source.SecretRef == "" && spec.Source.Fact == nil
+				change.EmptySecretValue = spec.Secret && spec.Source.SecretRef == "" &&
+					spec.Source.EntryRef == "" && spec.Source.Fact == nil
 			}
 			changes = append(changes, change)
 		}

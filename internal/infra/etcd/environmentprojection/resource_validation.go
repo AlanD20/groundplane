@@ -19,7 +19,7 @@ func validateEnvironmentEntryProjection(environmentID string, values []entryreco
 		}
 		previousID = value.Entry.ID
 	}
-	return nil
+	return entryrecord.ValidateAliases(values)
 }
 
 func validateEnvironmentZoneProjections(

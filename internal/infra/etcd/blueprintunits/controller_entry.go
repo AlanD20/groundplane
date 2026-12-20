@@ -14,7 +14,7 @@ func prepareControllerEntryReceipt(
 	if snapshot.Desired == nil || snapshot.Desired.Record.ParentTaskID != snapshot.HeadTaskID ||
 		unit.Target.Kind != ids.KindEnvEntry ||
 		ids.Validate(ids.KindOperation, operationID) != nil ||
-		ids.Validate(ids.KindConfig, valueGenerationID) != nil ||
+		valueGenerationID != "" && ids.Validate(ids.KindConfig, valueGenerationID) != nil ||
 		len(unit.Writes) != 1 || unit.Writes[0] != unit.Target {
 		return MutationPlan{}, invalidRecord()
 	}

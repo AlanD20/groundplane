@@ -135,6 +135,58 @@ func TestProjectEnvironmentEntriesInjectsEnvironmentAndFileEntries(t *testing.T)
 	}
 }
 
+func TestProjectEnvironmentEntriesPinsAliasToLiteralGeneration(t *testing.T) {
+	t.Parallel()
+	environmentID := ids.New(ids.KindEnvironment)
+	apiID := ids.New(ids.KindService)
+	project := &composetypes.Project{Services: composetypes.Services{
+		"api": {Name: "api"}, "worker": {Name: "worker"},
+	}}
+	identities := []composeidentity.Resource{{ID: apiID, Name: "api"}, {ID: ids.New(ids.KindService), Name: "worker"}}
+	literal := entryComposeTestRecord(
+		t, environmentID, "MASTER_TOKEN", "", []string{core.ExposureReferences}, true, nil, nil,
+	)
+	alias, err := testentries.NewRecord(environmentID, core.EnvEntry{
+		ID: ids.New(ids.KindEnvEntry), Kind: core.EntryKindEnv, Key: "API_TOKEN",
+		Secret: literal.Entry.Secret, Encryption: literal.Entry.Encryption, Exposure: []string{"api"},
+		Source: core.EntrySource{Kind: core.SourceEntryRef, EntryRef: literal.Entry.Key},
+	}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	projectWith := func(source testentries.Record) testtaskmaterialization.GeneratedEnvironmentEntryReference {
+		t.Helper()
+		projection, err := ProjectEnvironmentEntries(project, environmentID,
+			filepath.Join("/var/lib/groundplane/vol", environmentID), identities, []testentries.Record{alias, source})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var selected []testtaskmaterialization.GeneratedEnvironmentEntryReference
+		for _, file := range projection.Materializations {
+			values := file.Source.GeneratedEnvironment.Values
+			if file.ServiceID == apiID {
+				selected = values
+			} else if len(values) != 0 {
+				t.Fatalf("unexpected injection of reference-only value: %#v", values)
+			}
+		}
+		if len(selected) != 1 || selected[0].Name != alias.Entry.Key ||
+			selected[0].DestinationEntryID() != alias.Entry.ID || selected[0].Value.EntryID != source.Entry.ID ||
+			selected[0].Value.Storage != testtaskmaterialization.EntryValueStorageSecret {
+			t.Fatalf("api alias value = %#v", selected)
+		}
+		return selected[0]
+	}
+	originalGeneration := literal.CurrentValueGenerationID
+	before := projectWith(literal)
+	literal.CurrentValueGenerationID = ids.New(ids.KindConfig)
+	after := projectWith(literal)
+	if before.Value.ValueGenerationID != originalGeneration ||
+		after.Value.ValueGenerationID != literal.CurrentValueGenerationID {
+		t.Fatalf("alias generations = %q, %q", before.Value.ValueGenerationID, after.Value.ValueGenerationID)
+	}
+}
+
 func entryComposeTestRecord(
 	t *testing.T,
 	environmentID string,

@@ -2,6 +2,7 @@ package taskplanning
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -97,12 +98,17 @@ func (service *ScriptArtifactService) buildScriptEntryBindings(
 		return nil, errs.New(errs.KindInternal, "Script Entry values are not configured")
 	}
 	bindings := make([]*agentpb.ScriptRunnerEntryBinding, 0, len(entries))
+	valueRecords := entryrecord.IndexValueRecords(sources.DesiredProjection.Record.Entries)
 	for _, record := range entries {
-		binding, err := scriptEntryBindingMetadata(record)
+		valueRecord, err := valueRecords.Resolve(record)
 		if err != nil {
 			return nil, err
 		}
-		value, err := service.resolveScriptEntryValue(ctx, sources.Environment.Record.ID, record)
+		binding, err := scriptEntryBindingMetadata(record, valueRecord)
+		if err != nil {
+			return nil, err
+		}
+		value, err := service.resolveScriptEntryValue(ctx, sources.Environment.Record.ID, valueRecord)
 		if err != nil {
 			clear(value)
 			return nil, err
@@ -120,10 +126,13 @@ func (service *ScriptArtifactService) buildScriptEntryBindings(
 	return bindings, nil
 }
 
-func scriptEntryBindingMetadata(record entryrecord.Record) (*agentpb.ScriptRunnerEntryBinding, error) {
+func scriptEntryBindingMetadata(record, valueRecord entryrecord.Record) (*agentpb.ScriptRunnerEntryBinding, error) {
 	binding := &agentpb.ScriptRunnerEntryBinding{
-		EntryId: record.Entry.ID, ValueGenerationId: record.CurrentValueGenerationID, Secret: record.Entry.Secret,
-		ValueStorage: scriptEntryValueStorage(record.Entry),
+		EntryId: record.Entry.ID, ValueGenerationId: valueRecord.CurrentValueGenerationID, Secret: record.Entry.Secret,
+		ValueStorage: scriptEntryValueStorage(valueRecord.Entry),
+	}
+	if record.Entry.Source.Kind == core.SourceEntryRef {
+		binding.ValueSourceEntryId = valueRecord.Entry.ID
 	}
 	switch record.Entry.Kind {
 	case core.EntryKindEnv:
@@ -214,7 +223,7 @@ func (service *ScriptArtifactService) resolveCapturedScriptValues(
 		}
 		seen[identity] = struct{}{}
 		reference := materializationrecord.EntryValueReference{
-			EntryID: binding.EntryId, ValueGenerationID: binding.ValueGenerationId,
+			EntryID: cmp.Or(binding.ValueSourceEntryId, binding.EntryId), ValueGenerationID: binding.ValueGenerationId,
 			Storage: materializationrecord.EntryValueStoragePlain,
 		}
 		switch binding.ValueStorage {
@@ -387,7 +396,7 @@ func scriptEntryExposesService(entry core.EnvEntry, serviceName string) bool {
 	if entry.ExposesAll() {
 		return true
 	}
-	for _, exposed := range entry.Exposure {
+	for _, exposed := range entry.ServiceExposure() {
 		if exposed == serviceName {
 			return true
 		}

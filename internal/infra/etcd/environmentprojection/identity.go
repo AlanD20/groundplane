@@ -95,6 +95,9 @@ func OwnedIdentitiesFromProjection(projection EnvironmentComposeProjection) (Env
 				"Entry identity has wrong Environment",
 			)
 		}
+		if err := entryrecord.ValidateRecord(entry); err != nil {
+			return EnvironmentOwnedIdentities{}, err
+		}
 		value.Entries[index] = OwnedIdentity{
 			ID: entry.Entry.ID, Name: entryrecord.BlueprintIdentityKey(entry),
 			BirthRevisionID:   projection.RevisionID,
@@ -271,7 +274,7 @@ func validOwnedIdentities(values []OwnedIdentity, kind ids.Kind) bool {
 			return false
 		}
 		if kind == ids.KindEnvEntry {
-			if ids.Validate(ids.KindConfig, value.ValueGenerationID) != nil {
+			if value.ValueGenerationID != "" && ids.Validate(ids.KindConfig, value.ValueGenerationID) != nil {
 				return false
 			}
 		} else if value.ValueGenerationID != "" {

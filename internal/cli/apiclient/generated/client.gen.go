@@ -5655,7 +5655,10 @@ type EntryEditRequestEncryption string
 
 // EntrySource defines model for EntrySource.
 type EntrySource struct {
-	AttachId      *string `json:"attach_id,omitempty"`
+	AttachId *string `json:"attach_id,omitempty"`
+
+	// EntryRef Key of a literal variable in the same Environment.
+	EntryRef      *string `json:"entry_ref,omitempty"`
 	Fact          *string `json:"fact,omitempty"`
 	GrantAttachId *string `json:"grant_attach_id,omitempty"`
 	Kind          string  `json:"kind"`
