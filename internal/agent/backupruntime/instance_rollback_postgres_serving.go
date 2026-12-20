@@ -13,11 +13,12 @@ import (
 )
 
 type PostgresRollbackServingAuthority struct {
-	Attempt          workexecution.Attempt
-	Progress         backingchange.RollbackCutover
-	Started          executionplan.PostgresRollbackStartedReport
-	StartedRevision  int64
-	EnableAdmittedAt time.Time
+	Attempt            workexecution.Attempt
+	Progress           backingchange.RollbackCutover
+	Started            executionplan.PostgresRollbackStartedReport
+	StartedRevision    int64
+	EnableAdmittedAt   time.Time
+	ReplicationCleanup *backingchange.PostgresRollbackReplicationCleanup
 }
 
 type PostgresRollbackServingObservation struct {
@@ -25,9 +26,9 @@ type PostgresRollbackServingObservation struct {
 	composehelper.PostgresRollbackOriginalServing
 }
 
-// VerifyDirectPostgresRollbackOriginalServing reopens a committed start as
-// inspection-only authority and attests the unchanged endpoint and exact pair
-// around a bounded read-only PostgreSQL probe.
+// VerifyDirectPostgresRollbackOriginalServing opens a committed start and
+// verifies the unchanged endpoint and exact pair before crediting serving.
+// A runtime-change assignment also authorizes retirement of its exact artifacts.
 func VerifyDirectPostgresRollbackOriginalServing(ctx context.Context, taskRunner runner.Runner,
 	input composehelper.PostgresRollbackEnableInput, authority PostgresRollbackServingAuthority,
 ) (PostgresRollbackServingObservation, error) {
@@ -45,7 +46,7 @@ func VerifyDirectPostgresRollbackOriginalServing(ctx context.Context, taskRunner
 	input.AgentID = authority.Attempt.Executor.AgentID
 	proof, err := composehelper.VerifyDirectPostgresRollbackServing(ctx, taskRunner, input,
 		composehelper.PostgresRollbackEnableGrant{Effect: *pending.Pending, Revision: authority.Started.GrantRevision,
-			AdmittedAt: authority.EnableAdmittedAt, Replay: true}, authority.Started)
+			AdmittedAt: authority.EnableAdmittedAt, Replay: true}, authority.Started, authority.ReplicationCleanup)
 	if err != nil {
 		return zero, err
 	}

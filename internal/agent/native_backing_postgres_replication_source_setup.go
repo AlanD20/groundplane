@@ -206,9 +206,15 @@ func (exchange *nativeExchange) recordPostgresReplicationSourceObservation(
 		return progress, invalidNativePostgresReplicationSourceSetup()
 	}
 	progress.Observation = &backingchange.PostgresReplicationProtectedSourceObservation{
-		AdmissionRevision: observed.AppliedRevision, SourceConfig: observed.SourceConfig, MaterialEvidence: grant.MaterialEvidence,
-		Role: observed.Role, Source: observed.Source, InstalledAt: observed.InstalledAt, ConfigLoadedAt: observed.ConfigLoadedAt,
-		ObservedAt: observed.ObservedAt,
+		AdmissionRevision: observed.AppliedRevision,
+		SourceConfig:      observed.SourceConfig,
+		MaterialEvidence:  grant.MaterialEvidence,
+		Role:              observed.Role,
+		RoleOID:           observed.RoleOID,
+		Source:            observed.Source,
+		InstalledAt:       observed.InstalledAt,
+		ConfigLoadedAt:    observed.ConfigLoadedAt,
+		ObservedAt:        observed.ObservedAt,
 	}
 	var err error
 	progress.Receipt, err = exchange.requestPostgresReplicationProtectedSetup(ctx, attempt,

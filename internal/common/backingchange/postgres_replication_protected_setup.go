@@ -63,6 +63,7 @@ type PostgresReplicationProtectedSourceObservation struct {
 	SourceConfig      workexecution.Input                    `json:"source_config"`
 	MaterialEvidence  workexecution.Input                    `json:"material_evidence"`
 	Role              string                                 `json:"role"`
+	RoleOID           uint32                                 `json:"role_oid,omitempty"`
 	Source            postgres16protocol.ReplicationIdentity `json:"source"`
 	InstalledAt       time.Time                              `json:"installed_at"`
 	ConfigLoadedAt    time.Time                              `json:"config_loaded_at"`

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AlanD20/groundplane/internal/common/backingchange"
 	"github.com/AlanD20/groundplane/internal/common/backingendpoint"
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/networkname"
@@ -30,16 +31,22 @@ type PostgresRollbackOriginalServing struct {
 }
 
 // VerifyDirectPostgresRollbackServing brackets local primary and TCP readiness
-// checks with exact runtime, storage and closed topology readback.
+// checks with exact runtime, storage and closed topology readback. The exact
+// runtime-change standby proof authorizes retirement before this readback.
 func VerifyDirectPostgresRollbackServing(
 	ctx context.Context,
 	taskRunner runner.Runner,
 	input PostgresRollbackEnableInput,
 	grant PostgresRollbackEnableGrant,
 	expected executionplan.PostgresRollbackStartedReport,
+	cleanup *backingchange.PostgresRollbackReplicationCleanup,
 ) (PostgresRollbackOriginalServing, error) {
 	var zero PostgresRollbackOriginalServing
-	if ctx == nil || taskRunner == nil || !grant.Replay || grant.Revision != expected.GrantRevision {
+	if ctx == nil || taskRunner == nil || !grant.Replay || grant.Revision != expected.GrantRevision ||
+		cleanup.ValidateForward(
+			input.Inspection.Restore.Plan.Operation,
+			input.Inspection.OriginalReplicationFence,
+		) != nil {
 		return zero, invalidPostgresRollbackEnable()
 	}
 	prior, err := validateDirectPostgresRollbackInspection(input.Inspection)
@@ -59,24 +66,54 @@ func VerifyDirectPostgresRollbackServing(
 		return zero, err
 	}
 	alias := backingendpoint.New(prior.Target.ServiceID)
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	const readinessWindow = 20 * time.Second
+	window := readinessWindow
+	if cleanup != nil {
+		window += postgresReplicationRollbackCleanupWindow
+	}
+	ctx, cancel := context.WithTimeout(ctx, window)
 	defer cancel()
 	probeRunner := postgresRollbackAgentRunner{Runner: taskRunner}
-	proof, err := bracketPostgresRollbackServing(ctx, expected,
-		func(ctx context.Context) (PostgresRollbackOriginalStart, error) {
-			observed, err := ReconcileDirectPostgresRollbackOriginal(ctx, taskRunner, input, grant)
-			if err != nil {
-				return observed, err
+	observe := func(ctx context.Context) (PostgresRollbackOriginalStart, error) {
+		observed, err := ReconcileDirectPostgresRollbackOriginal(ctx, taskRunner, input, grant)
+		if err != nil {
+			return observed, err
+		}
+		return observed, inspectPostgresRollbackServingSocket(ctx, probeRunner, observed.Original.ContainerID, socket)
+	}
+	proof, err := bracketPostgresRollbackServing(
+		ctx,
+		expected,
+		observe,
+		func(ctx context.Context) (string, time.Time, error) {
+			probeContext, cancel := context.WithTimeout(ctx, readinessWindow)
+			version, postmaster, err := probePostgresRollbackServing(probeContext, probeRunner, expected.Original)
+			cancel()
+			if err != nil || cleanup == nil {
+				return version, postmaster, err
 			}
-			return observed, inspectPostgresRollbackServingSocket(
+			// The start grant remains observation-only; the verified assignment
+			// authorizes idempotent retirement on this committed generation.
+			confirm := func(ctx context.Context) error {
+				observed, err := observe(ctx)
+				if err != nil {
+					return err
+				}
+				if !matchesPostgresRollbackServing(observed, expected) {
+					return postgresRollbackServingChanged()
+				}
+				return ctx.Err()
+			}
+			err = RetirePostgresReplicationRollbackArtifacts(
 				ctx,
-				probeRunner,
-				observed.Original.ContainerID,
-				socket,
+				taskRunner,
+				expected.Original.ContainerID,
+				*cleanup,
+				confirm,
 			)
-		}, func(ctx context.Context) (string, time.Time, error) {
-			return probePostgresRollbackServing(ctx, probeRunner, expected.Original)
-		})
+			return version, postmaster, err
+		},
+	)
 	if err != nil {
 		return zero, err
 	}

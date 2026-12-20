@@ -28,6 +28,8 @@ type PostgresRollbackAssignmentInputs struct {
 	OriginalFence            PostgresFencePresent
 	Serving                  executionplan.PostgresServingObservation
 	Stages                   PostgresRollbackAssignmentStages
+
+	OriginalReplicationCleanup *change.PostgresRollbackReplicationCleanup
 }
 
 // PostgresRollbackAssignmentStages identifies previously committed evidence
@@ -94,9 +96,10 @@ func (repository *Repository) ReadDirectPostgresRollbackAssignment(
 		Attempt: attempt, ReadRevision: view.Work.ReadRevision, StateRevision: loaded.stateRevision,
 		CheckpointRevision: view.Checkpoint.Revision, Plan: loaded.state.Plan, Progress: loaded.state.Progress,
 		ForwardPlan: loaded.source.Forward, ForwardProgress: loaded.source.Cutover, OriginalRuntime: loaded.source.OriginalRuntime,
-		OriginalReplication:      loaded.source.OriginalReplication,
-		OriginalReplicationFence: loaded.source.OriginalReplicationFence,
-		OriginalFence:            loaded.source.OriginalFence, Serving: loaded.source.Serving, Stages: stages,
+		OriginalReplication:        loaded.source.OriginalReplication,
+		OriginalReplicationFence:   loaded.source.OriginalReplicationFence,
+		OriginalReplicationCleanup: loaded.source.replicationCleanup,
+		OriginalFence:              loaded.source.OriginalFence, Serving: loaded.source.Serving, Stages: stages,
 	}, nil
 }
 

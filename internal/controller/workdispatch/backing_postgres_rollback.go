@@ -72,7 +72,8 @@ func loadPostgresRollbackAssignment(
 		ReadRevision: loaded.ReadRevision, StateRevision: loaded.StateRevision, CheckpointRevision: loaded.CheckpointRevision,
 		ForwardPlan: loaded.ForwardPlan, ForwardProgress: loaded.ForwardProgress, Plan: loaded.Plan, Progress: loaded.Progress,
 		OriginalRuntime: loaded.OriginalRuntime, OriginalReplication: loaded.OriginalReplication,
-		OriginalReplicationFence: loaded.OriginalReplicationFence,
+		OriginalReplicationFence:   loaded.OriginalReplicationFence,
+		OriginalReplicationCleanup: loaded.OriginalReplicationCleanup,
 		OriginalFence: assignmentFencedRuntime(
 			loaded.OriginalFence,
 		), Serving: loaded.Serving, Stages: stages,

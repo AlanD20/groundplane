@@ -46,6 +46,7 @@ type ManagedPostgresRollbackSource struct {
 	OriginalDesired           environmentprojection.EnvironmentDesiredInput
 	Conditions                []keyvalue.Condition
 	replacementAccessRevision int64
+	replicationCleanup        *change.PostgresRollbackReplicationCleanup
 }
 
 // ReadManagedPostgresRollback is review-only. It requires the public Task and
@@ -118,18 +119,19 @@ func (repository *Repository) readManagedPostgresRollback(ctx context.Context, r
 		return zero, err
 	}
 	source := ManagedPostgresRollbackSource{
-		ReadRevision:   revision,
-		ForwardAttempt: ref,
-		ForwardTask:    loaded.view.Work.Task,
-		Plan:           rollback,
-		Forward:        forward,
-		Cutover:        loaded.state.Cutover,
-		Current:        installed.Installation.Topology,
-		Original:       installed.Previous.Topology,
-		Endpoint:       authority,
-		Switch:         endpoint.report,
-		Serving:        witness.Observation,
-		TerminalProof:  *terminal.Attempt.Result,
+		ReadRevision:       revision,
+		ForwardAttempt:     ref,
+		ForwardTask:        loaded.view.Work.Task,
+		Plan:               rollback,
+		Forward:            forward,
+		Cutover:            loaded.state.Cutover,
+		Current:            installed.Installation.Topology,
+		Original:           installed.Previous.Topology,
+		Endpoint:           authority,
+		Switch:             endpoint.report,
+		Serving:            witness.Observation,
+		TerminalProof:      *terminal.Attempt.Result,
+		replicationCleanup: forwardEvidence.cleanup,
 	}
 	history, publicationGuards := forwardEvidence.history, forwardEvidence.guards
 	var retired []change.ManagedPostgresRollbackRetirement
@@ -227,6 +229,7 @@ type managedPostgresRollbackForwardEvidence struct {
 	managedEndpoint change.ManagedEndpointAuthority
 	retired         *executionplan.PostgresReplicationOriginalRetired
 	retirement      change.ManagedPostgresRollbackRetirement
+	cleanup         *change.PostgresRollbackReplicationCleanup
 	guards          []keyvalue.Condition
 }
 
@@ -278,7 +281,8 @@ func (repository *Repository) readManagedPostgresRollbackForwardEvidence(
 		retired: &grant.OriginalRetired,
 		retirement: change.ManagedPostgresRollbackRetirement{
 			Isolation: grant.OriginalGrant.Basis.Fence, Proof: grant.OriginalRetiredProof},
-		guards: published.Conditions,
+		cleanup: published.Cleanup,
+		guards:  published.Conditions,
 	}, nil
 }
 

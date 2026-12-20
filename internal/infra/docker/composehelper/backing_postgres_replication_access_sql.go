@@ -12,9 +12,10 @@ import (
 )
 
 type postgresProtectedSourceRules struct {
-	RoleReady, TLSReady, HBAParseOK bool
-	LoadedAt                        time.Time
-	Rules                           []postgresProtectedSourceRule
+	RoleOID              uint32
+	TLSReady, HBAParseOK bool
+	LoadedAt             time.Time
+	Rules                []postgresProtectedSourceRule
 }
 
 type postgresProtectedSourceRule struct {
@@ -79,6 +80,7 @@ func readPostgresProtectedSourceAccess(
 		AppliedRevision: input.AppliedRevision,
 		SourceConfig:    input.SourceConfig,
 		Role:            role,
+		RoleOID:         rules.RoleOID,
 		Source:          after,
 		InstalledAt:     input.InstalledAt,
 		ConfigLoadedAt:  rules.LoadedAt,
@@ -98,14 +100,14 @@ func readPostgresProtectedSourceRules(
 	// The Agent derives role from the reviewed slot. Its closed syntax has
 	// no quote, backslash, whitespace, or identifier metacharacters.
 	sql := `SELECT json_build_object(
- 'RoleReady', EXISTS(
-   SELECT 1 FROM pg_catalog.pg_authid r WHERE r.rolname = '` + role + `'
+ 'RoleOID', COALESCE((
+   SELECT r.oid::bigint FROM pg_catalog.pg_authid r WHERE r.rolname = '` + role + `'
    AND ` + postgresReplicationRoleRestrictedSQL + `
    AND pg_catalog.shobj_description(r.oid, 'pg_authid') = '` + marker + `'
    AND NOT ` + postgresReplicationRoleMembershipsSQL + `
    AND NOT ` + postgresReplicationRoleDependenciesSQL + `
    AND NOT ` + postgresReplicationRoleSettingsSQL + `
- ),
+ ), 0),
  'TLSReady', current_setting('server_version_num')::integer / 10000 = 16 AND NOT pg_is_in_recovery()
    AND current_setting('ssl') = 'on' AND current_setting('ssl_ca_file') = '` + directory + `/source-ca.crt'
    AND current_setting('ssl_cert_file') = '` + directory + `/server.crt'
@@ -129,7 +131,7 @@ func matchesPostgresProtectedSourceRules(
 	role string,
 	now time.Time,
 ) bool {
-	if !observed.RoleReady || !observed.TLSReady || !observed.HBAParseOK || observed.LoadedAt.IsZero() ||
+	if observed.RoleOID == 0 || !observed.TLSReady || !observed.HBAParseOK || observed.LoadedAt.IsZero() ||
 		observed.LoadedAt.Before(input.InstalledAt) || observed.LoadedAt.After(now) || len(observed.Rules) != 5 {
 		return false
 	}

@@ -96,6 +96,9 @@ func applyManagedPostgresRollbackSwitchTakeover(
 	if err := verifyRoute(ctx); err != nil {
 		return err
 	}
+	if err := effects.checkReplicationCleanup(ctx, true); err != nil {
+		return err
+	}
 	var admitted bool
 	_, err := effects.switchRoute(ctx, func(ctx context.Context) error {
 		if admitted || ctx.Err() != nil {

@@ -142,6 +142,9 @@ func readManagedPostgresRollbackSwitchRecovery(ctx context.Context, input Manage
 	if err != nil {
 		return zero, err
 	}
+	if err := read.checkReplicationCleanup(ctx, false); err != nil {
+		return zero, err
+	}
 	receipt, err := receiptFor(ctx, primary)
 	if err != nil {
 		return zero, err

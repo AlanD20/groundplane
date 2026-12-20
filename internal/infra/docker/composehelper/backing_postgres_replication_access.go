@@ -31,6 +31,7 @@ type PostgresReplicationAccessObservation struct {
 	AppliedRevision int64
 	SourceConfig    workexecution.Input
 	Role            string
+	RoleOID         uint32
 	Source          postgres16protocol.ReplicationIdentity
 	InstalledAt     time.Time
 	ConfigLoadedAt  time.Time

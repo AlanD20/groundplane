@@ -2,15 +2,12 @@ package composehelper
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/backingchange"
-	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/postgres16protocol"
 	"github.com/AlanD20/groundplane/internal/common/runner"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
@@ -184,16 +181,7 @@ func postgresReplicationSourceRoleMarker(
 	installRevision int64,
 	sourceConfig workexecution.Input,
 ) (string, error) {
-	if ids.Validate(ids.KindAttempt, attemptID) != nil || installRevision <= 0 || sourceConfig.Validate() != nil {
-		return "", invalidReplicationProbe()
-	}
-	domain := strings.Join(
-		[]string{"groundplane-postgres-replication-role-v1", attemptID, strconv.FormatInt(installRevision, 10),
-			sourceConfig.ID, sourceConfig.SHA256},
-		"\x00",
-	)
-	digest := sha256.Sum256([]byte(domain))
-	return "groundplane-replication:" + hex.EncodeToString(digest[:]), nil
+	return backingchange.PostgresReplicationSourceRoleMarker(attemptID, installRevision, sourceConfig)
 }
 
 const (

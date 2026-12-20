@@ -45,9 +45,9 @@ func (exchange *nativeExchange) ReportPostgresRollbackOriginalServing(
 	return executionplan.OpenPostgresRollbackServingAck(response.GetBackingChangePostgresRollbackServingAck(), request)
 }
 
-// RunDirectPostgresRollbackToServingOriginal observes the known restarted
-// container without performing a host mutation. Its one acknowledged report
-// advances endpoint and serving receipts together.
+// RunDirectPostgresRollbackToServingOriginal verifies the committed restarted
+// original and retires the assignment's exact temporary replication artifacts
+// before publishing the endpoint and serving receipts together.
 func (exchange *nativeExchange) RunDirectPostgresRollbackToServingOriginal(
 	ctx context.Context,
 	saved executionplan.PostgresRollbackAssignment,
@@ -112,7 +112,8 @@ func (exchange *nativeExchange) RunDirectPostgresRollbackToServingOriginal(
 		taskRunner,
 		input,
 		backupruntime.PostgresRollbackServingAuthority{
-			Attempt: attempt, Progress: progress, Started: observed, StartedRevision: started.ReceiptRevision, EnableAdmittedAt: admission.AdmittedAt,
+			Attempt: attempt, Progress: progress, Started: observed, StartedRevision: started.ReceiptRevision,
+			EnableAdmittedAt: admission.AdmittedAt, ReplicationCleanup: saved.OriginalReplicationCleanup,
 		},
 	)
 	if err != nil {

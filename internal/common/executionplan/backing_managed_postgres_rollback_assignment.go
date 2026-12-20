@@ -48,6 +48,8 @@ type ManagedPostgresRollbackAssignment struct {
 	ServingRevision              int64                                          `json:"serving_revision,omitempty"`
 	ServingProof                 workexecution.Input                            `json:"serving_proof,omitzero"`
 	Serving                      *ManagedPostgresRollbackServingObservation     `json:"serving,omitempty"`
+
+	OriginalReplicationCleanup *backingchange.PostgresRollbackReplicationCleanup `json:"original_replication_cleanup,omitempty"`
 }
 
 type managedPostgresRollbackAssignmentWire struct {
@@ -197,6 +199,12 @@ func validateManagedPostgresRollbackSelection(
 		prior, err = pin.Runtime, pinErr
 	}
 	if err != nil || prior != *snapshot.ForwardPlan.PriorRuntime || prior != snapshot.Endpoint.Original.Runtime {
+		return invalidBackingChangeDelivery()
+	}
+	if snapshot.OriginalReplicationCleanup.ValidateForward(
+		snapshot.ForwardPlan.Operation,
+		&snapshot.Authority.Retirement.Isolation,
+	) != nil {
 		return invalidBackingChangeDelivery()
 	}
 	if !validManagedPostgresRollbackCheckpoint(attempt, snapshot) {

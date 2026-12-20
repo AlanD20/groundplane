@@ -20,6 +20,7 @@ type publishedPostgresReplicationRollback struct {
 	Runtime    environmentprojection.BackingRuntimeReceipt
 	Current    backingpostgresruntime.Record
 	Applied    environmentprojection.EnvironmentComposeProjection
+	Cleanup    *change.PostgresRollbackReplicationCleanup
 	Conditions []keyvalue.Condition
 }
 
@@ -107,7 +108,19 @@ func (repository *Repository) readPostgresReplicationRollbackPublication(
 		!samePostgresReplicationRollbackRecovery(proof.ReplacementRestartRecovery, settled.replacementRestartRecovery) {
 		return zero, invalidPostgresReplicationRollbackPublication()
 	}
-	result.Conditions, err = JoinPostgresCredentialReadConditions(loaded.guards(ref), conditions, historyGuards)
+	cleanup, cleanupGuards, err := repository.readPostgresReplicationRollbackCleanup(
+		ctx, ref, loaded, proof.RestartGrant.OriginalGrant.Basis.Fence, *terminal.FinishedAt,
+	)
+	if err != nil {
+		return zero, err
+	}
+	result.Cleanup = &cleanup
+	result.Conditions, err = JoinPostgresCredentialReadConditions(
+		loaded.guards(ref),
+		conditions,
+		historyGuards,
+		cleanupGuards,
+	)
 	return result, err
 }
 

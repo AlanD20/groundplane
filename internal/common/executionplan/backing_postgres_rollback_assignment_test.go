@@ -44,17 +44,33 @@ func TestPostgresRuntimeChangeRollbackAssignmentUsesServingGeneration(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	standby := backingchange.RuntimeGeneration{
-		Runtime:  workexecution.Input{ID: forward.CandidateInput.ID, SHA256: strings.Repeat("c", 64)},
-		VolumeID: forward.CandidateVolume,
+	forwardAttempt := attempt
+	forwardAttempt.ID = ids.New(ids.KindAttempt)
+	forwardAttempt.Input = reference
+	verified := postgresPrivateShutdownWireFixture(t, forwardAttempt).Promotion.Intent.Standby
+	verified.CandidateInput, verified.Preparation.Seed = forward.CandidateInput, forward.CandidateInput
+	verified.CandidateVolume, verified.Preparation.Source = forward.CandidateVolume, pin
+	standby, err := verified.Generation()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceConfig := workexecution.Input{ID: ids.New(ids.KindPlan), SHA256: strings.Repeat("c", 64)}
+	marker, err := backingchange.PostgresReplicationSourceRoleMarker(verified.AttemptID, 34, sourceConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanup := backingchange.PostgresRollbackReplicationCleanup{
+		Standby: verified, StandbyRevision: 38, InstallRevision: 34, SourceConfig: sourceConfig,
+		Slot: verified.Slot, RestartLSN: verified.SourceFloor.FlushLSN, Role: verified.Slot, RoleOID: 16821,
+		RoleMarker: marker, SystemID: verified.SourceFloor.SystemID,
 	}
 	fence := backingchange.PostgresReplicationWriterFenceObservation{
-		Intent: postgresFenceWireFixture(t, attempt), GrantRevision: 40,
+		GrantRevision: 40,
 		ServingAbsent: true, PrivateOnly: true, RestartDisabled: true,
 		ObservedAt: snapshot.Serving.Candidate.StartedAt.Add(-time.Millisecond),
 	}
-	fence.Intent.Original, fence.Intent.Standby = pin, standby
-	fence.Intent.Binding.Serving.Network = snapshot.OriginalRuntime.ConsumerNetworkID
+	binding := postgresFenceWireFixture(t, attempt).Binding
+	binding.Serving.Network = snapshot.OriginalRuntime.ConsumerNetworkID
 	for range 6 {
 		progress, err = progress.Begin(forward)
 		if err != nil {
@@ -63,9 +79,18 @@ func TestPostgresRuntimeChangeRollbackAssignmentUsesServingGeneration(t *testing
 		receipt := backingchange.Receipt{Effect: *progress.Pending, Observed: progress.Pending.Target, Proof: reference}
 		switch receipt.Effect.Step {
 		case backingchange.VerifyCandidate:
-			receipt.Observed = standby
+			receipt.Observed, receipt.Proof = standby, verified.ObservationEvidence
 		case backingchange.FenceOriginal:
-			fence.Intent.Effect = receipt.Effect
+			fence.Intent, err = backingchange.NewPostgresReplicationWriterFenceIntent(
+				receipt.Effect,
+				39,
+				verified,
+				cleanup.StandbyRevision,
+				binding,
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
 			receipt.Proof, err = fence.Reference()
 			if err != nil {
 				t.Fatal(err)
@@ -83,6 +108,7 @@ func TestPostgresRuntimeChangeRollbackAssignmentUsesServingGeneration(t *testing
 	request.Retained = original
 	snapshot.ForwardPlan, snapshot.ForwardProgress = forward, progress
 	snapshot.OriginalReplication, snapshot.OriginalReplicationFence = &pin, &fence
+	snapshot.OriginalReplicationCleanup = &cleanup
 	snapshot.OriginalFence.FinishedAt = snapshot.Serving.ObservedAt.Add(time.Millisecond)
 	snapshot.Plan, err = backingchange.PlanRollback(forward, progress, request)
 	if err != nil {
@@ -102,8 +128,20 @@ func TestPostgresRuntimeChangeRollbackAssignmentUsesServingGeneration(t *testing
 	}
 	_, opened, err := OpenPostgresRollbackAssignment(wire, attempt.Executor)
 	if err != nil || opened.Plan.Candidate != dormant || opened.OriginalReplicationFence == nil ||
-		opened.OriginalReplicationFence.Intent.Standby != standby {
+		opened.OriginalReplicationFence.Intent.Standby != standby || opened.OriginalReplicationCleanup == nil ||
+		*opened.OriginalReplicationCleanup != cleanup {
 		t.Fatalf("rollback failed to retain distinct serving and standby generations: %v", err)
+	}
+	snapshot.OriginalReplicationCleanup = nil
+	if _, err := EncodePostgresRollbackAssignment(attempt, snapshot); err == nil {
+		t.Fatal("runtime rollback accepted no cleanup proof")
+	}
+	changed := cleanup
+	changed.Slot = "gp_r_" + strings.Repeat("b", 48)
+	changed.Role, changed.Standby.Slot = changed.Slot, changed.Slot
+	snapshot.OriginalReplicationCleanup = &changed
+	if _, err := EncodePostgresRollbackAssignment(attempt, snapshot); err == nil {
+		t.Fatal("runtime rollback accepted a slot from an unrelated standby")
 	}
 }
 

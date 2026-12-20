@@ -32,7 +32,8 @@ func (bound managedPostgresRollbackAssignment) delivery() executionplan.ManagedP
 	return executionplan.ManagedPostgresRollbackAssignment{
 		Plan: source.Plan, ForwardPlan: source.Forward, ForwardCutover: source.Cutover, Authority: source.Authority,
 		Endpoint: source.Endpoint, Current: source.Current, Original: source.Original, Progress: bound.progress,
-		ReadRevision: bound.view.Work.ReadRevision, StateRevision: bound.stateRevision,
+		OriginalReplicationCleanup: source.replicationCleanup,
+		ReadRevision:               bound.view.Work.ReadRevision, StateRevision: bound.stateRevision,
 		OriginalFence: executionplan.PostgresRollbackFencedRuntime{ContainerID: source.OriginalFence.ContainerID,
 			StartedAt: source.OriginalFence.StartedAt, FinishedAt: source.OriginalFence.FinishedAt, Storage: source.OriginalFence.Storage},
 	}

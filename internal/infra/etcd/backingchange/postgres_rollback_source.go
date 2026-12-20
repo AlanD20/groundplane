@@ -42,6 +42,7 @@ type PostgresRollbackSource struct {
 	replacementAccessRevision int64
 	originalRetentionProof    workexecution.Input
 	forwardPublicationProof   workexecution.Input
+	replicationCleanup        *change.PostgresRollbackReplicationCleanup
 }
 
 // ReadDirectPostgresRollback selects the exact still-current replacement by

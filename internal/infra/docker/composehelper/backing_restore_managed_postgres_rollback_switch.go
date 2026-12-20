@@ -137,23 +137,52 @@ func withManagedPostgresRollbackOriginalSwitch(
 	check := func(ctx context.Context) (string, error) {
 		return inspectManagedPostgresRollbackSwitchPrimary(ctx, host, engine, input, started)
 	}
+	physical := func(ctx context.Context) error {
+		status, err := check(ctx)
+		if err == nil && status != "healthy" {
+			return postgresRestoreUnhealthy()
+		}
+		return err
+	}
+	route := func(ctx context.Context) (backingendpoint.ManagedObservation, error) {
+		return proxy.Inspect(ctx, selected, transition)
+	}
 	return run(managedPostgresRollbackSwitchRuntime{proxy: proxy, selected: selected, transition: transition,
 		read: managedPostgresRollbackOriginalSwitchReads{
-			physical: func(ctx context.Context) error {
-				status, err := check(ctx)
-				if err == nil && status != "healthy" {
-					return postgresRestoreUnhealthy()
-				}
-				return err
-			},
+			physical: physical,
 			writable: func(ctx context.Context) (ServingPostgresRestore, error) {
 				return verifyManagedPostgresHealthyCandidate(ctx, local, started, check)
 			},
-			route: func(ctx context.Context) (backingendpoint.ManagedObservation, error) {
-				return proxy.Inspect(ctx, selected, transition)
-			},
+			route: route,
 			reconcile: func(ctx context.Context) (backingproxy.Receipt, error) {
 				return proxy.ReconcileSwitch(ctx, selected, transition)
+			},
+			replicationCleanup: func(ctx context.Context, retire bool) error {
+				proof := saved.OriginalReplicationCleanup
+				if proof == nil {
+					return nil
+				}
+				originalID := saved.Started.OriginalContainerID
+				if !retire {
+					return VerifyPostgresReplicationRollbackArtifactsRetired(
+						ctx,
+						commands,
+						originalID,
+						*proof,
+						physical,
+					)
+				}
+				confirm := func(ctx context.Context) error {
+					seen, err := route(ctx)
+					if err != nil {
+						return err
+					}
+					if seen != saved.Started.Route || !seen.Converged(transition.Before.Generation) {
+						return invalidManagedPostgresRollbackOriginalSwitch()
+					}
+					return physical(ctx)
+				}
+				return RetirePostgresReplicationRollbackArtifacts(ctx, commands, originalID, *proof, confirm)
 			},
 		},
 	})
@@ -200,10 +229,18 @@ type managedPostgresRollbackOriginalSwitchEffects struct {
 }
 
 type managedPostgresRollbackOriginalSwitchReads struct {
-	physical  func(context.Context) error
-	writable  func(context.Context) (ServingPostgresRestore, error)
-	route     func(context.Context) (backingendpoint.ManagedObservation, error)
-	reconcile func(context.Context) (backingproxy.Receipt, error)
+	physical           func(context.Context) error
+	writable           func(context.Context) (ServingPostgresRestore, error)
+	route              func(context.Context) (backingendpoint.ManagedObservation, error)
+	reconcile          func(context.Context) (backingproxy.Receipt, error)
+	replicationCleanup func(ctx context.Context, retire bool) error
+}
+
+func (read managedPostgresRollbackOriginalSwitchReads) checkReplicationCleanup(ctx context.Context, retire bool) error {
+	if read.replicationCleanup == nil {
+		return nil
+	}
+	return read.replicationCleanup(ctx, retire)
 }
 
 func switchManagedPostgresRollbackOriginal(ctx context.Context, input ManagedPostgresRollbackFenceInput,
@@ -224,6 +261,11 @@ func switchManagedPostgresRollbackOriginal(ctx context.Context, input ManagedPos
 	dispatchRev := grant.DispatchRevision
 	var receipt backingproxy.Receipt
 	if dispatchRev > 0 {
+		// A consumed dispatch means cleanup already succeeded. Recovery must
+		// prove absence before crediting the switch without issuing SQL writes.
+		if err := effects.checkReplicationCleanup(ctx, false); err != nil {
+			return zero, err
+		}
 		receipt, err = effects.reconcile(ctx)
 	} else {
 		route, err := effects.route(ctx)
@@ -232,6 +274,9 @@ func switchManagedPostgresRollbackOriginal(ctx context.Context, input ManagedPos
 		}
 		if route != saved.Started.Route || !route.Converged(transition.Before.Generation) {
 			return zero, invalidManagedPostgresRollbackOriginalSwitch()
+		}
+		if err := effects.checkReplicationCleanup(ctx, true); err != nil {
+			return zero, err
 		}
 		var priorDispatch bool
 		receipt, err = effects.switchRoute(ctx, func(ctx context.Context) error {

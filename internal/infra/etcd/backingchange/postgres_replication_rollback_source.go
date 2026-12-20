@@ -67,6 +67,7 @@ func (repository *Repository) readDirectPostgresReplicationRollback(
 	source.Plan, source.Forward, source.Cutover, source.Serving = rollback, plan, cutover, serving
 	source.OriginalReplication = &pin
 	source.OriginalReplicationFence = &fence
+	source.replicationCleanup = published.Cleanup
 	source.OriginalFence = PostgresFencePresent{ContainerID: stopped.ContainerID, StartedAt: stopped.StartedAt,
 		FinishedAt: stopped.FinishedAt, Status: "exited", RestartDisabled: true, Storage: stopped.Storage}
 	source.originalRetentionProof = restart.OriginalRetiredProof

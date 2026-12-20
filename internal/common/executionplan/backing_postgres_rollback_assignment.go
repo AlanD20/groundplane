@@ -31,6 +31,8 @@ type PostgresRollbackAssignment struct {
 	OriginalFence            PostgresRollbackFencedRuntime                            `json:"original_fence"`
 	Serving                  PostgresServingObservation                               `json:"serving"`
 	Stages                   PostgresRollbackAssignmentStages                         `json:"stages"`
+
+	OriginalReplicationCleanup *backingchange.PostgresRollbackReplicationCleanup `json:"original_replication_cleanup,omitempty"`
 }
 
 type PostgresRollbackAssignmentStages struct {
@@ -172,6 +174,12 @@ func validatePostgresRollbackAssignment(attempt workexecution.Attempt, snapshot 
 			return invalidBackingChangeDelivery()
 		}
 	} else if snapshot.OriginalReplicationFence != nil {
+		return invalidBackingChangeDelivery()
+	}
+	if snapshot.OriginalReplicationCleanup.ValidateForward(
+		forward.Operation,
+		snapshot.OriginalReplicationFence,
+	) != nil {
 		return invalidBackingChangeDelivery()
 	}
 	network, err := networkname.New(original.ConsumerNetworkID)

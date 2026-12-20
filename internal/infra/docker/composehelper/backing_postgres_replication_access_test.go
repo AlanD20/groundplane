@@ -17,7 +17,7 @@ func TestPostgresNativeReplicationAccessRequiresOrderedCertificateOnlyRules(t *t
 		change func(*postgresProtectedSourceRules)
 	}{
 		{name: "exact source role and file"},
-		{name: "weak role", change: func(r *postgresProtectedSourceRules) { r.RoleReady = false }},
+		{name: "weak role", change: func(r *postgresProtectedSourceRules) { r.RoleOID = 0 }},
 		{name: "TLS misconfigured", change: func(r *postgresProtectedSourceRules) { r.TLSReady = false }},
 		{name: "another HBA parse error", change: func(r *postgresProtectedSourceRules) { r.HBAParseOK = false }},
 		{
@@ -46,7 +46,7 @@ func TestPostgresNativeReplicationAccessRequiresOrderedCertificateOnlyRules(t *t
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			observed := postgresProtectedSourceRules{RoleReady: true, TLSReady: true, HBAParseOK: true,
+			observed := postgresProtectedSourceRules{RoleOID: 16384, TLSReady: true, HBAParseOK: true,
 				LoadedAt: now.Add(-time.Millisecond), Rules: []postgresProtectedSourceRule{
 					{
 						Number:   1,
