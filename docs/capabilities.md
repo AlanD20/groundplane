@@ -60,6 +60,16 @@ qualification of the replacement engine.
 | Terminals and Task diagnostics | Trusted-operator host PTY and exact Service/Backing container shells share independent tabs, owning-browser transport, session capacity and input-inactivity settings through Console/CLI/API. H101/H102 and H119 cover selected host lifetime/ownership behavior; [H124](acceptance.md#container-shells-and-console-presentation) covers selected installed container execution and cleanup. H111 covers interrupted-Apply details. | Container redeploy/disconnect races, browser-close/route-change presentation, the maximum timeout boundary and other platform/error variants remain separately unqualified. Console reachability remains the operator-owned host-control trust boundary. |
 | Task retention and storage maintenance | Finite per-operation recovery retries, explicit captured Retry, individually compressed diagnostics, guarded retention and history compaction, threshold/window defragmentation and native settings/status are integrated. H119 proves local fault boundaries and selected installed reclamation, immutable outcomes and data/runtime preservation. | Broader installed retry/capture faults, other platforms and traffic during defragmentation remain unqualified. Held authority may block cleanup or compaction; maintenance cannot bypass it. |
 
+### PostgreSQL 16 runtime rollback
+
+After rollback of a replicated runtime change, the original primary can
+retain a temporary replication login and an inactive physical slot in both
+Direct and Managed modes. A subsequent whole-instance backup can verify
+successfully but fail restore before switchover because the login is outside
+the reviewed access plan. Retain the pre-change recovery point. Do not rely
+on a post-rollback backup alone until restore has been verified. Cleanup
+must identify the specific replication resources from the original operation.
+
 ## Release boundary
 
 The scoped object-identity correction passed actual Cloudflare R2 encrypted
