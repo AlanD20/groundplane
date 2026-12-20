@@ -6,7 +6,7 @@ import { ThemeToggle } from "@/components/common/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { DialogTitle } from "@/components/ui/dialog";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { HostTerminalPanel } from "@/features/host-terminal/terminal-panel";
 import { HostTerminalProvider } from "@/features/host-terminal/terminal-provider";
 import { TaskChatHandoffProvider } from "@/features/operator-chat/task-chat-handoff";
@@ -21,6 +21,7 @@ import { PlatformNavigation } from "./platform-navigation";
 import { Sidebar, hasWorkspaceNavigation } from "./sidebar";
 import { ConsoleUtilities, WorkspaceBreadcrumbs } from "./topbar";
 import { WorkspaceSwitcher } from "./workspace-switcher";
+import "./shell.css";
 
 function useWorkspace(pathname: string): {
   kind: "platform" | "tenant";
@@ -119,31 +120,54 @@ function AppFrameContent({ children }: { children: React.ReactNode }) {
           <div
             className={cn(
               "console-shell relative flex min-h-0 w-full overflow-hidden",
-              "[--global-header-height:3.5rem] [--workspace-header-height:3rem]",
+              "[--global-header-height:54px] [--workspace-header-height:44px]",
               hasLocalNavigation
                 ? collapsed
-                  ? "lg:[--desktop-navigation-width:4rem]"
-                  : "lg:[--desktop-navigation-width:15rem]"
+                  ? "lg:[--desktop-navigation-width:60px]"
+                  : "lg:[--desktop-navigation-width:224px]"
                 : "[--desktop-navigation-width:0px]",
             )}
           >
             <div className="@container/header flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-              <header className="relative z-30 flex h-[var(--global-header-height)] shrink-0 items-center gap-1 border-b border-border bg-background px-2 sm:gap-4 sm:px-5">
+              <header className="console-global-header relative z-30 flex h-[var(--global-header-height)] shrink-0 items-center gap-2 px-2 sm:gap-4 sm:px-5">
                 <Brand compact />
                 <PlatformNavigation pathname={pathname} />
-                <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+                <div className="console-header-utilities ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
                   <ConsoleUtilities pathname={pathname} />
                   <TaskNotifications />
-                  <ThemeToggle />
+                  <ThemeToggle iconOnly />
                 </div>
               </header>
+
+              <div className="relative z-30 flex h-[var(--workspace-header-height)] shrink-0 items-center gap-2 border-b border-border bg-card px-2 sm:px-5">
+                {hasLocalNavigation && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Open workspace navigation"
+                    aria-expanded={mobileOpen}
+                    onClick={() => setMobileOpen(true)}
+                    className="shrink-0 text-muted-foreground lg:hidden"
+                  >
+                    <Menu className="size-4" aria-hidden />
+                  </Button>
+                )}
+                <WorkspaceBreadcrumbs
+                  pathname={pathname}
+                  onNewTenant={
+                    hasLocalNavigation && collapsed
+                      ? toggleTenantForm
+                      : undefined
+                  }
+                />
+              </div>
 
               <div className="flex min-h-0 flex-1">
                 {hasLocalNavigation && (
                   <aside className="hidden min-h-0 w-[var(--desktop-navigation-width)] shrink-0 flex-col border-r border-border bg-sidebar lg:flex">
                     <div
                       className={cn(
-                        "flex h-[var(--workspace-header-height)] shrink-0 items-center border-b border-border",
+                        "flex min-h-12 shrink-0 items-center pt-2",
                         collapsed ? "justify-center px-2" : "gap-1 px-3",
                       )}
                     >
@@ -155,21 +179,34 @@ function AppFrameContent({ children }: { children: React.ReactNode }) {
                           />
                         </div>
                       )}
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={
+                      <Tooltip
+                        content={
                           collapsed
-                            ? "Expand secondary navigation"
-                            : "Collapse secondary navigation"
+                            ? "Expand navigation"
+                            : "Collapse navigation"
                         }
-                        aria-expanded={!collapsed}
-                        onClick={toggleNavigation}
+                        side="right"
                       >
-                        {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-                      </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={
+                            collapsed
+                              ? "Expand navigation"
+                              : "Collapse navigation"
+                          }
+                          aria-controls="desktop-workspace-navigation"
+                          aria-expanded={!collapsed}
+                          onClick={toggleNavigation}
+                        >
+                          {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+                        </Button>
+                      </Tooltip>
                     </div>
-                    <div className="flex-1 overflow-y-auto">
+                    <div
+                      id="desktop-workspace-navigation"
+                      className="flex-1 overflow-y-auto"
+                    >
                       <Sidebar
                         workspace={workspace}
                         projectSlug={projectSlug}
@@ -180,28 +217,11 @@ function AppFrameContent({ children }: { children: React.ReactNode }) {
                   </aside>
                 )}
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                  <div
-                    data-workspace-header
-                    className="relative z-20 flex h-[var(--workspace-header-height)] shrink-0 items-center gap-2 border-b border-border px-4 sm:px-6 lg:px-7"
-                  >
-                    {hasLocalNavigation && (
-                      <Button
-                        variant="outline"
-                        size="icon-sm"
-                        aria-label="Open workspace navigation"
-                        onClick={() => setMobileOpen(true)}
-                        className="shrink-0 text-muted-foreground lg:hidden"
-                      >
-                        <Menu className="size-4" aria-hidden />
-                      </Button>
-                    )}
-                    <WorkspaceBreadcrumbs pathname={pathname} />
-                  </div>
                   <main
                     id="console-main"
                     data-local-navigation={hasLocalNavigation}
                     tabIndex={-1}
-                    className="mx-auto w-full max-w-[1580px] flex-1 overflow-y-auto px-4 pb-12 pt-6 outline-none sm:px-6 lg:px-7 console-content"
+                    className="mx-auto w-full max-w-[1640px] flex-1 overflow-y-auto px-4 pb-12 pt-7 outline-none sm:px-6 lg:px-[clamp(24px,2.4vw,44px)] console-content"
                   >
                     <div className="console-page" key={pathname}>
                       <ContextReturnLink />

@@ -100,17 +100,17 @@ export function PlatformNavigation({ pathname }: { pathname: string }) {
               <DropdownMenuTrigger
                 aria-label={label}
                 className={cn(
-                  "flex size-8 shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-muted sm:size-9 @min-[980px]/header:w-auto @min-[980px]/header:px-3",
-                  active ? "bg-accent text-primary" : "text-muted-foreground",
+                  "flex size-8 shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium outline-none hover:bg-[#49345f] hover:text-white focus-visible:ring-2 focus-visible:ring-[#d2aeff] data-[popup-open]:bg-[#49345f] sm:size-9 @min-[900px]/header:w-auto @min-[900px]/header:px-3",
+                  active ? "bg-[#49345f] text-white" : "text-[#e0d6ed]",
                 )}
               >
                 <Icon aria-hidden="true" className="size-4 shrink-0" />
-                <span className="hidden @min-[980px]/header:inline">
+                <span className="hidden @min-[900px]/header:inline">
                   {label}
                 </span>
                 <ChevronDown
                   aria-hidden="true"
-                  className="hidden size-3.5 shrink-0 @min-[980px]/header:block"
+                  className="hidden size-3.5 shrink-0 @min-[900px]/header:block"
                 />
               </DropdownMenuTrigger>
             </Tooltip>

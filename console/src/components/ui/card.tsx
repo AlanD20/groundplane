@@ -18,7 +18,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-header"
       className={cn(
-        "flex flex-col gap-1.5 border-b border-border p-5",
+        "flex flex-col gap-1.5 border-b border-border px-4 py-3.5",
         className,
       )}
       {...props}
@@ -30,7 +30,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-title"
-      className={cn("text-lg font-semibold leading-snug", className)}
+      className={cn("text-[17px] font-semibold tracking-[-0.015em] leading-snug", className)}
       {...props}
     />
   );
@@ -48,7 +48,7 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
 
 function CardContent({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div data-slot="card-content" className={cn("p-5", className)} {...props} />
+    <div data-slot="card-content" className={cn("p-4", className)} {...props} />
   );
 }
 
@@ -56,7 +56,7 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-footer"
-      className={cn("flex flex-wrap items-center gap-2 p-5 pt-0", className)}
+      className={cn("flex flex-wrap items-center gap-2 p-4 pt-0", className)}
       {...props}
     />
   );

@@ -134,6 +134,11 @@ export function ScriptsCard({ env }: { env: Environment }) {
           {addOpen && editor}
           {env.scripts.length ? (
             <InspectionWorkspace
+              pagination={{
+                ids: table.sortedRows.map((item) => item.id),
+                pageSize: table.pageSize,
+                setPage: table.setPage,
+              }}
               title="Script list"
               selectionLabel="Select script"
               detailsLabel="Selected script"

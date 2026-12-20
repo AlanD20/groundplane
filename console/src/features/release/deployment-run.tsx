@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, History } from "lucide-react";
+import { ArrowLeft, ChevronRight, History } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { InspectionWorkspace } from "@/components/common/inspection-workspace";
@@ -164,17 +164,6 @@ export function DeploymentRun({
       (item) => item.phase === "running" || item.phase === "assigned",
     ) ??
     operations.rows[0];
-  const operationIndex = operations.sortedRows.findIndex(
-    (item) => item.id === selected?.id,
-  );
-  function stepOperation(offset: number) {
-    const index = operationIndex + offset;
-    const item = operations.sortedRows[index];
-    if (!item) return;
-    operations.setPage(Math.floor(index / operations.pageSize));
-    setSelectedId(item.id);
-  }
-
   function loadLatest() {
     setError(undefined);
     setReload((value) => value + 1);
@@ -380,6 +369,11 @@ export function DeploymentRun({
               <>
                 <TaskDependencyStatus task={task} />
                 <InspectionWorkspace
+                  pagination={{
+                    ids: operations.sortedRows.map((item) => item.id),
+                    pageSize: operations.pageSize,
+                    setPage: operations.setPage,
+                  }}
                   title="Operations"
                   selectionLabel="Select operation"
                   detailsLabel="Selected operation"
@@ -426,45 +420,17 @@ export function DeploymentRun({
                   }
                 >
                   {selected && (
-                    <>
-                      <nav
-                        aria-label="Operation navigation"
-                        className="flex flex-wrap items-center gap-2 border-b border-border pb-2"
-                      >
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Previous operation"
-                          disabled={operationIndex === 0}
-                          onClick={() => stepOperation(-1)}
-                        >
-                          <ChevronLeft aria-hidden />
-                        </Button>
-                        <span className="text-xs tabular-nums text-muted-foreground">
-                          {operationIndex + 1} of {operations.total}
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Next operation"
-                          disabled={operationIndex + 1 >= operations.total}
-                          onClick={() => stepOperation(1)}
-                        >
-                          <ChevronRight aria-hidden />
-                        </Button>
-                      </nav>
-                      <div key={selected.id} className="space-y-3">
-                        <WorkInspection
-                          className="rounded-none border-0 p-0"
-                          taskId={taskId}
-                          work={selected}
-                          revision={detail.work.revision}
-                          targetName={selected.target_name}
-                          onChanged={loadLatest}
-                        />
-                        <WorkCheckEvidence task={task} work={selected} />
-                      </div>
-                    </>
+                    <div key={selected.id} className="space-y-3">
+                      <WorkInspection
+                        className="rounded-none border-0 p-0"
+                        taskId={taskId}
+                        work={selected}
+                        revision={detail.work.revision}
+                        targetName={selected.target_name}
+                        onChanged={loadLatest}
+                      />
+                      <WorkCheckEvidence task={task} work={selected} />
+                    </div>
                   )}
                 </InspectionWorkspace>
               </>

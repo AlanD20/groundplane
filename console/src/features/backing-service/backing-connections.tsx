@@ -1,6 +1,9 @@
 import { InspectionWorkspace } from "@/components/common/inspection-workspace";
-import { DetailRow } from "@/components/common/detail-row";
 import { Disclosure } from "@/components/common/disclosure";
+import {
+  ConnectionSummary,
+  connectionAddress,
+} from "@/features/attach/connection-summary";
 import { describeHealthcheck } from "@/features/service/healthcheck";
 import { Button } from "@/components/ui/button";
 import { SearchableSelect } from "@/components/ui/searchable-select";
@@ -9,7 +12,8 @@ import {
   TablePagination,
   useTableView,
 } from "@/components/common/table-controls";
-import { useState } from "react";
+import { ArrowUpRight, Plug } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AdvancedDetails,
@@ -55,6 +59,8 @@ export function ConnectionsTab({
   const [tenant, setTenant] = useState("");
   const [project, setProject] = useState("");
   const [environment, setEnvironment] = useState("");
+  const needle = query.trim().toLowerCase();
+  const previousQuery = useRef(needle);
   const consumers = g.consumers ?? [];
   const projectKey = (c: ConsumerLink) => JSON.stringify([c.tenant, c.project]);
   const environmentKey = (c: ConsumerLink) =>
@@ -78,7 +84,7 @@ export function ConnectionsTab({
       (!environment || environmentKey(c) === environment) &&
       `${c.tenant} ${c.project} ${c.environment} ${c.service} ${c.database} ${c.role}`
         .toLowerCase()
-        .includes(query.toLowerCase()),
+        .includes(needle),
   );
   const table = useTableView(
     rows,
@@ -89,102 +95,120 @@ export function ConnectionsTab({
     },
     "service",
     "asc",
-    JSON.stringify([query, tenant, project, environment]),
+    JSON.stringify([g.id, needle, tenant, project, environment]),
   );
   const selected =
     table.rows.find((consumer) => consumer.attachId === selectedId) ??
     table.rows[0];
+  const sortedIds = table.sortedRows.map((consumer) => consumer.attachId);
+  const { pageSize, setPage } = table;
+  useEffect(() => {
+    const cleared = previousQuery.current && !needle;
+    previousQuery.current = needle;
+    if (!cleared || !selectedId) return;
+    const index = sortedIds.indexOf(selectedId);
+    if (index >= 0) setPage(Math.floor(index / pageSize));
+  }, [needle, pageSize, selectedId, setPage, sortedIds]);
+
+  const filters = (
+    <div className="flex flex-col gap-2">
+      <SearchableSelect
+        aria-label="Filter consumers by tenant"
+        className="w-full"
+        value={tenant}
+        onValueChange={(value) => {
+          setTenant(value);
+          setProject("");
+          setEnvironment("");
+        }}
+        options={[
+          { value: "", label: "All tenants" },
+          ...options(
+            consumers,
+            (c) => c.tenant,
+            (c) => c.tenant,
+          ),
+        ]}
+      />
+      <SearchableSelect
+        aria-label="Filter consumers by project"
+        className="w-full"
+        value={project}
+        onValueChange={(value) => {
+          setProject(value);
+          setEnvironment("");
+        }}
+        options={[
+          { value: "", label: "All projects" },
+          ...options(tenantRows, projectKey, (c) =>
+            tenant ? c.project : `${c.tenant} / ${c.project}`,
+          ),
+        ]}
+      />
+      <SearchableSelect
+        aria-label="Filter consumers by environment"
+        className="w-full"
+        value={environment}
+        onValueChange={setEnvironment}
+        options={[
+          { value: "", label: "All environments" },
+          ...options(projectRows, environmentKey, (c) =>
+            project
+              ? c.environment
+              : `${tenant ? "" : `${c.tenant} / `}${c.project} / ${c.environment}`,
+          ),
+        ]}
+      />
+      {(query || tenant || project || environment) && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            setQuery("");
+            setTenant("");
+            setProject("");
+            setEnvironment("");
+          }}
+        >
+          Clear filters
+        </Button>
+      )}
+    </div>
+  );
   return (
     <>
       <ResourcePanel title="Consumer connections">
-        <div className="flex flex-wrap items-center gap-2">
-          <SearchableSelect
-            aria-label="Filter consumers by tenant"
-            className="w-full sm:w-44"
-            value={tenant}
-            onValueChange={(value) => {
-              setTenant(value);
-              setProject("");
-              setEnvironment("");
-            }}
-            options={[
-              { value: "", label: "All tenants" },
-              ...options(
-                consumers,
-                (c) => c.tenant,
-                (c) => c.tenant,
-              ),
-            ]}
-          />
-          <SearchableSelect
-            aria-label="Filter consumers by project"
-            className="w-full sm:w-52"
-            value={project}
-            onValueChange={(value) => {
-              setProject(value);
-              setEnvironment("");
-            }}
-            options={[
-              { value: "", label: "All projects" },
-              ...options(tenantRows, projectKey, (c) =>
-                tenant ? c.project : `${c.tenant} / ${c.project}`,
-              ),
-            ]}
-          />
-          <SearchableSelect
-            aria-label="Filter consumers by environment"
-            className="w-full sm:w-60"
-            value={environment}
-            onValueChange={setEnvironment}
-            options={[
-              { value: "", label: "All environments" },
-              ...options(projectRows, environmentKey, (c) =>
-                project
-                  ? c.environment
-                  : `${tenant ? "" : `${c.tenant} / `}${c.project} / ${c.environment}`,
-              ),
-            ]}
-          />
-          {(query || tenant || project || environment) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setQuery("");
-                setTenant("");
-                setProject("");
-                setEnvironment("");
-              }}
-            >
-              Clear filters
-            </Button>
-          )}
-        </div>
         {consumers.length ? (
           <InspectionWorkspace
             title="Consumer list"
+            totalCount={consumers.length}
             selectionLabel="Select consumer"
             detailsLabel="Selected consumer connection"
             emptyMessage="No consumers match your filters."
             selectedId={selected?.attachId}
             onSelect={setSelectedId}
+            pagination={{ ids: sortedIds, pageSize, setPage }}
             items={table.rows.map((c) => ({
               id: c.attachId,
               label: c.service,
               description: `${c.tenant} / ${c.project} / ${c.environment}`,
+              icon: <Plug aria-hidden className="size-4" />,
             }))}
             toolbar={
-              <ListToolbar
-                label="consumers"
-                query={query}
-                onQueryChange={setQuery}
-                sort={table}
-                fields={[
-                  { value: "service", label: "Service" },
-                  { value: "environment", label: "Environment" },
-                  { value: "database", label: "Database" },
-                ]}
-              />
+              <div className="space-y-2">
+                <ListToolbar
+                  label="consumers"
+                  query={query}
+                  onQueryChange={setQuery}
+                  sort={table}
+                  fields={[
+                    { value: "service", label: "Service" },
+                    { value: "environment", label: "Environment" },
+                    { value: "database", label: "Database" },
+                  ]}
+                />
+                {filters}
+              </div>
             }
             footer={
               table.pages > 1 && (
@@ -193,23 +217,58 @@ export function ConnectionsTab({
             }
           >
             {selected && (
-              <div key={selected.attachId} className="min-w-0 space-y-4">
+              <div
+                key={selected.attachId}
+                className="@container min-w-0 space-y-4"
+              >
                 <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
                   <div className="min-w-0 space-y-1">
-                    <h3 className="break-words text-sm font-semibold">
+                    <h3 className="break-words text-base font-semibold">
                       {selected.service}
                     </h3>
                     <p className="break-words text-xs text-muted-foreground">
-                      {selected.tenant} / {selected.project} / {selected.environment}
+                      {selected.tenant} / {selected.project} /{" "}
+                      {selected.environment}
                     </p>
                   </div>
                   <Link
-                    className="text-xs text-primary hover:underline"
+                    className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
                     to={`/t/${selected.tenant}/${selected.project}/${encodeURIComponent(selected.environment)}?view=network&panel=attaches`}
                   >
                     Open Environment connections
+                    <ArrowUpRight aria-hidden className="size-3.5 shrink-0" />
                   </Link>
                 </header>
+                <ConnectionSummary
+                  endpoint={connectionAddress(svc).endpoint}
+                  fields={
+                    adapter?.custom
+                      ? [
+                          {
+                            label: "Access",
+                            value: svc.hooks?.attach
+                              ? "Network access and custom provisioning"
+                              : "Network only",
+                          },
+                          {
+                            label: "Declared facts",
+                            value:
+                              svc.hooks?.facts
+                                ?.map((fact) => fact.key)
+                                .join(", ") || "None",
+                          },
+                        ]
+                      : [
+                          { label: "Service", value: selected.service },
+                          ...(adapter?.requires.database
+                            ? [{ label: "Database", value: selected.database }]
+                            : []),
+                          ...(exposesRole
+                            ? [{ label: "Role", value: selected.role }]
+                            : []),
+                        ]
+                  }
+                />
                 {!adapter?.custom && (
                   <div className="min-w-0 space-y-1.5">
                     <p className="text-xs text-muted-foreground">
@@ -218,45 +277,6 @@ export function ConnectionsTab({
                     <ConsumerConnectionActions
                       consumer={selected}
                       authentication={svc.authentication}
-                    />
-                  </div>
-                )}
-                {adapter?.custom ? (
-                  <div className="mt-2 flex flex-col gap-1.5 text-sm">
-                    <DetailRow
-                      label="Access"
-                      value={
-                        svc.hooks?.attach
-                          ? "network access and custom provisioning"
-                          : "network-only, no provisioning"
-                      }
-                      mono
-                    />
-                    <DetailRow
-                      label="Declared facts"
-                      value={
-                        svc.hooks?.facts?.map((fact) => fact.key).join(", ") ||
-                        "none"
-                      }
-                      mono
-                    />
-                    <DetailRow
-                      label="Reach at"
-                      value={`${svc.serviceName ?? svc.name} on the network`}
-                      mono
-                    />
-                  </div>
-                ) : (
-                  <div className="mt-2 flex flex-col gap-1.5 text-sm">
-                    <DetailRow label="Service" value={selected.service} mono />
-                    {adapter?.requires.database && (
-                      <DetailRow label="Database" value={selected.database} mono />
-                    )}
-                    {exposesRole && <DetailRow label="Role" value={selected.role} mono />}
-                    <DetailRow
-                      label="Host"
-                      value={`${svc.serviceName}:${adapter?.urlScheme === "redis" ? 6379 : adapter?.urlScheme === "mysql" ? 3306 : 5432}`}
-                      mono
                     />
                   </div>
                 )}

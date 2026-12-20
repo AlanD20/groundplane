@@ -124,7 +124,7 @@ export default function PlatformOverviewPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-4">
       <PageHeader
         eyebrow="Platform"
         title="Platform overview"
@@ -183,8 +183,8 @@ export default function PlatformOverviewPage() {
         </SummaryItem>
       </SummaryStrip>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="flex flex-col gap-6 lg:col-span-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(23rem,2fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
           {/* Tenants */}
           <Card>
             <CardHeader className="flex-row items-center justify-between">
@@ -275,7 +275,8 @@ export default function PlatformOverviewPage() {
                           )}
                         </span>
                         <span className="font-mono text-xs text-muted-foreground">
-                          {envs.length} environments · {svcCount} services
+                          {envs.length} {envs.length === 1 ? "environment" : "environments"} ·{" "}
+                          {svcCount} {svcCount === 1 ? "service" : "services"}
                         </span>
                       </div>
                     </div>
@@ -412,7 +413,7 @@ export default function PlatformOverviewPage() {
         </div>
 
         {/* Right column */}
-        <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-4">
           <Card>
             <CardHeader className="flex-row items-center justify-between">
               <CardTitle className="flex items-center gap-2">

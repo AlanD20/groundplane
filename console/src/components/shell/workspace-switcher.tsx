@@ -51,7 +51,7 @@ export function WorkspaceSwitcher({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-lg px-2 py-3 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-1 focus-visible:ring-ring">
+      <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-1 focus-visible:ring-ring">
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm font-semibold leading-tight">
             {current.name}

@@ -65,6 +65,11 @@ export function RecoveryWorkspace({
     table.rows.find((item) => item.id === selected) ?? table.rows[0];
   return (
     <InspectionWorkspace
+      pagination={{
+        ids: table.sortedRows.map((item) => item.id),
+        pageSize: table.pageSize,
+        setPage: table.setPage,
+      }}
       title="Recovery points"
       items={table.rows}
       selectedId={current?.id}

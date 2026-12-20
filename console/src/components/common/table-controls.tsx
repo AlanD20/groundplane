@@ -37,14 +37,14 @@ export function CollectionToolbar({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-2 [&_:is([role=combobox],[aria-haspopup=listbox])]:bg-card">
       <Input
         type="search"
         aria-label={`Search ${label}`}
         placeholder={`Search ${label}…`}
         value={query}
         onChange={(event) => onQueryChange(event.target.value)}
-        className="min-w-40 flex-1"
+        className="min-w-40 flex-1 bg-card"
       />
       {children}
     </div>
@@ -186,7 +186,7 @@ export function TableSortHead({
       <Button
         variant="ghost"
         size="content"
-        className="gap-1 text-inherit"
+        className="gap-1 text-[13px] text-inherit"
         onClick={() => sort.sortBy(field)}
       >
         {children}
@@ -223,7 +223,7 @@ export function TablePagination({
         {label} per page
         <Select
           aria-label={`${label} per page`}
-          className="h-8 w-20"
+          className="h-8 w-20 bg-card"
           value={String(table.pageSize)}
           options={tablePageSizes.map((size) => ({
             value: String(size),
@@ -236,7 +236,10 @@ export function TablePagination({
         />
       </label>
       <div className="flex flex-wrap items-center gap-2">
-        <span role="status" className="text-xs text-muted-foreground">
+        <span
+          role="status"
+          className="text-xs text-muted-foreground tabular-nums"
+        >
           {table.total ? table.page * table.pageSize + 1 : 0}–
           {Math.min((table.page + 1) * table.pageSize, table.total)} of{" "}
           {table.total}
@@ -250,7 +253,7 @@ export function TablePagination({
         >
           <ChevronLeft className="size-4" />
         </Button>
-        <span className="text-xs text-muted-foreground">
+        <span className="text-xs text-muted-foreground tabular-nums">
           {table.page + 1} / {table.pages}
         </span>
         <Button

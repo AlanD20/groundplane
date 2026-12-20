@@ -33,10 +33,11 @@ export function FactsCard({
         )}
         <ConnectionInspection
           scope={service?.id ?? env.id}
+          env={env}
           attaches={attaches}
           showValues
         >
-          {(attach, backingName) => (
+          {({ attach, backingName }) => (
             <>
               <header className="border-b border-border pb-3">
                 <h3 className="text-sm font-semibold [overflow-wrap:anywhere]">

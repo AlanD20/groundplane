@@ -88,6 +88,11 @@ export function ReleaseGroupsPanel({ env }: { env: Environment }) {
           />
         ) : (
           <InspectionWorkspace
+            pagination={{
+              ids: table.sortedRows.map((item) => item.id),
+              pageSize: table.pageSize,
+              setPage: table.setPage,
+            }}
             title="Group list"
             selectionLabel="Select deployment group"
             detailsLabel="Selected deployment group"

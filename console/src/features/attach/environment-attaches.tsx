@@ -3,12 +3,12 @@ import {
   ResourceForm,
   ResourceFormHeader as DialogHeader,
   ResourceFormTitle as DialogTitle,
-  ResourceFormDescription as DialogDescription,
   ResourceFormFooter as DialogFooter,
 } from "@/components/common/resource-form";
 ("use client");
 
 import { ConnectionInspection } from "./connection-inspection";
+import { ConnectionSummary, connectionAddress } from "./connection-summary";
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +21,7 @@ import { AttachFormDialog } from "@/features/environment/attach-form-dialog";
 import { useRequiredParams } from "@/lib/router";
 import { useStore } from "@/lib/store";
 import type { Attach, Environment, Service } from "@/lib/types";
-import { Pencil, Plug, Plus, Trash2 } from "lucide-react";
+import { ArrowUpRight, Pencil, Plug, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { ContextLink } from "@/components/common/context-link";
 
@@ -47,12 +47,7 @@ export function AttachesCard({
         <CardTitle className="flex items-center gap-2">
           <Plug className="size-4 text-muted-foreground" /> Backing connections
         </CardTitle>
-        <CreationButton
-          active={open}
-          variant="outline"
-          size="sm"
-          onOpenChange={setOpen}
-        >
+        <CreationButton active={open} size="sm" onOpenChange={setOpen}>
           <Plus className="size-3.5" /> Connect backing service
         </CreationButton>
       </CardHeader>
@@ -70,32 +65,50 @@ export function AttachesCard({
             : `Connections owned by Services in ${env.name}.`}{" "}
           Connection values must be explicitly mapped to variables or files.
         </p>
-        <ConnectionInspection scope={service?.id ?? env.id} attaches={attaches}>
-          {(attach, backingName) => (
+        <ConnectionInspection
+          scope={service?.id ?? env.id}
+          env={env}
+          attaches={attaches}
+        >
+          {({ attach, backingName, backingService, adapterLabel }) => (
             <>
               <header className="flex flex-wrap items-start gap-2">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <h3 className="text-sm font-semibold [overflow-wrap:anywhere]">
-                    {attach.name}
-                  </h3>
+                <div className="min-w-0 flex-1 basis-44 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-semibold [overflow-wrap:anywhere]">
+                      {attach.name}
+                    </h3>
+                    <StatusBadge status={attach.status} />
+                  </div>
                   <ContextLink
                     returnLabel={`${service?.name ?? env.name} · Backing connections`}
                     to={`/platform/backing-services/${attach.projectId}`}
-                    className="text-xs text-primary hover:underline [overflow-wrap:anywhere]"
+                    className="inline-flex items-center gap-1 text-sm text-primary hover:underline [overflow-wrap:anywhere]"
                   >
                     {backingName}
+                    <ArrowUpRight aria-hidden className="size-3.5 shrink-0" />
                   </ContextLink>
-                  <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                    {attach.database !== "—" &&
-                      `Database ${attach.database} · Role ${attach.role}`}
-                    {attach.database !== "—" && attach.service && " · "}
-                    {attach.service}
-                  </p>
                 </div>
-                <StatusBadge status={attach.status} />
-                <RenameAttach env={env} attach={attach} inline />
-                <DetachAttach env={env} attach={attach} />
+                <RenameAttach env={env} attach={attach} inline labeled />
+                <DetachAttach env={env} attach={attach} labeled />
               </header>
+              <ConnectionSummary
+                endpoint={
+                  backingService ? connectionAddress(backingService).endpoint : undefined
+                }
+                fields={[
+                  ...(adapterLabel
+                    ? [{ label: "Type", value: adapterLabel }]
+                    : []),
+                  ...(attach.database !== "—"
+                    ? [{ label: "Database", value: attach.database }]
+                    : []),
+                  ...(attach.role
+                    ? [{ label: "Role", value: attach.role }]
+                    : []),
+                  { label: "Used by", value: attach.service },
+                ]}
+              />
               {attach.factLoadError && (
                 <p
                   role="alert"
@@ -133,10 +146,12 @@ export function RenameAttach({
   env,
   attach,
   inline = false,
+  labeled = false,
 }: {
   env: Environment;
   attach: Attach;
   inline?: boolean;
+  labeled?: boolean;
 }) {
   const store = useStore();
   const [open, setOpen] = useState(false);
@@ -146,8 +161,8 @@ export function RenameAttach({
   return (
     <>
       <Button
-        variant="ghost"
-        size="icon-xs"
+        variant={labeled ? "outline" : "ghost"}
+        size={labeled ? "sm" : "icon-xs"}
         title={`Rename ${attach.name}`}
         aria-label={`Rename ${attach.name}`}
         aria-expanded={open}
@@ -163,6 +178,7 @@ export function RenameAttach({
         }}
       >
         <Pencil className="size-3.5" />
+        {labeled && "Rename"}
       </Button>
       <ResourceForm
         className="order-last"
@@ -217,9 +233,11 @@ export function RenameAttach({
 export function DetachAttach({
   env,
   attach,
+  labeled = false,
 }: {
   env: Environment;
   attach: Attach;
+  labeled?: boolean;
 }) {
   const store = useStore();
   const params = useRequiredParams("tenant");
@@ -238,14 +256,19 @@ export function DetachAttach({
     <>
       <Button
         variant="ghost"
-        size="content"
+        size={labeled ? "sm" : "content"}
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-md p-1 text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-destructive focus-visible:ring-1 focus-visible:ring-ring"
+        className={
+          labeled
+            ? "hover:text-destructive"
+            : "rounded-md p-1 text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-destructive focus-visible:ring-1 focus-visible:ring-ring"
+        }
         title={`Detach ${g?.name ?? attach.projectId}`}
         aria-label="Detach"
       >
         <Trash2 className="size-3.5" />
+        {labeled && "Detach"}
       </Button>
       <TaskRunnerDialog
         open={open}

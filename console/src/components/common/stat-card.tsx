@@ -28,7 +28,7 @@ export function StatCard({
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-5",
+        "flex min-w-0 flex-col gap-1.5 rounded-xl border border-border bg-card px-4 py-3",
         className,
       )}
     >

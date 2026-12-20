@@ -18,7 +18,7 @@ export function TableExpansion({
     >
       <TableCell colSpan={columns} className="p-0">
         <AnimatedSection open={!!children}>
-          <div className="min-w-0 px-4 pb-4">{children}</div>
+          <div className="min-w-0 px-[13px] pb-3">{children}</div>
         </AnimatedSection>
       </TableCell>
     </TableRow>

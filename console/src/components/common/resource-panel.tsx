@@ -57,7 +57,7 @@ export function ResourcePanel({
 }
 
 export function SummaryStrip({ children }: { children: ReactNode }) {
-  return <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">{children}</dl>;
+  return <dl className="flex flex-wrap overflow-clip rounded-xl border border-border bg-card">{children}</dl>;
 }
 
 export function SummaryItem({
@@ -72,12 +72,12 @@ export function SummaryItem({
   return (
     <div
       className={cn(
-        "min-w-0 rounded-xl border border-border bg-card p-5",
+        "min-w-0 grow basis-1/2 px-4 py-3 outline outline-border xl:basis-1/4",
         className,
       )}
     >
       <dt className="mb-1 text-xs text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words text-lg font-medium tracking-tight tabular-nums">
+      <dd className="min-w-0 break-words text-base font-medium tracking-tight tabular-nums">
         {children}
       </dd>
     </div>

@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 
 export function ResourceTable({ children }: { children: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-card">
+    <div className="min-w-0 max-w-full overflow-x-auto rounded-xl border border-border bg-card">
       {children}
     </div>
   );

@@ -17,7 +17,7 @@ function TabsList({
       <TabsPrimitive.List
         className={cn(
           "relative flex items-center overflow-x-auto border-b border-border",
-          variant === "underline" ? "gap-6 pb-0" : "gap-1.5 pb-3",
+          variant === "underline" ? "gap-6 pb-0" : "w-fit max-w-full gap-0.5 rounded-lg border bg-card p-1",
           className,
         )}
         {...props}
@@ -34,8 +34,8 @@ function TabsTab({ className, ...props }: TabsPrimitive.Tab.Props) {
         "relative inline-flex cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap text-xs font-medium text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground",
         "focus-visible:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/70",
         variant === "underline"
-          ? "rounded-none border-b-2 border-transparent px-0 pb-4 pt-0 font-normal data-[active]:border-primary data-[active]:text-primary"
-          : "rounded-lg px-3.5 py-2.5 hover:bg-card/70 data-[active]:bg-accent data-[active]:text-primary",
+          ? "rounded-none border-b-2 border-transparent px-0 pb-3 pt-1 font-medium data-[active]:border-primary data-[active]:text-primary"
+          : "rounded-md px-3 py-2 hover:bg-muted data-[active]:bg-accent data-[active]:text-accent-foreground",
         "[&_svg]:size-4",
         className,
       )}

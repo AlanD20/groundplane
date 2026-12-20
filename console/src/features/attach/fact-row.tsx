@@ -1,6 +1,10 @@
 import { CopyButton } from "@/components/common/copy-button";
-import { RevealValue, valueActionWidth } from "@/components/common/reveal-value";
-import { useEffect, useState } from "react";
+import {
+  RevealValue,
+  valueActionWidth,
+} from "@/components/common/reveal-value";
+import { cn } from "@/lib/utils";
+import { useEffect, useState, type ReactNode } from "react";
 import { revealAttachFactValue } from "./api";
 
 type FactIdentity = {
@@ -9,15 +13,26 @@ type FactIdentity = {
   k: string;
 };
 
+export const factGridColumns =
+  "@[38rem]:grid-cols-[minmax(7rem,1fr)_minmax(0,2fr)_minmax(7rem,1fr)]";
+
 export function FactRow({
   attachId,
   grantAttachId,
   k,
   secret,
-}: FactIdentity & { secret: boolean }) {
+  usage,
+}: FactIdentity & { secret: boolean; usage?: ReactNode }) {
   const identity = `${attachId}/${grantAttachId ?? ""}/${k}`;
   return (
-    <div className="grid min-w-0 items-center gap-2 sm:grid-cols-[minmax(0,min(10rem,45%))_minmax(0,1fr)]">
+    <div
+      className={cn(
+        "grid min-w-0 items-center gap-2",
+        usage
+          ? factGridColumns
+          : "@[24rem]:grid-cols-[minmax(0,min(10rem,45%))_minmax(0,1fr)]",
+      )}
+    >
       <span className="min-w-0 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
         {k}
       </span>
@@ -35,6 +50,7 @@ export function FactRow({
           k={k}
         />
       )}
+      {usage}
     </div>
   );
 }

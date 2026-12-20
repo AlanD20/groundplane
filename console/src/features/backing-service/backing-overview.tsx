@@ -13,11 +13,7 @@ import type { ServiceObservation } from "@/features/service/service-observation"
 import { ServiceStateBadges } from "@/features/service/service-runtime-actions";
 import type { Environment, Project, Service } from "@/lib/types";
 
-const adapterPorts = new Map([
-  ["postgres", "5432"],
-  ["valkey", "6379"],
-  ["mysql", "3306"],
-]);
+import { connectionAddress } from "@/features/attach/connection-summary";
 
 function EndpointDetail({
   label,
@@ -57,13 +53,7 @@ export function BackingOverview({
 }) {
   const managed = g.backingConnectionMode === "managed";
   const mode = managed ? "Managed switchover" : "Direct";
-  const host = `gp-${svc.id.toLowerCase().replaceAll("_", "-")}`;
-  const configuredPort =
-    svc.expose.length === 1
-      ? /^([1-9]\d{0,4})(?:\/tcp)?$/.exec(svc.expose[0])?.[1]
-      : undefined;
-  const port = adapterPorts.get(svc.adapter ?? "") ?? configuredPort;
-  const endpoint = port ? `${host}:${port}` : host;
+  const { host, port, endpoint } = connectionAddress(svc);
   const zone = env.zones.find((item) => item.id === g.backingNetworkId);
   const proxyStatus =
     observation.state === "unavailable"

@@ -347,6 +347,11 @@ export function EnvironmentVolumeManager({ env }: { env: Environment }) {
         {createForm}
         {env.volumes.length ? (
           <InspectionWorkspace
+            pagination={{
+              ids: table.sortedRows.map((item) => item.id),
+              pageSize: table.pageSize,
+              setPage: table.setPage,
+            }}
             title="Volume list"
             selectionLabel="Select volume"
             detailsLabel="Selected volume"

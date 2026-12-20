@@ -5,13 +5,14 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { HostTerminalAction } from "@/features/host-terminal/terminal-action";
 import { OperatorChatAction } from "@/features/operator-chat/operator-chat-action";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { Check, ChevronDown, ChevronRight, Server } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Plus, Server } from "lucide-react";
 import { Fragment } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -189,7 +190,13 @@ function attachOptions(
   });
 }
 
-export function WorkspaceBreadcrumbs({ pathname }: { pathname: string }) {
+export function WorkspaceBreadcrumbs({
+  pathname,
+  onNewTenant,
+}: {
+  pathname: string;
+  onNewTenant?: () => void;
+}) {
   const navigate = useNavigate();
   const [search] = useSearchParams();
   const store = useStore();
@@ -232,34 +239,32 @@ export function WorkspaceBreadcrumbs({ pathname }: { pathname: string }) {
   return (
     <nav
       aria-label="Breadcrumb"
-      className="flex min-w-0 items-center gap-1 overflow-x-auto text-xs"
+      className="flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap py-1 text-[13px]"
     >
       {crumbs.map((c, i) => (
         <Fragment key={i}>
           {i > 0 && (
-            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/50" />
+            <ChevronRight
+              aria-hidden
+              className="size-3.5 shrink-0 text-muted-foreground/65"
+            />
           )}
-          <div className="flex items-center gap-0.5">
+          <div className="flex shrink-0 items-center gap-0.5">
             {c.href && i < crumbs.length - 1 ? (
               <Link
                 to={c.href}
-                className={cn(
-                  "whitespace-nowrap rounded-md px-1.5 py-0.5 outline-none transition-colors",
-                  "hover:bg-muted hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
-                  i < crumbs.length - 1
-                    ? "text-muted-foreground"
-                    : "font-medium text-foreground",
-                )}
+                className="rounded-md px-1.5 py-0.5 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-primary focus-visible:ring-1 focus-visible:ring-ring"
               >
                 {c.label}
               </Link>
             ) : (
               <span
+                aria-current={i === crumbs.length - 1 ? "page" : undefined}
                 className={cn(
                   "whitespace-nowrap px-1.5 py-0.5",
                   i < crumbs.length - 1
                     ? "text-muted-foreground"
-                    : "font-medium text-foreground",
+                    : "font-semibold text-foreground",
                 )}
               >
                 {c.label}
@@ -285,6 +290,15 @@ export function WorkspaceBreadcrumbs({ pathname }: { pathname: string }) {
                       )}
                     </DropdownMenuItem>
                   ))}
+                  {i === 0 && onNewTenant && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onClick={onNewTenant}>
+                        <Plus />
+                        New tenant
+                      </DropdownMenuItem>
+                    </>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
@@ -312,20 +326,20 @@ export function ConsoleUtilities({ pathname }: { pathname: string }) {
       {host ? (
         <Link
           to="/platform/host"
-          className="hidden items-center gap-3 rounded-md px-2 py-1.5 text-xs hover:bg-muted @min-[1280px]/header:flex"
+          className="hidden items-center gap-3 rounded-md px-2 py-1.5 text-xs hover:bg-[#49345f] @min-[1280px]/header:flex"
           aria-label={`Host ${host.hostname}: Controller ${host.controller.status}, Agent ${host.agent.status}`}
         >
           <span className="flex items-center gap-1.5">
             <StatusDot status={host.controller.status} />
-            <span className="text-muted-foreground">Controller</span>
+            <span className="text-[#e0d6ed]">Controller</span>
           </span>
           <span className="flex items-center gap-1.5">
             <StatusDot status={host.agent.status} />
-            <span className="text-muted-foreground">Agent</span>
+            <span className="text-[#e0d6ed]">Agent</span>
           </span>
         </Link>
       ) : (
-        <div className="hidden items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-muted-foreground @min-[1280px]/header:flex">
+        <div className="hidden items-center gap-2 rounded-lg border border-[#5a476d] px-2.5 py-1.5 text-xs text-[#e0d6ed] @min-[1280px]/header:flex">
           <Server className="size-3.5" /> Host health unavailable
         </div>
       )}

@@ -62,100 +62,100 @@
 /* Approved Console palette: lavender light and deep plum dark. */
 :root {
   color-scheme: light;
-  --background: #f8f5fc;
-  --foreground: #261c32;
-  --surface: #f0eaf7;
-  --surface-foreground: #261c32;
+  --background: #faf8fc;
+  --foreground: #221a2c;
+  --surface: #f3eef8;
+  --surface-foreground: #221a2c;
   --card: #ffffff;
   --log-row-alternate: #eee8f5;
   --log-row-hover: #e3d9ef;
-  --card-foreground: #261c32;
+  --card-foreground: #221a2c;
   --popover: #ffffff;
-  --popover-foreground: #261c32;
-  --primary: #7441b6;
+  --popover-foreground: #221a2c;
+  --primary: #6740a2;
   --primary-foreground: #ffffff;
-  --secondary: #f0eaf7;
-  --secondary-foreground: #261c32;
-  --muted: #f0eaf7;
-  --muted-foreground: #71617e;
-  --accent: color-mix(in srgb, #7441b6 12%, #ffffff);
-  --accent-foreground: #7441b6;
+  --secondary: #f3eef8;
+  --secondary-foreground: #221a2c;
+  --muted: #f3eef8;
+  --muted-foreground: #665d72;
+  --accent: #eee6fa;
+  --accent-foreground: #5b3692;
   --destructive: #b52d49;
   --destructive-foreground: #ffffff;
   --success: #207953;
-  --success-foreground: #f8f5fc;
+  --success-foreground: #faf8fc;
   --warning: #936311;
-  --warning-foreground: #f8f5fc;
-  --info: #7441b6;
+  --warning-foreground: #faf8fc;
+  --info: #6740a2;
   --info-foreground: #ffffff;
-  --border: #e0d5ea;
-  --input: #e0d5ea;
+  --border: #e7e0ed;
+  --input: #dbd1e4;
   --workspace-field: #ffffff;
   --workspace-field-border: #9074aa;
-  --ring: #7441b6;
-  --chart-1: #7441b6;
+  --ring: #6740a2;
+  --chart-1: #6740a2;
   --chart-2: #207953;
   --chart-3: #936311;
   --chart-4: #b52d49;
-  --chart-5: #71617e;
-  --radius: 0.625rem;
-  --sidebar: #f2edf8;
-  --sidebar-foreground: #261c32;
-  --sidebar-primary: #7441b6;
+  --chart-5: #665d72;
+  --radius: 0.55rem;
+  --sidebar: #f5f1f8;
+  --sidebar-foreground: #221a2c;
+  --sidebar-primary: #6740a2;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: #7441b6;
-  --sidebar-border: #e0d5ea;
-  --sidebar-ring: #7441b6;
+  --sidebar-accent-foreground: #6740a2;
+  --sidebar-border: #e7e0ed;
+  --sidebar-ring: #6740a2;
 }
 
 .dark {
   color-scheme: dark;
-  --background: #1d1728;
-  --foreground: #f7f3fc;
+  --background: #20192a;
+  --foreground: #f2eaf8;
   --surface: #2c2438;
-  --surface-foreground: #f7f3fc;
-  --card: #282033;
+  --surface-foreground: #f2eaf8;
+  --card: #292132;
   --log-row-alternate: #30273e;
   --log-row-hover: #3c304e;
-  --card-foreground: #f7f3fc;
+  --card-foreground: #f2eaf8;
   --popover: #2b2336;
-  --popover-foreground: #f7f3fc;
-  --primary: #c4a3ff;
+  --popover-foreground: #f2eaf8;
+  --primary: #d1b3ff;
   --primary-foreground: #100d17;
   --secondary: #332a40;
-  --secondary-foreground: #f7f3fc;
+  --secondary-foreground: #f2eaf8;
   --muted: #332a40;
-  --muted-foreground: #c1b3cf;
-  --accent: color-mix(in srgb, #c4a3ff 12%, #2b2336);
-  --accent-foreground: #c4a3ff;
+  --muted-foreground: #c0b3ce;
+  --accent: #3b2b50;
+  --accent-foreground: #e3cfff;
   --destructive: #f49da9;
   --destructive-foreground: #100d17;
   --success: #82d9b0;
   --success-foreground: #100d17;
   --warning: #e6bc76;
   --warning-foreground: #100d17;
-  --info: #c4a3ff;
+  --info: #d1b3ff;
   --info-foreground: #100d17;
-  --border: #493b58;
-  --input: #493b58;
+  --border: #40334d;
+  --input: #51405f;
   --workspace-field: #221a2e;
   --workspace-field-border: #8b759f;
-  --ring: #c4a3ff;
-  --chart-1: #c4a3ff;
+  --ring: #d1b3ff;
+  --chart-1: #d1b3ff;
   --chart-2: #82d9b0;
   --chart-3: #e6bc76;
   --chart-4: #f49da9;
   --chart-5: #b1a4c0;
-  --radius: 0.625rem;
-  --sidebar: #211a2c;
-  --sidebar-foreground: #f7f3fc;
-  --sidebar-primary: #c4a3ff;
+  --radius: 0.55rem;
+  --sidebar: #241b2f;
+  --sidebar-foreground: #f2eaf8;
+  --sidebar-primary: #d1b3ff;
   --sidebar-primary-foreground: #100d17;
   --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: #c4a3ff;
-  --sidebar-border: #493b58;
-  --sidebar-ring: #c4a3ff;
+  --sidebar-accent-foreground: #d1b3ff;
+  --sidebar-border: #40334d;
+  --sidebar-ring: #d1b3ff;
 }
 
 @layer utilities {
@@ -179,14 +179,6 @@
     padding-bottom: max(1rem, env(safe-area-inset-bottom));
     background: color-mix(in oklab, var(--primary) 8%, var(--card));
   }
-  .console-shell:has(.workspace-fullscreen) [data-workspace-header] {
-    position: fixed;
-    top: var(--global-header-height);
-    left: 0;
-    right: 0;
-    z-index: 30;
-    background: var(--background);
-  }
   /* Covered page controls stay mounted but leave the tab order. */
   .console-page:has(.workspace-fullscreen) {
     visibility: hidden;
@@ -207,7 +199,6 @@
     right: 0;
   }
   @media (min-width: 1024px) {
-    .console-shell:has(.workspace-fullscreen) [data-workspace-header],
     #console-main .form-actions[data-viewport-actions],
     .workspace-fullscreen {
       left: var(--desktop-navigation-width, 0px);

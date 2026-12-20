@@ -90,6 +90,11 @@ export function RoutesCard({ env }: { env: Environment }) {
         )}
         {env.routes.length > 0 && (
           <InspectionWorkspace
+            pagination={{
+              ids: table.sortedRows.map((item) => item.route.id),
+              pageSize: table.pageSize,
+              setPage: table.setPage,
+            }}
             title="Route list"
             selectionLabel="Select route"
             detailsLabel="Selected route"

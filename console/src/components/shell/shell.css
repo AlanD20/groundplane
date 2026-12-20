@@ -1,0 +1,31 @@
+.console-global-header {
+  background: #2b2039;
+  color: #fff;
+}
+
+.console-header-utilities [data-slot="button"] {
+  min-height: 2rem;
+  border-color: transparent;
+  background: transparent;
+  color: #e0d6ed;
+}
+
+.console-header-utilities
+  [data-slot="button"]:is(:hover, [aria-expanded="true"]) {
+  background: #49345f;
+  color: #fff;
+}
+
+.console-header-utilities [data-slot="button"]:focus-visible {
+  border-color: #d2aeff;
+  --tw-ring-color: #d2aeff;
+}
+
+.console-workspace-rail nav > section > h2 {
+  font-size: 11px;
+  letter-spacing: 0.085em;
+}
+
+.console-workspace-rail nav > section > a[aria-current="page"] > svg {
+  color: var(--primary);
+}

@@ -44,6 +44,8 @@ import {
   backingDestinations,
 } from "@/features/service/workspace-navigation";
 import { useStore } from "@/lib/store";
+import { Tooltip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 
 // Global destinations with no local sections need only the Platform rail.
 export function hasWorkspaceNavigation(pathname: string) {
@@ -299,19 +301,28 @@ export function Sidebar({
     ];
   } else return null;
   return (
-    <div className={collapsed ? "space-y-5 px-2 py-4" : "space-y-5 px-3 py-4"}>
+    <div
+      className={cn(
+        "console-workspace-rail space-y-4 pb-4 pt-3",
+        collapsed ? "px-2" : "px-3",
+      )}
+    >
       {parent && (
-        <Link
-          to={parent.href}
-          aria-label={parent.label}
-          title={collapsed ? parent.label : undefined}
-          className="flex items-start gap-2 rounded-md px-3 py-2 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ArrowLeft className="size-3.5 shrink-0" />
-          <span className={collapsed ? "sr-only" : "[overflow-wrap:anywhere]"}>
-            {parent.label}
-          </span>
-        </Link>
+        <Tooltip content={parent.label} side="right">
+          <Link
+            to={parent.href}
+            aria-label={collapsed ? parent.label : undefined}
+            className={cn(
+              "flex min-h-9 items-center gap-2 rounded-md text-xs text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-primary focus-visible:ring-2 focus-visible:ring-ring",
+              collapsed ? "justify-center" : "px-3",
+            )}
+          >
+            <ArrowLeft className="size-4 shrink-0" aria-hidden />
+            {!collapsed && (
+              <span className="[overflow-wrap:anywhere]">{parent.label}</span>
+            )}
+          </Link>
+        </Tooltip>
       )}
       <WorkspaceNavigation
         label="Selected workspace"
