@@ -106,7 +106,15 @@ uses the same bundle and checksum without native archives.
 
 [pages.yml](../.github/workflows/pages.yml) runs separately on pushes to `main`
 and manual dispatch on `main`. It publishes the landing page, the host installer
-and uninstaller, the standalone CLI installer, and their checksums. The page imports
+and uninstaller, the standalone CLI installer, and their checksums. It also
+publishes the [operator handbook](https://gp.aland20.com/docs/), detailed
+references, machine-readable Markdown, OpenAPI and the two LLM downloads.
+Edit short, task-oriented pages in `site/guides/` and their navigation in
+`site/guides.json`. Detailed procedures remain in their operator guides under
+`docs/`. The Pages build stages only the sources listed in
+`scripts/build_public_reference.py`. Never publish the whole documentation
+tree. Run `bash scripts/repo-env.sh python3 scripts/build_pages.py` to stage
+both the references and the HTML. The page imports
 Console UI primitives, palette and local fonts; the Pages job installs the pinned
 Console dependencies and builds a separate static bundle. HTML is prerendered for
 readability without JavaScript; hydration adds copy and theme controls. Renderer

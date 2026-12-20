@@ -2,7 +2,7 @@ import { CopyButton } from "@/components/common/copy-button";
 
 const release = "https://github.com/AlanD20/groundplane/releases";
 const installer = "https://gp.aland20.com/install-cli.sh";
-const installCommand = `curl -fsSL ${installer} | sh`;
+export const installCommand = `curl -fsSL ${installer} | sh`;
 
 export function desktopHelperCommand(origin: string) {
   return `./groundplane --host '${origin}' operator-chat desktop`;

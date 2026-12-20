@@ -13,7 +13,8 @@ these references before publishing resources. A permanent router configuration
 error found during execution preparation fails the unstarted work with guidance;
 it does not keep waiting for an input that cannot become valid.
 
-Use the Environment Blueprint editor in the Console, or the CLI workflow below.
+Open **Environment → Workloads → Blueprint** in the Console, or use the CLI
+workflow below.
 Choose **Edit Blueprint**, adjust the YAML, select one Service or the entire
 Environment under **Apply scope**, then review changes before confirming Apply.
 The editor supports per-section folding, **Fold all** and **Expand all** in both
@@ -32,29 +33,37 @@ start with the [complete example](../blueprint.md#start-with-one-service).
 
 ### Console files and review
 
-Import YAML, a folder, ZIP, TAR or compressed TAR (.tar.gz or .tgz).
-For an Environment with several YAML files, select the root document. Include
-only required companion files. Review their relative paths before validation
-because the Controller receives the bundle when you validate it. Service and
-Backing Service imports take a single YAML document. Inspect the proposed
-changes against the saved settings and confirm the intended scope before Apply.
-Select Compose layers in order and supply non-secret
-interpolation values in the Environment draft. Re-enter these choices when
-importing an archive. Use **Refresh** to reload saved settings and discard a local draft.
+1. Choose **Import** and select **YAML or files**, **Folder**, **ZIP archive**
+   or **TAR archive**. TAR imports also accept `.tar.gz` and `.tgz`. For an
+   Environment bundle with several YAML files, choose **Root YAML**. Include
+   only required companion files and check their relative paths.
+2. Choose **Open as draft** or **Replace local draft**. Service and editable
+   Backing Service imports accept a single YAML document. For an Environment
+   draft, choose the Compose layers in order and enter non-secret values
+   under **Compose interpolation**. Set these choices again when reopening
+   an archive.
+3. Use **Review Environment changes** or **Review SERVICE changes**. The
+   **Blueprint changes** table shows saved and proposed YAML values side by
+   side. For a bundle it compares the root files. The Controller also validates
+   the full bundle, including the selected layers and interpolation, and
+   returns the resource changes. Inspect both views and confirm the scope
+   before applying.
 
-YAML downloads contain just the document. ZIP and TAR downloads include
-the draft’s companion files. The Controller exports normalized desired state,
-so refreshing cannot recover the original local files.
+Choose **Export** to download the **Saved Blueprint** or **Local draft**.
+YAML contains the document only. ZIP and TAR include any draft companions.
+The Controller exports normalized desired state. Export a copy of your draft
+before confirming **Refresh** if you need to keep local files and edits.
 
 ### Backing Service settings
 
-Open **View Blueprint** from a Backing Service overview. This Console YAML
-view describes one Backing Service. It uses the PostgreSQL 16 runtime change
-workflow and cannot be applied as an Environment Blueprint. Other adapters
-are read-only here. Keep identity, adapter, network and protected storage
-settings unchanged. Omitted overrides retain their current settings.
-Review the replacement primary, settings and affected consumers before
-approving the change. See [Backing Services](backing-services.md).
+Open **View Blueprint** from a Backing Service overview. For an existing
+PostgreSQL 16 instance, use **Edit Blueprint** or import the YAML shown by this
+view after editing its supported runtime fields. Groundplane verifies the
+identity, adapter, network and protected storage against the current instance.
+Omitted overrides retain their current settings. Direct requires acknowledgement
+of a maintenance window. The review compares the current and replacement primary
+and identifies affected consumers. The view is read-only for other adapters.
+See [reviewed database changes](backing-services.md#reviewed-database-changes).
 
 ### CLI bundles
 

@@ -16,8 +16,9 @@ operator-selected container image under GP. Without hooks, an Attach only
 connects its consumer Service to the backing network. It creates no credentials
 or facts. Custom does not inherit database grants or managed Backup support.
 
-Backing creation does not accept an uploaded Blueprint, an existing Zone, or
-runtime plugins. Existing-Zone selection
+Create a Backing Service through the provisioning action. The existing
+PostgreSQL 16 instance's [Blueprint editor](blueprints.md#backing-service-settings)
+reviews changes to its runtime. Existing-Zone selection
 is deferred post-MVP; [Backing Service provisioning](../decisions/backing-service-provisioning.md#network-selection-is-intentionally-narrow)
 records the constraints that a future decision must resolve without making
 that path current behavior.
@@ -153,17 +154,19 @@ runtime Task. Provisioning must also finish before deletion is accepted.
 
 ### Reviewed database changes
 
-Open **Runtime & image → Edit** on PostgreSQL 16. **Save** records pending
+Open **Runtime & image → Edit** on PostgreSQL 16. **Save settings** records pending
 settings on the Controller and leaves the running primary unchanged. Choose
-**Redeploy** to compare the replacement with the current primary, or discard
-pending settings to cancel. A Direct cutover requires a maintenance window.
+**Redeploy** to compare the replacement with the current primary, or choose
+**Discard saved settings** to cancel. For Direct, choose **Accept window and
+review** only when a maintenance interruption is acceptable. On a Managed
+instance, applications keep the same
+endpoint and may need to reconnect during the switch.
 Successful cutover clears the pending settings. A failed preparation leaves
 them available for correction. Fetch a new image on the owning
 Agent first and select its tag and digest together. Review shows the current
 primary and planned configuration, affected consumers, and the cutover mode.
 Apply requires an Agent that supports the runtime change and submits a Task for
-the exact reviewed settings. Installed execution and recovery qualification are
-pending.
+the exact reviewed settings. See [qualified paths and limits](../capabilities.md#postgresql-16-runtime-rollback).
 
 For PostgreSQL 16, runtime changes and whole-instance restores can also change
 these settings on the replacement primary. The same fields are available in
@@ -222,55 +225,49 @@ The corresponding runtime-change API operations post to
 `/backing-services/{project_id}/runtime-changes`. Review is read-only. Apply
 requires an `Idempotency-Key`.
 
-The recovery design uses the same Plan, Review, Apply flow for restores,
-upgrades, and container configuration changes. Groundplane verifies the
-candidate before switching traffic and publishes the approved configuration on
-successful cutover. MySQL 8.4 runtime change support is pending.
+The Controller verifies the replacement before switching traffic and publishes
+the approved configuration on successful cutover. A PostgreSQL runtime change
+carries the current data forward. A [restore](backups.md#backing-service-recovery)
+uses the selected recovery point and can bring up a missing primary. Reviewed
+runtime changes for MySQL 8.4 remain deferred.
 
-Managed switchover is opt-in. The application keeps its private connection
-settings and reconnects after a brief interruption. An optional dedicated
-database endpoint can help target a database operation. The Backing Service
-settles on one active primary even if multiple endpoints are present. Configured
-replicas follow that primary. Direct uses a reviewed maintenance cutover.
+### Roll back a PostgreSQL replacement
 
-For planned engine-qualified upgrades, replicate current data to the candidate
-before switchover. A restore uses the selected recovery state. Keep the prior
-runtime, image, config and storage fenced for rollback. Once the candidate
-accepts writes, switching back requires reconciliation or explicit acceptance
-of losing those writes. Rollback requires a retained previous primary. A
-missing-primary restore brings up a replacement from the selected recovery
-point. See [Backup scope and restore actions](backups.md#backing-service-recovery).
+Open the successful backing runtime-change or restore Task and choose
+**Review runtime change rollback** or **Review restore rollback**. Eligibility
+requires the original primary and its retained Volume, and the reviewed
+replacement must still be the current primary. The review identifies the
+original and replacement Volumes. If the replacement may have accepted
+writes, Groundplane requires explicit consent to discard them before it
+approves the rollback. Applying brings the retained data and configuration
+back into service and requires clients to reconnect.
+
+For automation, run `groundplane backing-service backup restore rollback review
+SLUG --restore-task TASK --discard-candidate-writes=false` to review without
+consenting to write loss. Use `--discard-candidate-writes=true` only when that
+loss is acceptable. Pass the same Task and consent flag to
+`groundplane backing-service backup restore rollback apply SLUG` with the
+returned `--review-id` and `--approval-sha256`. The API uses POST on
+`/backing-services/{project_id}/restores/{restore_task_id}/rollback/review`
+and the same path without `/review` to apply with an `Idempotency-Key`. Follow
+the new Task to confirm the outcome before scheduling another cutover.
+
+If a Task has unresolved effects or a fenced replacement remains, inspect its
+recorded steps before retrying or attempting a different change. Preserve the
+retained Volume and any recovery point while checking the outcome. See
+[rollback qualification and limits](../capabilities.md#postgresql-16-runtime-rollback).
 
 ### PostgreSQL patch updates
 
-Fetch the desired upstream `postgres:16.x-alpine` image on the Agent first.
-Choose **Update image** on the Backing page, then **Save and deploy**. GP saves
-the image choice in desired state and uses the ordinary protected Deploy path
-to replace the single database container, retaining its data Volume, network
-alias and selected backup tools. Existing connections are interrupted during
-the restart; completion requires the selected runtime to pass its checks.
-
-Fetch the selected upstream patch on **Host → Images** before Deploy; Deploy
-does not download missing images. The Console pairs the completed Fetch's patch
-tag with its downloaded digest. CLI/API callers supply that same combined
-reference, for example `postgres:16.13-alpine@sha256:…`, as `POSTGRES16_IMAGE`
-below. Copy the digest from the completed Fetch in Images, not from a later
-registry lookup. The equivalent CLI operations are Service Edit followed by
-Service Deploy:
-
-```sh
-groundplane service edit SERVICE_ID --id --image "$POSTGRES16_IMAGE" --on-failure leave_active
-groundplane service deploy SERVICE_ID --id --image "$POSTGRES16_IMAGE" --strategy recreate --on-failure leave_active
-```
-
-For automation, use `PATCH /services/{id}` and `POST /services/{id}/deploy`.
-The family tag selects PostgreSQL 16 Alpine; the digest selects exact bytes.
-The first image
-Deploy has no prior Deployment Release and requires `leave_active`; GP does not
-claim to have rolled it back. If Deploy fails, the saved image choice remains;
-inspect the Task and retry or explicitly select another supported image.
-PostgreSQL major-version migration and switching distribution families are not
-supported. Updating GP does not replace existing backup tools automatically.
+Fetch the desired upstream `postgres:16.x-alpine` image in **Host → Images**.
+In **Runtime & image → Edit**, select the fetched tag and digest, choose
+**Save settings**, then use the [reviewed Redeploy](#reviewed-database-changes).
+Check the image difference and affected consumers before applying. For CLI or
+API runtime changes, supply the combined tag and digest from the completed
+Fetch, for example `postgres:16.13-alpine@sha256:…`. The digest identifies the
+exact image the Agent will use. This workflow supports PostgreSQL 16 Alpine
+patches. Major-version migration and switching distribution families remain
+unsupported. Updating GP leaves the selected database and backup tools in place.
 This pre-release change advances GP's storage epoch. Installations with the old
 wrapped database format reject an in-place update before activation; no legacy
 runtime conversion or compatibility path is provided.

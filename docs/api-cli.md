@@ -23,6 +23,11 @@ help: the repository reference can describe changes newer than your installation
 
 ## Connect and configure the CLI
 
+The host installer includes `groundplane`. To run it from a Linux workstation,
+use the [standalone CLI installer](deployment.md#install-the-standalone-cli).
+If the binary is in your current directory and outside your PATH, use
+`./groundplane` in the examples below.
+
 The default Controller address is `http://127.0.0.1:8080`:
 
 ```sh
@@ -119,12 +124,14 @@ groundplane service edit api --image registry.example/storefront-api:2026-09-29
 groundplane service deploy api
 ```
 
-Edit saves desired configuration; Deploy applies a Release. Deploy does not
-pull or build an image: it must already exist in the host Docker daemon. To
-fetch explicitly, run `groundplane image fetch <reference>` and wait for its
-Task to complete before deploying. `groundplane image ls` shows local images
-and removal protection. See [Services and Releases](features/services-and-releases.md)
-and [host images](features/platform.md#images).
+Edit saves desired configuration. Deploy creates a Release using an image
+already present on the host assigned to the Service. For a local Agent, run
+`groundplane image fetch <reference>` to fetch explicitly and wait for its Task
+to succeed before deploying. `groundplane image ls` shows local images and
+removal protection. For an eligible remote deployment, fetch the exact image on
+the target host with `groundplane remote-host fetch-image <host> <reference>`.
+See [Services and Releases](features/services-and-releases.md) and
+[host images](features/platform.md#images).
 
 Start selects running; Stop selects stopped; Destroy removes runtime while
 retaining desired configuration and data. Remove deletes the Service definition
@@ -146,10 +153,10 @@ groundplane task events task_01J00000000000000000000000
 groundplane task list --limit 20 --output json
 ```
 
-Task actions always take a Task id, without requiring `--id`. A Task finishes
-when `finished_at` is present; inspect its work outcomes and cleanup separately.
-Check the application, Route or data afterward. A finished Task alone does not
-prove application health.
+Task actions take a Task id without `--id`. In structured output from `task show`,
+read `task.status` for the overall outcome. `task.finished_at` marks a terminal
+Task, including failures and cancellations. Inspect the work outcomes and
+cleanup, then check the application, Route or data afterward.
 
 `task retry <id> --work <work-id> --attempt <number>` authorizes an eligible
 attempt for the selected work item, retaining its Task identity and captured

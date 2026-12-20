@@ -30,38 +30,52 @@ PostgreSQL 16 supports whole-instance capture and restore in Direct and
 Managed modes. See the [rollback qualification and limits](../capabilities.md#postgresql-16-runtime-rollback).
 MySQL 8.4 whole-instance recovery remains deferred.
 
-In **Backing Service → Backups & restore**, configure a Backup Policy using an
-S3-compatible Connector owned by that Backing Service. The policy automatically
-selects the instance as its source. Instance archives include database roles and
-grants, so configured policies require age encryption. The CLI exposes the
-same policy through `groundplane backing-service backup policy show` and `set`.
+In **Backing Service → Backups & restore → Backup schedule**, choose **Configure
+policy**. Select or add an S3-compatible destination in the Backing Service's
+own Environment, then set the schedule and retention. The policy automatically
+selects the instance as its source. Instance archives contain database roles
+and grants and require age encryption. Choose **Back up instance** to run an
+enabled policy immediately, then follow its Task and check the verified point.
+**Consumer backups** shows coverage for individual connections and links to
+the Environment that owns each policy.
 
-- **Restore database** remains an Environment action for one PostgreSQL 16 or
+- **Restore database** is an Environment action for one PostgreSQL 16 or
   MySQL 8.4 database. The selected database returns to its recovery point and
   retains current authorized access, including credentials rotated since capture.
   Other databases retain their acknowledged writes through cutover.
-- **Replace instance with this database** uses one Environment recovery point to
-  build a replacement primary. The Backing Service scope authorizes the operation.
-  The plan requires explicit confirmation of which databases and consumer access
-  will be excluded from the replacement.
-- **Back up instance** lives on the Backing Service. Its recovery history covers
-  all user databases and instance metadata
-  needed for recovery, including roles and grants. **Restore instance** can
-  recreate a missing primary under the same Backing Service identity. The review
-  identifies affected consumers and any change to their access.
+- **Replace instance** on a PostgreSQL point opens a review to build a
+  replacement primary from that one database. Review every excluded database
+  and consumer in **Replace instance with this database**. Apply requires
+  explicit approval that the replacement will omit those databases and access.
+- **Restore instance** uses a whole-instance point from the Backing Service's
+  own recovery history. Select the point to load the comparison. It shows the
+  data cutoff, the return to roles and grants at capture, affected consumers
+  and any replacement settings. If you edit those settings, choose **Preview
+  changes** to refresh the comparison. Choose **Review restore** and
+  acknowledge the cutoff and any interruption before applying.
+  This action can also recreate a missing primary under the same Backing
+  Service identity.
 
-Each restore uses a [reviewed database change plan](backing-services.md#reviewed-database-changes).
-For a shared MySQL single-database restore that uses a replacement, prepare the
-selected database from the recovery point, carry the other databases forward to
-the last committed writes, and move the affected endpoints together. The plan
-checks cross-database dependencies. If Groundplane cannot establish a safe short
-cutover, the operator reviews and approves a maintenance window before applying.
+Instance operations use a [reviewed database change plan](backing-services.md#reviewed-database-changes).
+Follow the Task after applying. For an eligible completed PostgreSQL
+replacement, use the [reviewed rollback](backing-services.md#roll-back-a-postgresql-replacement).
+
+Manage the policy with `groundplane backing-service backup policy show SLUG`
+or its `set` action. Run a capture with
+`groundplane backing-service backup run SLUG` and find its point with
+`groundplane backing-service backup points list SLUG`. Use
+`groundplane backing-service backup restore review SLUG --point POINT`, then
+replace `review` with `apply` and add the returned `--review-id` and
+`--approval-sha256`. Preserve the reviewed point and any runtime flags.
 
 ## Configure and run
 
-Open **Environment → Backups** to create an S3-compatible Connector, edit the
-policy and choose sources. Connector creation stores settings; the first Backup
-checks that those credentials can upload and verify an object.
+Open **Environment → Delivery & recovery → Backup destinations** and choose
+**Add destination**. For credentials kept in Environment Configuration, grant
+the selected protected Entries to **Backup Connectors only** and select them
+in the destination form. You can [test a destination](secrets-and-connectors.md#test-a-connector)
+before running a backup. Then open **Backups & restore → Edit policy**, choose
+the destination and sources, save the enabled policy and choose **Backup now**.
 
 For the CLI, select Tenant, Project and Environment through your configuration
 or `--tenant`, `--project` and `--env`. With an existing Connector named
@@ -118,7 +132,8 @@ sources are not uploaded again; a retention failure resumes retention only.
 ## Capture limits
 
 Config capture includes the complete operator-managed Entry set and exact selected
-values, including secret literals, reusable Secret values and Attach facts. It
+values, including secret literals, reusable Secret values, Attach facts and
+protected Entries used by Backup Connectors. It
 does not back up reusable Secret resources themselves, Backing Environments,
 Controller startup configuration, the host age key, etcd or platform state.
 Its bounds are 4,096 Entries, 256 KiB per selected value and 1 GiB of selected
@@ -135,7 +150,8 @@ MySQL uses the upstream 8.4 container's `mysqldump` and `mysql` tools. Capture
 selects one credential owner's database, excluding accounts and grants. MySQL
 Restore is not transactional across all schema changes: interrupted execution
 requires proof from the original execution, never a blind second Restore.
-MySQL data and interruption qualification have not yet been recorded.
+[H96](../acceptance.md#mysql-data-restoration-and-native-lifecycle) records
+selected known-row and interrupted-execution recovery checks for MySQL 8.4.
 
 Volume capture supports regular files and directories on one filesystem, with
 at most 2,048 entries including the root and relative paths up to 4,095 bytes.
@@ -205,16 +221,16 @@ it refreshes automatically to reflect completed runs and retention cleanup.
 With `keep: 2`, another successful run creates a new Point but the retained count
 returns to two per source after the oldest is pruned.
 
-The Console groups Points by their recorded Backup Task. Expand a Backup to see
-its databases, Volumes and configuration, with **Restore** and **Delete** on each
-source. The available-source count is not a claim that the whole run succeeded:
-failed captures, retention and manual deletion can leave only some sources.
-Run identity is retained with the Points, independently of Task history. Points
-without recorded provenance appear under **Earlier recovery points**; GP never
-guesses a run from timestamps.
+In the Console, search or filter the recovery point list by source, status or
+destination. Select a point to see its restore impact and open **Archive and
+backup run** for the archive, linked Backup Task and other retained sources
+from that run. A run can have missing sources after a failed capture, retention
+or manual deletion. The Points retain their run identity independently of
+Task history. A Point without recorded provenance has no linked run.
 
-**Delete backup** confirms the remaining loaded sources, then deletes their
-archives one at a time through the same protected Point action. Each deletion
+Use **Delete recovery point** for the selected archive. **Delete entire backup**
+becomes available after loading the run's remaining sources. It confirms the
+selection and deletes the archives one at a time. Each deletion
 has a linked Task. A failure stops the queue; closing stops further submissions,
 but an already accepted Task continues. This is not an atomic multi-source
 deletion. Load the rest of a group before deleting it. Grouping does not change
@@ -280,8 +296,12 @@ Attach, runtime, container or observed version requires a new review. The Agent
 checks the sealed target again before effects. Acknowledgement does not prove
 that the restored application will work, nor authorize a database major upgrade.
 
-In the Console, choose **Restore** on a verified Point and review its exact
-target, capture time and overwrite warning. In the CLI, pass the source id
+In the Console, open **Delivery & recovery → Backups & restore** and select
+the verified point. Review the source and destination, then choose **Review
+database restore**, **Review volume restore** or **Review configuration restore**
+and confirm the exact target, capture time and overwrite warning. The
+PostgreSQL comparison shows the selected database at capture and the effect on
+current access and other databases. In the CLI, pass the source id
 from Policy Show or Points, and optionally a specific Point:
 
 ```sh

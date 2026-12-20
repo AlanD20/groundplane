@@ -153,20 +153,27 @@ reference or copied value, so rotation needs no Connector rewrite. Secret
 deletion is not blocked by a Connector; later use resolves the remaining
 fallback or fails closed.
 
-Select **Environment Configuration** when editing a credential in the Console.
+To keep storage credentials in the Environment, open **Workloads →
+Configuration → Add configuration**. Create a protected literal for each
+credential and select **Available to → Backup Connectors only**. Then open
+**Delivery & recovery → Backup destinations** and choose **Add destination**
+or edit an existing one.
+For each credential, select **Environment Configuration** and pick its Entry.
 Use `--access-key-entry` and `--secret-key-entry` with Entry IDs on the CLI.
+The [Entry grant](storage-and-entries.md#entries) keeps these values out of the
+application environment and mounts.
 Each operation captures the selected Entry's value generation. Rotating a
 value affects new operations, and a retry uses its captured generation or fails
 if that generation is unavailable. A file Entry supplies its complete contents.
 
 Connector CRUD performs no endpoint or credential probe. Create and reads are
 synchronous. Edit changes supplied settings only and keeps the stable id, owner
-and kind. Use **Edit** in the Environment's Connectors list, `connector edit`,
+and kind. Use **Edit** in **Backup destinations**, `connector edit`,
 or `PATCH /connectors/{id}`. API edits require the exact `ETag` from a fresh
 detail read in `If-Match` and an `Idempotency-Key`; stale edits fail rather than
 overwrite newer changes. Omitted credentials retain their current sources and
-encrypted values. Enter a replacement value or Secret reference to rotate one
-credential without revealing either existing value.
+encrypted values. Select a replacement value, Secret reference or protected
+Entry to change one credential without revealing either existing value.
 
 Editing is blocked during active Environment Backup, Restore, rotation, prune
 or deletion operations. Endpoint, bucket, prefix, region and addressing cannot

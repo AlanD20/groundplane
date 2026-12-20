@@ -1,4 +1,5 @@
 import { renderToString } from "react-dom/server";
-import { LandingPage } from "./page";
+import { Site, type DocumentPage } from "./site";
 
-export const render = () => renderToString(<LandingPage />);
+export const render = (documentPage?: DocumentPage) =>
+  renderToString(<Site documentPage={documentPage} />);

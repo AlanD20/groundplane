@@ -41,7 +41,7 @@ conflicting storage observations retain recovery ownership.
 
 ### Mount a Volume
 
-In a Service, open **Settings → Storage → Add mount**, choose an existing
+In a Service, open **Storage → Add mount**, choose an existing
 Environment Volume and enter its absolute container path, such as `/app/data`.
 Mounts can be read-only. Save the configuration, then Deploy the Service to
 apply it. Removing a mount keeps the Volume and its data.
@@ -64,10 +64,11 @@ An Entry can use a literal value, a reusable Secret or an Attach fact. Exposure 
 explicit: it applies to all Services or the selected Services. GP does not inject
 every backing-service credential automatically.
 
-Environment and Service lists show the same Entry definitions. Each row identifies
-the owning Environment, its Service exposure and value source. A Service-only
-Entry is still Environment-owned; Project and Platform Secret references do not
-change that ownership or create a second definition in the Service.
+Open **Workloads → Configuration** in the Environment or **Configuration** in
+a Service to see its Entry definitions. Each row identifies the owning
+Environment, its exposure and value source. The Environment owns entries for
+individual Services as well as entries that reference Project and Platform
+Secrets.
 
 Entry type, destination, confidentiality and file ownership cannot change
 through edit. Source and exposure can change. File Entries require numeric `uid`
@@ -115,10 +116,11 @@ restart or reconfigure the Tunnel. Apply its configuration afterward.
 
 A protected literal variable or file can be granted exclusively to Backup
 Connectors with `exposure: [connector:backup]` in the Blueprint, **Backup
-Connectors** in the Environment Configuration editor, or `--backup-only` on
-the CLI. The value stays in Environment Configuration and does not create an
-environment variable or file in any workload. Config Backup/Restore preserves
-this grant.
+Connectors only** in the Environment Configuration editor, or `--backup-only`
+on the CLI. This exposure keeps the value in Environment Configuration and
+out of workload variables and mounted files. Select the Entry when setting up
+[a backup destination](secrets-and-connectors.md#s3-compatible-connectors).
+Config Backup/Restore preserves this grant and its captured value.
 
 ## Applying changes
 

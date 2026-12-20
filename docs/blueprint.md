@@ -872,13 +872,13 @@ and mounts.
 
 ### `x-gp-adapter` in a Backing Blueprint
 
-Backing Blueprint upload is not available yet. The example below describes the
-accepted Service field, not a file the current Environment Blueprint parser can
-apply. A Backing Service Blueprint does not use tenant or project metadata; its
-own envelope is not implemented yet. Do not add `x-gp-adapter` to a tenant
-Environment Blueprint to work around that limit.
-Create shared infrastructure through the [Backing Service action](features/backing-services.md)
-instead.
+This section defines an accepted future provisioning syntax. Create shared
+infrastructure through the [Backing Service action](features/backing-services.md).
+The Console's [Backing Service settings document](features/blueprints.md#backing-service-settings)
+describes an existing instance with a `kind: backing` envelope and a `backing`
+mapping. Its PostgreSQL 16 editor requests a reviewed runtime change. The
+Compose provisioning syntax below is unavailable to that editor and to
+Environment Blueprint Apply.
 
 `x-gp-adapter` is valid only on the sole Service of a Backing Blueprint. Native
 Compose still owns its networks, health check, resources, Volumes, and restart

@@ -1,15 +1,16 @@
 # Host, Controller and Agent
 
-Use Platform → Host for host capacity, Controller access and the Agent table.
-Controller and Agent are not Components and have no separate sidebar sections.
+Use **Infrastructure → Host** for host capacity, Controller and etcd settings,
+image inventory and Host monitoring. Open **Infrastructure → Agents** to manage
+the local Agent or enroll remote hosts. CoreDNS is under **Host → Components**.
 
 ## Host health
 
-Host is a read-only snapshot, not a settings resource or monitoring history.
-It reports hostname, architecture, OS, uptime, CPU load, memory/swap, root disk
-usage and Docker/etcd/Agent status. Capacity uses binary units. Expected dependency
-unavailability is reported as unavailable or degraded rather than replaced with
-fixture data. Raw endpoints, tokens and internal diagnostics are not public.
+The Host Overview identifies the host and shows its architecture, OS, uptime,
+CPU load, memory, swap, root disk usage and Docker/Compose version under **Live
+status**. Capacity uses binary units. Check Controller and etcd status under
+**Control plane**, and Agent readiness under **Infrastructure → Agents**.
+Unavailable observations appear as unavailable or degraded.
 
 A healthy Controller row means that the Controller served the request. It does
 not prove application health. Likewise, container presence and socket keepalive
@@ -39,9 +40,10 @@ cannot establish it. Neither comes from the next selected bootstrap image.
 
 ## Task alert destination
 
-Platform settings includes a Discord destination for failed Tasks and Tasks needing
-attention that have no Environment scope. Configure Environment destinations in
-their own settings. See [Task alerts](tasks-and-logs.md#discord-task-alerts) for
+**Operations → Settings → Console preferences** includes the Platform Discord
+destination for failed Tasks and Tasks needing attention that have no Environment
+scope. Configure Environment destinations in their own settings.
+See [Task alerts](tasks-and-logs.md#discord-task-alerts) for
 delivery status, retries, credential handling and the CLI/API equivalents.
 
 ## Controller configuration
@@ -61,12 +63,17 @@ See [installation](../deployment.md) before changing listeners or host paths.
 
 ## Host workspace
 
-Host Overview brings together capacity, Controller and etcd health, CoreDNS and
-Agents. Open each resource for its actions. Platform Settings → Software updates
-owns Controller-only, Agent-only and combined updates, including preparation,
-Apply, staged Controller releases and direct immutable Agent images. Host
-resource pages link to that workspace. Runtime configuration remains with each
-resource.
+Host Overview brings together capacity, Controller and etcd health, and CoreDNS.
+Open each resource for settings. Configure Route exposure under **Public ingress**
+on the Overview. See [Host public ingress](components.md#host-public-ingress).
+
+Open **Operations → Settings → Software updates** to check installed Controller,
+Agent and Console identities. Source builds show the recorded commit. Use
+**Prepare software** to stage a release or supported source ref. Open an entry
+under **Preparations** to inspect its selected components and recorded revisions,
+then use **Review & apply**. Follow the activation Task to check the outcome for
+each selected component. The same workspace provides direct updates of staged Controller releases
+and immutable Agent images. See [Software updates](upgrade-safety.md).
 
 Host Components lists CoreDNS. Environment routers and tunnels remain in their
 Environment workspace. CoreDNS has Overview, DNS records and Resolver settings
@@ -116,11 +123,13 @@ Anyone who can reach the Console can use it; there is no separate login or token
 Keep Console/API listeners restricted to trusted private clients. This is host
 access, not a container shell or a Task log.
 
-The bottom panel can be resized or maximized within the browser tab. Its tabs
-hold independent shells; use New tab to open another, select a tab to switch,
-and right-click a tab (or long-press on touch) for Rename, Close tab and
-Terminate session. Each tab also has its own close button. The host permits four active sessions
-total, shared by host and container shells from Console and CLI operators.
+Drag the top edge of the bottom panel to resize it, or focus **Resize terminal**
+and press Up or Down. **Maximize terminal in this tab** fills the tab. Use
+**Restore terminal panel** to return it to the bottom. The tabs hold independent
+shells. Use **New terminal tab** to open another, and right-click a tab (or
+long-press on touch) for **Rename**, **Close tab**, and **Terminate session**.
+The host permits four active sessions total, shared by host and container shells
+from Console and CLI operators.
 
 The panel's Close terminal button offers Keep in background or Terminate all
 sessions. The latter ends all shells in this browser's terminal panel and closes
@@ -137,8 +146,9 @@ Reloading the Console reconnects available tabs for the owning browser session;
 it never silently opens replacement shells. A Controller restart terminates
 these transient sessions. Open a new tab explicitly to start a new shell.
 
-Platform Settings configures operator-input inactivity: 15 minutes by default,
-from 1 minute to 8 hours. Save takes effect after the next Controller restart.
+Under **Operations → Settings → Console preferences**, find **Host terminal** to
+set the inactivity timeout from 1 minute to 8 hours. The default is 15 minutes.
+Saving takes effect after the next Controller restart.
 Shell output does not refresh the timeout. Commands and output are not logged;
 only a bounded in-memory output buffer supports reconnect.
 
@@ -270,7 +280,7 @@ image and idle-work admission; it must not silently abort application work.
 
 ### Add an Agent
 
-Open **Platform → Agents → Add Agent**. Choose **Current host** to join a local
+Open **Infrastructure → Agents → Add Agent**. Choose **Current host** to join a local
 Agent on the Controller machine. Choose **Register Agent** to enroll an Agent on
 a separate machine. Enter the destination host name and select **Get install
 command**. On a fresh Controller with a usable private address and default
@@ -412,11 +422,13 @@ and restrict network access to enrolled Hosts.
 **Host → Images**, also linked from the Agent detail, lists the local Agent's
 Docker images, tags, digests, size and container count. This is a live daemon
 observation, not the registry catalog. Counts include stopped containers; zero
-does not mean an image can safely be removed. The MVP has one local Agent host.
+does not mean an image can safely be removed. Images can share layers, so the
+sum of reported sizes does not estimate space freed by removal.
 
 Each row represents one image ID. Search by image, tag, digest, container
-name or owning workload path. Open a row or its usage badge to see all
-containers on the image page. Expand **Tags, image ID and digests** or
+name or owning workload path. Filter by container usage or removability. Open a
+row or its usage badge to see all containers on the image page. Expand **Tags,
+image ID and digests** or
 **Fetch history** for more detail. The URL retains the image and expanded section. Links to
 Services and Environments provide a return to the image; returning to the image
 list preserves its search and usage filters. Several tags or repository names can point to that same image.
@@ -468,8 +480,14 @@ Fetch Task details show the requested image, selected platform, current
 checking/download/verification stage and the recorded failure explanation.
 Download counts cover layers reported by Docker so far, not a fixed overall
 percentage; cached layers need no download. Progress survives Console reloads.
-Full image digests and operation IDs are under technical details. Completion
+Expand the Fetch Task details for the full image digest and operation IDs. Completion
 means the image was verified locally, not that a Service was deployed.
+
+For an enrolled remote host, open **Infrastructure → Agents → Registrations**,
+select the host, then choose **Fetch image**. Supply the exact platform manifest
+digest from Docker Hub, GitHub Container Registry or Quay. Follow the Fetch Task
+before using the image on that host. Use `groundplane remote-host fetch-image
+HOST REFERENCE` or `POST /hosts/{id}/images/fetch` for the same action.
 
 Use `groundplane image ls` to inspect the same inventory. Removal uses
 `groundplane image remove sha256:...` and creates a Task for that exact local

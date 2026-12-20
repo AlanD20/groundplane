@@ -49,9 +49,10 @@ session.
 
 ## Connect a model
 
-In **Model connections**, choose an OpenAI or Anthropic API key, or
+Choose **Connect model** or **Connections** in the AI Chat header to open
+**Model connections**. Choose an OpenAI or Anthropic API key, or
 **Continue with ChatGPT** for eligible plan usage. On the computer with your
-browser, run the [standalone CLI install command](https://gp.aland20.com/#install-cli)
+browser, run the [standalone CLI install command](../deployment.md#install-the-standalone-cli)
 or copy the same command from **Set up the Desktop Helper** in Model connections.
 From the folder containing the extracted CLI, start the helper with the exact
 private HTTPS Console address you use in the browser.
@@ -62,10 +63,10 @@ private HTTPS Console address you use in the browser.
 
 If the CLI is already on your PATH, use `groundplane` as the command. Wait for
 the helper to report that it is ready, keep the terminal open, then choose
-**Continue with ChatGPT** and authorize
-access in the OpenAI tab. Return to the Console and choose a **Model** beside
-the message box. The picker uses the catalog for the connected account. Choosing
-a different model starts a new chat on the same connection.
+**Continue with ChatGPT** and authorize access in the OpenAI tab. Return to the
+Console. If you have more than one connection, choose an **Account** above the
+message box, then choose a **Model**. The ChatGPT picker uses that account’s
+catalog. Choosing a different model starts a new conversation.
 Use **Add connection** to connect another account. The helper accepts requests
 on `127.0.0.1:14557` and checks each handoff against the configured Controller.
 The Controller encrypts connection credentials. Usage depends on account
@@ -76,6 +77,12 @@ If the helper is unavailable, choose **Use CLI instead** to complete the
 same sign-in with a one-time handoff code.
 
 ## Work in a chat
+
+Press Enter to send a message or Shift+Enter to insert a line break. On a wide
+screen, drag the panel’s left edge to resize it, or focus **Resize AI Chat panel**
+and use Left or Right. The browser remembers the width. Use **Expand chat to
+full tab** to show the conversation and saved chats side by side, and
+**Restore chat side panel** to return to the workspace.
 
 - **Read only** allows reference lookup and authorized diagnostics.
 - Console navigation guidance requires verified matching source for the
@@ -139,10 +146,12 @@ expired or the Controller has restarted, it opens read-only with no hosts
 selected and a fresh model context. You can continue on the original model
 when its connection is still available.
 
-An open AI Chat can resume its live stream after a connection loss. When the
-Controller needs to reopen the saved chat, the Console restores its transcript
-and keeps your unsent draft. An uncertain submission still needs an explicit
-retry. Review any new proposals under the reopened chat's current access.
+An open AI Chat can resume its live stream after a connection loss. The Console
+keeps your unsent message and Task attachment with their conversation while you
+switch between saved chats in the same tab. When the Controller reopens a saved
+chat after disconnection, the Console restores its transcript and keeps the
+draft. An uncertain submission needs an explicit retry. Review new proposals
+under the reopened chat's current access.
 
 The Controller saves prompts and completed replies locally. History shows
 the latest 512 saved messages per chat. Links to recent accepted Tasks

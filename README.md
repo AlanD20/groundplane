@@ -1,7 +1,7 @@
 # Groundplane
 
-Groundplane is a self-hosted control plane for running multiple projects on one
-Linux machine. It manages desired configuration, deployments, networking and
+Groundplane is a self-hosted control plane for running multiple projects on a
+Linux host or with registered remote Agents. It manages desired configuration, deployments, networking and
 shared services through one Console, CLI and API.
 
 ## Install
@@ -30,6 +30,8 @@ Use [CLI and API usage](docs/api-cli.md) for configuration, resource selection,
 requests and Task results, and the [Blueprint reference](docs/blueprint.md) for
 Compose-compatible desired state with Groundplane extensions.
 The [documentation index](docs/README.md) links the remaining guides.
+For AI tools, start with the [guide index](https://gp.aland20.com/llms.txt) or
+download the [full operator reference](https://gp.aland20.com/llms-full.txt).
 The [changelog](CHANGELOG.md) records release changes.
 
 For a small runnable application, try the [frontend and API demo](examples/gp-demo/README.md):

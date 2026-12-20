@@ -17,7 +17,7 @@ open that Service's charts.
 | Project | Owned workload totals and Environments. |
 | Environment | Workload totals, Service health, replica readiness, restarts and observation freshness. |
 | Service | Its resource history, limits, containers and persistent storage. |
-| Backing Service | Instance-wide readings and consumer connections. |
+| Backing Service | Instance readings and consumer connections. For Managed PostgreSQL, workload readings follow the current primary after cutover or rollback. |
 
 An Attach does not allocate part of a shared database, cache or scanner's usage to
 its consumer. Inspect the Backing instance for those readings. Per-consumer usage

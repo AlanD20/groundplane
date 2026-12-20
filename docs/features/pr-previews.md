@@ -40,7 +40,8 @@ end-to-end qualification. See the [preview qualification cases](../qa-matrix.md#
 
 1. In the Project, open **PR previews** and select **Configure previews** or
    **Edit policy**. Choose the GitHub connection and repository, base branch,
-   hostname suffix, CIDR pool and preview limit.
+   hostname suffix and preview limit. Enter the reserved IPv4 CIDR in
+   **Preview network pool**.
 2. Enter the reviewed workflow ID, dispatch ref and exact 40-character commit.
    Select the Dockerfile, build context and scoped Runner. Select a saved
    preset by ID or supply the runtime preset fields. Optionally enter up to
@@ -60,7 +61,7 @@ already admitted effects until they settle.
 
 ### Assign preview-only runtime secrets
 
-After the preview Environment exists, open its **Configuration** page. Create
+After the preview Environment exists, open **Workloads → Configuration** in that Environment. Create
 an encrypted literal Secret for an approved name and grant it only to the
 `preview` Service. The next deployment of a verified PR head captures that
 Environment's exact saved value. Preview code can read assigned values at

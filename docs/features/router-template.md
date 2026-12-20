@@ -1,9 +1,16 @@
 # Full Caddyfile templates
 
-Let an operator edit a complete Caddyfile through the existing Component Configure,
-CLI config-set and API config-PUT actions. Caddy syntax owns request policy and
-ordering. Groundplane substitutes only its reserved references to existing Routes.
-There is no second hostname, upstream, port or template-binding resource.
+In the Environment, open **Networking → Proxy & tunnel**, configure Caddy
+and select **Use a custom Caddyfile**. Caddy syntax controls request policy
+and ordering. Groundplane substitutes only its reserved references to existing Routes.
+
+For a configured Caddy router, inspect the saved configuration and submit the
+complete file in the same Environment scope with the CLI.
+
+```bash
+groundplane component config show "$ROUTER_ID"
+groundplane component config set "$ROUTER_ID" --file ./Caddyfile
+```
 
 [Configuration materialization and Scripts](../decisions/configuration-materialization-and-scripts.md#router-configuration-owns-the-complete-native-file) records the design.
 Shared product, API and desired-state rules remain in [mvp.md](../mvp.md),

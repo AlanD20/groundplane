@@ -22,9 +22,12 @@ When executable input cannot be prepared, waiting work also shows the last safe
 preparation issue and its code. Repeated identical issues do not create more
 writes. The issue clears after successful preparation; it is not a host execution
 attempt, a failed effect or an attention-state transition.
-Expand a stage for expectations, timing and a safe diagnostic code. Latest
-attempts are visible first; earlier attempts remain inspectable. Filtering a
-work page filters that page, not unseen resources.
+
+For a Task with several operations, select one under **Execution**. In deployment
+history, use **Operations**. Filtering a Task's work page covers only that page.
+The latest attempt appears first. For each attempt, open **Steps** and expand
+a step to compare expected and recorded results. Use **Events** to search the
+retained events or **Execution details** to find timestamps and attempt IDs.
 
 A failed action and its cleanup are separate. Successful cleanup does not turn
 the original action into success. The original failed attempt remains linked
@@ -109,10 +112,11 @@ links. It does not leave an executor occupied while waiting.
 
 Open Task alerts in Environment settings or Platform settings. Each destination
 is independent: Platform receives only Tasks without an Environment scope.
-Enable Discord notifications, enter a Discord webhook URL and Save alerts.
-The saved URL is encrypted and never returned. Leave its replacement field blank
-to keep it; Remove webhook disables notifications when saved. An optional Console
-origin adds a link to the exact Task.
+Edit **Alert delivery**, enable Discord notifications, enter a Discord webhook
+URL and choose **Save alerts**. An optional Console URL adds a link to the exact
+Task. The saved webhook URL is encrypted and never returned. Leave its replacement
+field blank to keep it. To remove it and disable notifications for this scope,
+choose **Review removal** and confirm with **Remove webhook**.
 
 Send test queues a notification using the saved destination. Last delivery shows
 the result, time and relevant Task; a queued test is not a completed delivery.

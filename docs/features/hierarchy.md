@@ -55,8 +55,10 @@ Retry continues the original operation; descendants already removed stay removed
 Labels remain reserved until successful completion and IDs are never reused.
 Aborting a deletion does not recreate data already removed.
 
-Backing-service lifecycle is separate: its runtime Destroy action does not grant
-a generic way to delete its hidden Project or persistent data.
+Removing a consumer Environment leaves its shared Backing Service in place.
+To retire the instance and its persistent data, disconnect every consumer and
+follow the [Backing Service deletion procedure](backing-services.md#permanent-deletion).
+**Remove containers** preserves the instance and its Volumes.
 
 ## Design and qualification
 

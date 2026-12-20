@@ -1,39 +1,39 @@
 # Console and operator API
 
-The production Console is the React/Vite application in `console/`. It calls
-the same Controller API as the CLI. A page or generated type does not replace a
-missing Controller capability.
+The Console and CLI use the same Controller API. Use the Console to navigate
+scopes, inspect current state, and follow the Tasks created by your actions.
 
 ## Using the Console
 
-Growing Console tables initially use five rows per page. Set a browser-wide
-default of 5/10/25/50 under Console preferences → Visualization; individual
-tables can override it. Sortable columns show the active direction. Filters and sorting
-apply before pagination. Recovery-point sorting covers loaded records only;
-the page indicates when older records remain to be loaded. Small fixed summaries,
-including the MVP's single Agent, do not need pagination.
+Paginated tables start with five rows per page. Under **Operations → Settings →
+Console preferences**, set **Default rows per page** to 5, 10, 25 or 50 for
+this browser. Individual tables can override it. Filters and sorting apply
+before pagination. Recovery Point filters search the loaded records. Load older
+points to include them in your search.
 
-Navigation follows Platform or Tenant → Project → Environment. Host owns
-Controller and Agent management; Components owns integration settings.
+The header groups Platform destinations under **Workspaces**, **Infrastructure**
+and **Operations**. In **Infrastructure**, use **Host** for Controller,
+etcd, CoreDNS, image inventory and Host monitoring. Open **Agents** for local
+Agent management and remote registrations. To create a Tenant, use **New tenant**
+on the Platform Overview or in the workspace switcher.
+
 An Environment opens on Services, with Cards and Table display options, runtime
 state and direct access to each workload. Backing-connection links on either
-display open the Service’s connections within the Environment. Activity and backup
-management remain in Tasks and Backups & restore. The header groups Platform
-navigation into Workspaces, Infrastructure, and Operations. Create a Tenant from
-**Workspaces → New tenant** or the Tenants card on Platform overview. The sidebar
-shows destinations for the selected resource when it has its own sections.
-Environment destinations are visible links
-under headings, including Variables & files, backing connections
-and their Connection values, Deployments, Backup destinations, and Identity &
-encryption key. Headings organize links without adding intermediate pages.
-Breadcrumbs switch Tenant, Project, Environment and Service scope. On narrow
-screens, **Open workspace navigation** opens the secondary menu.
+display open the Service’s connections within the Environment. The sidebar shows
+sections for the selected resource. In an Environment, open **Configuration**
+for variables and files, **Connection values** for Attach facts, and
+**Environment settings** for identity, network allocation and the encryption key.
+Find **Tasks**, **Deployments**, **Backups & restore** and **Backup destinations**
+under **Delivery & recovery**. Breadcrumb menus switch Tenant, Project,
+Environment and Service scope. On narrow screens, choose **Open workspace
+navigation** to show the sidebar.
 
-Opening a Service replaces Environment navigation with that Service’s destinations:
-Overview, Logs, Deployments, Variables & files, Storage, Backing connections,
-Runtime & image and Networking. Runtime, healthcheck,
-networking and custom lifecycle hooks use inline editors with Save/Cancel. Start/Stop and Deploy
-remain visible actions. Variables & files lists Entries exposed to the Service,
+Opening a Service switches the sidebar to Service destinations, including
+**Monitoring**, **Logs**, **Deployments**, **GitHub deployment**,
+**Configuration**, **Storage**, **Backing connections**, **Runtime & image**
+and **Networking**. Use **Edit** beside a setting to change runtime, healthcheck,
+networking or a custom lifecycle hook, then save or cancel inline.
+**Configuration** lists Entries exposed to the Service,
 including shared Entries; editing a shared Entry affects its full exposure.
 The source editor offers Enter value, Reusable Secret and Connection value,
 separately from Plain/Encrypted protection. Existing Entries retain their storage
@@ -41,7 +41,7 @@ class. Resource selectors are searchable; Secret references also allow manual
 entry without revealing plaintext. Keys and plain values have copy actions;
 revealed empty values keep their layout and copy as empty strings.
 Storage edits Environment Volumes, container paths and read-only access inline. Removing
-a mount retains the Volume and its data. File Entries remain in Variables & files.
+a mount retains the Volume and its data. Find file Entries under **Configuration**.
 Backing connections lists this Service’s Attaches, opens the shared connect editor
 with the Service selected, and expands each connection's values and Entry usage
 in place. Use in variable opens a prefilled reference without copying credentials.
@@ -66,28 +66,28 @@ operations with scope and status filters. Opening a Task shows its details and
 links to the affected resource. A deployment opened from a Service returns to
 that Service’s history. Saving desired configuration does not deploy it.
 
-Backups shows protection, schedule, sources and Recovery Points first. Edit policy
-opens the policy drawer. Backup destinations directly opens the Environment’s
-Connector manager; the same manager is also available beside backup details.
-Named disclosures retain encryption information and adapter steps.
+**Backups & restore** shows protection, schedule, sources and Recovery Points.
+Use **Edit policy** to make changes inline. Open a Recovery Point for its
+details and restore review. **Manage destinations** opens the same Connector
+manager as **Backup destinations** in the sidebar. Expand **Encryption & backup
+steps** for the selected strategy, key era and adapter steps.
 
 Backing Services open with internal connection information, connected
-applications, containers and persistent storage. Their sidebar separates Logs,
-Backing connections, consumer Backups & restore, Runtime & image and Networking.
+applications, containers and persistent storage. Open **Backups & restore** for
+instance protection and recovery on supported databases and to review consumer
+backups. Consumer backup rows link to the owning Environment’s recovery workflow.
 Overview identifies the consumer Zone and the address to use from a connected
 Service. The private hostname belongs to the Backing Service and stays stable
 across a managed primary replacement. It is a network alias, not a public or
 CoreDNS record. Proxy status describes the observed container. Use **Test access**
 from the consumer to check connectivity and authentication. Choose **View
-Blueprint** for the [saved settings and change workflow](blueprints.md). Consumer backup rows link to the owning Environment’s
-recovery workflow. Runtime editors identify the shared impact, and Remove containers
+Blueprint** for the [saved settings and change workflow](blueprints.md).
+Runtime editors identify the shared impact, and Remove containers
 retains its explicit confirmation and data-retention explanation. Destinations
 are retained in the URL, including CoreDNS’s Overview, DNS records and Resolver
-settings views. Console preferences groups appearance, default page size and the empty-value secret
-badge toggle under Visualization, with reveal confirmation in a separate section.
-Empty-value badges are shown by default in Entries and Blueprint reviews.
-Preferences apply immediately and are saved in this browser; they do not change
-Secret values. Resource management remains in its named destination.
+settings views. **Console preferences** also sets appearance, empty-value Secret
+badges and reveal confirmation for this browser. Empty-value badges are shown
+by default in Entries and Blueprint reviews. Preferences apply immediately.
 
 Loading, errors, missing data and expired observations are explicit. The Console
 must not substitute sample data for unavailable health or claim an operation
@@ -137,8 +137,9 @@ dialogs and drawers dismisses them. Layout and actions remain usable on mobile.
 Task progress and the explicit reveal/bootstrap exceptions. Read the
 [feature guides](../README.md#features) for action consequences.
 
-Production embeds the SPA in the Controller binary; it needs neither Node nor
-an adjacent asset directory. API paths never fall through to HTML.
+The Controller serves the Console on the same origin as the API. Installation
+provides bootstrap assets and supports [verified Console updates](upgrade-safety.md#independent-console-updates).
+API paths return API responses, including when the Console is unavailable.
 
 ## Design and qualification
 

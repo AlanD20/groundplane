@@ -23,10 +23,10 @@ To inspect the script first and choose a version:
 curl -fsSLO https://gp.aland20.com/install.sh
 curl -fsSLO https://gp.aland20.com/install.sh.sha256
 sha256sum --check install.sh.sha256
-sudo sh install.sh --version 0.0.1
+sudo sh install.sh --version X.Y.Z
 ```
 
-The website being available does not mean a release has been published. Without
+Replace `X.Y.Z` with the numeric version of a published release. Without
 `--version`, installation selects the highest published stable version in the
 required namespace, excluding drafts and prereleases. Selection happens once.
 
@@ -39,20 +39,27 @@ Use `--sha256` to supply an independently obtained archive hash.
 For a local bundle:
 
 ```sh
-sudo sh install.sh --version 0.0.1 \
-  --bundle /path/to/groundplane-0.0.1-linux-amd64.tar.gz --sha256 ARCHIVE_SHA256
+sudo sh install.sh --version X.Y.Z \
+  --bundle /path/to/groundplane-X.Y.Z-linux-amd64.tar.gz --sha256 ARCHIVE_SHA256
 ```
 
-Replace the path and hash with the actual archive and checksum. This skips the
-archive download, not package-manager or runtime-registry access.
+Use the archive for your native architecture and replace the version, path and
+hash with the bundle’s values. Package-manager and runtime-registry access are
+still required.
 
 ## Install the standalone CLI
 
-Run the [CLI install command](https://gp.aland20.com/#install-cli) on Linux
-amd64 or arm64 with `curl`, `jq`, and `flock` available. It verifies the latest
-stable standalone CLI release before installing it or upgrading an older
-`./groundplane` in the current folder. Run `./groundplane version` in the same
-folder to check the executable. For ChatGPT plan sign-in, run the
+On a Linux amd64 or arm64 workstation with `curl`, `jq` and `flock`, open a
+writable directory for the executable and run:
+
+```sh
+curl -fsSL https://gp.aland20.com/install-cli.sh | sh
+./groundplane version
+```
+
+The installer selects a stable `cli/vX.Y.Z` release, verifies its archive and
+installs `./groundplane` in the current directory or upgrades an older CLI
+there. For ChatGPT plan sign-in, run the
 [Desktop Helper](features/operator-chat.md#connect-a-model) on the computer with
 your browser.
 
@@ -61,9 +68,11 @@ your browser.
 Bootstrap provisions Docker/Compose and the loopback registry prerequisites,
 installs Controller/CLI and the native recovery guard, creates the age identity,
 configures the pinned Agent/Runner images, and preloads upstream PostgreSQL 16
-Alpine. The default installation also joins a local Agent. PostgreSQL Backup/Restore tools are a separate verified
-artifact extracted to a digest-owned host directory and mounted read-only into
-the unmodified database image. No Go or Node toolchain is installed on the host.
+Alpine. Bundles with a MySQL 8.4 catalog also preload its pinned native image.
+The default installation joins a local Agent. PostgreSQL Backup/Restore tools
+come from a separate verified artifact. The installer stores the tools by
+digest on the host, then Groundplane mounts them read-only into the database
+container. No Go or Node toolchain is installed on the host.
 Python, curl and CA certificates are installed
 when needed. A partial or mixed Docker installation is refused, not replaced.
 
@@ -216,6 +225,7 @@ rejects both `--stage-only` and `--config`, including with `--ref`.
 | `controller/vX.Y.Z` | Native Controller/CLI bundle with bootstrap Console assets and Runner dependency; no Agent build. |
 | `console/vX.Y.Z` | Platform-neutral verified Console assets for independent UI updates. |
 | `agent/vX.Y.Z` | Agent image, metadata and small installer archives. |
+| `cli/vX.Y.Z` | Standalone CLI for Linux workstations. |
 
 Updates select only the component namespaces, never plain `v` releases. The
 Controller-scoped archive omits the combined bootstrap's Agent selection, so a
@@ -236,7 +246,7 @@ Git namespace.
 The installer accepts mutually exclusive `--controller-only` and `--agent-only`.
 Use `--controller-only` on a fresh host to install the Controller and Console
 with zero Agents joined. Bootstrap selects a pinned Agent image for later
-registration. Open **Platform → Agents → Register Agent** in the Console to
+registration. Open **Infrastructure → Agents → Add Agent → Register Agent** to
 enable enrollment and generate the first remote Agent's install command. See
 [Add an Agent](features/platform.md#add-an-agent) for the private address and
 listener requirements.
@@ -253,6 +263,13 @@ pair ready before the update succeeds. Failed qualification restores the previou
 Controller and Agent. A channel-format change requires Both; a persistent-format
 change still rejects an in-place update. Follow the same update Task through
 Controller restart and recovery.
+
+Use **Operations → Settings → Software updates** in an existing Console to
+prepare and apply software. Choose **Console only** for a compatible published
+Console bundle. Choose **Controller, Agent, and Console** to stage all three
+together when the Console and Controller API must change in step. After Console
+activation, reload the browser and verify the installed identity under
+**Software updates**. See [independent Console updates](features/upgrade-safety.md#independent-console-updates).
 
 Controller installation or staging also preloads the selected upstream database
 and installs its independent backup tools. It does not replace an existing
@@ -336,8 +353,10 @@ data require a reviewed migration; rerunning the installer does not authorize
 deleting them. A reused version label alone does not establish compatibility.
 
 `--stage-only` requires an existing guarded installation. It prepares a candidate
-without activating the Controller or replacing the CLI. Activate the printed
-digest through Host's Controller view or the CLI:
+without activating the Controller or replacing the CLI. In the Console, open
+**Operations → Settings → Software updates** and find the staged digest under
+**Controller update**. Choose **Update Controller** to review and activate it.
+For CLI activation, use the printed digest:
 
 ```sh
 groundplane --host PRIVATE_CONTROLLER_URL controller update --release sha256:DIGEST

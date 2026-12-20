@@ -25,7 +25,7 @@ Agent, Controller and Console have independent releases. Fresh tagged installati
 `vX.Y.Z`; subsequent updates use `controller/vX.Y.Z`, `agent/vX.Y.Z` and
 `console/vX.Y.Z`.
 Agent-only updates do not replace the Controller. Controller-only updates preserve
-the enrolled Agent and requires a compatible channel format. Updating Both
+the enrolled Agent and require a compatible channel format. Updating Both
 qualifies the prepared Controller and Agent together. A failed pair qualification
 restores the predecessor Controller and Agent before reporting the update failed.
 
@@ -196,6 +196,8 @@ when predecessor readability is unproved.
 
 ## Failure and interruption
 
+After reconnecting, check **Software updates → Latest activation**. Open the
+linked Task to see which components applied and investigate any reported error.
 The durable Task and private update journal retain the operation across Controller
 or client interruption. Startup restores unfinished assignment holds before the
 Agent channel opens. Follow the original Task or printed resume instructions;

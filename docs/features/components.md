@@ -61,8 +61,9 @@ HTTPS and sends traffic through a dedicated private relay. It uses the
 Environment's acknowledged managed Caddy or Envoy router when configured,
 and the stable Service proxies otherwise.
 
-From **Platform → Host → Public ingress**, choose the addresses and Routes,
-then run **Preflight**. **Controller DNS** shows how the Controller's resolver
+In **Host → Overview → Public ingress**, select **Set up ingress** or
+**Configure ingress**. Enable direct public HTTPS, choose the addresses and
+Routes, then select **Review changes**. **Controller DNS** shows how the Controller's resolver
 sees each checked hostname. For a Host behind NAT, compare the public records
 with the external addresses that forward to the Host.
 
@@ -71,10 +72,10 @@ addresses. A failure can come from the listener, routing or firewall rules.
 For a new listener or a Host behind NAT, test both ports from outside the Host
 after Apply. A successful Controller check only confirms its own network path.
 
-Apply the reviewed configuration and follow the activation Task. Groundplane
+Select **Apply ingress changes** and follow the activation Task. Groundplane
 checks the Host's listeners, trusted TLS and origin transport. From outside
 the Host, verify public DNS, inbound HTTP for certificate issuance, and HTTPS
-for serving. DNS observations in Preflight are advisory.
+for serving. DNS observations during review are advisory.
 If a route changes after review, review the new candidate before applying it.
 Serving application traffic is independent of the Controller and Agent
 connection once the configuration is active.
@@ -99,9 +100,13 @@ unchanged can deploy while the publication serves.
 Withdraw pending and active Host publications before deleting an Environment
 or a Project or Tenant that contains it. If review reports that the selection
 exceeds the atomic admission limit, select fewer Routes across Environments.
-Review of an empty Route list withdraws all hostnames while retaining the
-listener. The operator API, Console, registry and backing ports remain
-outside this publication.
+The operator API, Console, registry and backing ports remain outside this
+publication.
+
+To withdraw all hostnames, leave HTTPS enabled, clear the Route selection,
+review and apply. Wait for the Task to succeed. The listener remains active.
+To stop it too, clear **Enable direct public HTTPS** in a second change and
+review and apply again. Groundplane retains the certificate state for reuse.
 
 ## Cloudflare Tunnel
 
@@ -122,7 +127,7 @@ public names. Choose **Declare no hostnames** when it serves none. An undeclared
 inventory means Groundplane has no list to compare with direct Host ingress.
 Keep the declaration in step with changes you make in Cloudflare.
 
-CLI `component enable` and `component config --file` accept the same credential
+CLI `component enable` and `component config set <id> --file FILE` accept the same credential
 selection as the Console. For an Environment Entry, the Tunnel configuration
 contains `credential: {"mode":"environment","token_entry":"CLOUDFLARE_TUNNEL_TOKEN"}`
 with implementation `cloudflare-tunnel` and the selected `zone_ids`.

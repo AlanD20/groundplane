@@ -110,8 +110,10 @@ retires its local delivery journal; missing proof remains explicitly unknown.
 
 ### Operator surfaces
 
-The existing Script create, edit and read actions, and the bodyless run action,
-retain matching Console, CLI and API surfaces.
+To run a Script once, select it in **Scripts** and choose **Run**. If you choose
+**Wait for Tasks**, Groundplane selects the serving Release after all
+[prerequisite Tasks](tasks-and-logs.md#run-after-whole-tasks) succeed and settle.
+A prerequisite deployment can therefore change which Release the Script uses.
 
 - The Console exposes `order` and **Service configuration** or **Separate
   container** execution. Separate containers use the host image picker (digest

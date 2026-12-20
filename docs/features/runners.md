@@ -158,8 +158,8 @@ The API remains private; Runner access does not require public exposure.
 
 ## Deploy a Service from GitHub
 
-Connect a scoped GitHub App installation, then choose a build method under
-**Repository deployment** on the Service. Groundplane can build the repository's
+Connect a scoped GitHub App installation, then open the Service's **GitHub deployment**
+page. Choose a build method under **Repository deployment**. Groundplane can build the repository's
 Dockerfile or dispatch a reviewed GitHub Actions workflow. Both methods deliver
 an immutable image through the Service's normal Fetch, Deploy and Release
 controls.

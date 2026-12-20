@@ -1,0 +1,153 @@
+[
+  [
+    "install",
+    "Start here",
+    "Install Groundplane",
+    "Install the host and CLI, open the Console and plan updates."
+  ],
+  [
+    "features/console-and-api",
+    "Start here",
+    "Console basics",
+    "Find your way around workspaces, settings and the Terminal."
+  ],
+  [
+    "features/hierarchy",
+    "Start here",
+    "Organize projects",
+    "Create a tenant, project and environment."
+  ],
+  [
+    "demo",
+    "Start here",
+    "Try the demo",
+    "Run a frontend and API behind a Cloudflare Tunnel."
+  ],
+  [
+    "features/services-and-releases",
+    "Deploy",
+    "Services and releases",
+    "Deploy an image, check its health or roll back."
+  ],
+  [
+    "features/blueprints",
+    "Deploy",
+    "Blueprint editor",
+    "Import, compare and apply configuration."
+  ],
+  [
+    "features/runners",
+    "Deploy",
+    "GitHub and runners",
+    "Build from a repository and automate releases."
+  ],
+  [
+    "features/pr-previews",
+    "Deploy",
+    "Pull request previews",
+    "Create and remove isolated previews."
+  ],
+  [
+    "features/components",
+    "Deploy",
+    "Networking",
+    "Configure routing, ingress and public access."
+  ],
+  [
+    "features/router-template",
+    "Deploy",
+    "Caddy templates",
+    "Customize how the router handles requests."
+  ],
+  [
+    "features/setup-scripts",
+    "Deploy",
+    "Scripts",
+    "Run setup commands and migration hooks."
+  ],
+  [
+    "features/backing-services",
+    "Data",
+    "Backing services",
+    "Share a database, review runtime changes and roll back."
+  ],
+  [
+    "features/backups",
+    "Data",
+    "Backups and restore",
+    "Schedule backups and restore a database, volume or instance."
+  ],
+  [
+    "features/storage-and-entries",
+    "Data",
+    "Volumes and entries",
+    "Mount persistent files and configure variables."
+  ],
+  [
+    "features/secrets-and-connectors",
+    "Data",
+    "Secrets and storage",
+    "Connect backup destinations with protected credentials."
+  ],
+  [
+    "features/platform",
+    "Operate",
+    "Host and agents",
+    "Check the Controller and register remote agents."
+  ],
+  [
+    "features/tasks-and-logs",
+    "Operate",
+    "Tasks and logs",
+    "Investigate a failed operation or retry a task."
+  ],
+  [
+    "features/monitoring",
+    "Operate",
+    "Monitoring",
+    "Find resource bottlenecks and inspect historical data."
+  ],
+  [
+    "features/operator-chat",
+    "Operate",
+    "AI Chat",
+    "Connect a model and control what the assistant can do."
+  ],
+  [
+    "features/upgrade-safety",
+    "Operate",
+    "Software updates",
+    "Check application continuity during an upgrade."
+  ],
+  [
+    "api-cli",
+    "Reference",
+    "CLI and API",
+    "Connect, select a scope and track requests."
+  ],
+  [
+    "blueprint",
+    "Reference",
+    "Blueprint syntax",
+    "Write your first YAML configuration."
+  ],
+  [
+    "mvp",
+    "Reference",
+    "How Groundplane works",
+    "Understand the architecture and trust boundary."
+  ],
+  [
+    "capabilities",
+    "Reference",
+    "Before going live",
+    "Check support and recovery limits."
+  ],
+  [
+    "ai",
+    "Reference",
+    "AI & agents",
+    "Find llms.txt, the full reference and OpenAPI schema."
+  ],
+  ["changelog", "Reference", "Changelog", "See what changed between releases."]
+]

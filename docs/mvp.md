@@ -10,11 +10,11 @@ implementation from qualification.
 
 ## Supported deployment and trust boundary
 
-The original MVP runs on one Linux host. The current unreleased scope adds
+The default installation runs on one Linux host. Groundplane also supports
 opt-in [remote Agent registration](features/platform.md#add-an-agent), explicit
 placement of eligible stateless Services, and
 [operator-initiated Service Move](features/services-and-releases.md#move-a-serving-service).
-The default remains a Controller and its local Agent. Deployment targets
+The default includes a Controller and its local Agent. Deployment targets
 `linux/amd64` and `linux/arm64` without emulation, on Ubuntu 24.04/26.04 or
 Debian 13. Each combination needs its own qualification.
 

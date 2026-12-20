@@ -16,6 +16,15 @@ The [changelog](../CHANGELOG.md) records release changes, not production readine
 The [frontend and API example](../examples/gp-demo/README.md) walks through
 building and deploying a small application with Caddy and Cloudflare Tunnel.
 
+## Machine-readable documentation
+
+Use the [guide index](https://gp.aland20.com/llms.txt) to find a topic or the
+[full operator reference](https://gp.aland20.com/llms-full.txt) for offline lookup.
+The [published OpenAPI schema](https://gp.aland20.com/openapi.json) describes the
+website build. Check your Controller’s `/openapi.json` and installed CLI help
+before following version-sensitive instructions. Never include real credentials
+or private configuration in a prompt.
+
 ## Features
 
 | Operator question | Guide |

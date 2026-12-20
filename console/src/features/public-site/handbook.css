@@ -1,0 +1,832 @@
+.handbook {
+  --handbook-page: #fbfaf8;
+  --handbook-panel: #fff;
+  --handbook-ink: #221c2d;
+  --handbook-muted: #625b6a;
+  --handbook-line: #e7e2e8;
+  --handbook-accent: #644092;
+  --handbook-tint: #f0e9fa;
+  --handbook-solid: #51327e;
+  --handbook-solid-ink: #fff;
+  --handbook-code: #2c203a;
+  --handbook-code-ink: #f7eefc;
+  --handbook-serif: Georgia, "Times New Roman", serif;
+  --handbook-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --handbook-header-height: 73px;
+  min-height: 100dvh;
+  color-scheme: light;
+  background: var(--handbook-page);
+  color: var(--handbook-ink);
+  font:
+    15px/1.6 "IBM Plex Sans Variable",
+    system-ui,
+    sans-serif;
+}
+
+.dark .handbook {
+  --handbook-page: #1d1825;
+  --handbook-panel: #25202e;
+  --handbook-ink: #f3ecf7;
+  --handbook-muted: #c4b8ce;
+  --handbook-line: #403648;
+  --handbook-accent: #d3b6ff;
+  --handbook-tint: #30243f;
+  --handbook-solid: #ceb0f5;
+  --handbook-solid-ink: #241735;
+  --handbook-code: #191121;
+  --handbook-code-ink: #f7eefc;
+  color-scheme: dark;
+}
+
+.handbook :is(a, button, summary, input):focus-visible {
+  outline: 2px solid var(--handbook-accent);
+  outline-offset: 3px;
+}
+
+.handbook :is(#handbook-main, #workflows, #guides, #install) {
+  scroll-margin-top: calc(var(--handbook-header-height) + 18px);
+}
+
+.handbook-skip {
+  position: fixed;
+  z-index: 20;
+  inset: 9px auto auto 12px;
+  transform: translateY(-180%);
+  background: var(--handbook-panel);
+  padding: 8px 13px;
+  border: 1px solid var(--handbook-line);
+  border-radius: 6px;
+}
+
+.handbook-skip:focus {
+  transform: none;
+}
+
+.handbook-header {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  background: var(--handbook-page);
+  border-bottom: 1px solid var(--handbook-line);
+}
+
+.handbook-frame {
+  width: 100%;
+  max-width: 1512px;
+  margin-inline: auto;
+  padding-inline: clamp(20px, 3.8vw, 58px);
+}
+
+.handbook-bar,
+.handbook-primary,
+.handbook-brand,
+.handbook-external {
+  display: flex;
+  align-items: center;
+}
+
+.handbook-bar {
+  position: relative;
+  min-height: var(--handbook-header-height);
+  gap: 25px;
+}
+
+.handbook-brand {
+  gap: 9px;
+  flex-shrink: 0;
+  color: var(--handbook-ink);
+  font-size: 20px;
+  font-weight: 680;
+  letter-spacing: -0.045em;
+}
+
+.handbook-brand > span {
+  width: 26px;
+  height: 26px;
+  color: var(--handbook-accent);
+}
+
+.handbook-primary {
+  gap: 19px;
+  margin-left: auto;
+  color: var(--handbook-muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.handbook-external {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.handbook-external svg {
+  color: var(--handbook-accent);
+}
+
+.handbook-primary > a:hover,
+.handbook-footer a:hover {
+  color: var(--handbook-accent);
+}
+
+.handbook-button,
+.handbook-search-trigger,
+.handbook-filter,
+.handbook-mobile-menu summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 35px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 640;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.handbook-button,
+.handbook-primary > .handbook-button:hover {
+  background: var(--handbook-solid);
+  color: var(--handbook-solid-ink);
+}
+
+.handbook-button:hover,
+.handbook-primary > .handbook-button:hover {
+  opacity: 0.9;
+}
+
+.handbook-search-trigger {
+  margin-left: auto;
+  justify-content: flex-start;
+  min-width: 225px;
+  background: var(--handbook-panel);
+  border-color: var(--handbook-line);
+  color: var(--handbook-muted);
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.handbook-search-trigger:hover,
+.handbook-filter:hover,
+.handbook-mobile-menu summary:hover {
+  border-color: color-mix(
+    in srgb,
+    var(--handbook-accent) 32%,
+    var(--handbook-line)
+  );
+  color: var(--handbook-accent);
+}
+
+.handbook-search-trigger kbd {
+  margin-left: auto;
+  padding: 2px 4px;
+  border: 1px solid var(--handbook-line);
+  border-radius: 4px;
+  font: 10px/1.3 var(--handbook-mono);
+}
+
+.handbook-layout {
+  display: grid;
+  grid-template-columns: minmax(160px, 212px) minmax(0, 1fr);
+  column-gap: clamp(26px, 3vw, 49px);
+  align-items: start;
+}
+
+.handbook-rail {
+  position: sticky;
+  top: var(--handbook-header-height);
+  max-height: calc(100dvh - var(--handbook-header-height));
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--handbook-line) transparent;
+  padding: 24px 12px 24px 0;
+  border-right: 1px solid var(--handbook-line);
+}
+
+.handbook-label {
+  display: block;
+  color: var(--handbook-accent);
+  font: 600 11px/1.4 var(--handbook-mono);
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+}
+
+.handbook-rail-group + .handbook-rail-group {
+  margin-top: 20px;
+}
+
+.handbook-rail-group .handbook-label {
+  margin: 0 0 7px 10px;
+}
+
+.handbook-rail-group a {
+  display: block;
+  min-height: 31px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--handbook-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.handbook-rail-group a:hover,
+.handbook-rail-group a[aria-current="page"] {
+  background: var(--handbook-tint);
+  color: var(--handbook-accent);
+}
+
+.handbook-rail-group a[aria-current="page"] {
+  font-weight: 670;
+}
+
+.handbook-mobile-menu {
+  display: none;
+}
+
+.handbook-content {
+  min-width: 0;
+}
+
+.handbook-index {
+  display: grid;
+  grid-template: "hero install" auto "body install" auto / minmax(0, 1fr) 278px;
+  column-gap: clamp(24px, 3vw, 46px);
+  align-items: start;
+}
+
+.handbook-hero {
+  grid-area: hero;
+  padding-block: 51px 38px;
+}
+
+.handbook-hero h1 {
+  margin: 16px 0 18px;
+  font: 400 clamp(42px, 5.2vw, 78px)/1.02 var(--handbook-serif);
+  letter-spacing: -0.063em;
+}
+
+.handbook-hero h1 em {
+  color: var(--handbook-accent);
+  font-weight: 400;
+}
+
+.handbook-hero p {
+  max-width: 49ch;
+  color: var(--handbook-muted);
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.handbook-hero-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px 18px;
+  margin-top: 23px;
+}
+
+.handbook-text-link {
+  color: var(--handbook-accent);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.handbook-text-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.handbook-surfaces {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 33px;
+  border-block: 1px solid var(--handbook-line);
+}
+
+.handbook-surfaces a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 49px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 620;
+}
+
+.handbook-surfaces a:first-child {
+  padding-left: 1px;
+}
+
+.handbook-surfaces a + a {
+  border-left: 1px solid var(--handbook-line);
+}
+
+.handbook-surfaces svg {
+  flex: 0 0 auto;
+  color: var(--handbook-accent);
+}
+
+.handbook-surfaces a:hover,
+.handbook-row:hover {
+  background: color-mix(
+    in srgb,
+    var(--handbook-tint) 62%,
+    var(--handbook-page)
+  );
+  color: var(--handbook-accent);
+}
+
+.handbook-index-body {
+  grid-area: body;
+  min-width: 0;
+}
+
+.handbook-index-body > section + section {
+  margin-top: 36px;
+}
+
+.handbook-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.handbook-section-head h2 {
+  font: 400 33px/1.15 var(--handbook-serif);
+  letter-spacing: -0.04em;
+}
+
+.handbook-workflows {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.handbook-workflow {
+  display: block;
+  min-height: 112px;
+  border: 1px solid var(--handbook-line);
+  border-radius: 8px;
+  background: var(--handbook-panel);
+  padding: 14px;
+}
+
+.handbook-workflow:hover {
+  border-color: color-mix(
+    in srgb,
+    var(--handbook-accent) 35%,
+    var(--handbook-line)
+  );
+  color: var(--handbook-accent);
+}
+
+.handbook-workflow h3 {
+  font-size: 15px;
+  font-weight: 680;
+  line-height: 1.3;
+}
+
+.handbook-workflow p {
+  margin-top: 7px;
+  color: var(--handbook-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.handbook-row {
+  display: block;
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--handbook-line);
+  line-height: 1.4;
+}
+
+.handbook-row:first-child {
+  border-top: 1px solid var(--handbook-line);
+}
+
+.handbook-row strong,
+.handbook-row small {
+  display: block;
+}
+
+.handbook-row strong {
+  font-size: 14px;
+  font-weight: 675;
+}
+
+.handbook-row small {
+  margin-top: 2px;
+  color: var(--handbook-muted);
+  font-size: 13px;
+}
+
+.handbook-filters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 13px 0 12px;
+}
+
+.handbook-filter {
+  min-height: 31px;
+  padding: 4px 8px;
+  border-color: var(--handbook-line);
+  color: var(--handbook-muted);
+  font-size: 12px;
+}
+
+.handbook-filter[aria-pressed="true"] {
+  border-color: color-mix(
+    in srgb,
+    var(--handbook-accent) 20%,
+    var(--handbook-line)
+  );
+  background: var(--handbook-tint);
+  color: var(--handbook-accent);
+}
+
+.handbook-install-column {
+  grid-area: install;
+  position: sticky;
+  top: calc(var(--handbook-header-height) + 22px);
+  min-width: 0;
+  margin-top: 51px;
+}
+
+.handbook-install {
+  border: 1px solid
+    color-mix(in srgb, var(--handbook-accent) 15%, var(--handbook-line));
+  border-radius: 10px;
+  background: color-mix(
+    in srgb,
+    var(--handbook-tint) 72%,
+    var(--handbook-panel)
+  );
+  padding: 16px;
+}
+
+.handbook-install-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 13px;
+}
+
+.handbook-install-heading h2 {
+  font: 400 24px/1.2 var(--handbook-serif);
+  letter-spacing: -0.043em;
+}
+
+.handbook-install-heading svg {
+  box-sizing: content-box;
+  flex-shrink: 0;
+  padding: 4px;
+  border: 1px solid var(--handbook-line);
+  border-radius: 5px;
+  color: var(--handbook-accent);
+}
+
+.handbook-install-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  margin-bottom: 12px;
+  border: 1px solid var(--handbook-line);
+  border-radius: 7px;
+  background: var(--handbook-tint);
+}
+
+.handbook-install-tabs button {
+  min-height: 28px;
+  padding: 3px;
+  border-radius: 4px;
+  color: var(--handbook-muted);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.handbook-install-tabs button:hover,
+.handbook-install-tabs button[aria-pressed="true"] {
+  background: var(--handbook-panel);
+  color: var(--handbook-accent);
+}
+
+.handbook-install p {
+  color: var(--handbook-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.handbook-install pre {
+  margin: 10px 0;
+  padding: 11px 12px;
+  border-radius: 7px;
+  background: var(--handbook-code);
+  color: var(--handbook-code-ink);
+  font: 12px/1.7 var(--handbook-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.handbook-install pre span {
+  color: #d8b8ff;
+}
+
+.handbook-install-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-block: 8px 10px;
+}
+
+.handbook-install .handbook-copy {
+  min-height: 30px;
+  border: 1px solid var(--handbook-line);
+  background: var(--handbook-panel);
+  color: var(--handbook-accent);
+}
+
+.handbook-install-guide {
+  display: block;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--handbook-line);
+}
+
+.handbook-quick-commands {
+  margin-top: 14px;
+  padding: 11px 13px;
+  border: 1px solid var(--handbook-line);
+  border-radius: 8px;
+  background: var(--handbook-panel);
+  font-size: 13px;
+}
+
+.handbook-quick-commands summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.handbook-quick-commands code {
+  display: block;
+  margin-top: 8px;
+  color: var(--handbook-accent);
+  font: 11px/1.6 var(--handbook-mono);
+  overflow-wrap: anywhere;
+}
+
+.handbook-footer {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 9px 18px;
+  margin-top: 39px;
+  padding-block: 15px 25px;
+  border-top: 1px solid var(--handbook-line);
+  color: var(--handbook-muted);
+  font-size: 12px;
+}
+
+.handbook-footer div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.handbook-search {
+  inset: max(12px, min(15dvh, 132px)) 0 auto;
+  width: min(calc(100% - 24px), 620px);
+  max-height: calc(100dvh - 26px);
+  margin-inline: auto;
+  border: 1px solid var(--handbook-line);
+  border-radius: 11px;
+  background: var(--handbook-page);
+  color: var(--handbook-ink);
+  box-shadow: 0 24px 80px #22142c38;
+}
+
+.handbook-search::backdrop {
+  background: #210f3965;
+}
+
+.handbook-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 15px;
+  border-bottom: 1px solid var(--handbook-line);
+  color: var(--handbook-accent);
+}
+
+.handbook-search-bar input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 3px;
+  color: var(--handbook-ink);
+}
+
+.handbook-search-bar input:focus-visible {
+  outline-offset: 0;
+}
+
+.handbook-search-results {
+  max-height: 56dvh;
+  padding: 8px 14px 14px;
+  overflow: auto;
+}
+
+.handbook-search-results > p {
+  padding: 5px 7px 8px;
+  color: var(--handbook-muted);
+  font-size: 12px;
+}
+
+@media (max-width: 1170px) {
+  .handbook-layout {
+    grid-template-columns: 170px minmax(0, 1fr);
+  }
+
+  .handbook-index {
+    grid-template-columns: minmax(0, 1fr) 240px;
+  }
+
+  .handbook-install {
+    padding: 13px;
+  }
+
+  .handbook-install-heading h2 {
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 980px) {
+  .handbook-layout {
+    display: block;
+  }
+
+  .handbook-rail {
+    display: none;
+  }
+
+  .handbook-mobile-menu {
+    display: block;
+  }
+
+  .handbook-mobile-menu summary {
+    border-color: var(--handbook-line);
+    color: var(--handbook-muted);
+    list-style: none;
+  }
+
+  .handbook-mobile-menu summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .handbook-mobile-menu[open] summary {
+    background: var(--handbook-tint);
+    color: var(--handbook-accent);
+  }
+
+  .handbook-mobile-nav {
+    position: absolute;
+    top: 100%;
+    right: clamp(20px, 3.8vw, 58px);
+    width: min(320px, calc(100vw - 40px));
+    max-height: calc(100dvh - var(--handbook-header-height) - 14px);
+    overflow: auto;
+    padding: 16px 12px;
+    border: 1px solid var(--handbook-line);
+    border-radius: 8px;
+    background: var(--handbook-panel);
+    box-shadow: 0 12px 28px #22142c21;
+  }
+
+  .handbook-primary {
+    gap: 12px;
+    margin-left: 0;
+  }
+
+  .handbook-bar {
+    gap: 13px;
+  }
+
+  .handbook-search-trigger {
+    min-width: 178px;
+  }
+}
+
+@media (max-width: 760px) {
+  .handbook {
+    --handbook-header-height: 62px;
+  }
+
+  .handbook-bar {
+    gap: 8px;
+  }
+
+  .handbook-primary {
+    gap: 5px;
+  }
+
+  .handbook-brand {
+    gap: 6px;
+    font-size: 18px;
+  }
+
+  .handbook-brand > span {
+    width: 23px;
+    height: 23px;
+  }
+
+  .handbook-search-trigger {
+    min-width: 35px;
+    padding-inline: 8px;
+    justify-content: center;
+  }
+
+  .handbook-search-trigger span,
+  .handbook-search-trigger kbd {
+    display: none;
+  }
+
+  .handbook-index {
+    grid-template: "hero" auto "install" auto "body" auto / minmax(0, 1fr);
+  }
+
+  .handbook-hero {
+    padding-block: 34px 25px;
+  }
+
+  .handbook-hero h1 {
+    font-size: clamp(39px, 9.5vw, 65px);
+  }
+
+  .handbook-hero p {
+    font-size: 16px;
+  }
+
+  .handbook-surfaces {
+    margin-top: 25px;
+  }
+
+  .handbook-install-column {
+    position: static;
+    margin: 0 0 29px;
+  }
+
+  .handbook-workflow {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 850px) {
+  .handbook-primary > a:not(.handbook-button) {
+    display: none;
+  }
+}
+
+@media (max-width: 490px) {
+  .handbook-frame {
+    padding-inline: 14px;
+  }
+
+  .handbook-brand {
+    font-size: 16px;
+  }
+
+  .handbook-bar {
+    gap: 6px;
+  }
+
+  .handbook-primary > .handbook-button,
+  .handbook-mobile-menu summary {
+    padding-inline: 6px;
+  }
+
+  .handbook-workflows {
+    grid-template-columns: 1fr;
+  }
+
+  .handbook-section-head h2 {
+    font-size: 28px;
+  }
+
+  .handbook-surfaces a {
+    padding-inline: 7px;
+  }
+}
+
+@media (max-height: 650px) {
+  .handbook-install-column {
+    position: static;
+  }
+}

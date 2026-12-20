@@ -5,8 +5,17 @@ that every deployment or failure scenario has been qualified.
 
 ## [Unreleased]
 
-## 0.0.2 — pending publication
+## 0.0.2 — 2026-12-20
 
+- Review Service and Backing Service Blueprints in the Console. Compare
+  Environment edits before Apply and import companion files from folders
+  or archives.
+- Use a managed endpoint for PostgreSQL 16 runtime changes. Review the
+  databases affected before choosing a database or whole-instance restore.
+- Open AI Chat beside the Terminal. Select host access, review proposed
+  actions and resume a saved conversation.
+- Install the standalone Linux CLI with the CLI installer. Build Groundplane
+  from source with Go 1.27.5.
 - Select protected variables or files from Environment Configuration for Backup
   Connector credentials. Backup-only Entries are kept outside workload configuration.
 - Let Environment Component configuration, including Cloudflare Tunnel credential
@@ -49,7 +58,7 @@ that every deployment or failure scenario has been qualified.
   historical CPU, memory, network, disk and storage. Keep chart readings
   attached to the plot and choose UTC or browser local time.
 - Show the Backing Service lifecycle action that changes its current intent.
-  Queue a later Start or Stop from Runtime & image.
+  Review the effect of pending runtime settings before redeploying.
 - Dismiss Task notification popups automatically after five seconds. Keep
   their entries in a compact drawer with direct links to Task Inspect.
 - Keep Service health steady during overlapping observations. Refresh Task

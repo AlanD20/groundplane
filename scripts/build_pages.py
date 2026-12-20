@@ -6,11 +6,13 @@ from pathlib import Path
 import subprocess
 
 from bump_version import ROOT, release_notes
+from build_public_reference import build_public_reference
 
 
 def build(root, destination):
     release_notes(root)  # Require consistent release metadata and meaningful notes.
     destination.mkdir()  # Refuse a stale destination, including symlinks.
+    build_public_reference(root, destination)
     subprocess.run(
         ["bash", "scripts/repo-env.sh", "npm", "--prefix", "console", "run",
          "build:site", "--", str(destination.resolve())],
