@@ -10,11 +10,18 @@ function consoleVersion(): Plugin {
   return {
     name: 'groundplane-console-version',
     generateBundle() {
-      const release = process.env.GP_CONSOLE_RELEASE
-      if (!release) return
-      if (!/^console\/v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(release)) {
+      const tag = process.env.GP_CONSOLE_RELEASE
+      const sourceBuild = process.env.SOURCE_KIND === 'source_ref'
+      const commit = process.env.SOURCE_COMMIT
+      if (!tag && !sourceBuild) return
+      if (tag && sourceBuild) this.error('Specify either a Console release or a source commit')
+      if (tag && !/^console\/v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag)) {
         this.error('GP_CONSOLE_RELEASE must be a published Console tag')
       }
+      if (sourceBuild && !/^[0-9a-f]{40}$/.test(commit ?? '')) {
+        this.error('SOURCE_COMMIT must be a full Git commit for a source build')
+      }
+      const release = tag || `console/ref/${commit}`
       this.emitFile({
         type: 'asset',
         fileName: 'console-version.json',
