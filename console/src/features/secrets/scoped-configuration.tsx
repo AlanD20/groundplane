@@ -2,11 +2,9 @@ import {
   ConfigurationActions,
   type BulkConfigurationKind,
 } from "@/components/common/configuration-actions";
-import { PageHeader } from "@/components/common/page-header";
-
+import { ConfigurationPanel } from "@/components/common/configuration-panel";
 import { useStore } from "@/lib/store";
 import type { Project, ReusableSecret } from "@/lib/types";
-import { KeyRound } from "lucide-react";
 import { useState } from "react";
 import { BulkSecretEditor } from "./bulk-secret-editor";
 import { ConfigurationCreateEditor } from "./configuration-create-editor";
@@ -35,17 +33,16 @@ export function ScopedConfiguration({
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <PageHeader
-        title="Configuration"
-        eyebrow={project ? `Project · ${project.name}` : "Platform"}
+      <h1 className="sr-only">{project?.name ?? "Platform"} configuration</h1>
+      <ConfigurationPanel
         description={
           project
-            ? "Reusable values for this project’s environments. Project keys take precedence over Platform fallback values."
+            ? `Reusable values for environments in ${project.name}. Project keys take precedence over Platform fallback values.`
             : "Reusable values for all projects."
         }
-        icon={<KeyRound />}
         actions={
           <ConfigurationActions
+            size="sm"
             adding={adding}
             bulk={bulkKind !== null}
             disabled={!!editing || locked}
@@ -53,65 +50,67 @@ export function ScopedConfiguration({
             onBulk={(open) => setBulkKind(open ? "variables" : null)}
           />
         }
-      />
-      {bulkKind && (
-        <BulkSecretEditor
-          onLockChange={setLocked}
-          kind={bulkKind}
-          onKindChange={setBulkKind}
-          open
-          onOpenChange={(open) => {
-            if (!open) setBulkKind(null);
-          }}
-          projectId={project?.id}
-          ownerName={project?.name}
+      >
+        {bulkKind && (
+          <BulkSecretEditor
+            onLockChange={setLocked}
+            kind={bulkKind}
+            onKindChange={setBulkKind}
+            open
+            onOpenChange={(open) => {
+              if (!open) setBulkKind(null);
+            }}
+            projectId={project?.id}
+            ownerName={project?.name}
+            secrets={owned}
+          />
+        )}
+        {adding && (
+          <ConfigurationCreateEditor
+            onLockChange={setLocked}
+            projectId={project?.id}
+            onClose={() => setAdding(false)}
+          />
+        )}
+        {store.secretError && (
+          <p role="alert" className="text-sm text-destructive">
+            {store.secretError}
+          </p>
+        )}
+        <ReusableSecretOwnerList
           secrets={owned}
+          loading={store.reusableSecretsLoading}
+          emptyTitle={
+            project ? "No project configuration" : "No platform configuration"
+          }
+          scopeLabel={project ? "Project" : "Platform"}
+          availability={
+            project ? project.name + " environments" : "All projects"
+          }
+          busy={adding || bulkKind !== null}
+          editing={editing}
+          onEdit={setEditing}
+          onRemove={(secret, after) =>
+            store.removeReusableSecret(secret.id, after)
+          }
+          onRefresh={store.refreshReusableSecrets}
+          onReveal={(secret) => store.revealReusableSecret(secret.id)}
         />
-      )}
-      {adding && (
-        <ConfigurationCreateEditor
-          onLockChange={setLocked}
-          projectId={project?.id}
-          onClose={() => setAdding(false)}
-        />
-      )}
-      {store.secretError && (
-        <p role="alert" className="text-sm text-destructive">
-          {store.secretError}
-        </p>
-      )}
-      <ReusableSecretOwnerList
-        secrets={owned}
-        loading={store.reusableSecretsLoading}
-        emptyTitle={
-          project ? "No project configuration" : "No platform configuration"
-        }
-        scopeLabel={project ? "Project" : "Platform"}
-        busy={adding || bulkKind !== null}
-        editing={editing}
-        onEdit={setEditing}
-        onRemove={(secret, after) =>
-          store.removeReusableSecret(secret.id, after)
-        }
-        onRefresh={store.refreshReusableSecrets}
-        onReveal={(secret) => store.revealReusableSecret(secret.id)}
-      />
+      </ConfigurationPanel>
       {project && (
-        <section className="min-w-0 space-y-3">
-          <div className="space-y-1">
-            <h2 className="text-sm font-semibold">Platform fallback values</h2>
-            <p className="text-xs text-muted-foreground">
-              Manage these shared values in Platform Configuration.
-            </p>
-          </div>
+        <ConfigurationPanel
+          title="Platform fallback values"
+          description="Manage these shared values in Platform Configuration. A project key with the same name takes precedence."
+        >
           <ReusableSecretOwnerList
             secrets={platformValues}
             loading={store.reusableSecretsLoading}
             emptyTitle="No platform fallback configuration"
             scopeLabel="Platform fallback"
+            availability="All projects"
             onReveal={(secret) => store.revealReusableSecret(secret.id)}
           />
-        </section>
+        </ConfigurationPanel>
       )}
     </div>
   );

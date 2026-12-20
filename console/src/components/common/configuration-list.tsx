@@ -5,14 +5,12 @@ import {
   ListSortControls,
   useTableView,
 } from "@/components/common/table-controls";
-import type { EnvironmentEntry } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
-import { entryExposureLabel } from "./entry-exposure";
-import { entryRowGrid } from "./entry-row";
+import { configurationRowGrid } from "./configuration-row";
 
-export function EntryList({
-  environmentId,
+export function ConfigurationList<T extends { id: string }>({
+  scope,
   entries,
   pinned,
   query,
@@ -20,53 +18,57 @@ export function EntryList({
   aliases,
   onQueryChange,
   onTypeFilterChange,
-  searchText,
+  describe,
+  updatedAt,
+  loading,
+  emptyTitle,
   renderEntry,
 }: {
-  environmentId: string;
-  entries: EnvironmentEntry[];
-  pinned?: EnvironmentEntry;
+  scope: string;
+  entries: T[];
+  pinned?: T;
   query: string;
   typeFilter: string;
   aliases: boolean;
   onQueryChange: (value: string) => void;
   onTypeFilterChange: (value: string) => void;
-  searchText: (entry: EnvironmentEntry) => string;
-  renderEntry: (entry: EnvironmentEntry) => ReactNode;
+  describe: (entry: T) => {
+    name: string;
+    type: "file" | "secret" | "variable";
+    alias?: boolean;
+    searchText: string;
+  };
+  updatedAt?: (entry: T) => number;
+  loading?: boolean;
+  emptyTitle?: string;
+  renderEntry: (entry: T) => ReactNode;
 }) {
   const search = query.trim().toLowerCase();
   const table = useTableView(
-    entries.filter((entry) => {
-      const type =
-        entry.type === "file" ? "file" : entry.secret ? "secret" : "variable";
-      return (
-        (typeFilter === "all" ||
-          typeFilter === type ||
-          (typeFilter === "alias" && entry.source.kind === "entry_ref")) &&
-        (!search ||
-          [
-            entry.key ?? entry.path ?? "",
-            entryExposureLabel(entry.exposure),
-            searchText(entry),
-          ]
-            .join(" ")
-            .toLowerCase()
-            .includes(search))
-      );
-    }),
+    entries
+      .map((entry) => ({ entry, ...describe(entry) }))
+      .filter(
+        ({ type, alias, name, searchText }) =>
+          (typeFilter === "all" ||
+            typeFilter === type ||
+            (typeFilter === "alias" && alias)) &&
+          (!search ||
+            [name, type, searchText].join(" ").toLowerCase().includes(search)),
+      ),
     {
-      name: (entry) => entry.key ?? entry.path ?? "",
-      type: (entry) =>
-        entry.type === "file" ? "file" : entry.secret ? "secret" : "variable",
+      name: (item) => item.name,
+      type: (item) => item.type,
+      updated: (item) => updatedAt?.(item.entry) ?? 0,
     },
     "name",
     "asc",
-    [environmentId, query, typeFilter].join("/"),
+    [scope, query, typeFilter].join("/"),
   );
+  const visible = table.rows.map((item) => item.entry);
   const rows =
-    pinned && !table.rows.some((entry) => entry.id === pinned.id)
-      ? [pinned, ...table.rows]
-      : table.rows;
+    pinned && !visible.some((entry) => entry.id === pinned.id)
+      ? [pinned, ...visible]
+      : visible;
   return (
     <>
       <ConfigurationToolbar
@@ -83,6 +85,7 @@ export function EntryList({
           fields={[
             { value: "name", label: "Key / path" },
             { value: "type", label: "Type" },
+            ...(updatedAt ? [{ value: "updated", label: "Updated" }] : []),
           ]}
         />
       </ConfigurationToolbar>
@@ -90,7 +93,7 @@ export function EntryList({
         <div className="@container min-w-0 overflow-hidden rounded-xl border border-border">
           <div
             className={cn(
-              entryRowGrid,
+              configurationRowGrid,
               "hidden border-b border-border bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground @3xl:grid",
             )}
           >
@@ -106,18 +109,24 @@ export function EntryList({
             {rows.map(renderEntry)}
           </ul>
         </div>
+      ) : loading ? (
+        <p role="status" className="p-3 text-xs text-muted-foreground">
+          Loading configuration…
+        </p>
       ) : (
         <EmptyState
           embedded
           title={
             entries.length
               ? "No matching configuration"
-              : "No configuration yet"
+              : (emptyTitle ?? "No configuration yet")
           }
           description={
             entries.length
               ? "Try another search or type filter."
-              : "Add a variable, secret or file."
+              : emptyTitle
+                ? undefined
+                : "Add a variable, secret or file."
           }
         />
       )}

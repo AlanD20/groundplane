@@ -2,20 +2,21 @@ import {
   ConfigurationActions,
   type BulkConfigurationKind,
 } from "@/components/common/configuration-actions";
-import { IconTile } from "@/components/common/icon-tile";
-import { ResourcePanel } from "@/components/common/resource-panel";
+import { ConfigurationPanel } from "@/components/common/configuration-panel";
+
 import { useRequiredParams } from "@/lib/router";
 import { useStore } from "@/lib/store";
 import type { Environment, EnvironmentEntry, Service } from "@/lib/types";
-import { ShieldCheck } from "lucide-react";
+
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { BulkEntryEditor } from "./bulk-entry-editor";
 import { aliasDependents, isAliasSource } from "./entry-alias";
 import { EntryEditor, type EntryEditorSeed } from "./entry-editor";
-import { EntryList } from "./entry-list";
+import { ConfigurationList } from "@/components/common/configuration-list";
 import { EntryRemoveDialog } from "./entry-remove-dialog";
-import { EntryRow } from "./entry-row";
+import { ConfigurationRow } from "@/components/common/configuration-row";
+import { entryExposureLabel } from "./entry-exposure";
 import { entrySourceLabel } from "./entry-source-label";
 
 export function EnvVarsCard({
@@ -178,14 +179,26 @@ function EntryConfiguration({
     const dependents = aliasDependents(env.entries, entry);
     const protectedValue = entry.secret || entry.encryption === "age";
     return (
-      <EntryRow
+      <ConfigurationRow
         key={entry.id}
-        entry={entry}
-        environmentName={env.name}
+        label={entry.key ?? entry.path ?? entry.id}
+        copyLabel={entry.type === "file" ? "Copy path" : "Copy key"}
+        owner={"Environment " + env.name}
+        file={entry.type === "file"}
+        secret={entry.secret}
+        encrypted={
+          (entry.encryption ?? (entry.secret ? "age" : "none")) === "age"
+        }
+        emptySecretValue={entry.emptySecretValue}
+        sourceKey={aliasKey}
+        availability={entryExposureLabel(entry.exposure, true)}
+        availabilityTitle={entryExposureLabel(entry.exposure)}
         editing={editing}
         editor={editing ? form : undefined}
         focused={focusedId === entry.id}
-        source={labelSource(entry)}
+        source={
+          entry.source.kind === "literal" ? undefined : labelSource(entry)
+        }
         sourceHref={
           sourceEntry
             ? `?${new URLSearchParams({ view: "configuration", panel: "entries", focusEntry: sourceEntry.id })}`
@@ -195,7 +208,14 @@ function EntryConfiguration({
         loadValue={
           protectedValue ? () => store.revealEntry(entry.id) : undefined
         }
-        dependents={dependents.length}
+        detail={
+          dependents.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Used by {dependents.length}{" "}
+              {dependents.length === 1 ? "alias" : "aliases"}
+            </p>
+          )
+        }
         disabled={saving || bulkOpen || (!!activeEditor && !editing)}
         onEdit={
           editable
@@ -218,15 +238,7 @@ function EntryConfiguration({
 
   return (
     <>
-      <ResourcePanel
-        title={
-          <span className="flex items-center gap-2.5">
-            <IconTile>
-              <ShieldCheck aria-hidden />
-            </IconTile>
-            Configuration
-          </span>
-        }
+      <ConfigurationPanel
         actions={
           <ConfigurationActions
             size="sm"
@@ -240,9 +252,8 @@ function EntryConfiguration({
             }}
           />
         }
-      >
-        <p className="text-sm text-muted-foreground">
-          {service ? (
+        description={
+          service ? (
             <>
               Edit values available only to {service.name}. Manage shared values
               in{" "}
@@ -256,8 +267,9 @@ function EntryConfiguration({
             </>
           ) : (
             "Manage values, files and aliases for this Environment. Deploy or apply the Blueprint to activate saved changes."
-          )}
-        </p>
+          )
+        }
+      >
         {!editedEntry && form}
         <BulkEntryEditor
           onLockChange={setSaving}
@@ -268,8 +280,8 @@ function EntryConfiguration({
           bulkOpen={bulkOpen}
           setBulkOpen={setBulkOpen}
         />
-        <EntryList
-          environmentId={env.id}
+        <ConfigurationList
+          scope={env.id}
           entries={entries}
           pinned={editedEntry ?? focus}
           query={query}
@@ -285,10 +297,21 @@ function EntryConfiguration({
             setFocusedId(undefined);
             setTypeFilter(next);
           }}
-          searchText={labelSource}
+          describe={(entry) => ({
+            name: entry.key ?? entry.path ?? "",
+            type:
+              entry.type === "file"
+                ? "file"
+                : entry.secret
+                  ? "secret"
+                  : "variable",
+            alias: entry.source.kind === "entry_ref",
+            searchText:
+              entryExposureLabel(entry.exposure) + " " + labelSource(entry),
+          })}
           renderEntry={renderEntry}
         />
-      </ResourcePanel>
+      </ConfigurationPanel>
       <EntryRemoveDialog
         entry={removing}
         dependents={removalDependents}

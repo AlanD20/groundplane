@@ -40,7 +40,7 @@ export function ConfigurationFields({
   const update = (change: Partial<ConfigurationDraft>) =>
     onChange({ ...draft, ...change });
   return (
-    <div className="grid max-w-5xl items-start gap-4 md:grid-cols-2">
+    <div className="grid min-w-0 items-start gap-4 md:grid-cols-2">
       <div className="md:col-span-2">
         <ConfigurationTypeOptions
           value={type}

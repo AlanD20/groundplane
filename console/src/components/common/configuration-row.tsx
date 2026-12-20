@@ -10,7 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { EnvironmentEntry } from "@/lib/types";
+
 import { cn } from "@/lib/utils";
 import {
   Braces,
@@ -24,37 +24,54 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { entryExposureLabel } from "./entry-exposure";
 
-export const entryRowGrid =
+export const configurationRowGrid =
   "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 @3xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(0,0.8fr)_7rem]";
 
-export function EntryRow({
-  entry,
-  environmentName,
+export function ConfigurationRow({
+  label,
+  copyLabel = "Copy key",
+  owner,
+  file,
+  secret,
+  encrypted,
+  emptySecretValue,
+  sourceKey,
+  availability,
+  availabilityTitle,
+  detail,
+  revision,
   editing,
   editor,
-  focused,
+  focused = false,
   source,
   sourceHref,
   value,
   loadValue,
-  dependents,
   disabled,
   onEdit,
   onRemove,
   onCreateAlias,
 }: {
-  entry: EnvironmentEntry;
-  environmentName: string;
+  label: string;
+  copyLabel?: string;
+  owner: string;
+  file: boolean;
+  secret: boolean;
+  encrypted: boolean;
+  emptySecretValue?: boolean;
+  sourceKey?: string;
+  availability: string;
+  availabilityTitle?: string;
+  detail?: ReactNode;
+  revision?: number;
   editing: boolean;
   editor?: ReactNode;
-  focused: boolean;
-  source: string;
+  focused?: boolean;
+  source?: ReactNode;
   sourceHref?: string;
   value?: string;
   loadValue?: () => Promise<string>;
-  dependents: number;
   disabled: boolean;
   onEdit?: () => void;
   onRemove?: () => void;
@@ -67,21 +84,19 @@ export function EntryRow({
     row.current?.focus({ preventScroll: true });
   }, [focused]);
 
-  const label = entry.key ?? entry.path ?? entry.id;
-  const file = entry.type === "file";
-  const alias = entry.source.kind === "entry_ref";
+  const alias = !!sourceKey;
   const kindLabel = alias
-    ? entry.secret
+    ? secret
       ? "Secret alias"
       : "Alias"
     : file
-      ? entry.secret
+      ? secret
         ? "Secret file"
         : "File"
-      : entry.secret
+      : secret
         ? "Secret"
         : "Variable";
-  const Icon = alias ? Link2 : file ? File : entry.secret ? KeyRound : Braces;
+  const Icon = alias ? Link2 : file ? File : secret ? KeyRound : Braces;
   const preview =
     value === undefined ? null : (
       <div className="flex min-w-0 items-start gap-1">
@@ -97,9 +112,6 @@ export function EntryRow({
         <CopyButton value={value} label="Copy value" iconOnly />
       </div>
     );
-  const sourceKey =
-    entry.source.kind === "entry_ref" ? entry.source.entryRef : undefined;
-
   return (
     <li
       ref={row}
@@ -110,35 +122,40 @@ export function EntryRow({
         editing && "bg-primary/5",
       )}
     >
-      <div className={entryRowGrid}>
+      <div className={configurationRowGrid}>
         <div className="min-w-0 space-y-1">
           <div className="flex min-w-0 items-center gap-1.5">
             <Icon
               className="size-4 shrink-0 text-muted-foreground"
               aria-hidden
             />
-            <span
-              className="min-w-0 font-mono text-sm font-medium [overflow-wrap:anywhere]"
-              title={"Owned by Environment " + environmentName}
-            >
-              {label}
-            </span>
-            <CopyButton
-              value={label}
-              label={file ? "Copy path" : "Copy key"}
-              iconOnly
-            />
+            {onEdit ? (
+              <button
+                type="button"
+                className="min-w-0 text-left font-mono text-sm font-medium [overflow-wrap:anywhere] enabled:hover:text-primary enabled:hover:underline"
+                title={"Owned by " + owner}
+                aria-expanded={editing}
+                disabled={disabled}
+                onClick={onEdit}
+              >
+                {label}
+              </button>
+            ) : (
+              <span
+                className="min-w-0 font-mono text-sm font-medium [overflow-wrap:anywhere]"
+                title={"Owned by " + owner}
+              >
+                {label}
+              </span>
+            )}
+            <CopyButton value={label} label={copyLabel} iconOnly />
           </div>
           <div className="flex flex-wrap gap-1.5">
             <Badge variant="outline">{kindLabel}</Badge>
             <Badge variant="outline">
-              {(entry.encryption ?? (entry.secret ? "age" : "none")) === "age"
-                ? "Encrypted"
-                : "Unencrypted"}
+              {encrypted ? "Encrypted" : "Unencrypted"}
             </Badge>
-            {entry.secret && (
-              <EmptySecretValueBadge empty={entry.emptySecretValue} />
-            )}
+            {secret && <EmptySecretValueBadge empty={emptySecretValue} />}
           </div>
         </div>
 
@@ -154,7 +171,7 @@ export function EntryRow({
               <span className="[overflow-wrap:anywhere]">{sourceKey}</span>
             </Link>
           ) : (
-            entry.source.kind !== "literal" && (
+            source && (
               <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                 {source}
               </p>
@@ -162,10 +179,11 @@ export function EntryRow({
           )}
           {loadValue ? (
             <RevealValue
+              key={revision}
               loadValue={loadValue}
               label={label}
               file={file}
-              sensitive={entry.secret}
+              sensitive={secret}
             />
           ) : file && value !== undefined ? (
             <Disclosure
@@ -179,7 +197,7 @@ export function EntryRow({
             </Disclosure>
           ) : (
             (preview ??
-            (entry.source.kind === "literal" && (
+            (!source && !sourceKey && (
               <span className="text-xs text-muted-foreground">
                 Value unavailable
               </span>
@@ -190,15 +208,11 @@ export function EntryRow({
         <div className="col-span-2 min-w-0 space-y-1 @3xl:col-span-1 @3xl:col-start-3 @3xl:row-start-1">
           <p
             className="text-xs [overflow-wrap:anywhere]"
-            title={entryExposureLabel(entry.exposure)}
+            title={availabilityTitle}
           >
-            {entryExposureLabel(entry.exposure, true)}
+            {availability}
           </p>
-          {dependents > 0 && (
-            <p className="text-xs text-muted-foreground">
-              Used by {dependents} {dependents === 1 ? "alias" : "aliases"}
-            </p>
-          )}
+          {detail}
         </div>
 
         <div className="col-start-2 row-start-1 flex justify-end gap-0.5 @3xl:col-start-4">
