@@ -166,8 +166,19 @@ func evidence(raw []byte, plan workexecution.Input) workexecution.Input {
 	return workexecution.Input{ID: plan.ID, SHA256: hex.EncodeToString(digest[:])}
 }
 
+func recordLimit(kind string) int {
+	// PostgreSQL publication retains the prior runtime and applied projection
+	// together, including their rollback receipts and JSON byte encoding.
+	switch kind {
+	case postgresServingPublicationKind, postgresReplicationPublicationKind:
+		return 256 * 1024
+	default:
+		return maxRecord
+	}
+}
+
 func encode[T any](kind string, body T) ([]byte, error) {
-	return encodeWithin(kind, body, maxRecord)
+	return encodeWithin(kind, body, recordLimit(kind))
 }
 
 func encodeWithin[T any](kind string, body T, maximum int) ([]byte, error) {
@@ -183,7 +194,7 @@ func encodeWithin[T any](kind string, body T, maximum int) ([]byte, error) {
 }
 
 func decode[T any](kind string, value *keyvalue.KeyValue, key string, revision int64) (T, error) {
-	return decodeWithin[T](kind, value, key, revision, maxRecord)
+	return decodeWithin[T](kind, value, key, revision, recordLimit(kind))
 }
 
 func decodeWithin[T any](kind string, value *keyvalue.KeyValue, key string, revision int64, maximum int) (T, error) {
