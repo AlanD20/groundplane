@@ -22,7 +22,7 @@ export function ServiceMonitoring({
   scopeName?: string;
 }) {
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-4">
       <HealthOverview summary={monitoringHealth([service], now)} />
       <ScopedMonitoring scope={scope} id={scopeID} name={scopeName} />
       <ServiceContainers

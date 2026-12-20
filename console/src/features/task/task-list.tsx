@@ -94,120 +94,124 @@ export function TaskList({
         </span>
       }
       actions={
-        <div className="flex flex-wrap items-center gap-2">
-          {ownerFilters}
-          <Select
-            aria-label={`${title} status`}
-            className="w-40"
-            value={filter}
-            options={filters}
-            onValueChange={setFilter}
-          />
-          <Select
-            searchable
-            aria-label="Task resource"
-            className="w-40"
-            value={resource}
-            onValueChange={setResource}
-            options={[
-              { value: "all", label: "All resources" },
-              ...[
-                "component",
-                "service",
-                "image",
-                "agent",
-                "configuration",
-                "host",
-                "runner",
-                "route",
-                "entry",
-                "secret",
-                "volume",
-                "backing_service",
-                "zone",
-                "attach",
-                "dns",
-                "connector",
-                "script",
-                "release_group",
-                "tenant",
-                "project",
-                "environment",
-                "backup_source",
-                "recovery_point",
-              ].map((value) => ({
-                value,
-                label: value
-                  .replaceAll("_", " ")
-                  .replace(/^./, (letter) => letter.toUpperCase()),
-              })),
-            ]}
-          />
-          <Select
-            searchable
-            aria-label="Task operation"
-            className="w-40"
-            value={operation}
-            onValueChange={setOperation}
-            options={[
-              { value: "all", label: "All operations" },
-              ...[
-                "deploy",
-                "rollback",
-                "backup",
-                "backup_prune",
-                "restore",
-                "attach",
-                "detach",
-                "run",
-                "script",
-                "provision",
-                "create",
-                "update",
-                "remove",
-                "start",
-                "stop",
-                "destroy",
-                "rotate",
-                "fetch",
-                "build",
-                "prepare",
-                "apply",
-                "activate",
-                "check",
-              ].map((value) => ({
-                value,
-                label:
-                  value === "activate"
-                    ? "Apply software"
-                    : value === "destroy"
-                      ? "Remove containers"
-                      : value
-                          .replaceAll("_", " ")
-                          .replace(/^./, (letter) => letter.toUpperCase()),
-              })),
-            ]}
-          />
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label={`Refresh ${title}`}
-            disabled={busy}
-            onClick={() =>
-              void store
-                .loadTaskJournal(
-                  surface,
-                  scope,
-                  journal.pageCursors[journal.pageIndex],
-                )
-                .catch(() => undefined)
-            }
-          >
-            <RefreshCw className="size-3.5" />
-          </Button>
-        </div>
+        <Button
+          variant="outline"
+          size="icon-lg"
+          aria-label={`Refresh ${title}`}
+          disabled={busy}
+          onClick={() =>
+            void store
+              .loadTaskJournal(
+                surface,
+                scope,
+                journal.pageCursors[journal.pageIndex],
+              )
+              .catch(() => undefined)
+          }
+        >
+          <RefreshCw className="size-3.5" />
+        </Button>
       }
     >
+      <div
+        role="group"
+        aria-label="Task filters"
+        className="flex flex-wrap items-center gap-2 [&_[role=combobox]]:h-9"
+      >
+        {ownerFilters}
+        <Select
+          aria-label={`${title} status`}
+          className="h-9 w-36 max-w-full"
+          value={filter}
+          options={filters}
+          onValueChange={setFilter}
+        />
+        <Select
+          searchable
+          aria-label="Task resource"
+          className="h-9 w-36 max-w-full"
+          value={resource}
+          onValueChange={setResource}
+          options={[
+            { value: "all", label: "All resources" },
+            ...[
+              "component",
+              "service",
+              "image",
+              "agent",
+              "configuration",
+              "host",
+              "runner",
+              "route",
+              "entry",
+              "secret",
+              "volume",
+              "backing_service",
+              "zone",
+              "attach",
+              "dns",
+              "connector",
+              "script",
+              "release_group",
+              "tenant",
+              "project",
+              "environment",
+              "backup_source",
+              "recovery_point",
+            ].map((value) => ({
+              value,
+              label: value
+                .replaceAll("_", " ")
+                .replace(/^./, (letter) => letter.toUpperCase()),
+            })),
+          ]}
+        />
+        <Select
+          searchable
+          aria-label="Task operation"
+          className="h-9 w-36 max-w-full"
+          value={operation}
+          onValueChange={setOperation}
+          options={[
+            { value: "all", label: "All operations" },
+            ...[
+              "deploy",
+              "rollback",
+              "backup",
+              "backup_prune",
+              "restore",
+              "attach",
+              "detach",
+              "run",
+              "script",
+              "provision",
+              "create",
+              "update",
+              "remove",
+              "start",
+              "stop",
+              "destroy",
+              "rotate",
+              "fetch",
+              "build",
+              "prepare",
+              "apply",
+              "activate",
+              "check",
+            ].map((value) => ({
+              value,
+              label:
+                value === "activate"
+                  ? "Apply software"
+                  : value === "destroy"
+                    ? "Remove containers"
+                    : value
+                        .replaceAll("_", " ")
+                        .replace(/^./, (letter) => letter.toUpperCase()),
+            })),
+          ]}
+        />
+      </div>
       {journal.loading && visible.length > 0 && (
         <p role="status" className="text-xs text-muted-foreground">
           Loading Tasks…
@@ -240,14 +244,16 @@ export function TaskList({
         />
       )}
       <ResourceTable>
-        <Table aria-label={title}>
+        <Table aria-label={title} className="min-w-[48rem]">
           <TableHeader>
             <TableRow>
               <TableHead>Task</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Resource</TableHead>
               <TableHead>Scope</TableHead>
-              <TableHead>When · newest first</TableHead>
+              <TableHead className="whitespace-nowrap" aria-sort="descending">
+                Created
+              </TableHead>
               <TableHead>
                 <span className="sr-only">Actions</span>
               </TableHead>

@@ -5,15 +5,14 @@ import {
 } from "./deployment-run-navigation";
 import { subscribeTerminalTasks } from "@/features/task/task-observation";
 import { gitHubUrl } from "@/features/git-delivery/github-url";
-import { workspaceSectionClassName } from "@/components/common/workspace-section";
 import { CompactReference } from "@/components/common/compact-reference";
 ("use client");
 
 import { EmptyState } from "@/components/common/empty-state";
 import { ResourceLookupState } from "@/components/common/resource-lookup-state";
 import { ImageReference } from "@/components/common/image-reference";
-import { MetaPill } from "@/components/common/meta-pill";
 import { PageHeader } from "@/components/common/page-header";
+import { StatusBadge } from "@/components/common/status-badge";
 import { TaskLink } from "@/components/common/task-link";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -192,7 +191,7 @@ function ReleaseDetails({
   const provenance = release.git_provenance;
   const buildUrl = gitHubUrl(provenance?.github_url);
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-4">
       <PageHeader
         eyebrow={
           fromRun ? (
@@ -211,12 +210,18 @@ function ReleaseDetails({
         icon={<History />}
         meta={
           <>
-            <MetaPill>
+            <StatusBadge
+              status={release.state}
+              label={release.state.replaceAll("_", " ")}
+              className="capitalize"
+            />
+            <span className="max-w-56 font-mono">
               <ImageReference value={release.image} tagOnly />
-            </MetaPill>
-            <MetaPill>{release.state}</MetaPill>
-            <MetaPill>{release.strategy}</MetaPill>
-            <MetaPill>{release.operation_kind}</MetaPill>
+            </span>
+            <span>{release.strategy}</span>
+            <span className="capitalize">
+              {release.operation_kind.replaceAll("_", " ")}
+            </span>
           </>
         }
         actions={
@@ -230,76 +235,105 @@ function ReleaseDetails({
           )
         }
       />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Image & configuration</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-0 divide-y divide-border text-sm [&>p]:py-4 [&>div]:py-4">
-            <p>
-              <span className="text-muted-foreground">Image</span>
-              <br />
-              <ImageReference value={release.image} details />
-            </p>
-            <p>
-              <span className="text-muted-foreground">Digest</span>
-              <br />
-              {release.digest ? (
-                <CompactReference
-                  label="image digest"
-                  value={release.digest}
-                  hideLabel
-                />
-              ) : (
-                <span className="text-xs text-muted-foreground">
-                  No registry digest recorded
-                </span>
-              )}
-            </p>
-            {release.promotion_source_release_id && (
-              <div className="space-y-1">
-                <p className="text-muted-foreground">Promoted from Release</p>
-                <CompactReference value={release.promotion_source_release_id} />
+          <CardContent className="py-2">
+            <dl className="divide-y divide-border text-sm [&>div]:py-3 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-medium [&_dt]:text-muted-foreground">
+              <div>
+                <dt>Image</dt>
+                <dd>
+                  <ImageReference value={release.image} details />
+                </dd>
               </div>
-            )}
-            <p>
-              <span className="text-muted-foreground">Render input</span>
-              <br />
-              <span className="break-all font-mono text-xs">
-                {release.render_input_digest}
-              </span>
-            </p>
+              <div>
+                <dt>Digest</dt>
+                <dd>
+                  {release.digest ? (
+                    <CompactReference
+                      label="image digest"
+                      value={release.digest}
+                      hideLabel
+                    />
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      No registry digest recorded
+                    </span>
+                  )}
+                </dd>
+              </div>
+              {release.promotion_source_release_id && (
+                <div>
+                  <dt>Promoted from Release</dt>
+                  <dd>
+                    <CompactReference
+                      label="promotion source Release ID"
+                      value={release.promotion_source_release_id}
+                      hideLabel
+                    />
+                  </dd>
+                </div>
+              )}
+              <div>
+                <dt>Render input</dt>
+                <dd>
+                  <CompactReference
+                    label="render input digest"
+                    value={release.render_input_digest}
+                    hideLabel
+                  />
+                </dd>
+              </div>
+              <div>
+                <dt>Release ID</dt>
+                <dd>
+                  <CompactReference
+                    label="Release ID"
+                    value={release.id}
+                    hideLabel
+                  />
+                </dd>
+              </div>
+            </dl>
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
             <CardTitle>Execution</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-0 divide-y divide-border text-sm [&>p]:py-4 [&>div]:py-4">
-            <div className="flex gap-2">
+          <CardContent className="divide-y divide-border py-2 text-sm [&>div]:py-3">
+            <div className="flex flex-wrap gap-2">
               <Badge variant={release.serving ? "success" : "outline"}>
-                {release.serving ? "serving" : "not serving"}
+                {release.serving ? "Serving" : "Not serving"}
               </Badge>
               <Badge
                 variant={release.current_successful ? "success" : "outline"}
               >
-                {release.current_successful ? "rollback source" : "historical"}
+                {release.current_successful ? "Rollback source" : "Historical"}
               </Badge>
             </div>
-            <p>
-              <span className="text-muted-foreground">Operation</span>
-              <br />
-              <span className="break-all font-mono text-xs">
-                {release.operation_id}
-              </span>
-            </p>
-            <p>
-              <span className="text-muted-foreground">Originating task</span>
-              <br />
-              <TaskLink taskId={release.originating_task_id}>
-                Inspect Task
-              </TaskLink>
-            </p>
+            <dl className="grid gap-3 py-3 sm:grid-cols-2 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-medium [&_dt]:text-muted-foreground">
+              <div className="min-w-0">
+                <dt>Operation</dt>
+                <dd>
+                  <CompactReference
+                    label="operation ID"
+                    value={release.operation_id}
+                    hideLabel
+                  />
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt>Originating task</dt>
+                <dd>
+                  <TaskLink taskId={release.originating_task_id}>
+                    Inspect Task
+                  </TaskLink>
+                </dd>
+              </div>
+            </dl>
             {provenance && (
               <div className="space-y-2">
                 <p className="font-medium">GitHub build</p>
@@ -373,9 +407,6 @@ function ReleaseDetails({
             )}
           </CardContent>
         </Card>
-      </div>
-      <div className={workspaceSectionClassName(false, "space-y-3")}>
-        <CompactReference value={release.id} />
       </div>
       {error && (
         <p role="alert" className="text-sm text-destructive">

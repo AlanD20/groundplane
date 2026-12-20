@@ -1,3 +1,12 @@
+import { ResourceTable } from "@/components/common/resource-table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useMemo } from "react";
 import { parseDocument, stringify } from "yaml";
 
@@ -100,41 +109,35 @@ export function BlueprintDocumentComparison({
         <p className="text-sm text-muted-foreground">No YAML values changed.</p>
       ) : (
         <>
-          <div className="overflow-hidden rounded-lg border">
-            <table className="w-full table-fixed text-left text-xs [overflow-wrap:anywhere]">
-              <thead className="bg-muted/50 text-muted-foreground">
-                <tr>
-                  <th scope="col" className="p-2 font-medium sm:px-3">
-                    Setting
-                  </th>
-                  <th scope="col" className="p-2 font-medium sm:px-3">
-                    Current
-                  </th>
-                  <th scope="col" className="p-2 font-medium sm:px-3">
-                    Proposed
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
+          <ResourceTable>
+            <Table className="table-fixed [overflow-wrap:anywhere]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Setting</TableHead>
+                  <TableHead>Current</TableHead>
+                  <TableHead>Proposed</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {comparison.rows.map(({ path, current, proposed }, index) => (
-                  <tr key={index} className="border-t align-top">
+                  <TableRow key={index}>
                     <th
                       scope="row"
-                      className="p-2 font-mono font-medium sm:p-3"
+                      className="px-[13px] py-3 align-top font-mono text-xs font-medium"
                     >
                       {path}
                     </th>
-                    <td className="p-2 sm:p-3">
+                    <TableCell className="align-top text-xs">
                       <ComparisonValue value={current} />
-                    </td>
-                    <td className="border-l bg-primary/5 p-2 sm:p-3">
+                    </TableCell>
+                    <TableCell className="border-l border-border bg-accent/65 align-top text-xs">
                       <ComparisonValue value={proposed} />
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </TableBody>
+            </Table>
+          </ResourceTable>
           {comparison.limited && (
             <p className="text-xs text-muted-foreground">
               Long values or additional changes are available in the YAML

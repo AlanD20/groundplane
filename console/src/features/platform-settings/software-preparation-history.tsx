@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, RefreshCw } from "lucide-react";
 import { CompactReference } from "@/components/common/compact-reference";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import { ResourceTable } from "@/components/common/resource-table";
@@ -118,7 +118,7 @@ export function SoftwarePreparationHistory({
           disabled={work.loading}
           onClick={() => void work.refresh()}
         >
-          Refresh
+          <RefreshCw aria-hidden /> Refresh
         </Button>
       }
     >
@@ -184,7 +184,7 @@ export function SoftwarePreparationHistory({
                               }
                             />
                             <span className="min-w-0">
-                              <span className="block max-w-64 truncate font-medium">
+                              <span className="block max-w-64 truncate font-mono font-medium">
                                 {item.source_kind === "source_ref" &&
                                 /^[a-f0-9]{40}$/i.test(item.ref)
                                   ? item.ref.slice(0, 12)
@@ -197,7 +197,7 @@ export function SoftwarePreparationHistory({
                         <TableCell className="min-w-32 py-2">
                           {selections[item.selection]}
                         </TableCell>
-                        <TableCell className="py-2 whitespace-nowrap">
+                        <TableCell className="whitespace-nowrap py-2 tabular-nums text-muted-foreground">
                           <time dateTime={item.created_at}>
                             {formatTimestamp(item.created_at, "Not recorded", {
                               seconds: true,
@@ -211,7 +211,7 @@ export function SoftwarePreparationHistory({
                           />
                         </TableCell>
                         <TableCell className="py-2">
-                          <div className="flex items-center justify-start gap-3 whitespace-nowrap">
+                          <div className="flex items-center gap-3 whitespace-nowrap">
                             <TaskLink taskId={item.task_id} />
                             <Button
                               size="sm"
@@ -297,7 +297,7 @@ function PreparationDetails({ item }: { item: SoftwarePreparation }) {
         ? (["controller", "agent"] as const)
         : [item.selection];
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 py-2">
       {item.error_detail && (
         <p className="max-w-prose break-words text-sm text-destructive">
           {item.error_detail}
@@ -309,7 +309,7 @@ function PreparationDetails({ item }: { item: SoftwarePreparation }) {
           {sourceLabel(item)} <code>{item.ref}</code>
         </span>
       </div>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 @[42rem]:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
         {components.map((component) => {
           const provenance = item.provenance.find(
             (entry) => entry.component === component,

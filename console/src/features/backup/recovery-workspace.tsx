@@ -93,8 +93,10 @@ export function RecoveryWorkspace({
     >
       {current && (
         <div key={current.id} className="space-y-4">
-          <div className="-mx-4 -mt-4 flex flex-wrap items-center gap-3 border-b bg-accent/60 px-4 py-3">
-            <History className="size-5 text-primary" />
+          <div className="-mx-4 -mt-4 flex flex-wrap items-center gap-3 border-b bg-sidebar px-4 py-3">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+              <History className="size-4" />
+            </span>
             <div className="min-w-0 flex-[1_1_15rem]">
               <p className="text-xs font-medium text-primary">
                 Selected recovery point
@@ -126,7 +128,7 @@ export function RestoreComparison({ rows }: { rows: ComparisonRow[] }) {
   return (
     <div className="overflow-hidden rounded-lg border">
       <table className="w-full table-fixed text-left text-xs [overflow-wrap:anywhere]">
-        <thead className="bg-muted/50 text-muted-foreground">
+          <thead className="bg-sidebar text-foreground">
           <tr>
             {["What changes", "Live now", "After restore"].map((label) => (
               <th key={label} scope="col" className="p-2 font-medium sm:px-3">
@@ -142,9 +144,9 @@ export function RestoreComparison({ rows }: { rows: ComparisonRow[] }) {
                 ? ([CircleAlert, "bg-destructive/5 text-destructive"] as const)
                 : row.tone === "keep"
                   ? ([Check, "bg-success/5 text-success"] as const)
-                  : ([History, "bg-primary/5 text-primary"] as const);
+                  : ([History, "bg-accent text-accent-foreground"] as const);
             return (
-              <tr key={row.id} className="border-t even:bg-muted/20">
+              <tr key={row.id} className="border-t align-top even:bg-muted/20">
                 <th scope="row" className="p-2 font-medium sm:p-3">
                   {row.name}
                   <span className="block font-normal text-muted-foreground">

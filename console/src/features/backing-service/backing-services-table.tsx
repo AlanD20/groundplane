@@ -1,3 +1,6 @@
+import { connectionAddress } from "@/features/attach/connection-summary";
+import { Select } from "@/components/ui/select";
+import { CopyButton } from "@/components/common/copy-button";
 import { ImageReference } from "@/components/common/image-reference";
 import { ResourceRow, ResourceTable } from "@/components/common/resource-table";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -24,11 +27,37 @@ import { Link } from "react-router-dom";
 export function BackingServicesTable({ now }: { now: number }) {
   const store = useStore();
   const [query, setQuery] = useState("");
-  const rows = store.backingProjects.filter((project) =>
-    `${project.name} ${project.slug} ${project.environments?.[0]?.services[0]?.adapter}`
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
+  const [mode, setMode] = useState("all");
+  const [engine, setEngine] = useState("all");
+  const needle = query.trim().toLowerCase();
+  const engines = new Set(
+    store.backingProjects.map(
+      (project) => project.environments?.[0]?.services[0]?.adapter,
+    ),
   );
+  const rows = store.backingProjects.filter((project) => {
+    const env = project.environments?.[0];
+    const service = env?.services[0];
+    if (engine !== "all" && service?.adapter !== engine) return false;
+    if (mode !== "all" && (project.backingConnectionMode ?? "direct") !== mode)
+      return false;
+    return (
+      !needle ||
+      [
+        project.name,
+        project.slug,
+        project.description,
+        service?.adapter,
+        service?.image,
+        service?.serviceName,
+        service && connectionAddress(service).endpoint,
+        env?.zones.map((zone) => zone.name).join(" "),
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(needle)
+    );
+  });
   const table = useTableView(
     rows,
     {
@@ -39,7 +68,7 @@ export function BackingServicesTable({ now }: { now: number }) {
     },
     "name",
     "asc",
-    query,
+    JSON.stringify([query, engine, mode]),
   );
   return (
     <section className="space-y-4" aria-label="Backing services">
@@ -47,7 +76,40 @@ export function BackingServicesTable({ now }: { now: number }) {
         query={query}
         onQueryChange={setQuery}
         label="Backing services"
-      />
+      >
+        <Select
+          aria-label="Filter by adapter"
+          className="w-full sm:w-44"
+          value={engine}
+          onValueChange={setEngine}
+          options={[
+            { value: "all", label: "All adapters" },
+            ...Array.from(engines).flatMap((key) =>
+              key
+                ? [
+                    {
+                      value: key,
+                      label:
+                        store.adapters.find((item) => item.key === key)
+                          ?.label ?? key,
+                    },
+                  ]
+                : [],
+            ),
+          ]}
+        />
+        <Select
+          aria-label="Filter by connection mode"
+          className="w-full sm:w-44"
+          value={mode}
+          onValueChange={setMode}
+          options={[
+            { value: "all", label: "All modes" },
+            { value: "managed", label: "Managed" },
+            { value: "direct", label: "Direct" },
+          ]}
+        />
+      </CollectionToolbar>
       <ResourceTable>
         <Table>
           <TableHeader>
@@ -62,7 +124,7 @@ export function BackingServicesTable({ now }: { now: number }) {
               <TableHead className="hidden lg:table-cell">Image</TableHead>
               <TableHead className="hidden md:table-cell">Network</TableHead>
               <TableSortHead sort={table} field="consumers">
-                Attaches
+                Usage
               </TableSortHead>
             </TableRow>
           </TableHeader>
@@ -73,12 +135,7 @@ export function BackingServicesTable({ now }: { now: number }) {
               const adapter = store.adapters.find(
                 (adapter) => adapter.key === service?.adapter,
               );
-              const port =
-                adapter?.urlScheme === "redis"
-                  ? 6379
-                  : adapter?.urlScheme === "pgsql"
-                    ? 5432
-                    : undefined;
+              const endpoint = service && connectionAddress(service).endpoint;
               const backups = store.tenantProjects.reduce(
                 (count, owner) =>
                   count +
@@ -134,11 +191,29 @@ export function BackingServicesTable({ now }: { now: number }) {
                     )}
                   </TableCell>
                   <TableCell>
-                    <p>{service?.adapter ?? "Unavailable"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {service?.serviceName}
-                      {port ? `:${port}` : ""}
+                    <p>
+                      {adapter?.label ?? service?.adapter ?? "Unavailable"} ·{" "}
+                      {project.backingConnectionMode === "managed"
+                        ? "Managed"
+                        : "Direct"}
                     </p>
+                    {endpoint && (
+                      <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                        <code className="max-w-48 truncate" title={endpoint}>
+                          {endpoint}
+                        </code>
+                        <CopyButton
+                          value={endpoint}
+                          label="Copy endpoint"
+                          iconOnly
+                        />
+                      </div>
+                    )}
+                    {service?.serviceName && (
+                      <span className="block text-xs text-muted-foreground">
+                        {service.serviceName}
+                      </span>
+                    )}
                     {valkeyAuthenticationDetails(service?.authentication) && (
                       <p className="mt-1 text-xs text-muted-foreground">
                         {

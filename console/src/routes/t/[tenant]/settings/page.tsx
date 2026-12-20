@@ -59,7 +59,7 @@ export default function TenantSettingsPage() {
 
   return (
     <div
-      className={`flex flex-col gap-6 ${tenant.deletionTaskId ? "pointer-events-none opacity-60" : ""}`}
+      className={`flex min-w-0 flex-col gap-4 ${tenant.deletionTaskId ? "pointer-events-none opacity-60" : ""}`}
     >
       <PageHeader
         eyebrow={`Tenant · ${tenant.slug}`}

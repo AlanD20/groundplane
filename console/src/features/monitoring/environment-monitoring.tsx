@@ -1,6 +1,6 @@
 import { formatCount } from "@/lib/format-count";
 import { EmptyState } from "@/components/common/empty-state";
-import { ResourceRow, ResourceTable } from "@/components/common/resource-table";
+import { ResourceRow } from "@/components/common/resource-table";
 import { StatusBadge } from "@/components/common/status-badge";
 import {
   CollectionToolbar,
@@ -9,6 +9,7 @@ import {
   useTableView,
 } from "@/components/common/table-controls";
 import { Button } from "@/components/ui/button";
+import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
 import {
   Table,
@@ -124,7 +125,7 @@ export function EnvironmentMonitoring({ env }: { env: Environment }) {
     );
   if (summary.total === 0)
     return (
-      <div className="space-y-5">
+      <div className="min-w-0 space-y-4">
         {metrics}
         <EmptyState
           icon={<Activity />}
@@ -134,69 +135,59 @@ export function EnvironmentMonitoring({ env }: { env: Environment }) {
       </div>
     );
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-4">
       {!response && <HealthOverview summary={summary} />}
       {metrics}
-      <section
-        aria-labelledby="monitoring-services-title"
-        className="space-y-4"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <h2
-              id="monitoring-services-title"
-              className="text-lg font-semibold"
-            >
-              Service health
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Open a Service to see its resource usage and containers.
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
+      <Card>
+        <CardHeader className="gap-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <CardTitle>
+              <h2>Service health</h2>
+            </CardTitle>
             <span className="text-xs text-muted-foreground">
               {formatCount(summary.total, "service")}
-              {monitoring.paused ? " · live refresh paused" : ""}
             </span>
           </div>
-        </div>
-        <CollectionToolbar
-          query={query}
-          onQueryChange={setQuery}
-          label={response ? "services on this page" : "services"}
-        >
-          <Select
-            aria-label="Filter Service health"
-            className="w-auto min-w-44"
-            value={filter}
-            onValueChange={setFilter}
-            options={[
-              { value: "all", label: "All runtime states" },
-              { value: "attention", label: "Needs attention" },
-              ...[
-                "healthy",
-                "running",
-                "starting",
-                "degraded",
-                "stopped",
-                "failed",
-                "absent",
-                "unavailable",
-              ].map((state) => ({
-                value: state,
-                label:
-                  state === "running"
-                    ? "Running · no healthcheck"
-                    : state.charAt(0).toUpperCase() + state.slice(1),
-              })),
-            ]}
-          />
-        </CollectionToolbar>
+          <CollectionToolbar
+            query={query}
+            onQueryChange={setQuery}
+            label={response ? "services on this page" : "services"}
+          >
+            <Select
+              aria-label="Filter Service health"
+              className="w-auto min-w-44"
+              value={filter}
+              onValueChange={setFilter}
+              options={[
+                { value: "all", label: "All runtime states" },
+                { value: "attention", label: "Needs attention" },
+                ...[
+                  "healthy",
+                  "running",
+                  "starting",
+                  "degraded",
+                  "stopped",
+                  "failed",
+                  "absent",
+                  "unavailable",
+                ].map((state) => ({
+                  value: state,
+                  label:
+                    state === "running"
+                      ? "Running · no healthcheck"
+                      : state.charAt(0).toUpperCase() + state.slice(1),
+                })),
+              ]}
+            />
+          </CollectionToolbar>
+        </CardHeader>
         {response && !monitoring.pageMatches ? (
-          <MonitoringPagePending
-            error={monitoring.error}
-            page={monitoringPage}
-          />
+          <div className="p-4">
+            <MonitoringPagePending
+              error={monitoring.error}
+              page={monitoringPage}
+            />
+          </div>
         ) : table.total === 0 ? (
           <EmptyState
             embedded
@@ -217,7 +208,7 @@ export function EnvironmentMonitoring({ env }: { env: Environment }) {
           />
         ) : (
           <>
-            <ResourceTable>
+            <div className="overflow-x-auto">
               <Table aria-label="Environment Service health">
                 <TableHeader>
                   <TableRow>
@@ -318,19 +309,25 @@ export function EnvironmentMonitoring({ env }: { env: Environment }) {
                   ))}
                 </TableBody>
               </Table>
-            </ResourceTable>
-            {!response && <TablePagination table={table} label="Services" />}
+            </div>
+            {!response && (
+              <div className="px-4 pb-3">
+                <TablePagination table={table} label="Services" />
+              </div>
+            )}
           </>
         )}
         {response && monitoring.pageMatches && (
-          <MonitoringCursorPagination
-            label="Services"
-            page={monitoringPage}
-            nextCursor={response.services.next_cursor}
-            loading={monitoring.loading}
-          />
+          <div className="px-4 [&:has(nav)]:pb-3">
+            <MonitoringCursorPagination
+              label="Services"
+              page={monitoringPage}
+              nextCursor={response.services.next_cursor}
+              loading={monitoring.loading}
+            />
+          </div>
         )}
-      </section>
+      </Card>
     </div>
   );
 }

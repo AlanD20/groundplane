@@ -6,6 +6,7 @@ import {
   ResourceFormFooter,
 } from "@/components/common/resource-form";
 import { ResourcePanel } from "@/components/common/resource-panel";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   compactDigest,
@@ -146,7 +147,12 @@ export function BackingPostgresRuntimeForm({
 
   return (
     <ResourcePanel
-      title="Runtime & image"
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          Runtime &amp; image
+          {saved.settings && <Badge variant="warning">Pending redeploy</Badge>}
+        </span>
+      }
       actions={
         !editor && (
           <>
@@ -191,7 +197,7 @@ export function BackingPostgresRuntimeForm({
           />
           {saved.settings && (
             <p role="status" className="text-sm text-muted-foreground">
-              Saved settings are pending. Use Redeploy to review and apply them.
+              Use Redeploy to review and apply the saved changes.
             </p>
           )}
           {error && (
@@ -304,78 +310,112 @@ function RuntimeSettingsSummary({
 }) {
   const volumeNames = new Map(volumes.map(({ id, slug }) => [id, slug]));
   const health = service.healthcheck;
+  const [sharedMemory, ...healthFields] = numericFields;
+  const pendingSharedMemory = settings?.[sharedMemory.key];
   const healthFallback = {
-    shm_size_mib: "Unavailable",
     health_interval_seconds: health?.interval || "Default",
     health_timeout_seconds: health?.timeout || "Default",
     health_start_period_seconds: health?.startPeriod || "Default",
     health_retries: health?.retries || "Default",
   };
-  const rows: { label: string; active: ReactNode; next?: ReactNode }[] = [
+  const groups: {
+    title: string;
+    rows: { label: string; active: ReactNode; next?: ReactNode }[];
+  }[] = [
     {
-      label: "Image",
-      active:
-        current?.image.startsWith("sha256:") &&
-        service.image &&
-        !service.image.startsWith("sha256:") ? (
-          <>
-            <div>Configured · {imageReferenceLabel(service.image)}</div>
-            <CompactReference
-              value={current.image}
-              label="Running image ID"
-              short={compactDigest(current.image)}
-            />
-          </>
-        ) : (
-          runtimeImage(
-            current?.image || service.image,
-            "current image reference",
-          )
-        ),
-      next:
-        settings?.image &&
-        runtimeImage(settings.image, "pending image reference"),
+      title: "Image & resources",
+      rows: [
+        {
+          label: "Image",
+          active:
+            current?.image.startsWith("sha256:") &&
+            service.image &&
+            !service.image.startsWith("sha256:") ? (
+              <>
+                <div>Configured · {imageReferenceLabel(service.image)}</div>
+                <CompactReference
+                  value={current.image}
+                  label="Running image ID"
+                  short={compactDigest(current.image)}
+                />
+              </>
+            ) : (
+              runtimeImage(
+                current?.image || service.image,
+                "current image reference",
+              )
+            ),
+          next:
+            settings?.image &&
+            runtimeImage(settings.image, "pending image reference"),
+        },
+        {
+          label: "CPU limit",
+          active: cpuLimit(current?.cpus ?? Number(service.resources.cpus)),
+          next:
+            settings?.cpus === undefined ? undefined : cpuLimit(settings.cpus),
+        },
+        {
+          label: "Memory limit",
+          active: current
+            ? memoryLimit(current.memory_bytes)
+            : service.resources.mem || "Unlimited",
+          next: settings?.memory === "" ? "Unlimited" : settings?.memory,
+        },
+        {
+          label: sharedMemory.label,
+          active: current
+            ? overrideNumber(current[sharedMemory.key] ?? 0, sharedMemory.unit)
+            : "Unavailable",
+          next:
+            pendingSharedMemory === undefined
+              ? undefined
+              : overrideNumber(pendingSharedMemory, sharedMemory.unit),
+        },
+      ],
     },
     {
-      label: "CPU limit",
-      active: cpuLimit(current?.cpus ?? Number(service.resources.cpus)),
-      next: settings?.cpus === undefined ? undefined : cpuLimit(settings.cpus),
+      title: "Health check",
+      rows: healthFields.map(({ key, label, unit }) => ({
+        label,
+        active: current
+          ? overrideNumber(current[key] ?? 0, unit)
+          : healthFallback[key],
+        next:
+          settings?.[key] === undefined
+            ? undefined
+            : overrideNumber(settings[key], unit),
+      })),
     },
     {
-      label: "Memory limit",
-      active: current
-        ? memoryLimit(current.memory_bytes)
-        : service.resources.mem || "Unlimited",
-      next: settings?.memory === "" ? "Unlimited" : settings?.memory,
+      title: "Startup & configuration",
+      rows: [
+        {
+          label: "Startup command arguments",
+          active: runtimeCommand(service.command),
+          next: settings?.command && runtimeCommand(settings.command),
+        },
+        ...configFields.map(({ key, label }) => ({
+          label,
+          active: current ? runtimeText(current[key]) : "Unavailable",
+          next:
+            settings?.[key] === undefined
+              ? undefined
+              : runtimeText(settings[key]),
+        })),
+      ],
     },
-    ...numericFields.map(({ key, label, unit }) => ({
-      label:
-        key === "shm_size_mib" ? label : `Health check ${label.toLowerCase()}`,
-      active: current
-        ? overrideNumber(current[key] ?? 0, unit)
-        : healthFallback[key],
-      next:
-        settings?.[key] === undefined
-          ? undefined
-          : overrideNumber(settings[key], unit),
-    })),
     {
-      label: "Startup command arguments",
-      active: runtimeCommand(service.command),
-      next: settings?.command && runtimeCommand(settings.command),
-    },
-    ...configFields.map(({ key, label }) => ({
-      label,
-      active: current ? runtimeText(current[key]) : "Unavailable",
-      next:
-        settings?.[key] === undefined ? undefined : runtimeText(settings[key]),
-    })),
-    {
-      label: "Additional Volume mounts",
-      active: runtimeMounts(currentMounts, volumeNames),
-      next:
-        settings?.additional_volumes &&
-        runtimeMounts(settings.additional_volumes, volumeNames),
+      title: "Storage",
+      rows: [
+        {
+          label: "Additional Volume mounts",
+          active: runtimeMounts(currentMounts, volumeNames),
+          next:
+            settings?.additional_volumes &&
+            runtimeMounts(settings.additional_volumes, volumeNames),
+        },
+      ],
     },
   ];
 
@@ -400,32 +440,46 @@ function RuntimeSettingsSummary({
             )}
           </tr>
         </thead>
-        <tbody className="divide-y divide-border">
-          {rows.map(({ label, active, next }) => (
-            <tr key={label} className="align-top">
-              <th scope="row" className="break-words p-2 font-medium sm:px-3">
-                {label}
+        {groups.map(({ title, rows }) => (
+          <tbody
+            key={title}
+            className="divide-y divide-border border-b border-border last:border-b-0"
+          >
+            <tr>
+              <th
+                scope="rowgroup"
+                colSpan={settings ? 3 : 2}
+                className="bg-muted/25 px-2 py-1.5 text-xs font-semibold text-muted-foreground sm:px-3"
+              >
+                {title}
               </th>
-              <td className="break-words p-2 sm:px-3">{active}</td>
-              {settings && (
-                <td
-                  className={
-                    next === undefined
-                      ? "p-2 text-muted-foreground sm:px-3"
-                      : "break-words bg-accent/40 p-2 sm:px-3"
-                  }
-                >
-                  {next ?? (
-                    <>
-                      <span className="sr-only">Unchanged</span>
-                      <span aria-hidden="true">—</span>
-                    </>
-                  )}
-                </td>
-              )}
             </tr>
-          ))}
-        </tbody>
+            {rows.map(({ label, active, next }) => (
+              <tr key={label} className="align-top">
+                <th scope="row" className="break-words p-2 font-medium sm:px-3">
+                  {label}
+                </th>
+                <td className="break-words p-2 sm:px-3">{active}</td>
+                {settings && (
+                  <td
+                    className={
+                      next === undefined
+                        ? "p-2 text-muted-foreground sm:px-3"
+                        : "break-words bg-accent/40 p-2 sm:px-3"
+                    }
+                  >
+                    {next ?? (
+                      <>
+                        <span className="sr-only">Unchanged</span>
+                        <span aria-hidden="true">—</span>
+                      </>
+                    )}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        ))}
       </table>
     </div>
   );

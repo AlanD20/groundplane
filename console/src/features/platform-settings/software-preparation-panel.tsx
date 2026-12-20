@@ -13,6 +13,7 @@ import { useSoftwarePreparations } from "./use-software-preparations";
 import { SoftwarePreparationHistory } from "./software-preparation-history";
 import { TaskRunAfterSelector } from "@/features/task/task-run-after-selector";
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
+import { StatusBadge } from "@/components/common/status-badge";
 
 export function SoftwarePreparationPanel({
   active,
@@ -81,7 +82,7 @@ export function SoftwarePreparationPanel({
         : !loadingReleases &&
           releases.some((release) => release.ref === target));
   return (
-    <div className="flex flex-col gap-5">
+    <div className="@container flex min-w-0 flex-col gap-4">
       <ResourcePanel title="Prepare software">
         <form
           className="flex flex-col gap-4"
@@ -96,7 +97,7 @@ export function SoftwarePreparationPanel({
               });
           }}
         >
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 @[42rem]:grid-cols-3">
             <div className="space-y-2">
               <Label htmlFor="software-components">Components</Label>
               <Select
@@ -272,68 +273,74 @@ export function SoftwarePreparationPanel({
           </p>
         )}
       </ResourcePanel>
-      {work.acceptedTaskId && (
-        <ResourcePanel
-          title="Accepted software Task"
-          actions={<TaskLink taskId={work.acceptedTaskId} />}
-        >
-          <p className="text-sm">
-            {work.acceptedStatus
-              ? work.acceptedStatus.replaceAll("_", " ")
-              : "Accepted"}
-          </p>
-          {work.trackingError && (
-            <p role="status" className="text-sm text-muted-foreground">
-              Could not refresh this Task. Checking again… {work.trackingError}
-            </p>
+      {(work.acceptedTaskId || work.activation) && (
+        <div className="grid items-start gap-4 @[44rem]:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))]">
+          {work.acceptedTaskId && (
+            <ResourcePanel
+              title="Accepted software Task"
+              actions={<TaskLink taskId={work.acceptedTaskId} />}
+            >
+              <StatusBadge
+                status={work.acceptedStatus ?? "queued"}
+                label={work.acceptedStatus?.replaceAll("_", " ") ?? "Accepted"}
+                className="capitalize"
+              />
+              {work.trackingError && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  Could not refresh this Task. Checking again…{" "}
+                  {work.trackingError}
+                </p>
+              )}
+              {work.acceptedKind === "prepare" &&
+                !["failed", "cancelled", "superseded"].includes(
+                  work.acceptedStatus ?? "",
+                ) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => setReview(work.acceptedTaskId)}
+                  >
+                    Review & apply
+                  </Button>
+                )}
+            </ResourcePanel>
           )}
-          {work.acceptedKind === "prepare" &&
-            !["failed", "cancelled", "superseded"].includes(
-              work.acceptedStatus ?? "",
-            ) && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => setReview(work.acceptedTaskId)}
-              >
-                Review & apply
-              </Button>
-            )}
-        </ResourcePanel>
-      )}
-      {work.activation && (
-        <ResourcePanel
-          title="Latest activation"
-          actions={<TaskLink taskId={work.activation.task_id} />}
-        >
-          <p className="text-sm">
-            {work.activation.phase.replaceAll("_", " ")}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-4 text-sm">
-            {work.activation.controller_work_item_id && (
-              <TaskLink taskId={work.activation.task_id}>
-                Controller{" "}
-                {work.activation.controller_applied ? "applied" : "update"}
-              </TaskLink>
-            )}
-            {work.activation.agent_work_item_id && (
-              <TaskLink taskId={work.activation.task_id}>
-                Agent {work.activation.agent_applied ? "applied" : "update"}
-              </TaskLink>
-            )}
-            {work.activation.console_work_item_id && (
-              <TaskLink taskId={work.activation.task_id}>
-                Console {work.activation.console_applied ? "applied" : "update"}
-              </TaskLink>
-            )}
-          </div>
-          {work.activation.error_detail && (
-            <p role="alert" className="mt-3 text-sm text-destructive">
-              {work.activation.error_detail}
-            </p>
+          {work.activation && (
+            <ResourcePanel
+              title="Latest activation"
+              actions={<TaskLink taskId={work.activation.task_id} />}
+            >
+              <p className="text-sm">
+                {work.activation.phase.replaceAll("_", " ")}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-4 text-sm">
+                {work.activation.controller_work_item_id && (
+                  <TaskLink taskId={work.activation.task_id}>
+                    Controller{" "}
+                    {work.activation.controller_applied ? "applied" : "update"}
+                  </TaskLink>
+                )}
+                {work.activation.agent_work_item_id && (
+                  <TaskLink taskId={work.activation.task_id}>
+                    Agent {work.activation.agent_applied ? "applied" : "update"}
+                  </TaskLink>
+                )}
+                {work.activation.console_work_item_id && (
+                  <TaskLink taskId={work.activation.task_id}>
+                    Console{" "}
+                    {work.activation.console_applied ? "applied" : "update"}
+                  </TaskLink>
+                )}
+              </div>
+              {work.activation.error_detail && (
+                <p role="alert" className="mt-3 text-sm text-destructive">
+                  {work.activation.error_detail}
+                </p>
+              )}
+            </ResourcePanel>
           )}
-        </ResourcePanel>
+        </div>
       )}
       <TaskRunnerDialog
         open={review !== null}

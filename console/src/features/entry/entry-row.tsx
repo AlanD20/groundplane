@@ -85,9 +85,15 @@ export function EntryRow({
     </div>
   );
   return (
-    <li className={workspaceSectionClassName(editing, "space-y-3")}>
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
-        <div className="min-w-0 basis-full space-y-1.5 sm:basis-auto sm:flex-1">
+    <li
+      className={
+        editing
+          ? workspaceSectionClassName(true, "space-y-3")
+          : "min-w-0 px-4 py-3"
+      }
+    >
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+        <div className="min-w-0 space-y-1.5">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             {file && (
               <File
@@ -95,7 +101,7 @@ export function EntryRow({
                 className="size-4 shrink-0 text-muted-foreground"
               />
             )}
-            <span className="min-w-0 break-all font-mono text-sm font-medium">
+            <span className="min-w-0 font-mono text-sm font-semibold [overflow-wrap:anywhere]">
               {label}
             </span>
             <CopyButton
@@ -127,7 +133,7 @@ export function EntryRow({
             {source}
           </p>
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+        <div className="col-start-2 row-start-1 ml-auto flex shrink-0 items-center gap-1 xl:col-start-3">
           {onEdit && (
             <Button
               variant="ghost"
@@ -158,20 +164,27 @@ export function EntryRow({
             </DropdownMenu>
           )}
         </div>
+        <div className="col-span-2 min-w-0 xl:col-span-1 xl:col-start-2 xl:row-start-1">
+          {loadValue ? (
+            <RevealValue
+              loadValue={loadValue}
+              label={label}
+              file={file}
+              sensitive={secret}
+            />
+          ) : file ? (
+            <Disclosure
+              className="min-w-0 rounded-lg border border-border"
+              summaryClassName="cursor-pointer px-3 py-2 text-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              summary={<>Preview file contents</>}
+            >
+              <div className="min-w-0 border-t border-border p-3">{preview}</div>
+            </Disclosure>
+          ) : (
+            preview
+          )}
+        </div>
       </div>
-      {loadValue ? (
-        <RevealValue loadValue={loadValue} label={label} file={file} sensitive={secret} />
-      ) : file ? (
-        <Disclosure
-          className="min-w-0 rounded-lg border border-border"
-          summaryClassName="cursor-pointer px-3 py-2 text-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
-          summary={<>Preview file contents</>}
-        >
-          <div className="min-w-0 border-t border-border p-3">{preview}</div>
-        </Disclosure>
-      ) : (
-        preview
-      )}
       {editor}
     </li>
   );

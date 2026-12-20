@@ -13,10 +13,19 @@ import { useMemo, useState } from "react";
 import { History } from "lucide-react";
 import { Select } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ResourceTable } from "@/components/common/resource-table";
+import {
+  Table,
+  TableBody,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import type { Environment, Service } from "@/lib/types";
 import {
   TablePagination,
-  ListToolbar,
+  CollectionToolbar,
+  TableSortHead,
   useTableView,
 } from "@/components/common/table-controls";
 
@@ -60,20 +69,14 @@ export function ReleasesCard({ env }: { env: Environment }) {
           <History className="size-4 text-muted-foreground" /> Deployments
         </CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <ListToolbar
+      <CardContent className="flex flex-col gap-3">
+        <CollectionToolbar
           label="Deployments"
           query={query}
           onQueryChange={setQuery}
-          sort={table}
-          fields={[
-            { value: "when", label: "Time" },
-            { value: "services", label: "Service count" },
-          ]}
-        />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        >
           <Select
-            className="col-span-2 min-w-0 sm:col-span-1"
+            className="min-w-36"
             searchable
             aria-label="Filter deployments by Service"
             value={service}
@@ -112,35 +115,51 @@ export function ReleasesCard({ env }: { env: Environment }) {
               })),
             ]}
           />
-        </div>
-        <div className="space-y-3">
-          {table.rows.map((group) => (
-            <DeploymentGroupRow
-              key={group.taskId}
-              group={group}
-              to={deploymentRunLink(search, group.taskId)}
-            />
-          ))}
-          {!table.total && (
-            <EmptyState
-              embedded
-              icon={<History />}
-              title={
-                env.deploys.length
-                  ? "No matching deployments"
-                  : "No deployments yet"
-              }
-              description={
-                env.deploys.length
-                  ? "Try another search or filter."
-                  : "Deploy a Service to see its release history here."
-              }
-            />
-          )}
-        </div>
-        <div className="mt-3">
-          <TablePagination table={table} label="Deployments" />
-        </div>
+        </CollectionToolbar>
+        {(table.total > 0 || env.deploys.length > 0) && (
+          <ResourceTable>
+            <Table aria-label="Deployment history">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Deployment</TableHead>
+                  <TableSortHead sort={table} field="when">
+                    Time
+                  </TableSortHead>
+                  <TableSortHead sort={table} field="services">
+                    Services
+                  </TableSortHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {table.rows.map((group) => (
+                  <DeploymentGroupRow
+                    key={group.taskId}
+                    group={group}
+                    to={deploymentRunLink(search, group.taskId)}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          </ResourceTable>
+        )}
+        {!table.total && (
+          <EmptyState
+            embedded
+            icon={<History />}
+            title={
+              env.deploys.length
+                ? "No matching deployments"
+                : "No deployments yet"
+            }
+            description={
+              env.deploys.length
+                ? "Try another search or filter."
+                : "Deploy a Service to see its release history here."
+            }
+          />
+        )}
+        <TablePagination table={table} label="Deployments" />
       </CardContent>
     </Card>
   );

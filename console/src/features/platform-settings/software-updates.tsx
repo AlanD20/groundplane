@@ -47,53 +47,73 @@ export function SoftwareUpdates({ agentRelease }: { agentRelease?: boolean }) {
     return () => request.abort();
   }, []);
   return (
-    <div className="flex flex-col gap-6">
+    <div className="@container flex min-w-0 flex-col gap-5">
       <PageHeader
         eyebrow="Platform settings"
         title="Software updates"
         icon={<Download />}
       />
-      <SummaryStrip>
-        <SummaryItem label="Installed Controller">
-          <SoftwareIdentity
-            version={host?.controller.version}
-            sourceBuild={host?.controller.source?.kind === "source_ref"}
-            sourceCommit={host?.controller.source?.commit}
-            digest={host?.controller.update.running_sha256}
-            showReferences={false}
-            unavailable="Unavailable"
-          />
-        </SummaryItem>
-        {platform.agents.map((agent) => (
-          <SummaryItem key={agent.id} label={`Installed Agent · ${agent.host}`}>
+      <section
+        aria-labelledby="installed-software"
+        className="min-w-0 space-y-3"
+      >
+        <h2 id="installed-software" className="text-sm font-semibold">
+          Installed software
+        </h2>
+        <SummaryStrip>
+          <SummaryItem label="Controller">
             <SoftwareIdentity
-              artifactReference={agent.installedImage}
-              version={agent.version}
-              sourceBuild={agent.source?.kind === "source_ref"}
-              sourceCommit={agent.source?.commit}
+              version={host?.controller.version}
+              sourceBuild={host?.controller.source?.kind === "source_ref"}
+              sourceCommit={host?.controller.source?.commit}
+              digest={host?.controller.update.running_sha256}
               showReferences={false}
-              unavailable="Version not reported"
+              unavailable="Unavailable"
             />
           </SummaryItem>
-        ))}
-        <SummaryItem label="Installed Console">
-          <SoftwareIdentity
-            {...consoleIdentity}
-            unavailable={
-              consoleIdentity === undefined ? "Loading…" : "Version unavailable"
-            }
-          />
-        </SummaryItem>
-      </SummaryStrip>
+          {platform.agents.map((agent) => (
+            <SummaryItem key={agent.id} label={`Agent · ${agent.host}`}>
+              <SoftwareIdentity
+                artifactReference={agent.installedImage}
+                version={agent.version}
+                sourceBuild={agent.source?.kind === "source_ref"}
+                sourceCommit={agent.source?.commit}
+                showReferences={false}
+                unavailable="Version not reported"
+              />
+            </SummaryItem>
+          ))}
+          <SummaryItem label="Console">
+            <SoftwareIdentity
+              {...consoleIdentity}
+              unavailable={
+                consoleIdentity === undefined
+                  ? "Loading…"
+                  : "Version unavailable"
+              }
+            />
+          </SummaryItem>
+        </SummaryStrip>
+      </section>
       <SoftwarePreparationPanel
         key={agentRelease ? "agent-release" : "software"}
         active
         agentRelease={agentRelease}
       />
-      <ControllerUpdateCard />
-      {platform.agents.map((agent) => (
-        <AgentImageUpdate key={agent.id} agent={agent} />
-      ))}
+      <section
+        aria-labelledby="component-updates"
+        className="min-w-0 space-y-3"
+      >
+        <h2 id="component-updates" className="text-sm font-semibold">
+          Component updates
+        </h2>
+        <div className="grid items-start gap-4 @[52rem]:grid-cols-[repeat(auto-fit,minmax(23rem,1fr))]">
+          <ControllerUpdateCard />
+          {platform.agents.map((agent) => (
+            <AgentImageUpdate key={agent.id} agent={agent} />
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

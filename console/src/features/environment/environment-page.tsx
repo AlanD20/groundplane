@@ -191,7 +191,51 @@ export default function EnvironmentPage() {
         scope={{ kind: "Environment", id: env.id, name: env.name }}
       />
     ),
-    overview: <EnvironmentOverview env={env} now={observation.now} />,
+    overview: (
+      <EnvironmentOverview
+        key={env.id}
+        env={env}
+        now={observation.now}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <CreationButton
+              size="sm"
+              active={search.get("create") === "image"}
+              variant="outline"
+              disabled={deleting || env.provisioningState !== "ready"}
+              onOpenChange={(open) => setCreation("image", open)}
+            >
+              <Box className="size-3.5" /> Deploy an image
+            </CreationButton>
+            <CreationButton
+              size="sm"
+              active={search.get("create") === "service"}
+              variant="outline"
+              disabled={deleting}
+              onOpenChange={(open) => setCreation("service", open)}
+            >
+              <Plus className="size-3.5" /> Add Service
+            </CreationButton>
+          </div>
+        }
+      >
+        {search.get("create") === "service" && (
+          <EnvironmentServiceForm
+            key={env.id}
+            env={env}
+            open
+            onOpenChange={(open) => setCreation("service", open)}
+          />
+        )}
+        {search.get("create") === "image" && (
+          <ConnectedFirstDeployment
+            key={env.id}
+            project={project}
+            environment={env}
+          />
+        )}
+      </EnvironmentOverview>
+    ),
     monitoring: <EnvironmentMonitoring env={env} />,
     logs: <LogStream target={{ kind: "environment", id: env.id }} />,
     zones: <Topology env={env} now={observation.now} />,
@@ -287,26 +331,6 @@ export default function EnvironmentPage() {
           actions={
             showingMonitoring ? undefined : (
               <>
-                {panel.key === "overview" && (
-                  <>
-                    <CreationButton
-                      active={search.get("create") === "image"}
-                      variant="outline"
-                      disabled={deleting || env.provisioningState !== "ready"}
-                      onOpenChange={(open) => setCreation("image", open)}
-                    >
-                      <Box className="size-3.5" /> Deploy an image
-                    </CreationButton>
-                    <CreationButton
-                      active={search.get("create") === "service"}
-                      variant="outline"
-                      disabled={deleting}
-                      onOpenChange={(open) => setCreation("service", open)}
-                    >
-                      <Plus className="size-3.5" /> Add Service
-                    </CreationButton>
-                  </>
-                )}
                 <LogViewer
                   target={{ kind: "environment", id: env.id }}
                   label="Logs"
@@ -380,26 +404,11 @@ export default function EnvironmentPage() {
             }}
           />
         )}
-        {panel.key === "overview" && search.get("create") === "service" && (
-          <EnvironmentServiceForm
-            key={env.id}
-            env={env}
-            open
-            onOpenChange={(open) => setCreation("service", open)}
-          />
-        )}
         <section
           key={panel.key}
           aria-label={panel.label}
           className="min-w-0 space-y-5"
         >
-          {panel.key === "overview" && search.get("create") === "image" && (
-            <ConnectedFirstDeployment
-              key={env.id}
-              project={project}
-              environment={env}
-            />
-          )}
           {["logs", "zones"].includes(panel.key) && (
             <h2 className="text-lg font-semibold">{panel.label}</h2>
           )}

@@ -1,7 +1,11 @@
-import { ArrowRight, Cpu, FileCode2, Network } from "lucide-react";
+import { ArrowRight, FileCode2, Network } from "lucide-react";
 import { CopyButton } from "@/components/common/copy-button";
 import { ImageReference } from "@/components/common/image-reference";
-import { ResourcePanel } from "@/components/common/resource-panel";
+import {
+  ResourcePanel,
+  SummaryItem,
+  SummaryStrip,
+} from "@/components/common/resource-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
@@ -66,13 +70,70 @@ export function ServiceOverview({
     /^(\d+)m(?:b)?$/i,
     "$1 MiB",
   );
-  const limits = [
-    memoryLimit && `${memoryLimit} RAM`,
-    Number(service.resources.cpus) > 0 && `${service.resources.cpus} CPU`,
-  ].filter(Boolean);
 
   return (
     <div className="space-y-4">
+      <ResourcePanel
+        title={serving ? "Serving workload" : "Workload image"}
+        actions={
+          <Button variant="ghost" size="sm" onClick={onOpenDeployments}>
+            Deployment history
+          </Button>
+        }
+      >
+        <ImageReference value={serving?.image ?? service.image} details />
+        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+          {serving ? (
+            <>
+              <Badge variant="primary">Serving</Badge>
+              <span>{formatTimestamp(serving.when, "Time unavailable")}</span>
+            </>
+          ) : (
+            <span>Configured image · no serving deployment confirmed</span>
+          )}
+          {latest && latest.id !== serving?.id && (
+            <span>
+              Latest deployment · {latest.status} ·{" "}
+              {formatTimestamp(latest.when, "Time unavailable")}
+            </span>
+          )}
+        </div>
+      </ResourcePanel>
+      <ResourcePanel
+        title="Runtime & image"
+        actions={
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => onNavigate("configuration")}
+          >
+            Edit settings
+          </Button>
+        }
+      >
+        {serving && serving.image !== service.image && (
+          <div className="space-y-1">
+            <p className="text-xs text-muted-foreground">Configured image</p>
+            <ImageReference value={service.image} details />
+          </div>
+        )}
+        <SummaryStrip>
+          <SummaryItem label="Configured replicas">
+            {service.replicas}
+          </SummaryItem>
+          <SummaryItem label="Memory limit">
+            {memoryLimit || "Unlimited"}
+          </SummaryItem>
+          <SummaryItem label="CPU limit">
+            {Number(service.resources.cpus) > 0
+              ? `${service.resources.cpus} cores`
+              : "Unlimited"}
+          </SummaryItem>
+          <SummaryItem label="Default deployment strategy">
+            <span className="capitalize">{service.strategy}</span>
+          </SummaryItem>
+        </SummaryStrip>
+      </ResourcePanel>
       <Card>
         <CardContent className="bg-linear-to-r from-accent/70 to-card">
           <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -181,24 +242,18 @@ export function ServiceOverview({
           observation={observation}
           onOpenLogs={onOpenLogs}
           summary={
-            <div className="space-y-2 border-t border-border pt-3 text-sm text-muted-foreground">
-              {observation.state !== "unavailable" && (
-                <p>
-                  {replicaTotal(observation.replicas)} /{" "}
-                  {observation.expectedReplicas} containers
-                  {" · "}
-                  {healthcheckEnabled(service.healthcheck) ? (
-                    <span className="capitalize">{observation.state}</span>
-                  ) : (
-                    "No healthcheck configured"
-                  )}
-                </p>
-              )}
-              <p className="flex items-center gap-2">
-                <Cpu aria-hidden className="size-4 shrink-0" />
-                <span>Configured limits · {limits.join(" · ") || "None"}</span>
+            observation.state !== "unavailable" && (
+              <p className="border-t border-border pt-3 text-sm text-muted-foreground">
+                {replicaTotal(observation.replicas)} /{" "}
+                {observation.expectedReplicas} containers
+                {" · "}
+                {healthcheckEnabled(service.healthcheck) ? (
+                  <span className="capitalize">{observation.state}</span>
+                ) : (
+                  "No healthcheck configured"
+                )}
               </p>
-            </div>
+            )
           }
         />
         <Card>
@@ -210,10 +265,6 @@ export function ServiceOverview({
             <div className="space-y-1">
               <p className="break-all font-mono text-xs">
                 services.{service.name}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                Default release strategy ·{" "}
-                <span className="capitalize">{service.strategy}</span>
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -242,72 +293,44 @@ export function ServiceOverview({
         </ResourcePanel>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        <ResourcePanel
-          title={serving ? "Serving deployment" : "Deployment"}
-          actions={
-            <Button variant="ghost" size="sm" onClick={onOpenDeployments}>
-              Deployment history
-            </Button>
-          }
-        >
-          <ImageReference value={serving?.image ?? service.image} details />
-          <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-            {serving ? (
-              <>
-                <Badge variant="primary">Serving</Badge>
-                <span>{formatTimestamp(serving.when, "Time unavailable")}</span>
-              </>
-            ) : (
-              <span>Configured image · no serving deployment confirmed</span>
-            )}
-            {latest && latest.id !== serving?.id && (
-              <span>
-                Latest deployment · {latest.status} ·{" "}
-                {formatTimestamp(latest.when, "Time unavailable")}
-              </span>
-            )}
-          </div>
-        </ResourcePanel>
-        <ResourcePanel
-          title="Storage"
-          actions={
-            <Button
-              variant="link"
-              size="sm"
-              onClick={() => onNavigate("storage")}
+      <ResourcePanel
+        title="Storage"
+        actions={
+          <Button
+            variant="link"
+            size="sm"
+            onClick={() => onNavigate("storage")}
+          >
+            Manage mounts
+          </Button>
+        }
+      >
+        {service.mounts.length ? (
+          service.mounts.map((mount) => (
+            <div
+              key={mount.mount}
+              className="rounded-lg border border-border p-3"
             >
-              Manage mounts
-            </Button>
-          }
-        >
-          {service.mounts.length ? (
-            service.mounts.map((mount) => (
-              <div
-                key={mount.mount}
-                className="rounded-lg border border-border p-3"
-              >
-                <p className="break-all text-sm font-medium">
-                  {mount.type === "volume"
-                    ? (env.volumes.find(
-                        (volume) =>
-                          volume.id === mount.volume ||
-                          volume.slug === mount.volume,
-                      )?.slug ?? mount.volume)
-                    : mount.file}
-                </p>
-                <p className="mt-1 break-all font-mono text-sm text-muted-foreground">
-                  → {mount.mount}
-                </p>
-              </div>
-            ))
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              No persistent storage or files mounted.
-            </p>
-          )}
-        </ResourcePanel>
-      </div>
+              <p className="break-all text-sm font-medium">
+                {mount.type === "volume"
+                  ? (env.volumes.find(
+                      (volume) =>
+                        volume.id === mount.volume ||
+                        volume.slug === mount.volume,
+                    )?.slug ?? mount.volume)
+                  : mount.file}
+              </p>
+              <p className="mt-1 break-all font-mono text-sm text-muted-foreground">
+                → {mount.mount}
+              </p>
+            </div>
+          ))
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            No persistent storage or files mounted.
+          </p>
+        )}
+      </ResourcePanel>
     </div>
   );
 }

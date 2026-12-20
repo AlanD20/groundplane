@@ -5,7 +5,7 @@ import { ResourcePanel } from "@/components/common/resource-panel";
 import { StatusBadge } from "@/components/common/status-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { useStore } from "@/lib/store";
-import { Activity, Boxes, Server } from "lucide-react";
+import { Activity, Boxes, ChevronRight, Server } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ConnectedPublicIngress } from "@/features/public-ingress/connected-public-ingress";
 import {
@@ -17,7 +17,7 @@ export default function PlatformHostPage() {
   const { host, hostLoading, hostError, platform, platformComponentError } =
     useStore();
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-4">
       <PageHeader
         title="Host"
         eyebrow="Platform"
@@ -63,7 +63,7 @@ export default function PlatformHostPage() {
       ) : (
         <>
           <ResourcePanel title="Host capacity">
-            <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <ResourceMeter
                 label="CPU load"
                 pct={host.cpu.load}
@@ -86,7 +86,7 @@ export default function PlatformHostPage() {
               />
             </div>
           </ResourcePanel>
-          <div className="grid items-start gap-6 lg:grid-cols-2">
+          <div className="grid items-start gap-4 lg:grid-cols-2">
             <ResourcePanel title="Host inventory">
               <DetailRow label="Uptime" value={host.uptime} />
               <DetailRow label="System" value={host.os} />
@@ -196,13 +196,16 @@ function HostDestination({
   return (
     <Link
       to={href}
-      className="block rounded-lg border border-border bg-background/30 p-4 transition-colors hover:border-primary/40 hover:bg-accent/30"
+      className="group block rounded-lg border border-border px-3 py-2.5 transition-colors hover:border-primary/40 hover:bg-accent/30"
     >
       <span className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
-        <span>{title} →</span>
+        <span className="inline-flex items-center gap-1 group-hover:text-primary">
+          {title}
+          <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+        </span>
         {status}
       </span>
-      <span className="mt-2 block text-xs text-muted-foreground">
+      <span className="mt-1 block text-xs text-muted-foreground">
         {description}
       </span>
     </Link>

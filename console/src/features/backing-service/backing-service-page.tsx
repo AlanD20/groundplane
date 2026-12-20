@@ -300,6 +300,7 @@ export default function BackingServiceDetailPage() {
             onOpenConnections={() => setTab("connections")}
             onOpenLogs={() => setTab("logs")}
             onOpenBlueprint={() => setTab("blueprint")}
+            onOpenSettings={() => setTab("service")}
           />
         )}
         {tab === "logs" && (
@@ -309,7 +310,7 @@ export default function BackingServiceDetailPage() {
           </div>
         )}
         {tab === "service" && (
-          <div className="space-y-5 pt-5">
+          <div className="space-y-5">
             <p className="text-sm text-muted-foreground">
               This instance is shared. Changes can affect every connected
               application.

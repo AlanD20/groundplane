@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, FileCode2, Pencil } from "lucide-react";
 import { FormActions } from "@/components/common/form-actions";
+import { IconTile } from "@/components/common/icon-tile";
 import { TaskLink } from "@/components/common/task-link";
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 import {
@@ -303,17 +304,24 @@ export function BlueprintWorkspace({
   return (
     <>
       <Card>
-        <CardHeader className="gap-4">
+        <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0 space-y-2">
-              <CardTitle className="flex items-center gap-2">
-                <FileCode2 className="size-4 shrink-0 text-primary" />
-                {serviceName ? "Service Blueprint" : "Environment Blueprint"}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+              <IconTile>
+                <FileCode2 aria-hidden />
+              </IconTile>
+              <CardTitle>
+                <h2>
+                  {serviceName ? "Service Blueprint" : "Environment Blueprint"}
+                </h2>
               </CardTitle>
               {(snapshot || draft) && (
                 <div className="flex flex-wrap items-center gap-2">
                   {snapshot && (
-                    <Badge variant="outline">
+                    <Badge
+                      variant="muted"
+                      className="whitespace-normal [overflow-wrap:anywhere]"
+                    >
                       Revision {snapshot.revision}
                     </Badge>
                   )}
@@ -334,6 +342,8 @@ export function BlueprintWorkspace({
               </Button>
             )}
           </div>
+        </CardHeader>
+        <div className="min-w-0 border-b border-border bg-sidebar/60 px-4 py-2.5">
           <BlueprintFileActions
             saved={snapshot?.file ?? null}
             draft={draft ?? undefined}
@@ -343,7 +353,7 @@ export function BlueprintWorkspace({
             onImport={importDraft}
             onRefresh={load}
           />
-        </CardHeader>
+        </div>
         <CardContent className="space-y-3">
           {recovery.error && (
             <p role="alert" className="text-sm text-destructive">

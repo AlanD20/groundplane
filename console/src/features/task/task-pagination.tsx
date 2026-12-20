@@ -37,7 +37,7 @@ export function TaskPagination({
   return (
     <nav
       aria-label="Task pagination"
-      className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"
+      className="flex flex-wrap items-center justify-between gap-2"
     >
       <label className="flex items-center gap-2 text-xs text-muted-foreground">
         Tasks per page
@@ -56,13 +56,14 @@ export function TaskPagination({
           }}
         />
       </label>
-      <div className="flex items-center gap-3">
-        <span role="status" className="text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-2">
+        <span role="status" className="text-xs tabular-nums text-muted-foreground">
           {loading ? "Loading…" : `Page ${journal.pageIndex + 1}`}
         </span>
         <Button
           variant="outline"
           size="sm"
+          className="h-8"
           disabled={loading || !journal.loaded || journal.pageIndex === 0}
           onClick={() => load(journal.pageCursors[journal.pageIndex - 1])}
         >
@@ -71,6 +72,7 @@ export function TaskPagination({
         <Button
           variant="outline"
           size="sm"
+          className="h-8"
           disabled={loading || !journal.nextCursor || !!journal.loadError}
           onClick={() => load(journal.nextCursor ?? undefined)}
         >

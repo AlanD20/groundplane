@@ -27,6 +27,7 @@ import { formatAgentLabels, formatLastReportAt } from "@/lib/agent-read-model";
 import { useStore } from "@/lib/store";
 import type { PlatformAgent } from "@/lib/types";
 import { useVisibleRefresh } from "@/lib/use-visible-refresh";
+import { Select } from "@/components/ui/select";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -100,24 +101,33 @@ export function AgentInventory() {
       host,
     })),
   ];
+  const [kind, setKind] = useState("all");
   const query = search.trim().toLowerCase();
-  const filtered = rows.filter((row) =>
-    [
-      row.name,
-      inventoryStatusLabel(row),
-      ...(row.kind === "local"
-        ? [row.agent.version ?? "", ...formatAgentLabels(row.agent.labels)]
-        : []),
-    ].some((value) => value.toLowerCase().includes(query)),
+  const filtered = rows.filter(
+    (row) =>
+      (kind === "all" || kind === row.kind) &&
+      [
+        row.name,
+        inventoryStatusLabel(row),
+        ...(row.kind === "local"
+          ? [row.agent.version ?? "", ...formatAgentLabels(row.agent.labels)]
+          : []),
+      ].some((value) => value.toLowerCase().includes(query)),
   );
-  const table = useTableView(filtered, inventorySort, "name", "asc", query);
+  const table = useTableView(
+    filtered,
+    inventorySort,
+    "name",
+    "asc",
+    JSON.stringify([query, kind]),
+  );
   const selected = rows.find((row) => row.id === selectedId);
   const loading = agentsLoading || (!remoteHosts && !remoteError);
   const emptyLabel = loading
     ? "Loading Agents…"
     : agentError || remoteError
       ? "Agent inventory is unavailable."
-      : query
+      : query || kind !== "all"
         ? "No Agents match your search."
         : "No Agents are enrolled.";
   const showDetails = (row: InventoryAgent) =>
@@ -130,7 +140,19 @@ export function AgentInventory() {
           label="Agents"
           query={search}
           onQueryChange={setSearch}
-        />
+        >
+          <Select
+            aria-label="Filter Agents by location"
+            className="w-full sm:w-44"
+            value={kind}
+            onValueChange={setKind}
+            options={[
+              { value: "all", label: "All hosts" },
+              { value: "local", label: "Current host" },
+              { value: "remote", label: "Remote hosts" },
+            ]}
+          />
+        </CollectionToolbar>
         {agentError && (
           <p role="alert" className="text-sm text-destructive">
             {agentError}
@@ -271,7 +293,7 @@ export function AgentInventory() {
               </Button>
             }
           >
-            <dl className="grid gap-3 text-sm sm:grid-cols-3">
+            <dl className="grid gap-3 rounded-lg bg-muted/50 p-3 text-sm sm:grid-cols-3">
               <div>
                 <dt className="text-xs text-muted-foreground">Health</dt>
                 <dd>

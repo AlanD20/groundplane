@@ -3,7 +3,11 @@ import { ArrowRight, FileCode2, Network } from "lucide-react";
 import { CopyButton } from "@/components/common/copy-button";
 import { DetailRow } from "@/components/common/detail-row";
 import { ImageReference } from "@/components/common/image-reference";
-import { ResourcePanel } from "@/components/common/resource-panel";
+import {
+  ResourcePanel,
+  SummaryItem,
+  SummaryStrip,
+} from "@/components/common/resource-panel";
 import { StatusBadge } from "@/components/common/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,6 +44,7 @@ export function BackingOverview({
   onOpenConnections,
   onOpenLogs,
   onOpenBlueprint,
+  onOpenSettings,
 }: {
   g: Project;
   env: Environment;
@@ -50,6 +55,7 @@ export function BackingOverview({
   onOpenConnections: () => void;
   onOpenLogs: () => void;
   onOpenBlueprint: () => void;
+  onOpenSettings: () => void;
 }) {
   const managed = g.backingConnectionMode === "managed";
   const mode = managed ? "Managed switchover" : "Direct";
@@ -74,6 +80,37 @@ export function BackingOverview({
 
   return (
     <div className="space-y-4">
+      <ResourcePanel
+        title="Runtime & image"
+        actions={
+          <Button size="sm" variant="outline" onClick={onOpenSettings}>
+            Edit settings
+          </Button>
+        }
+      >
+        <div className="space-y-1">
+          <p className="text-xs text-muted-foreground">Saved image</p>
+          <ImageReference value={svc.image} details />
+        </div>
+        <SummaryStrip>
+          <SummaryItem label="Saved CPU limit">
+            {Number(svc.resources.cpus) > 0
+              ? `${svc.resources.cpus} cores`
+              : "Not set"}
+          </SummaryItem>
+          <SummaryItem label="Saved memory limit">
+            {svc.resources.mem || "Not set"}
+          </SummaryItem>
+          <SummaryItem
+            label="Persistent storage"
+            className="basis-full xl:basis-1/2"
+          >
+            {env.volumes.length
+              ? env.volumes.map((volume) => volume.slug).join(", ")
+              : "No managed Volumes"}
+          </SummaryItem>
+        </SummaryStrip>
+      </ResourcePanel>
       <Card>
         <div className="space-y-3 bg-gradient-to-r from-accent/70 to-card p-5">
           <div className="flex flex-wrap items-center gap-2">
@@ -177,30 +214,6 @@ export function BackingOverview({
           serviceName={g.name}
           observation={observation}
           onOpenLogs={onOpenLogs}
-          summary={
-            <div className="rounded-lg border border-border px-3">
-              <DetailRow
-                label="Saved CPU limit"
-                value={
-                  Number(svc.resources.cpus) > 0
-                    ? `${svc.resources.cpus} cores`
-                    : "Not set"
-                }
-              />
-              <DetailRow
-                label="Saved memory limit"
-                value={svc.resources.mem || "Not set"}
-              />
-              <DetailRow
-                label="Persistent storage"
-                value={
-                  env.volumes.length
-                    ? env.volumes.map((volume) => volume.slug).join(", ")
-                    : "No managed Volumes"
-                }
-              />
-            </div>
-          }
         />
         <ResourcePanel
           title="Blueprint"
@@ -211,10 +224,6 @@ export function BackingOverview({
           }
         >
           <DetailRow label="Workload" value={`${adapterLabel} · ${mode}`} />
-          <DetailRow
-            label="Saved image"
-            value={<ImageReference value={svc.image} />}
-          />
         </ResourcePanel>
       </div>
     </div>

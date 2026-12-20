@@ -39,7 +39,6 @@ export function ServiceSettings({
     section: ServiceSettingsSection;
     ownerSection: ServiceFormSection;
     label: string;
-    description: string;
     value: ReactNode;
     tenantOnly?: boolean;
   }[] = [
@@ -47,18 +46,15 @@ export function ServiceSettings({
       section: "workload",
       ownerSection: "workload",
       label: "Container image",
-      description: "Choose the image used by this workload.",
       value: <ImageReference value={service.image} details />,
     },
     {
       section: "process",
       ownerSection: "workload",
       label: "Process & log rotation",
-      description:
-        "Container startup arguments, execution defaults and retained logs.",
       tenantOnly: true,
       value: (
-        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 2xl:grid-cols-3">
           <div>
             <dt className="text-xs text-muted-foreground">Command</dt>
             <dd className="mt-1 break-all font-mono text-sm">
@@ -104,9 +100,8 @@ export function ServiceSettings({
       section: "runtime",
       ownerSection: "runtime",
       label: "Runtime & resources",
-      description: "Replicas, resource limits and restart behavior.",
       value: (
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
+        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 2xl:grid-cols-3">
           {[
             ["Replicas", String(service.replicas)],
             ["Memory limit", service.resources.mem || "No limit"],
@@ -132,7 +127,6 @@ export function ServiceSettings({
       section: "healthcheck",
       ownerSection: "healthcheck",
       label: "Healthcheck",
-      description: "How Groundplane checks readiness.",
       value: service.healthcheck
         ? describeHealthcheck(service.healthcheck)
         : "Not configured",
@@ -141,7 +135,6 @@ export function ServiceSettings({
       section: "network",
       ownerSection: "network",
       label: "Networks & ports",
-      description: "Zone membership and ports inside the container network.",
       value: (
         <div className="space-y-4">
           <div>
@@ -175,7 +168,6 @@ export function ServiceSettings({
       section: "relationships",
       ownerSection: "network",
       label: "Aliases & dependencies",
-      description: "Zone-scoped names and Service lifecycle prerequisites.",
       tenantOnly: true,
       value: (
         <div className="space-y-4">
@@ -232,7 +224,6 @@ export function ServiceSettings({
       section: "hooks",
       ownerSection: "hooks",
       label: "Lifecycle hooks",
-      description: "Provisioning and runtime commands.",
       value: "Custom backing lifecycle commands",
     },
   ];
@@ -262,48 +253,44 @@ export function ServiceSettings({
               aria-label={row.label}
               className={workspaceSectionClassName(
                 editing === row.section,
-                "grid gap-4 xl:grid-cols-[12rem_minmax(0,1fr)] xl:gap-8",
+                "grid gap-3",
               )}
             >
-              <div className="space-y-2">
-                <h3 className="text-sm font-semibold">{row.label}</h3>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {row.description}
-                </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="mr-auto text-sm font-semibold">{row.label}</h3>
                 {editing === row.section ? (
                   <Badge variant="warning">Editing · Unsaved</Badge>
                 ) : saved === row.section ? (
                   <Badge variant="success">Saved</Badge>
                 ) : null}
+                {row.section === "workload" && imageAction ? (
+                  imageAction
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={`Edit ${row.label.toLowerCase()}`}
+                    aria-expanded={editing === row.section}
+                    disabled={editing !== null && editing !== row.section}
+                    ref={(node) => {
+                      editButtons.current[row.section] = node;
+                    }}
+                    onClick={() => {
+                      setSaved(null);
+                      setEditing(editing === row.section ? null : row.section);
+                    }}
+                  >
+                    Edit
+                  </Button>
+                )}
               </div>
-              <div className="min-w-0 space-y-4 border-t border-border pt-4 xl:border-l xl:border-t-0 xl:pl-6 xl:pt-0">
-                <div className="flex min-w-0 items-start justify-between gap-4">
-                  <div className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
-                    {row.value}
-                  </div>
-                  {row.section === "workload" && imageAction ? (
-                    imageAction
-                  ) : (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Edit ${row.label.toLowerCase()}`}
-                      aria-expanded={editing === row.section}
-                      disabled={editing !== null && editing !== row.section}
-                      ref={(node) => {
-                        editButtons.current[row.section] = node;
-                      }}
-                      onClick={() => {
-                        setSaved(null);
-                        setEditing(
-                          editing === row.section ? null : row.section,
-                        );
-                      }}
-                    >
-                      Edit
-                    </Button>
-                  )}
-                </div>
+              <div className="min-w-0 border-t border-border pt-3 text-sm [overflow-wrap:anywhere]">
+                {row.value}
+              </div>
+              <div
+                className="min-w-0"
+                hidden={editing !== row.section && saved !== row.section}
+              >
                 <InlineEditorRegion editing={editing === row.section}>
                   {editing === row.section ? (
                     editing === "process" || editing === "relationships" ? (

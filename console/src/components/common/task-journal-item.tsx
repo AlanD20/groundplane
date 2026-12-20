@@ -65,29 +65,29 @@ export function TaskJournalItem({
     <>
       {tableRow ? (
         <ResourceRow onOpen={() => setOpen(true)}>
-          <TableCell>
+          <TableCell className="py-1.5">
             <div className="flex items-center gap-2">
               <ActivityIcon type={entry.type} status={entry.status} />
               <span className="min-w-0">
-                <strong className="block text-xs font-medium">
+                <strong className="block break-words font-semibold">
                   {view.title}
                 </strong>
                 {entry.note && (
-                  <span className="mt-1 line-clamp-1 block max-w-80 break-all text-xs font-normal text-muted-foreground">
+                  <span className="line-clamp-1 block max-w-80 [overflow-wrap:anywhere] text-xs font-normal text-muted-foreground">
                     {entry.note}
                   </span>
                 )}
               </span>
             </div>
           </TableCell>
-          <TableCell>
+          <TableCell className="py-1.5">
             <StatusBadge status={entry.status} />
           </TableCell>
-          <TableCell className="max-w-64 break-words">
+          <TableCell className="max-w-64 [overflow-wrap:anywhere] py-1.5">
             {destination ? (
               <Link
                 to={destination.href}
-                className="text-primary hover:underline"
+                className="font-medium text-primary hover:underline"
               >
                 {view.resource}
               </Link>
@@ -95,13 +95,15 @@ export function TaskJournalItem({
               view.resource
             )}
           </TableCell>
-          <TableCell className="text-muted-foreground">{view.scope}</TableCell>
-          <TableCell className="whitespace-nowrap text-muted-foreground">
+          <TableCell className="py-1.5 text-muted-foreground [overflow-wrap:anywhere]">
+            {view.scope}
+          </TableCell>
+          <TableCell className="whitespace-nowrap py-1.5 tabular-nums text-muted-foreground">
             {formatTimestamp(entry.createdAt ?? entry.ts, "Time unavailable")}
           </TableCell>
-          <TableCell>
+          <TableCell className="py-1.5 text-right">
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
               aria-label={inspectLabel}
               aria-haspopup="dialog"

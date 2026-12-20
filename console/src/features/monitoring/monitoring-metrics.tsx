@@ -1,5 +1,6 @@
 import { EmptyState } from "@/components/common/empty-state";
-import { ResourcePanel, SummaryItem } from "@/components/common/resource-panel";
+import { SummaryItem } from "@/components/common/resource-panel";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useWorkspaceFullscreen } from "@/components/common/use-workspace-fullscreen";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -8,7 +9,7 @@ import {
   saveChartTimeZone,
 } from "@/lib/console-preferences";
 import { formatTimestamp } from "@/lib/format-timestamp";
-import { Maximize, Minimize, Pause, Play } from "lucide-react";
+import { Activity, Maximize, Minimize, Pause, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MonitoringRange, MonitoringResponse } from "./api";
 import {
@@ -115,7 +116,7 @@ export function MonitoringMetrics({
     <>
       <Select
         aria-label="Monitoring history range"
-        className="w-28"
+        className="w-24"
         value={range}
         onValueChange={(value) => onRangeChange(value as MonitoringRange)}
         options={[
@@ -137,29 +138,34 @@ export function MonitoringMetrics({
   );
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-4">
       <section
         aria-label={`${response.scope.name} monitoring summary`}
         className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
       >
         {health && <HealthOverview summary={health} embedded />}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-xs text-muted-foreground">
-          <span className="font-medium text-foreground">Resource usage</span>
-          <MonitoringStatusBadge live={live} now={query.now} />
-          {owners > 0 && response.scope.kind !== "host" && (
-            <span>
-              {reporting}/{owners} {owners === 1 ? "service" : "services"}{" "}
-              reporting
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <Activity aria-hidden className="size-4 text-primary" />
+            Resource usage
+          </h2>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <MonitoringStatusBadge live={live} now={query.now} />
+            {owners > 0 && response.scope.kind !== "host" && (
+              <span>
+                {reporting}/{owners} {owners === 1 ? "service" : "services"}{" "}
+                reporting
+              </span>
+            )}
+            <span className="tabular-nums">
+              {live.observed_at
+                ? `Observed ${formatTimestamp(live.observed_at, "Unavailable", { seconds: true })}`
+                : "No current sample"}
             </span>
-          )}
-          <span>
-            {live.observed_at
-              ? `Observed ${formatTimestamp(live.observed_at, "Unavailable", { seconds: true })}`
-              : "No current sample"}
-          </span>
-          {query.paused && <span>Live refresh paused</span>}
+            {query.paused && <span>Live refresh paused</span>}
+          </div>
           {refreshError && (
-            <p role="alert" className="w-full text-warning">
+            <p role="alert" className="w-full text-xs text-warning">
               Showing the last response. Refresh failed: {refreshError}
             </p>
           )}
@@ -177,13 +183,38 @@ export function MonitoringMetrics({
             : undefined
         }
       >
-        <ResourcePanel
-          title={`${selected.label} history`}
-          actions={
-            <>
+        <Card>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+            <CardTitle>
+              <h2>{selected.label} history</h2>
+            </CardTitle>
+            <div
+              className="flex min-w-0 flex-wrap items-center gap-2"
+              role="group"
+              aria-label="History window"
+            >
+              {rangeControls}
+              <Button
+                ref={fullscreenButton}
+                variant="outline"
+                size="sm"
+                aria-pressed={fullscreen}
+                onClick={() => setFullscreen(!fullscreen)}
+              >
+                {fullscreen ? <Minimize /> : <Maximize />}
+                {fullscreen ? "Exit fullscreen" : "Fullscreen"}
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div
+              className="flex min-w-0 flex-wrap items-center gap-2"
+              role="group"
+              aria-label="Chart display"
+            >
               <Select
                 aria-label="Monitoring metric"
-                className="w-44"
+                className="w-48 max-w-full"
                 value={selected.id}
                 onValueChange={setMetric}
                 options={metricGroups.map((group) => ({
@@ -205,7 +236,7 @@ export function MonitoringMetrics({
               )}
               <Select
                 aria-label="Chart time zone"
-                className="w-32"
+                className="w-28"
                 value={chartTimeZone}
                 onValueChange={(value) => {
                   const next = value === "local" ? "local" : "utc";
@@ -217,68 +248,56 @@ export function MonitoringMetrics({
                   { value: "local", label: "Local time" },
                 ]}
               />
-              {rangeControls}
-              <Button
-                ref={fullscreenButton}
-                variant="outline"
-                size="sm"
-                aria-pressed={fullscreen}
-                onClick={() => setFullscreen(!fullscreen)}
-              >
-                {fullscreen ? <Minimize /> : <Maximize />}
-                {fullscreen ? "Exit fullscreen" : "Fullscreen"}
-              </Button>
-            </>
-          }
-        >
-          {query.loading && response.window.range !== range && (
-            <p role="status" className="text-xs text-muted-foreground">
-              Loading the selected range…
-            </p>
-          )}
-          {fullscreen && refreshError && (
-            <p role="alert" className="text-xs text-warning">
-              {refreshError}
-            </p>
-          )}
-          {selected.description && (
-            <p className="text-xs text-muted-foreground">
-              {selected.id === "cpu-utilization" && !response.host
-                ? history?.some(
-                    (bucket) =>
-                      metricAverage(bucket.values, "cpu_cores") !== null,
-                  ) &&
-                  !history.some(
-                    (bucket) =>
-                      (metricAverage(bucket.values, "cpu_limit_cores") ?? 0) >
-                      0,
-                  )
-                  ? "CPU usage is recorded for this window, but no configured CPU limit was reported. Select CPU usage to see cores."
-                  : "CPU usage as a percentage of the workload’s configured limit. Gaps appear when the recorded usage and limits cannot establish a percentage."
-                : selected.description}
-            </p>
-          )}
-          <MonitoringChart
-            scopeKey={`${scopeKey}/${selected.id}/${byteUnit}`}
-            scopedLabel={response.scope.name}
-            rangeLabel={response.window.range}
-            window={chartWindow}
-            series={series}
-            timeZone={timeZone}
-            height={
-              fullscreen
-                ? "max(280px, calc(100dvh - 13rem - var(--terminal-dock-height, 0px)))"
-                : undefined
-            }
-          />
-          {historyUnavailable && (
-            <p role="status" className="text-xs text-warning">
-              {retainedHistory?.buckets.length
-                ? "Historical storage is unavailable. Showing the last available history."
-                : "Historical storage is unavailable."}
-            </p>
-          )}
-        </ResourcePanel>
+            </div>
+            {query.loading && response.window.range !== range && (
+              <p role="status" className="text-xs text-muted-foreground">
+                Loading the selected range…
+              </p>
+            )}
+            {fullscreen && refreshError && (
+              <p role="alert" className="text-xs text-warning">
+                {refreshError}
+              </p>
+            )}
+            {selected.description && (
+              <p className="text-xs text-muted-foreground">
+                {selected.id === "cpu-utilization" && !response.host
+                  ? history?.some(
+                      (bucket) =>
+                        metricAverage(bucket.values, "cpu_cores") !== null,
+                    ) &&
+                    !history.some(
+                      (bucket) =>
+                        (metricAverage(bucket.values, "cpu_limit_cores") ?? 0) >
+                        0,
+                    )
+                    ? "CPU usage is recorded for this window, but no configured CPU limit was reported. Select CPU usage to see cores."
+                    : "CPU usage as a percentage of the workload’s configured limit. Gaps appear when the recorded usage and limits cannot establish a percentage."
+                  : selected.description}
+              </p>
+            )}
+            <MonitoringChart
+              scopeKey={`${scopeKey}/${selected.id}/${byteUnit}`}
+              scopedLabel={response.scope.name}
+              rangeLabel={response.window.range}
+              window={chartWindow}
+              series={series}
+              timeZone={timeZone}
+              height={
+                fullscreen
+                  ? "max(280px, calc(100dvh - 13rem - var(--terminal-dock-height, 0px)))"
+                  : undefined
+              }
+            />
+            {historyUnavailable && (
+              <p role="status" className="text-xs text-warning">
+                {retainedHistory?.buckets.length
+                  ? "Historical storage is unavailable. Showing the last available history."
+                  : "Historical storage is unavailable."}
+              </p>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </div>
   );
@@ -314,9 +333,9 @@ function LiveSummary({
           ? "Writable layers"
           : "Storage";
   return (
-    <dl className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
+    <dl className="grid grid-cols-2 sm:grid-cols-4">
       <SummaryItem
-        className="rounded-none border-0 px-4 py-3"
+        className="px-4 py-3.5"
         label={
           cpuCores !== null || ratio === null ? "CPU usage" : "CPU utilization"
         }
@@ -334,24 +353,18 @@ function LiveSummary({
         )}
       </SummaryItem>
       <SummaryItem
-        className="rounded-none border-0 px-4 py-3"
+        className="px-4 py-3.5"
         label={workingSet !== null ? "Memory working set" : "Memory used"}
       >
         {formatMetric(memory, "bytes")}
       </SummaryItem>
-      <SummaryItem
-        className="rounded-none border-0 px-4 py-3"
-        label="Network receive"
-      >
+      <SummaryItem className="px-4 py-3.5" label="Network receive">
         {formatMetric(
           metricAverage(values, "network_receive_bytes_per_second"),
           "bytes/s",
         )}
       </SummaryItem>
-      <SummaryItem
-        className="rounded-none border-0 px-4 py-3"
-        label={storageLabel}
-      >
+      <SummaryItem className="px-4 py-3.5" label={storageLabel}>
         {formatMetric(storage, "bytes")}
       </SummaryItem>
     </dl>

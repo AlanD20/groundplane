@@ -70,7 +70,11 @@ export const LogLine = memo(function LogLine({
 }) {
   return (
     <div
-      className={`grid min-w-0 grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-start gap-x-2 xl:gap-x-3 gap-y-1 border-l-2 px-2 py-1 ${alternate ? "bg-[var(--log-row-alternate)]" : ""} hover:bg-[var(--log-row-hover)] ${event.stream === "stderr" ? "border-destructive/50" : "border-transparent"} ${showSource ? "xl:grid-cols-[6rem_16rem_3.5rem_minmax(0,1fr)]" : "xl:grid-cols-[6rem_3.5rem_minmax(0,1fr)]"}`}
+      className={`grid min-w-0 items-start gap-x-3 border-l-2 px-3 py-1 ${alternate ? "bg-[var(--log-row-alternate)]" : ""} hover:bg-[var(--log-row-hover)] ${event.stream === "stderr" ? "border-destructive/50" : "border-transparent"} ${
+        showSource
+          ? "grid-cols-[4.5rem_minmax(0,1fr)_3rem] @3xl/logs:grid-cols-[5.5rem_minmax(10rem,16rem)_3.25rem_minmax(0,1fr)]"
+          : "grid-cols-[4.5rem_1fr] @3xl/logs:grid-cols-[5.5rem_3.25rem_minmax(0,1fr)]"
+      }`}
     >
       <time
         dateTime={event.timestamp}
@@ -79,18 +83,14 @@ export const LogLine = memo(function LogLine({
       >
         {logTimeFormatter.format(new Date(event.timestamp))}
       </time>
-      {showSource ? (
-        <LogSource event={event} />
-      ) : (
-        <span className="xl:hidden" />
-      )}
+      {showSource && <LogSource event={event} />}
       <span
         className={`text-xs leading-5 ${event.stream === "stderr" ? "text-destructive" : "text-muted-foreground"}`}
       >
         {event.stream}
       </span>
       <span
-        className={`col-span-3 min-w-0 leading-5 xl:col-span-1 ${wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre"}`}
+        className={`min-w-0 leading-5 @3xl/logs:col-span-1 ${showSource ? "col-span-3" : "col-span-2"} ${wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre"}`}
       >
         {event.line || "\u00a0"}
         {event.truncated ? " [truncated]" : ""}

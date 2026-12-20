@@ -17,7 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { useStore } from "@/lib/store";
 import type { LogTarget, TransientLogEvent } from "@/lib/transient-logs";
-import { ScrollText } from "lucide-react";
+import { ScrollText, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 export function LogViewer({
@@ -202,22 +202,28 @@ export function LogStream({ target }: { target: LogTarget }) {
   return (
     <section
       aria-label="Container logs"
-      className="flex min-w-0 flex-col gap-4"
+      className="@container/logs flex min-w-0 flex-col gap-2"
     >
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3">
-        <Input
-          aria-label="Search loaded log lines"
-          placeholder="Search loaded lines…"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          className="min-w-40 flex-1"
-        />
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-36 flex-1">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            aria-label="Search loaded log lines"
+            placeholder="Search loaded lines…"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="h-9 pl-9"
+          />
+        </div>
         <Select
           searchable
           aria-label="Container"
           value={container}
           onValueChange={setContainer}
-          className="w-full sm:w-48"
+          className="h-9 w-44 max-w-full"
           options={[
             { value: "all", label: "All containers" },
             ...containers.map(([value, label]) => ({ value, label })),
@@ -227,7 +233,7 @@ export function LogStream({ target }: { target: LogTarget }) {
           aria-label="Output stream"
           value={stream}
           onValueChange={setStream}
-          className="w-full sm:w-32"
+          className="h-9 w-32 max-w-full"
           options={[
             { value: "all", label: "All output" },
             { value: "stdout", label: "stdout" },
@@ -252,6 +258,8 @@ export function LogStream({ target }: { target: LogTarget }) {
         </Button>
         <CopyButton
           label="Copy visible logs"
+          iconOnly
+          className="size-9 border border-input bg-card"
           value={() =>
             visible
               .map(
@@ -262,7 +270,7 @@ export function LogStream({ target }: { target: LogTarget }) {
           }
         />
       </div>
-      <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
         <label className="flex items-center gap-2">
           <Checkbox
             checked={wrap}
@@ -282,7 +290,7 @@ export function LogStream({ target }: { target: LogTarget }) {
           Recent lines per container
           <Input
             aria-label="Recent lines per container"
-            className="w-24"
+            className="h-8 w-20 tabular-nums"
             type="number"
             min={0}
             max={1000}
@@ -346,7 +354,7 @@ export function LogStream({ target }: { target: LogTarget }) {
             el.scrollHeight - el.clientHeight - el.scrollTop < 32;
           setAtEnd(pinnedToEnd.current);
         }}
-        className="h-[60vh] min-h-72 min-w-0 max-w-full overflow-auto rounded-xl border border-border bg-card p-3 font-mono text-sm [overflow-anchor:none]"
+        className="h-[60vh] min-h-72 min-w-0 max-w-full overflow-auto rounded-xl border border-border bg-card font-mono text-xs [overflow-anchor:none]"
       >
         {visible.length === 0 ? (
           <EmptyState

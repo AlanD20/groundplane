@@ -3,7 +3,7 @@ import { workspaceSectionClassName } from "@/components/common/workspace-section
 ("use client");
 
 import { useState } from "react";
-import { RefreshCw, Terminal } from "lucide-react";
+import { CalendarClock, History, Play, RefreshCw } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -65,16 +65,13 @@ export function BackupsCard({
       <Card>
         <CardHeader
           aria-busy={policyState.loading || policyState.saving}
-          className="flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between"
+          className="flex-row flex-wrap items-center justify-between gap-3"
         >
           <CardTitle className="flex items-start gap-2 leading-snug">
-            <RefreshCw className="mt-0.5 size-4 shrink-0 text-muted-foreground" />{" "}
+            <CalendarClock className="mt-0.5 size-4 shrink-0 text-primary" />
             Backup schedule
           </CardTitle>
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-            <span className="font-mono text-xs text-muted-foreground">
-              Next: {backup.nextRunAt ?? "not scheduled"}
-            </span>
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="ghost"
               size="sm"
@@ -95,18 +92,6 @@ export function BackupsCard({
               variant="outline"
               size="sm"
               disabled={
-                policyState.loading ||
-                policyState.saving ||
-                Boolean(policyState.loadError)
-              }
-              onClick={() => setRunOpen(true)}
-            >
-              <Terminal className="size-3.5" /> Backup now
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={
                 !policyState.loaded ||
                 policyState.loading ||
                 policyState.saving ||
@@ -115,21 +100,28 @@ export function BackupsCard({
               aria-expanded={policyOpen}
               onClick={() => setPolicyOpen((open) => !open)}
             >
-              Edit policy
+              {policyOpen ? "Close policy" : "Edit policy"}
+            </Button>
+            <Button
+              size="sm"
+              disabled={
+                policyState.loading ||
+                policyState.saving ||
+                Boolean(policyState.loadError)
+              }
+              onClick={() => setRunOpen(true)}
+            >
+              <Play className="size-3.5" /> Backup now
             </Button>
           </div>
           {runTaskId && (
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              {runTaskId && (
-                <span className="text-muted-foreground">
-                  Task published:{" "}
-                  <TaskLink taskId={runTaskId}>{runTaskId}</TaskLink>
-                </span>
-              )}
-            </div>
+            <p className="basis-full break-all text-xs text-muted-foreground">
+              Task published{" · "}
+              <TaskLink taskId={runTaskId}>{runTaskId}</TaskLink>
+            </p>
           )}
         </CardHeader>
-        <div className="px-4">
+        <div className="p-4 pb-0 empty:hidden">
           <BackupPolicyDialog
             env={env}
             open={policyOpen}
@@ -137,7 +129,7 @@ export function BackupsCard({
           />
         </div>
         {policyState.loadError && (
-          <p className="mx-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <p className="mx-4 mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
             {policyState.loadError}.{" "}
             {policyState.loaded
               ? "The last loaded policy remains visible."
@@ -145,7 +137,7 @@ export function BackupsCard({
           </p>
         )}
         {policyState.loaded && !backup.enabled && (
-          <p className="mx-4 my-3 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+          <p className="mx-4 mt-4 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
             Backups are <span className="font-medium">off</span> for this
             environment — nothing is scheduled or backed up.
             {configured
@@ -153,27 +145,40 @@ export function BackupsCard({
               : " This policy is not configured yet."}
           </p>
         )}
-        <CardContent className="space-y-2 text-xs text-muted-foreground">
+        <CardContent className="space-y-4 text-xs text-muted-foreground">
           {policyState.loaded && (
-            <p className="flex flex-wrap gap-x-4 gap-y-1">
-              <span>
-                {backup.frequency
-                  ? backupScheduleDescription(backup.frequency) + " UTC"
-                  : "No schedule"}
-              </span>
-              <span>
-                {backup.keep !== undefined
-                  ? "Keep " + backup.keep + " per source"
-                  : "Retention unset"}
-              </span>
-              <span>
-                {activeConnector?.name ??
-                  (backup.connectorId
-                    ? "Missing destination"
-                    : "No destination")}
-              </span>
-              <span>{backup.encryption ?? "Encryption unset"}</span>
-            </p>
+            <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div>
+                <dt>Schedule</dt>
+                <dd className="mt-1 text-sm font-medium text-foreground">
+                  {backup.frequency
+                    ? backupScheduleDescription(backup.frequency) + " UTC"
+                    : "No schedule"}
+                </dd>
+                <dd>Next run · {backup.nextRunAt ?? "Not scheduled"}</dd>
+              </div>
+              <div>
+                <dt>Retention</dt>
+                <dd className="mt-1 text-sm font-medium text-foreground">
+                  {backup.keep !== undefined
+                    ? "Keep " + backup.keep + " per source"
+                    : "Unset"}
+                </dd>
+              </div>
+              <div className="[overflow-wrap:anywhere]">
+                <dt>Destination</dt>
+                <dd className="mt-1 text-sm font-medium text-foreground">
+                  {activeConnector?.name ??
+                    (backup.connectorId ? "Missing destination" : "Unset")}
+                </dd>
+              </div>
+              <div>
+                <dt>Encryption</dt>
+                <dd className="mt-1 text-sm font-medium text-foreground">
+                  {backup.encryption ?? "Unset"}
+                </dd>
+              </div>
+            </dl>
           )}
           <div className="flex flex-wrap gap-1.5">
             {backup.sources.map((src) => (
@@ -218,11 +223,10 @@ export function BackupsCard({
       <Card>
         <CardHeader
           aria-busy={points.loading || points.loadingMore}
-          className="flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between"
+          className="flex-row flex-wrap items-center justify-between gap-3"
         >
           <CardTitle className="flex items-center gap-2">
-            <RefreshCw className="size-4 text-muted-foreground" /> Backup
-            history
+            <History className="size-4 text-primary" /> Backup history
           </CardTitle>
           <div className="flex items-center gap-2">
             <Button

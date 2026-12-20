@@ -86,7 +86,7 @@ export function ReusableSecretOwnerList({
         </p>
       )}
       {!loading && secrets.length === 0 && (
-        <EmptyState title={emptyTitle} description={emptyDescription} />
+        <EmptyState embedded title={emptyTitle} description={emptyDescription} />
       )}
       {secrets.length > 0 && (
         <div className="space-y-4">
@@ -129,11 +129,11 @@ export function ReusableSecretOwnerList({
                 {table.rows.map((secret) => (
                   <TableRow key={secret.id}>
                     <TableCell className="min-w-48 max-w-xs">
-                      <span className="block font-mono text-xs font-medium [overflow-wrap:anywhere]">
+                      <span className="block font-mono text-sm font-semibold [overflow-wrap:anywhere]">
                         {secret.key}
                       </span>
                       <div className="mt-1 flex flex-wrap items-center gap-1">
-                        <Badge variant="outline" className="font-normal">
+                        <Badge variant="muted" className="font-normal">
                           {secret.kind === "file"
                             ? secret.sensitive
                               ? "Secret file"
@@ -184,7 +184,7 @@ export function ReusableSecretOwnerList({
                       <div className="flex items-center justify-end gap-1">
                         {editable && (
                           <Button
-                            variant="outline"
+                            variant="ghost"
                             size="icon-sm"
                             onClick={() => setEditing(secret)}
                             aria-label={`Edit ${secret.key}`}
@@ -212,9 +212,11 @@ export function ReusableSecretOwnerList({
               </TableBody>
             </Table>
             {matches.length === 0 && (
-              <p className="p-6 text-center text-xs text-muted-foreground">
-                No variables or files match your filters.
-              </p>
+              <EmptyState
+                embedded
+                title="No matching configuration"
+                description="Try another search or type filter."
+              />
             )}
           </ResourceTable>
           <TablePagination table={table} label="Configuration values" />

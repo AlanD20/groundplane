@@ -78,7 +78,7 @@ export default function ProjectSettingsPage() {
 
   return (
     <div
-      className={`flex flex-col gap-6 ${project.deletionTaskId ? "pointer-events-none opacity-60" : ""}`}
+      className={`flex min-w-0 flex-col gap-4 ${project.deletionTaskId ? "pointer-events-none opacity-60" : ""}`}
     >
       <PageHeader
         eyebrow={`Project · ${tenant.slug}/${project.slug}`}

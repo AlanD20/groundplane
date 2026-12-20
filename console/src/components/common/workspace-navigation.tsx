@@ -39,16 +39,19 @@ export function WorkspaceNavigation({
                 aria-label={collapsed ? item.label : undefined}
                 aria-current={item.active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-10 items-start gap-3 rounded-r-md rounded-l-sm border-l-2 border-transparent px-3 py-2.5 text-sm leading-5 outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring [overflow-wrap:anywhere]",
+                  "flex min-h-10 items-start gap-3 rounded-md px-3 py-2.5 text-sm leading-5 outline-none transition-colors hover:bg-sidebar-accent focus-visible:underline focus-visible:underline-offset-4 focus-visible:[&_svg]:stroke-[3] focus-visible:[&_svg]:text-primary [overflow-wrap:anywhere]",
                   collapsed && "justify-center px-2",
                   item.active
-                    ? "border-l-primary bg-accent font-semibold text-accent-foreground"
+                    ? "bg-accent font-semibold text-accent-foreground"
                     : "text-sidebar-foreground hover:text-foreground",
                 )}
               >
                 <item.icon
                   aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                  className={cn(
+                    "mt-0.5 size-4 shrink-0",
+                    item.active ? "text-primary" : "text-muted-foreground",
+                  )}
                 />
                 <span className={collapsed ? "sr-only" : "min-w-0"}>
                   {item.label}

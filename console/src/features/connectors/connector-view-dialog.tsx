@@ -41,7 +41,7 @@ export function ConnectorViewDialog({
     >
       {connector && (
         <div className="flex flex-col gap-4">
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3 text-sm">
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-4 rounded-lg border bg-background/30 p-4 text-sm sm:grid-cols-2 xl:grid-cols-3">
             <Detail wide label="Endpoint" value={connector.endpoint} />
             <Detail label="Region" value={connector.region} />
             <Detail label="Bucket" value={connector.bucket} />
@@ -133,7 +133,7 @@ function Detail({
           <CopyButton
             value={value}
             label={`Copy ${label.toLowerCase()}`}
-            className="max-w-full justify-start px-0 py-0.5 font-mono text-xs text-foreground"
+            className="h-auto max-w-full justify-start whitespace-normal px-0 py-0.5 font-mono text-xs text-foreground"
           >
             {value}
           </CopyButton>

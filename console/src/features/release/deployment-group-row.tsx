@@ -2,7 +2,8 @@ import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { StatusBadge } from "@/components/common/status-badge";
-import { workspaceSectionClassName } from "@/components/common/workspace-section";
+import { ResourceRow } from "@/components/common/resource-table";
+import { TableCell } from "@/components/ui/table";
 import { requestTask } from "@/features/task/api";
 import { taskFromAPI } from "@/features/task/journal-model";
 import { formatTimestamp } from "@/lib/format-timestamp";
@@ -43,33 +44,32 @@ export function DeploymentGroupRow({
     ? "Rollback"
     : "Deployment";
   return (
-    <Link
-      to={to}
-      className={`${workspaceSectionClassName(false)} flex items-center gap-3 transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring`}
-    >
-      <span className="min-w-0 flex-1 space-y-1">
-        <span className="block break-words text-sm font-medium">
+    <ResourceRow href={to}>
+      <TableCell className="min-w-44">
+        <Link
+          to={to}
+          className="inline-flex items-center gap-1.5 rounded-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+        >
           {task?.title ?? fallback}
-        </span>
-        <span className="block text-xs text-muted-foreground">
-          {formatTimestamp(task?.createdAt ?? group.when, "Time unavailable")}
-          {" · "}
-          {count} {count === 1 ? "Service" : "Services"} · {serving} serving
-        </span>
-      </span>
-      {task ? (
-        <StatusBadge status={task.status} />
-      ) : (
-        unavailable && (
+          <ChevronRight aria-hidden className="size-3.5 shrink-0" />
+        </Link>
+      </TableCell>
+      <TableCell className="whitespace-nowrap text-muted-foreground">
+        {formatTimestamp(task?.createdAt ?? group.when, "Time unavailable")}
+      </TableCell>
+      <TableCell className="whitespace-nowrap tabular-nums">
+        {count}{" "}
+        <span className="text-muted-foreground">· {serving} serving</span>
+      </TableCell>
+      <TableCell className="whitespace-nowrap">
+        {task ? (
+          <StatusBadge status={task.status} />
+        ) : (
           <span className="text-xs text-muted-foreground">
-            Status unavailable
+            {unavailable ? "Status unavailable" : "Loading status…"}
           </span>
-        )
-      )}
-      <ChevronRight
-        aria-hidden
-        className="size-4 shrink-0 text-muted-foreground"
-      />
-    </Link>
+        )}
+      </TableCell>
+    </ResourceRow>
   );
 }

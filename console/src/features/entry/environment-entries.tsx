@@ -5,6 +5,7 @@ import { EntryRemoveDialog } from "./entry-remove-dialog";
 import { TaskRunAfterSelector } from "@/features/task/task-run-after-selector";
 import { EmptyState } from "@/components/common/empty-state";
 import { CreationButton } from "@/components/common/creation-button";
+import { IconTile } from "@/components/common/icon-tile";
 import {
   ResourceForm,
   ResourceFormHeader as DialogHeader,
@@ -495,13 +496,15 @@ export function EnvVarsCard({
     <>
       <ResourcePanel
         title={
-          <span className="flex items-center gap-2">
-            <ShieldCheck className="size-4 text-muted-foreground" />{" "}
+          <span className="flex items-center gap-2.5">
+            <IconTile>
+              <ShieldCheck aria-hidden />
+            </IconTile>
             Configuration
           </span>
         }
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <BulkConfigurationMenu size="sm" disabled={open || bulkOpen} onSelect={(kind) => {
               setBulkKind(kind);
               setBulkOpen(true);
@@ -509,7 +512,6 @@ export function EnvVarsCard({
             <CreationButton
               active={open && !editing}
               disabled={bulkOpen || !!editing || saving}
-              variant="outline"
               size="sm"
               onOpenChange={(open) => (open ? setOpen(true) : closeDrawer())}
             >
@@ -548,7 +550,10 @@ export function EnvVarsCard({
         >
           <ConfigurationTypeFilter value={typeFilter} onChange={setTypeFilter} />
         </ListToolbar>
-        <ul aria-label="Configuration values" className="min-w-0 space-y-2">
+        <ul
+          aria-label="Configuration values"
+          className="min-w-0 divide-y divide-border rounded-xl border border-border empty:hidden"
+        >
           {editing &&
             open &&
             !table.rows.some((entry) => entry.id === editing.id) &&

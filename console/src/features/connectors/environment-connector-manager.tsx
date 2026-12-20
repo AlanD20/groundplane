@@ -153,12 +153,9 @@ export function EnvironmentConnectorManager({ env }: { env: Environment }) {
     <>
       <Card>
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-col gap-1">
-            <CardTitle className="flex items-center gap-2">
-              <Plug className="size-4 text-muted-foreground" /> Backup
-              destinations
-            </CardTitle>
-          </div>
+          <CardTitle className="flex items-center gap-2">
+            <Plug className="size-4 text-primary" /> Backup destinations
+          </CardTitle>
           <CreationButton
             active={createOpen}
             size="sm"
@@ -206,28 +203,28 @@ export function EnvironmentConnectorManager({ env }: { env: Environment }) {
                 <div
                   key={connector.id}
                   className={workspaceSectionClassName(
-                    false,
+                    editingId === connector.id,
                     "flex flex-wrap items-center justify-between gap-3",
                   )}
                 >
-                  <div className="flex min-w-0 items-start gap-3">
+                  <div className="flex min-w-0 flex-[1_1_18rem] items-start gap-3">
                     <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                       <Database className="size-4" />
                     </span>
                     <div className="flex min-w-0 flex-col gap-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-sm font-medium">
+                        <span className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">
                           {connector.name}
                         </span>
                         {active && (
-                          <Badge variant="default">policy target</Badge>
+                          <Badge variant="secondary">Policy target</Badge>
                         )}
                         <Badge variant="outline">{connector.kind}</Badge>
                       </div>
                       <CopyButton
                         value={`s3://${connector.bucket}/${normalizedPrefix(connector.prefix)}`}
                         label="Copy destination"
-                        className="max-w-full justify-start px-0 py-0.5 font-mono text-xs"
+                        className="h-auto max-w-full justify-start whitespace-normal px-0 py-0.5 font-mono text-xs"
                       >
                         s3://{connector.bucket}/
                         {normalizedPrefix(connector.prefix)}
@@ -235,19 +232,17 @@ export function EnvironmentConnectorManager({ env }: { env: Environment }) {
                       <CopyButton
                         value={connector.endpoint}
                         label="Copy endpoint"
-                        className="max-w-full justify-start px-0 py-0.5 text-xs"
+                        className="h-auto max-w-full justify-start whitespace-normal px-0 py-0.5 text-xs"
                       >
                         {connector.endpoint}
                       </CopyButton>
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center justify-end gap-1">
-                    <CopyButton
-                      value={`s3://${connector.bucket}/${normalizedPrefix(connector.prefix)}`}
-                    />
+                  <div className="ml-auto flex shrink-0 items-center gap-1">
                     <Button
                       variant="ghost"
                       size="icon-sm"
+                      className="aria-expanded:bg-accent aria-expanded:text-accent-foreground"
                       aria-expanded={viewing?.id === connector.id}
                       onClick={() =>
                         setViewing(
@@ -262,6 +257,7 @@ export function EnvironmentConnectorManager({ env }: { env: Environment }) {
                     <Button
                       variant="ghost"
                       size="icon-sm"
+                      className="aria-expanded:bg-accent aria-expanded:text-accent-foreground"
                       aria-expanded={editingId === connector.id}
                       disabled={
                         editingId !== null && editingId !== connector.id

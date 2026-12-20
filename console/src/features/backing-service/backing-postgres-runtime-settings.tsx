@@ -36,7 +36,7 @@ const healthFields = [
   },
   { key: "health_retries", label: "Retries", unit: "", max: 100 },
 ] as const;
-export const numericFields = [sharedMemory, ...healthFields];
+export const numericFields = [sharedMemory, ...healthFields] as const;
 type NumericField = (typeof numericFields)[number];
 
 export const configFields = [

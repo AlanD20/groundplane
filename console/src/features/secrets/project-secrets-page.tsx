@@ -11,7 +11,7 @@ import { CreationButton } from "@/components/common/creation-button";
 ("use client");
 
 import { ResourceLookupState } from "@/components/common/resource-lookup-state";
-import { MetaPill } from "@/components/common/meta-pill";
+import { IconTile } from "@/components/common/icon-tile";
 import { PageHeader } from "@/components/common/page-header";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,7 @@ import {
 } from "@/components/common/resource-form";
 import { useRequiredParams } from "@/lib/router";
 import { useStore } from "@/lib/store";
-import { ArrowLeft, KeyRound, Plus } from "lucide-react";
+import { ArrowLeft, Globe2, KeyRound, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ReusableSecretOwnerList } from "./reusable-secret-owner-list";
@@ -100,12 +100,6 @@ export default function ProjectSecretsPage() {
         title="Configuration"
         eyebrow={`Project · ${project.name}`}
         icon={<KeyRound />}
-        meta={
-          <MetaPill icon={<KeyRound />}>
-            {scoped.length} configuration{" "}
-            {scoped.length === 1 ? "value" : "values"}
-          </MetaPill>
-        }
         actions={
           <div className="flex flex-wrap gap-2">
             <BulkConfigurationMenu
@@ -169,7 +163,16 @@ export default function ProjectSecretsPage() {
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 
-      <ResourcePanel title="Configuration values">
+      <ResourcePanel
+        title={
+          <span className="flex items-center gap-2.5">
+            <IconTile>
+              <KeyRound aria-hidden />
+            </IconTile>
+            Project values
+          </span>
+        }
+      >
         <p className="text-sm text-muted-foreground">
           Owned by {project.name}. A matching Project key takes precedence over
           the Platform fallback.
@@ -189,7 +192,16 @@ export default function ProjectSecretsPage() {
         />
       </ResourcePanel>
 
-      <ResourcePanel title="Platform fallback configuration">
+      <ResourcePanel
+        title={
+          <span className="flex items-center gap-2.5">
+            <IconTile>
+              <Globe2 aria-hidden />
+            </IconTile>
+            Platform fallback values
+          </span>
+        }
+      >
         <p className="text-sm text-muted-foreground">
           Owned by the Platform and used only when this Project has no matching
           key. Manage these shared resources in Platform Configuration.

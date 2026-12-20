@@ -25,7 +25,3 @@
   font-size: 11px;
   letter-spacing: 0.085em;
 }
-
-.console-workspace-rail nav > section > a[aria-current="page"] > svg {
-  color: var(--primary);
-}
