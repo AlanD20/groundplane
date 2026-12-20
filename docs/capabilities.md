@@ -62,13 +62,23 @@ qualification of the replacement engine.
 
 ### PostgreSQL 16 runtime rollback
 
-After rollback of a replicated runtime change, the original primary can
-retain a temporary replication login and an inactive physical slot in both
-Direct and Managed modes. A subsequent whole-instance backup can verify
-successfully but fail restore before switchover because the login is outside
-the reviewed access plan. Retain the pre-change recovery point. Do not rely
-on a post-rollback backup alone until restore has been verified. Cleanup
-must identify the specific replication resources from the original operation.
+Direct and Managed rollback verify the original replication grant before
+removing the temporary login, physical slot and TLS access settings. Normal
+completion retires the fenced replacement container after the original is
+serving again. The data volume is preserved.
+
+Isolated QA on `7d75e4f34` verified both modes through runtime replacement,
+rollback, an encrypted whole-instance backup, restore and rollback of that
+restore. The restored data excluded a later write. Rolling back the restore
+recovered that write and the prior settings. Each service finished with one
+healthy primary and no temporary replication role or slot.
+
+Earlier rollbacks may have left replication resources or a stopped container
+that still reserves an address. This change does not sweep historical resources.
+An interrupted rollback settled from saved evidence after its execution deadline
+can also leave a fenced container. Inspect the Task before attempting another
+cutover. Keep the pre-change recovery point until a new backup has passed a
+restore check. Crash recovery and upgrades need separate qualification.
 
 ## Release boundary
 

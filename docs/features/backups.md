@@ -26,9 +26,9 @@ Restore actions require the original surviving target.
 
 ## Backing Service recovery
 
-PostgreSQL 16 whole-instance capture and Direct restore have passed earlier
-isolated QA. Qualification of the current PostgreSQL cutover and recovery paths
-is pending. MySQL 8.4 whole-instance recovery remains deferred.
+PostgreSQL 16 supports whole-instance capture and restore in Direct and
+Managed modes. See the [rollback qualification and limits](../capabilities.md#postgresql-16-runtime-rollback).
+MySQL 8.4 whole-instance recovery remains deferred.
 
 In **Backing Service → Backups & restore**, configure a Backup Policy using an
 S3-compatible Connector owned by that Backing Service. The policy automatically
