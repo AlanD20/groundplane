@@ -46,7 +46,7 @@ delivery status, retries, credential handling and the CLI/API equivalents.
 
 ## Controller configuration
 
-The Controller detail at `/platform/host/controller` shows its startup YAML.
+Open Host → Controller and select **View settings** to see its startup YAML.
 Read the current content and revision before replacing it. Saving validates the
 complete document and atomically replaces the file, preserving supplied comments
 and formatting. Stale writes conflict.
@@ -62,11 +62,11 @@ See [installation](../deployment.md) before changing listeners or host paths.
 ## Host workspace
 
 Host Overview brings together capacity, Controller and etcd health, CoreDNS and
-Agents. Open each resource for its actions. Controller has Overview and Startup
-configuration sections. Platform Settings → Software updates owns Controller-only,
-Agent-only and combined updates, including preparation, Apply, staged Controller
-releases and direct immutable Agent images. Host resource pages link to that
-workspace; runtime configuration remains with each resource.
+Agents. Open each resource for its actions. Platform Settings → Software updates
+owns Controller-only, Agent-only and combined updates, including preparation,
+Apply, staged Controller releases and direct immutable Agent images. Host
+resource pages link to that workspace. Runtime configuration remains with each
+resource.
 
 Host Components lists CoreDNS. Environment routers and tunnels remain in their
 Environment workspace. CoreDNS has Overview, DNS records and Resolver settings

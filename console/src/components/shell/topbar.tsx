@@ -50,7 +50,6 @@ function buildCrumbs(
         href: `/platform/${parts[1]}`,
       });
     if (parts[1] === "host") {
-      if (parts[2] === "controller") crumbs.push({ label: "Controller" });
       if (parts[2] === "etcd") crumbs.push({ label: "etcd" });
       if (parts[2] === "monitoring") crumbs.push({ label: "Monitoring" });
       if (parts[2] === "images") crumbs.push({ label: "Images" });

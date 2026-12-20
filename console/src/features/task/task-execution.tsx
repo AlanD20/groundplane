@@ -11,10 +11,8 @@ import {
 import { WorkInspection } from "./work-inspection";
 import { WorkCheckEvidence } from "./work-check-evidence";
 import type { TaskResponse } from "./api";
-import {
-  ResourcePanel,
-  AdvancedDetails,
-} from "@/components/common/resource-panel";
+import { Disclosure } from "@/components/common/disclosure";
+import { ResourcePanel } from "@/components/common/resource-panel";
 import { StatusBadge, statusLabel } from "@/components/common/status-badge";
 import { operationLabel } from "./operation-label";
 
@@ -45,17 +43,22 @@ function TaskWorkExecution({
           <h3 className="font-medium">Next action</h3>
           <p>{preparation.next_action}</p>
         </div>
-        <AdvancedDetails title="Technical details">
-          <p className="break-words">Reason: {preparation.reason}</p>
-          <p>
-            Finished:{" "}
-            <time dateTime={preparation.finished_at}>
-              {formatTimestamp(preparation.finished_at, "Not recorded", {
-                seconds: true,
-              })}
-            </time>
+        <p className="text-xs text-muted-foreground">
+          Finished{" "}
+          <time dateTime={preparation.finished_at}>
+            {formatTimestamp(preparation.finished_at, "Not recorded", {
+              seconds: true,
+            })}
+          </time>
+        </p>
+        <Disclosure
+          summary="Preparation reason code"
+          summaryClassName="text-xs text-muted-foreground"
+        >
+          <p className="break-words pt-2 font-mono text-xs">
+            {preparation.reason}
           </p>
-        </AdvancedDetails>
+        </Disclosure>
       </ResourcePanel>
     );
   }

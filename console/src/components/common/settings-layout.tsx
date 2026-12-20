@@ -62,7 +62,7 @@ export function SettingRow({
 }) {
   return (
     <section aria-label={label} className="min-w-0 px-4 py-3">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 @[43rem]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto]">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 @[43rem]:grid-cols-[minmax(0,40%)_minmax(0,1fr)_auto]">
         <div className="col-span-2 min-w-0 @[43rem]:col-span-1">
           <h3 className="text-sm font-medium">{label}</h3>
           {detail && (

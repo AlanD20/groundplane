@@ -1,18 +1,5 @@
-import {
-  Activity,
-  FileCode2,
-  Info,
-  List,
-  Network,
-  Package,
-  Settings,
-  Tag,
-} from "lucide-react";
+import { Activity, List, Network, Package, Settings, Tag } from "lucide-react";
 
-export const controllerDestinations = [
-  { key: "overview", label: "Overview", icon: Info },
-  { key: "configuration", label: "Startup configuration", icon: FileCode2 },
-];
 export const coreDNSDestinations = [
   { key: "overview", label: "Overview", icon: Network },
   { key: "records", label: "DNS records", icon: List },

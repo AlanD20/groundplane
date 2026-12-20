@@ -1,6 +1,6 @@
 import { HierarchyDeleteDialog } from "@/components/common/hierarchy-delete-dialog";
 import { useEditorSession } from "@/components/common/editor-session";
-import { NetworkRange } from "@/components/common/network-range";
+import { NetworkRange, networkBounds } from "@/components/common/network-range";
 import {
   ResourceForm,
   ResourceFormHeader as DialogHeader,
@@ -57,6 +57,7 @@ export function SettingsCard({ env }: { env: Environment }) {
   useBackupRefresh(env.id, false);
   const keyExportController = useRef<AbortController | null>(null);
   const deletionFailure = store.getEnvironmentDeletionFailure(env.id);
+  const range = networkBounds(env.networkPool);
 
   useEffect(
     () => () => {
@@ -284,15 +285,22 @@ export function SettingsCard({ env }: { env: Environment }) {
             </DialogFooter>
           </ResourceForm>
         </SettingRow>
+        {range && (
+          <SettingRow
+            label="Address range"
+            detail="Includes reserved and allocated addresses."
+            value={<code>{range.start} – {range.end}</code>}
+          />
+        )}
         <SettingRow
-          label="Addresses and Zones"
-          detail={<NetworkRange cidr={env.networkPool} />}
+          label="Zone allocation"
           value={
             <>
               {env.networkCapacity.allocatedAddresses.toLocaleString()} of{" "}
               {env.networkCapacity.totalAddresses.toLocaleString()} allocated ·{" "}
               {env.networkCapacity.availableAddresses.toLocaleString()}{" "}
-              available · {env.networkCapacity.zoneCount} Zones
+              available · {env.networkCapacity.zoneCount}{" "}
+              {env.networkCapacity.zoneCount === 1 ? "zone" : "zones"}
             </>
           }
         />

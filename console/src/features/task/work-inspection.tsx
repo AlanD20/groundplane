@@ -86,12 +86,6 @@ export function WorkInspection({
               })}
             </time>
           </p>
-          {work.preparation.dependency_id && (
-            <CompactReference
-              value={work.preparation.dependency_id}
-              label="Prerequisite work"
-            />
-          )}
         </div>
       )}
       {work.wait && (
@@ -164,18 +158,22 @@ export function WorkInspection({
         />
       )}
       <Disclosure
-        summary="Technical details"
+        summary="Work identifiers"
         summaryClassName="text-xs text-muted-foreground"
       >
-        <div className="space-y-2 pt-2">
-          <CompactReference value={work.target_id} label="Resource" />
-          <CompactReference value={work.id} label="Work item" />
+        <div className="grid justify-items-start gap-1 pt-2">
+          <CompactReference value={work.target_id} label="Resource ID" />
+          <CompactReference value={work.id} label="Work ID" />
           {work.placement.host_id && (
-            <CompactReference value={work.placement.host_id} label="Host" />
+            <CompactReference value={work.placement.host_id} label="Host ID" />
           )}
-          <p className="text-xs text-muted-foreground">
-            Operation: {work.operation}
-          </p>
+          {work.preparation?.dependency_id && (
+            <CompactReference
+              value={work.preparation.dependency_id}
+              label="Prerequisite work ID"
+            />
+          )}
+          <CompactReference value={work.operation} label="Operation code" />
         </div>
       </Disclosure>
     </section>
@@ -321,6 +319,7 @@ function WorkEvidence({
                   key={work.original_failure.id}
                   taskId={taskId}
                   workId={work.id}
+                  placementHostId={work.placement.host_id}
                   attempt={work.original_failure}
                   revision={attempts.revision}
                 />
@@ -338,6 +337,7 @@ function WorkEvidence({
                   <AttemptInspection
                     taskId={taskId}
                     workId={work.id}
+                    placementHostId={work.placement.host_id}
                     attempt={attempt}
                     revision={attempts.revision}
                     heading={`${history ? "Attempt" : "Latest attempt"} ${attempt.number}${attempt.direction === "recovery" ? " · Cleanup" : ""}`}
@@ -397,6 +397,7 @@ function WorkEvidence({
 function AttemptInspection({
   taskId,
   workId,
+  placementHostId,
   attempt,
   revision,
   heading,
@@ -404,6 +405,7 @@ function AttemptInspection({
 }: {
   taskId: string;
   workId: string;
+  placementHostId?: string;
   attempt: TaskAttempts["items"][number];
   revision: number;
   heading?: string;
@@ -480,16 +482,21 @@ function AttemptInspection({
             </dd>
           </div>
         </dl>
-        <div className="space-y-1">
-          <CompactReference value={attempt.id} label="Attempt" />
-          {attempt.host_id && (
-            <CompactReference value={attempt.host_id} label="Host" />
-          )}
-          {attempt.agent_id && (
-            <CompactReference value={attempt.agent_id} label="Agent" />
-          )}
-          <p>Process generation {attempt.generation}</p>
-        </div>
+        <Disclosure
+          summary="Attempt identifiers"
+          summaryClassName="text-xs text-muted-foreground"
+        >
+          <div className="grid justify-items-start gap-1 pt-2">
+            <CompactReference value={attempt.id} label="Attempt ID" />
+            {attempt.host_id && attempt.host_id !== placementHostId && (
+              <CompactReference value={attempt.host_id} label="Host ID" />
+            )}
+            {attempt.agent_id && (
+              <CompactReference value={attempt.agent_id} label="Agent ID" />
+            )}
+            <p>Process generation {attempt.generation}</p>
+          </div>
+        </Disclosure>
       </TabsPanel>
     </Tabs>
   );

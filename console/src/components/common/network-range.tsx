@@ -2,7 +2,7 @@ function address(value: number): string {
   return [24, 16, 8, 0].map((shift) => Math.floor(value / 2 ** shift) % 256).join('.')
 }
 
-function bounds(cidr: string): { start: string; end: string } | null {
+export function networkBounds(cidr: string): { start: string; end: string } | null {
   const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/.exec(cidr.trim())
   if (!match) return null
   const octets = match.slice(1, 5).map(Number)
@@ -15,7 +15,7 @@ function bounds(cidr: string): { start: string; end: string } | null {
 
 /** Display-only CIDR bounds, not an allocation or availability decision. */
 export function NetworkRange({ cidr, label = 'Pool' }: { cidr: string; label?: string }) {
-  const range = bounds(cidr)
+  const range = networkBounds(cidr)
   if (!range) return null
   return (
     <div className="space-y-2 rounded-lg bg-surface p-3 text-xs sm:col-span-2" aria-live="polite">

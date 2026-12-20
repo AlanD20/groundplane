@@ -7,7 +7,6 @@ import {
   settingsDestination,
 } from "@/features/platform-settings/workspace-navigation";
 import {
-  controllerDestinations,
   coreDNSDestinations,
   imageDestinations,
 } from "@/features/platform-host/workspace-navigation";
@@ -226,17 +225,11 @@ export function Sidebar({
     ];
   } else if (
     (parts[1] === "components" && parts[2] === "coredns") ||
-    (parts[1] === "host" && parts[2] === "controller") ||
     (parts[1] === "host" && parts[2] === "images" && search.has("image"))
   ) {
     const isImage = parts[2] === "images";
-    const isDNS = parts[1] === "components";
     const key = isImage ? "imageTab" : "tab";
-    const destinations = isImage
-      ? imageDestinations
-      : isDNS
-        ? coreDNSDestinations
-        : controllerDestinations;
+    const destinations = isImage ? imageDestinations : coreDNSDestinations;
     const selected = destinations.some((entry) => entry.key === search.get(key))
       ? search.get(key)
       : "overview";
@@ -244,16 +237,12 @@ export function Sidebar({
     parentSearch.delete("image");
     parentSearch.delete("imageTab");
     parent = {
-      label: isImage ? "All images" : isDNS ? "Components" : "Host overview",
-      href: isImage
-        ? `${pathname}?${parentSearch}`
-        : isDNS
-          ? "/platform/components"
-          : "/platform/host",
+      label: isImage ? "All images" : "Components",
+      href: isImage ? `${pathname}?${parentSearch}` : "/platform/components",
     };
     groups = [
       {
-        label: isImage ? "Image" : isDNS ? "CoreDNS" : "Controller",
+        label: isImage ? "Image" : "CoreDNS",
         items: destinations.map((entry) => {
           const next = new URLSearchParams(search);
           next.set(key, entry.key);
