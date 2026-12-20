@@ -28,7 +28,7 @@ import { TaskLink } from "@/components/common/task-link";
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 import { useBackupRefresh } from "./use-backup-refresh";
 import { backupScheduleDescription } from "./backup-schedule";
-import { RecoveryGroupsTable } from "./recovery-groups-table";
+import { EnvironmentRecoveryPoints } from "./environment-recovery-points";
 import type { DatabaseReplacementEndpoints } from "./database-replacement";
 import { DatabaseReplacementDialog } from "./database-replacement-dialog";
 
@@ -69,7 +69,7 @@ export function BackupsCard({
         >
           <CardTitle className="flex items-start gap-2 leading-snug">
             <RefreshCw className="mt-0.5 size-4 shrink-0 text-muted-foreground" />{" "}
-            Backup protection
+            Backup schedule
           </CardTitle>
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
             <span className="font-mono text-xs text-muted-foreground">
@@ -153,54 +153,28 @@ export function BackupsCard({
               : " This policy is not configured yet."}
           </p>
         )}
-        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <PolicyCell
-            label="Status"
-            value={
-              !policyState.loaded
-                ? "Unavailable"
-                : backup.enabled
-                  ? "enabled"
-                  : "off"
-            }
-          />
-          <PolicyCell
-            label="Frequency · UTC"
-            value={
-              !policyState.loaded
-                ? "Unavailable"
-                : backup.frequency
-                  ? backupScheduleDescription(backup.frequency)
-                  : "not configured"
-            }
-          />
-          <PolicyCell
-            label="Retention"
-            value={
-              !policyState.loaded
-                ? "Unavailable"
-                : backup.keep !== undefined
-                  ? `keep ${backup.keep} points per source`
-                  : "not configured"
-            }
-          />
-          <PolicyCell
-            label="Destination"
-            value={
-              !policyState.loaded
-                ? "Unavailable"
-                : activeConnector
-                  ? activeConnector.name
-                  : backup.connectorId
-                    ? `missing : ${backup.connectorId}`
-                    : "not selected"
-            }
-          />
-        </CardContent>
-        <CardContent className="flex flex-col gap-3 border-t border-border pt-4">
-          <span className="text-xs font-medium text-muted-foreground">
-            Sources · one run backs up every selected source
-          </span>
+        <CardContent className="space-y-2 text-xs text-muted-foreground">
+          {policyState.loaded && (
+            <p className="flex flex-wrap gap-x-4 gap-y-1">
+              <span>
+                {backup.frequency
+                  ? backupScheduleDescription(backup.frequency) + " UTC"
+                  : "No schedule"}
+              </span>
+              <span>
+                {backup.keep !== undefined
+                  ? "Keep " + backup.keep + " per source"
+                  : "Retention unset"}
+              </span>
+              <span>
+                {activeConnector?.name ??
+                  (backup.connectorId
+                    ? "Missing destination"
+                    : "No destination")}
+              </span>
+              <span>{backup.encryption ?? "Encryption unset"}</span>
+            </p>
+          )}
           <div className="flex flex-wrap gap-1.5">
             {backup.sources.map((src) => (
               <span
@@ -247,8 +221,8 @@ export function BackupsCard({
           className="flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between"
         >
           <CardTitle className="flex items-center gap-2">
-            <RefreshCw className="size-4 text-muted-foreground" /> Recovery
-            Points
+            <RefreshCw className="size-4 text-muted-foreground" /> Backup
+            history
           </CardTitle>
           <div className="flex items-center gap-2">
             <Button
@@ -306,7 +280,9 @@ export function BackupsCard({
               />
             )}
           {points.items.length > 0 && (
-            <RecoveryGroupsTable
+            <EnvironmentRecoveryPoints
+              key={env.id}
+              endpoints={databaseReplacement}
               env={env}
               points={points}
               onRestore={setRestorePoint}

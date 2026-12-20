@@ -1,17 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { CopyButton } from "@/components/common/copy-button";
 import { EmptyState } from "@/components/common/empty-state";
-import { ResourcePanel } from "@/components/common/resource-panel";
 import { TaskLink } from "@/components/common/task-link";
 import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { RecoveryWorkspace } from "@/features/backup/recovery-workspace";
 import type { operations } from "@/lib/api.generated";
 import { controllerRequest } from "@/lib/controller-json-request";
 import { formatTimestamp } from "@/lib/format-timestamp";
@@ -25,16 +18,11 @@ type PointPage = Omit<PointPageResponse, "items"> & {
   items: NonNullable<PointPageResponse["items"]>;
 };
 
-function archiveSize(bytes: number) {
-  const scale =
-    bytes >= 1024 ** 3 ? 3 : bytes >= 1024 ** 2 ? 2 : bytes >= 1024 ? 1 : 0;
-  return `${(bytes / 1024 ** scale).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${["B", "KiB", "MiB", "GiB"][scale]}`;
-}
-
 export function BackingRecoveryPoints({
   projectId,
   environmentId,
   serviceId,
+  workspace,
   runtime,
   revision,
   unavailable,
@@ -42,15 +30,13 @@ export function BackingRecoveryPoints({
   projectId: string;
   environmentId: string;
   serviceId: string;
+  workspace: string;
   runtime: PostgresVolumeInventory;
   revision?: number;
   unavailable: string | null;
 }) {
   const { connectors } = useStore();
   const [page, setPage] = useState<PointPage | null>(null);
-  const [restorePoint, setRestorePoint] = useState<
-    PointPage["items"][number] | null
-  >(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{
     message: string;
@@ -136,28 +122,30 @@ export function BackingRecoveryPoints({
       .filter((item) => item.scopeRef === environmentId)
       .map((item) => [item.id, item.name]),
   );
+  const items = (page?.items ?? []).map((point) => {
+    const destination =
+      localConnectors.get(point.connector_id) ?? point.connector_bucket;
+    const engine =
+      point.database.family === "postgres" ? "PostgreSQL" : "MySQL";
+    return {
+      id: point.id,
+      createdAt: point.created_at,
+      sizeBytes: point.size_bytes,
+      description: `${engine} ${point.database.source_server_version} · ${destination}`,
+      search: `${formatTimestamp(point.created_at, "")} ${engine} ${point.database.source_server_version} ${destination} ${point.connector_bucket} ${point.id}`,
+    };
+  });
+
   return (
-    <ResourcePanel
-      title="Instance recovery points"
-      actions={
-        !unavailable &&
-        page && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={loading}
-            onClick={() => void load()}
-          >
-            Refresh
-          </Button>
-        )
-      }
-    >
+    <section aria-label="Instance recovery points" className="space-y-2">
       {unavailable ? (
-        <p className="text-sm text-muted-foreground">{unavailable}</p>
+        <EmptyState
+          embedded
+          title="Instance recovery points unavailable"
+          description={unavailable}
+        />
       ) : (
-        <div aria-busy={loading} className="space-y-3">
+        <div aria-busy={loading} className="space-y-2">
           {!page &&
             (error ? (
               <EmptyState
@@ -179,119 +167,89 @@ export function BackingRecoveryPoints({
             ) : (
               <EmptyState embedded loading title="Loading recovery points" />
             ))}
-          {page && page.items.length === 0 && !error && (
-            <EmptyState embedded title="No verified instance recovery points" />
-          )}
-          {page && page.items.length > 0 && (
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <Table className="min-w-[590px]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Recovery point</TableHead>
-                    <TableHead>Database engine</TableHead>
-                    <TableHead>Destination</TableHead>
-                    <TableHead>Archive size</TableHead>
-                    <TableHead>Encryption</TableHead>
-                    <TableHead>Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {page.items.map((point) => (
-                    <TableRow key={point.id}>
-                      <TableCell>
-                        <time dateTime={point.created_at}>
-                          {formatTimestamp(point.created_at, "—")}
-                        </time>
-                        <div className="mt-1 flex flex-wrap items-center gap-2">
-                          <CopyButton
-                            value={point.id}
-                            label="Copy recovery point ID"
-                            className="font-mono text-xs"
-                          >
-                            {point.id}
-                          </CopyButton>
+          {page && (
+            <>
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={loading}
+                  onClick={() => void load()}
+                >
+                  <RefreshCw aria-hidden /> Refresh recovery points
+                </Button>
+              </div>
+              {items.length > 0 ? (
+                <RecoveryWorkspace items={items}>
+                  {(id) => {
+                    const point = page.items.find((item) => item.id === id);
+                    if (!point) return null;
+                    return (
+                      <div key={id} className="space-y-4">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                          <span>
+                            {point.key_era
+                              ? `Age · key era ${point.key_era}`
+                              : "Age encrypted"}
+                          </span>
                           {point.capture && (
                             <TaskLink taskId={point.capture.task_id}>
                               Backup task
                             </TaskLink>
                           )}
+                          <CopyButton
+                            value={point.id}
+                            label="Copy recovery point ID"
+                          >
+                            Copy point ID
+                          </CopyButton>
                         </div>
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        {point.database.family === "postgres"
-                          ? "PostgreSQL"
-                          : "MySQL"}{" "}
-                        {point.database.source_server_version}
-                      </TableCell>
-                      <TableCell className="max-w-48 break-all">
-                        {localConnectors.get(point.connector_id) ??
-                          point.connector_bucket}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap tabular-nums">
-                        {archiveSize(point.size_bytes)}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        {point.key_era
-                          ? `age · key era ${point.key_era}`
-                          : "age"}
-                      </TableCell>
-                      <TableCell>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          aria-expanded={restorePoint?.id === point.id}
-                          onClick={() =>
-                            setRestorePoint((current) =>
-                              current?.id === point.id ? null : point,
-                            )
-                          }
-                        >
-                          Review restore
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-          {restorePoint && (
-            <BackingInstanceRestore
-              key={restorePoint.id}
-              point={restorePoint}
-              projectId={projectId}
-              environmentId={environmentId}
-              serviceId={serviceId}
-              runtime={runtime}
-              onClose={() => setRestorePoint(null)}
-            />
-          )}
-          {page && error && (
-            <p
-              role="alert"
-              className="whitespace-pre-line text-sm text-destructive"
-            >
-              {error.message}
-            </p>
-          )}
-          {page?.next_cursor && (
-            <div className="flex justify-center">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={loading}
-                onClick={() => void load(page.next_cursor)}
-              >
-                {error?.cursor
-                  ? "Retry older recovery points"
-                  : "Load older recovery points"}
-              </Button>
-            </div>
+                        <BackingInstanceRestore
+                          point={point}
+                          projectId={projectId}
+                          environmentId={environmentId}
+                          serviceId={serviceId}
+                          workspace={workspace}
+                          runtime={runtime}
+                        />
+                      </div>
+                    );
+                  }}
+                </RecoveryWorkspace>
+              ) : (
+                !error && (
+                  <EmptyState
+                    embedded
+                    title="No verified instance recovery points"
+                  />
+                )
+              )}
+              {error && (
+                <p
+                  role="alert"
+                  className="whitespace-pre-line text-sm text-destructive"
+                >
+                  {error.message}
+                </p>
+              )}
+              {page.next_cursor && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={loading}
+                  onClick={() => void load(page.next_cursor)}
+                >
+                  {error?.cursor
+                    ? "Retry older recovery points"
+                    : "Load older recovery points"}
+                </Button>
+              )}
+            </>
           )}
         </div>
       )}
-    </ResourcePanel>
+    </section>
   );
 }

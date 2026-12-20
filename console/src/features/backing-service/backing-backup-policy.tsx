@@ -1,13 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Pencil, Plus } from "lucide-react";
+import { CalendarClock, Pencil, Plus } from "lucide-react";
 import {
   ResourceForm,
   ResourceFormFooter,
   ResourceFormHeader,
   ResourceFormTitle,
 } from "@/components/common/resource-form";
-import { ResourcePanel } from "@/components/common/resource-panel";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Switch } from "@/components/ui/switch";
 import {
+  backupScheduleDescription,
   backupScheduleError,
   DEFAULT_BACKUP_FREQUENCY,
 } from "@/features/backup/backup-schedule";
@@ -222,26 +221,56 @@ export function BackingBackupPolicyPanel({
     !scheduleError &&
     isValidBackupPolicyKeep(keep),
   );
+  const summary =
+    unavailable ??
+    (policyError
+      ? "Unable to load backup policy"
+      : !policy
+        ? "Loading backup policy…"
+        : !configured
+          ? "No instance backup policy configured"
+          : [
+              policy.enabled && policy.frequency
+                ? `${backupScheduleDescription(policy.frequency)} UTC`
+                : "Scheduled backups disabled",
+              policy.keep && `Keep last ${policy.keep}`,
+              "Age encrypted",
+              connector?.name ?? "S3",
+              policy.next_run_at &&
+                `Next ${formatTimestamp(policy.next_run_at, "—")}`,
+            ]
+              .filter(Boolean)
+              .join(" · "));
 
   return (
-    <ResourcePanel
-      title="Instance backup policy"
-      actions={
-        <>
-          {policy && !unavailable && (
-            <Badge variant={policy.enabled ? "success" : "outline"}>
-              {policy.enabled
-                ? "Enabled"
-                : configured
-                  ? "Disabled"
-                  : "Unconfigured"}
-            </Badge>
-          )}
+    <section
+      aria-label="Instance backup policy"
+      className="space-y-3 rounded-xl border border-border bg-card px-4 py-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <CalendarClock
+            className="box-content size-[18px] shrink-0 rounded-lg bg-accent p-2 text-primary"
+            aria-hidden
+          />
+          <div className="min-w-0 space-y-0.5">
+            <h2 className="text-sm font-semibold">Backup schedule</h2>
+            <p
+              className="break-words text-xs text-muted-foreground"
+              role={
+                !policy && !unavailable && !policyError ? "status" : undefined
+              }
+            >
+              {summary}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
           {policy && !unavailable && !draft && (
             <Button
               type="button"
               size="sm"
-              variant="outline"
+              variant="ghost"
               disabled={saving || backupOpen}
               onClick={() => {
                 setSaveError(null);
@@ -260,18 +289,10 @@ export function BackingBackupPolicyPanel({
               onToggle={() => setBackupOpen((open) => !open)}
             />
           )}
-        </>
-      }
-    >
-      {unavailable && (
-        <p className="text-sm text-muted-foreground">{unavailable}</p>
-      )}
+        </div>
+      </div>
       {!unavailable && (
         <>
-          <p className="text-sm text-muted-foreground">
-            This policy covers all databases, roles and grants in the Backing
-            Service. Instance backups use age encryption.
-          </p>
           <BackingBackupRun
             open={backupOpen}
             onOpenChange={setBackupOpen}
@@ -299,63 +320,10 @@ export function BackingBackupPolicyPanel({
               </Button>
             </div>
           )}
-          {!policy && !policyError && (
-            <p role="status" className="text-sm text-muted-foreground">
-              Loading backup policy…
-            </p>
-          )}
           {status && (
             <p role="status" className="text-sm">
               {status}
             </p>
-          )}
-          {policy && !draft && (
-            <>
-              {configured ? (
-                <>
-                  <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-                    <div className="min-w-0">
-                      <dt className="text-muted-foreground">Connector</dt>
-                      <dd className="break-all">
-                        {connector?.name ?? policy.connector_id ?? "—"}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Schedule (UTC)</dt>
-                      <dd className="break-words font-mono">
-                        {policy.frequency}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">
-                        Recovery points kept
-                      </dt>
-                      <dd>{policy.keep}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Next run</dt>
-                      <dd>{formatTimestamp(policy.next_run_at, "—")}</dd>
-                    </div>
-                  </dl>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={saving || backupOpen}
-                    onClick={() => {
-                      setSaveError(null);
-                      setClearOpen(true);
-                    }}
-                  >
-                    Clear policy
-                  </Button>
-                </>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  No instance backup policy is configured.
-                </p>
-              )}
-            </>
           )}
           {draft && connectorOpen && (
             <ConnectorEditorDrawer
@@ -414,6 +382,10 @@ export function BackingBackupPolicyPanel({
                   <ResourceFormTitle>
                     Instance backup settings
                   </ResourceFormTitle>
+                  <p className="text-xs text-muted-foreground">
+                    Instance backups capture all user databases, roles and
+                    grants and use age encryption.
+                  </p>
                 </ResourceFormHeader>
                 <fieldset disabled={saving} className="space-y-4">
                   <label
@@ -534,6 +506,20 @@ export function BackingBackupPolicyPanel({
                   </p>
                 )}
                 <ResourceFormFooter>
+                  {configured && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="mr-auto"
+                      disabled={saving}
+                      onClick={() => {
+                        setSaveError(null);
+                        setClearOpen(true);
+                      }}
+                    >
+                      Clear policy
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     variant="outline"
@@ -593,6 +579,6 @@ export function BackingBackupPolicyPanel({
           </Dialog>
         </>
       )}
-    </ResourcePanel>
+    </section>
   );
 }

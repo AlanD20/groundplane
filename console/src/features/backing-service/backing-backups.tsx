@@ -64,6 +64,7 @@ export function BackupsTab({
             projectId={g.id}
             environmentId={env.id}
             serviceId={svc.id}
+            workspace={g.name}
             runtime={{
               mode: g.backingConnectionMode,
               mounts: svc.mounts,

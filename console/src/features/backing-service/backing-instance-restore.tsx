@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CompactReference } from "@/components/common/compact-reference";
+import { ArrowRight, CircleAlert, Settings2 } from "lucide-react";
 import {
   ResourceForm,
   ResourceFormFooter,
@@ -9,6 +9,10 @@ import {
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  RestoreComparison,
+  type ComparisonRow,
+} from "@/features/backup/recovery-workspace";
 import type { operations } from "@/lib/api.generated";
 import { controllerRequest } from "@/lib/controller-json-request";
 import { ControllerRequestError } from "@/lib/controller-request-errors";
@@ -36,69 +40,75 @@ type RestoreSettings = NonNullable<
 >;
 type Apply = operations["backing-service.restore.apply"];
 
-function AffectedConsumers({
-  consumers,
+function InstanceComparison({
+  review,
+  capturedAt,
 }: {
-  consumers: Review["affected_consumers"];
+  review: Review;
+  capturedAt: string;
 }) {
-  const { tenants, tenantProjects } = useStore();
-  return (
-    <section className="space-y-2" aria-label="Affected consumers">
-      <h4 className="font-medium">Affected consumer connections</h4>
-      {consumers?.length ? (
-        <ul className="divide-y divide-border rounded-lg border border-border">
-          {consumers.map((consumer) => {
-            const tenant = tenants.find(
-              (item) => item.id === consumer.tenant_id,
-            );
-            const project = tenantProjects.find(
-              (item) =>
-                item.id === consumer.project_id && item.tenantId === tenant?.id,
-            );
-            const env = project?.environments?.find(
-              (item) => item.id === consumer.environment_id,
-            );
-            const service = env?.services.find(
-              (item) => item.id === consumer.service_id,
-            );
-            const attach = env?.attaches.find(
-              (item) => item.id === consumer.attach_id,
-            );
-            return (
-              <li
-                key={consumer.attach_id}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
-              >
-                {service ? (
-                  <span>
-                    {tenant?.name} / {project?.name} / {env?.name} /{" "}
-                    {service.name}
-                  </span>
-                ) : (
-                  <CompactReference
-                    label="Consumer Service"
-                    value={consumer.service_id}
-                  />
-                )}
-                {attach ? (
-                  <span className="text-muted-foreground">{attach.name}</span>
-                ) : (
-                  <CompactReference
-                    label="Connection"
-                    value={consumer.attach_id}
-                  />
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="text-muted-foreground">
-          No consumer connections were reported for this review.
-        </p>
-      )}
-    </section>
-  );
+  const { tenantProjects } = useStore();
+  const rows: ComparisonRow[] = [
+    {
+      id: "databases",
+      name: "Instance databases",
+      detail: "All user databases in the backup",
+      live: review.primary_absent ? "Primary unavailable" : "Current data",
+      after: formatTimestamp(capturedAt, "At capture"),
+      note: "The replacement contains data from this recovery point.",
+      tone: "restore",
+    },
+    {
+      id: "roles",
+      name: "Roles and grants",
+      detail: "Instance-wide access",
+      live: review.primary_absent
+        ? "Primary unavailable"
+        : "Current permissions",
+      after: "Permissions at capture",
+      note: "Access changes made after capture are lost.",
+      tone: "restore",
+    },
+  ];
+
+  for (const consumer of review.affected_consumers) {
+    const project = tenantProjects.find(
+      (item) =>
+        item.id === consumer.project_id && item.tenantId === consumer.tenant_id,
+    );
+    const environment = project?.environments?.find(
+      (item) => item.id === consumer.environment_id,
+    );
+    const service = environment?.services.find(
+      (item) => item.id === consumer.service_id,
+    );
+    const attach = environment?.attaches.find(
+      (item) => item.id === consumer.attach_id,
+    );
+    const database =
+      attach?.database && attach.database !== "—" ? attach.database : undefined;
+    rows.push({
+      id: consumer.attach_id,
+      name:
+        database ?? service?.name ?? attach?.service ?? "Consumer connection",
+      detail: [
+        project?.name,
+        environment?.name,
+        database && (service?.name ?? attach?.service),
+        attach?.name,
+      ]
+        .filter(Boolean)
+        .join(" / "),
+      live: review.primary_absent
+        ? "Primary unavailable"
+        : "Configured connection",
+      after: "Replacement primary",
+      note: "Access depends on the restored database, roles and grants.",
+      tone: "restore",
+    });
+  }
+
+  return <RestoreComparison rows={rows} />;
 }
 
 export function BackingInstanceRestore({
@@ -107,14 +117,14 @@ export function BackingInstanceRestore({
   serviceId,
   runtime,
   point,
-  onClose,
+  workspace,
 }: {
   projectId: string;
   environmentId: string;
   serviceId: string;
   runtime: PostgresVolumeInventory;
   point: { id: string; created_at: string; database?: { family: string } };
-  onClose: () => void;
+  workspace: string;
 }) {
   const { refreshBackingService } = useStore();
   const [revision, setRevision] = useState(0);
@@ -124,8 +134,10 @@ export function BackingInstanceRestore({
     detail: string;
   } | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [settings, setSettings] = useState<RestoreSettings>();
   const [draft, setDraft] = useState(emptyPostgresRuntimeDraft);
+  const reviewedDraft = useRef(emptyPostgresRuntimeDraft);
   const [mountDraft, setMountDraft] = useState<PostgresVolumeDraft>();
   const [editing, setEditing] = useState(false);
   const [settingsError, setSettingsError] = useState("");
@@ -136,6 +148,7 @@ export function BackingInstanceRestore({
     (review?.mode ?? runtime.mode) !== undefined;
 
   function editSettings() {
+    setDraft(reviewedDraft.current);
     setMountDraft(newPostgresVolumeDraft(settings?.additional_volumes));
     setSettingsError("");
     setEditing(true);
@@ -231,6 +244,7 @@ export function BackingInstanceRestore({
               setReview(null);
               setError(null);
               setAcknowledged(false);
+              reviewedDraft.current = draft;
               setSettings(Object.keys(proposed).length ? proposed : undefined);
               setRevision((value) => value + 1);
               setEditing(false);
@@ -293,7 +307,7 @@ export function BackingInstanceRestore({
             >
               Cancel
             </Button>
-            <Button type="submit">Review restore</Button>
+            <Button type="submit">Preview changes</Button>
           </ResourceFormFooter>
         </form>
       </ResourceForm>
@@ -301,108 +315,23 @@ export function BackingInstanceRestore({
   }
 
   if (!review) {
-    return (
-      <ResourceForm open onOpenChange={onClose}>
-        <ResourceFormHeader>
-          <ResourceFormTitle>Review instance restore</ResourceFormTitle>
-        </ResourceFormHeader>
-        {error ? (
-          <div role="alert" className="space-y-1 text-sm text-destructive">
-            <p className="font-medium">{error.heading}</p>
-            <p className="whitespace-pre-line">{error.detail}</p>
-          </div>
-        ) : (
-          <p role="status" className="text-sm text-muted-foreground">
-            Loading restore review…
-          </p>
-        )}
-        <ResourceFormFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
+    return error ? (
+      <div className="space-y-3">
+        <div role="alert" className="space-y-1 text-sm text-destructive">
+          <p className="font-medium">{error.heading}</p>
+          <p className="whitespace-pre-line">{error.detail}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              setError(null);
+              setRevision((value) => value + 1);
+            }}
+          >
+            Retry review
           </Button>
-          {error && (
-            <Button
-              type="button"
-              onClick={() => {
-                setError(null);
-                setRevision((value) => value + 1);
-              }}
-            >
-              Retry review
-            </Button>
-          )}
-          {error && point.database?.family === "postgres" && (
-            <Button type="button" variant="outline" onClick={editSettings}>
-              Edit replacement settings
-            </Button>
-          )}
-        </ResourceFormFooter>
-      </ResourceForm>
-    );
-  }
-
-  return (
-    <TaskRunnerDialog
-      open
-      onOpenChange={onClose}
-      title="Review instance restore"
-      description="Restore all databases, roles and grants in this Backing Service from the selected recovery point."
-      type="restore"
-      target={environmentId}
-      workspace="Backing Service"
-      variant="inline"
-      runAfter
-      destructive
-      startLabel="Apply restore"
-      startDisabled={!acknowledged}
-      onDispatch={apply}
-      onSettled={() => refreshBackingService(projectId, environmentId)}
-      review={
-        <div className="space-y-4 text-sm">
-          <dl className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <dt className="text-muted-foreground">Recovery point captured</dt>
-              <dd>{formatTimestamp(point.created_at, "—")}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">
-                Database version at capture
-              </dt>
-              <dd>{review.source_server_version}</dd>
-            </div>
-          </dl>
-          <div className="space-y-1 rounded-lg border border-warning/30 bg-warning/10 p-3">
-            <h4 className="font-medium">
-              {review.primary_absent
-                ? "Restore the missing primary"
-                : review.mode === "managed"
-                  ? "Managed switchover"
-                  : "Maintenance cutover required"}
-            </h4>
-            <p>
-              {review.primary_absent
-                ? review.mode === "managed"
-                  ? "The previous primary is unavailable. Groundplane restores a replacement from the selected recovery point, then directs the existing Managed endpoint to it."
-                  : "The primary is absent. Restore brings up a replacement from the selected recovery point."
-                : review.mode === "managed"
-                  ? "Groundplane prepares a replacement and switches the existing database endpoint to it. Clients may need to reconnect briefly."
-                  : "Groundplane replaces the current primary. Database connections may disconnect during cutover and clients will need to reconnect."}
-            </p>
-            <p>
-              The restored instance does not include writes made after this
-              recovery point.
-            </p>
-          </div>
-          {review.config && (
-            <PostgresRuntimeConfigDiff
-              config={review.config}
-              volumeNames={
-                new Map(
-                  runtime.volumes.map((volume) => [volume.id, volume.slug]),
-                )
-              }
-            />
-          )}
           {point.database?.family === "postgres" && (
             <Button
               type="button"
@@ -413,22 +342,107 @@ export function BackingInstanceRestore({
               Edit replacement settings
             </Button>
           )}
-          <AffectedConsumers consumers={review.affected_consumers} />
-          <label className="flex cursor-pointer items-start gap-2">
-            <Checkbox
-              checked={acknowledged}
-              onChange={(event) => setAcknowledged(event.currentTarget.checked)}
-            />
-            <span>
-              {review.primary_absent
-                ? "I understand the recovery point’s data cutoff."
-                : review.mode === "managed"
-                  ? "I understand that clients may reconnect and that data will return to the selected recovery point."
-                  : "I understand the maintenance interruption and the recovery point’s data cutoff."}
-            </span>
-          </label>
         </div>
-      }
-    />
+      </div>
+    ) : (
+      <p role="status" className="text-sm text-muted-foreground">
+        Loading restore impact…
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <InstanceComparison review={review} capturedAt={point.created_at} />
+      <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs">
+        <CircleAlert
+          className="mt-0.5 size-4 shrink-0 text-warning"
+          aria-hidden
+        />
+        <p>
+          <strong className="font-semibold">
+            {review.primary_absent
+              ? "Restore the missing primary."
+              : review.mode === "managed"
+                ? "Managed switchover may briefly interrupt connections."
+                : "Maintenance cutover requires clients to reconnect."}
+          </strong>{" "}
+          {review.primary_absent
+            ? "Groundplane restores a replacement from the selected recovery point."
+            : "Writes made after the selected recovery point are lost."}
+        </p>
+      </div>
+      {point.database?.family === "postgres" && !reviewing && (
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">Replacement settings</h3>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={editSettings}
+          >
+            <Settings2 aria-hidden /> Edit settings
+          </Button>
+        </div>
+      )}
+      {review.config && (
+        <PostgresRuntimeConfigDiff
+          config={review.config}
+          volumeNames={
+            new Map(runtime.volumes.map((volume) => [volume.id, volume.slug]))
+          }
+        />
+      )}
+      {reviewing ? (
+        <TaskRunnerDialog
+          open
+          onOpenChange={() => {
+            setAcknowledged(false);
+            setReviewing(false);
+            setReview(null);
+            setRevision((value) => value + 1);
+          }}
+          title="Review instance restore"
+          description="Restore all databases, roles and grants in this Backing Service from the selected recovery point."
+          type="restore"
+          target={workspace}
+          workspace="Backing Service"
+          variant="inline"
+          runAfter
+          destructive
+          startLabel="Apply restore"
+          startDisabled={!acknowledged}
+          onDispatch={apply}
+          onSettled={() => refreshBackingService(projectId, environmentId)}
+          review={
+            <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <Checkbox
+                checked={acknowledged}
+                onChange={(event) =>
+                  setAcknowledged(event.currentTarget.checked)
+                }
+              />
+              <span>
+                {review.primary_absent
+                  ? "I understand the recovery point’s data cutoff."
+                  : review.mode === "managed"
+                    ? "I understand that clients may reconnect and that data will return to the selected recovery point."
+                    : "I understand the maintenance interruption and the recovery point’s data cutoff."}
+              </span>
+            </label>
+          }
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <Button
+            type="button"
+            className="ml-auto"
+            onClick={() => setReviewing(true)}
+          >
+            Review restore <ArrowRight data-icon="inline-end" aria-hidden />
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }

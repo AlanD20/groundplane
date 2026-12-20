@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Button } from "@/components/ui/button";
 import { imageReferences, type HostImage } from "./api";
-import { imageChoice } from "./image-presentation";
+import { imageChoice, type ImageChoice } from "./image-presentation";
 import { useImageInventory } from "./use-image-inventory";
 
 // Authored input remains editable even when Docker cannot be observed. Saving
@@ -15,28 +15,38 @@ export function ImagePicker({
   value,
   onChange,
   referencesForImage,
+  choicesForImage,
   placeholder = "nginx:latest or a pinned registry reference",
 }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
   referencesForImage?: (image: HostImage) => string[];
+  choicesForImage?: (image: HostImage) => ImageChoice[];
   placeholder?: string;
 }) {
   const [fetchOpen, setFetchOpen] = useState(false);
   const { inventory, loading, error, refresh } = useImageInventory();
-  const choices = (inventory?.images ?? [])
+  const imageChoices = (inventory?.images ?? [])
     .filter((image) => !image.parent_id)
-    .map((image) =>
-      imageChoice(
+    .flatMap((image) => {
+      if (choicesForImage) return choicesForImage(image);
+      const choice = imageChoice(
         image,
         referencesForImage
           ? referencesForImage(image)
           : [...imageReferences(image), image.id],
-      ),
-    )
-    .filter((choice) => choice !== null)
-    .sort((left, right) => left.label.localeCompare(right.label));
+      );
+      return choice ? [choice] : [];
+    });
+  const choices = choicesForImage
+    ? [
+        ...new Map(
+          imageChoices.map((choice) => [choice.value, choice]),
+        ).values(),
+      ]
+    : imageChoices;
+  choices.sort((left, right) => left.label.localeCompare(right.label));
   const selected = choices.find((choice) => choice.references.includes(value));
   return (
     <div className="flex min-w-0 flex-col gap-2">

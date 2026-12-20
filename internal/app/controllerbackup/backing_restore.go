@@ -14,6 +14,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/handlers"
 	"github.com/AlanD20/groundplane/internal/controller/hostplacement"
 	requestidempotency "github.com/AlanD20/groundplane/internal/controller/idempotency"
+	"github.com/AlanD20/groundplane/internal/controller/imagedelivery"
 	"github.com/AlanD20/groundplane/internal/controller/taskdependencies"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
 	changeledger "github.com/AlanD20/groundplane/internal/infra/etcd/backingchange"
@@ -65,7 +66,7 @@ func NewBackingRestore(store keyvalue.Store, cfg config.ControllerConfig, record
 	replacementImage, err := backingservices.NewPostgresRestoreCandidateImageResolver(
 		placement,
 		(registryimages.Local{}).ResolvePublicImage,
-		registry,
+		imagedelivery.SelectionResolver{Images: registry, Store: store},
 	)
 	if err != nil {
 		return zero, err
