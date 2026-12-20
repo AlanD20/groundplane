@@ -30,8 +30,11 @@ func RetireDirectPostgresRollbackCandidate(ctx context.Context, input DirectPost
 	resultErr error,
 ) {
 	restore, attempt, progress, serving, receipt := input.Inspection, input.Attempt, input.Progress, input.Serving, input.Receipt
-	if ctx == nil || attempt.StartedAt == nil || attempt.Executor.HostID != restore.HostID || attempt.Input != progress.Plan ||
-		progress.Pending != nil || len(progress.Receipts) != 5 || progress.Validate(restore.Rollback) != nil ||
+	if ctx == nil || attempt.StartedAt == nil || attempt.Executor.HostID != restore.HostID ||
+		attempt.Input != progress.Plan ||
+		progress.Pending != nil ||
+		len(progress.Receipts) != 5 ||
+		progress.Validate(restore.Rollback) != nil ||
 		progress.Receipts[3].Proof != receipt.EndpointProof ||
 		progress.Receipts[4].Proof != receipt.ServingProof ||
 		restore.Rollback.CandidateMayHaveWritten && !restore.Rollback.Request.DiscardCandidateWrites {
@@ -53,9 +56,12 @@ func RetireDirectPostgresRollbackCandidate(ctx context.Context, input DirectPost
 		return err
 	}
 	network, err := networkname.New(prior.ConsumerNetworkID)
-	if err != nil || network != serving.NetworkName || serving.StableAlias != backingendpoint.New(prior.Target.ServiceID) ||
-		serving.Original.ContainerID != prior.Target.ContainerID || serving.Original.LocalImageID != prior.Target.ImageID ||
-		serving.Original.ArtifactSHA256 != prior.AppliedArtifactSHA256 || serving.Original.NetworkID != accepted.NetworkID ||
+	if err != nil || network != serving.NetworkName ||
+		serving.StableAlias != backingendpoint.New(prior.Target.ServiceID) ||
+		serving.Original.ContainerID != prior.Target.ContainerID ||
+		serving.Original.LocalImageID != prior.Target.ImageID ||
+		serving.Original.ArtifactSHA256 != prior.AppliedArtifactSHA256 ||
+		serving.Original.NetworkID != accepted.NetworkID ||
 		serving.Original.EndpointID == accepted.EndpointID ||
 		serving.Original.Storage != backingchange.PostgresStorageIdentity(restore.Original.Data) ||
 		serving.Candidate.ContainerID != candidate.ContainerID ||
@@ -84,7 +90,8 @@ func RetireDirectPostgresRollbackCandidate(ctx context.Context, input DirectPost
 			*attempt.StartedAt,
 			restore.Original.StoppedAt,
 		)
-		if err != nil || active.NetworkID != serving.Original.NetworkID || active.EndpointID != serving.Original.EndpointID ||
+		if err != nil || active.NetworkID != serving.Original.NetworkID ||
+			active.EndpointID != serving.Original.EndpointID ||
 			active.Address.String() != serving.Original.Address ||
 			!active.StartedAt.Equal(serving.Original.StartedAt) {
 			return errs.WrapJoined(errs.KindStateConflict, invalidPostgresRollbackCandidateRetirement(), err)

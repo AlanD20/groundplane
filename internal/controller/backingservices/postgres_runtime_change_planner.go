@@ -87,7 +87,13 @@ func (service *PostgresRuntimeChangeReviewService) Review(
 	if owner.ProjectID != request.ProjectID || owner.Adapter != "postgres" || owner.AdapterVersion != "16" {
 		return zero, invalidPostgresRuntimeChangeReview()
 	}
-	saved, settingsGuard, err := backingpostgresruntime.ReadSettings(ctx, service.compiler.store, owner.EnvironmentID, owner.ServiceID, owner.ReadRevision)
+	saved, settingsGuard, err := backingpostgresruntime.ReadSettings(
+		ctx,
+		service.compiler.store,
+		owner.EnvironmentID,
+		owner.ServiceID,
+		owner.ReadRevision,
+	)
 	if err != nil {
 		return zero, err
 	}
@@ -95,7 +101,10 @@ func (service *PostgresRuntimeChangeReviewService) Review(
 		expected, e1 := json.Marshal(saved.Changes)
 		requested, e2 := json.Marshal(request.Settings)
 		if e1 != nil || e2 != nil || !bytes.Equal(expected, requested) {
-			return zero, errs.New(errs.KindStateConflict, "Review the saved PostgreSQL settings or discard them before applying different changes")
+			return zero, errs.New(
+				errs.KindStateConflict,
+				"Review the saved PostgreSQL settings or discard them before applying different changes",
+			)
 		}
 	}
 	primary, err := service.primaries.Read(ctx, owner)
@@ -150,7 +159,12 @@ func (service *PostgresRuntimeChangeReviewService) Review(
 		return zero, err
 	}
 	defer clear(candidate.Runtime)
-	guards, err := native.JoinPostgresCredentialReadConditions(bridge.Conditions, candidate.Conditions, policyGuards, []keyvalue.Condition{settingsGuard})
+	guards, err := native.JoinPostgresCredentialReadConditions(
+		bridge.Conditions,
+		candidate.Conditions,
+		policyGuards,
+		[]keyvalue.Condition{settingsGuard},
+	)
 	if err != nil {
 		return zero, err
 	}

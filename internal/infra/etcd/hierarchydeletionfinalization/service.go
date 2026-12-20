@@ -72,7 +72,10 @@ func (repository *Preparer) prepareHierarchyDeletionServiceFinalizer(
 		etcdstore.Mutation{Type: etcdstore.MutationDelete, Key: serviceruntimerecord.Key(record.ServiceID)},
 		etcdstore.Mutation{Type: etcdstore.MutationDelete,
 			Key: backingpostgresrelease.Key(record.EnvironmentID, record.ServiceID)},
-		etcdstore.Mutation{Type: etcdstore.MutationDelete, Key: backingpostgresruntime.SettingsKey(record.EnvironmentID, record.ServiceID)},
+		etcdstore.Mutation{
+			Type: etcdstore.MutationDelete,
+			Key:  backingpostgresruntime.SettingsKey(record.EnvironmentID, record.ServiceID),
+		},
 	)
 	effects.mutations, err = gitgroupauthority.AppendMutations(
 		effects.mutations,

@@ -40,11 +40,24 @@ type runtimeSettingsSnapshot struct {
 }
 
 func (s runtimeSettingsSnapshot) view() SavedPostgresRuntimeSettings {
-	digest := sha256.Sum256([]byte(s.owner.ServiceID + "/" + strconv.FormatInt(s.headRevision, 10) + "/" + strconv.FormatUint(s.owner.RenderGeneration, 10) + "/" + s.draft.ID))
+	digest := sha256.Sum256(
+		[]byte(
+			s.owner.ServiceID + "/" + strconv.FormatInt(
+				s.headRevision,
+				10,
+			) + "/" + strconv.FormatUint(
+				s.owner.RenderGeneration,
+				10,
+			) + "/" + s.draft.ID,
+		),
+	)
 	return SavedPostgresRuntimeSettings{Revision: hex.EncodeToString(digest[:]), Settings: s.draft.Changes}
 }
 
-func (r *PostgresRuntimeChangeReviewService) readSettings(ctx context.Context, project string) (runtimeSettingsSnapshot, error) {
+func (r *PostgresRuntimeChangeReviewService) readSettings(
+	ctx context.Context,
+	project string,
+) (runtimeSettingsSnapshot, error) {
 	var s runtimeSettingsSnapshot
 	owner, err := r.owners.ReadBackupOwner(ctx, project, 0)
 	if err != nil {
@@ -54,7 +67,13 @@ func (r *PostgresRuntimeChangeReviewService) readSettings(ctx context.Context, p
 		return s, errs.New(errs.KindValidationFailed, "Runtime settings require PostgreSQL 16")
 	}
 	s.owner = owner
-	s.draft, s.guard, err = backingpostgresruntime.ReadSettings(ctx, r.compiler.store, owner.EnvironmentID, owner.ServiceID, owner.ReadRevision)
+	s.draft, s.guard, err = backingpostgresruntime.ReadSettings(
+		ctx,
+		r.compiler.store,
+		owner.EnvironmentID,
+		owner.ServiceID,
+		owner.ReadRevision,
+	)
 	if err != nil {
 		return s, err
 	}
@@ -67,13 +86,21 @@ func (r *PostgresRuntimeChangeReviewService) readSettings(ctx context.Context, p
 	return s, nil
 }
 
-func (service *PostgresRuntimeChangeService) RuntimeSettings(ctx context.Context, project string) (SavedPostgresRuntimeSettings, error) {
+func (service *PostgresRuntimeChangeService) RuntimeSettings(
+	ctx context.Context,
+	project string,
+) (SavedPostgresRuntimeSettings, error) {
 	s, err := service.settings.readSettings(ctx, project)
 	if err != nil {
 		return SavedPostgresRuntimeSettings{}, err
 	}
 	view := s.view()
-	runtime, found, err := service.settings.primaries.runtimes.GetPostgresRuntimeAt(ctx, s.owner.EnvironmentID, s.owner.ServiceID, s.owner.ReadRevision)
+	runtime, found, err := service.settings.primaries.runtimes.GetPostgresRuntimeAt(
+		ctx,
+		s.owner.EnvironmentID,
+		s.owner.ServiceID,
+		s.owner.ReadRevision,
+	)
 	if err != nil || !found {
 		return view, err
 	}
@@ -94,9 +121,19 @@ func settingsConflict() error {
 	return errs.New(errs.KindStateConflict, "PostgreSQL settings changed. Refresh before saving again.")
 }
 
-func (service *PostgresRuntimeChangeService) SaveRuntimeSettings(ctx context.Context, project, key, revision string, settings *PostgresRuntimeChangeSettings) (idempotency.IdempotencyResponse, error) {
+func (service *PostgresRuntimeChangeService) SaveRuntimeSettings(
+	ctx context.Context,
+	project, key, revision string,
+	settings *PostgresRuntimeChangeSettings,
+) (idempotency.IdempotencyResponse, error) {
 	var zero idempotency.IdempotencyResponse
-	locator := idempotency.IdempotencyLocator{Method: http.MethodPut, Route: BackingPostgresRuntimeSettingsRoute, ScopeKind: idempotency.IdempotencyScopeProject, ScopeID: project, Key: key}
+	locator := idempotency.IdempotencyLocator{
+		Method:    http.MethodPut,
+		Route:     BackingPostgresRuntimeSettingsRoute,
+		ScopeKind: idempotency.IdempotencyScopeProject,
+		ScopeID:   project,
+		Key:       key,
+	}
 	if err := idempotency.ValidateIdempotencyLocator(locator); err != nil {
 		return zero, err
 	}
@@ -113,7 +150,9 @@ func (service *PostgresRuntimeChangeService) SaveRuntimeSettings(ctx context.Con
 	}
 	version, digest, err := intent.Canonicalize(ctx, intent.CanonicalIntentV1{
 		Method: locator.Method, Route: locator.Route, Scope: intent.Scope{Kind: intent.ScopeProject, ID: project},
-		Path: []intent.PathBinding{{Name: "project_id", Value: project}}, Query: intent.Object(), Body: intent.JSONBody(intent.Object(fields...))})
+		Path: []intent.PathBinding{
+			{Name: "project_id", Value: project},
+		}, Query: intent.Object(), Body: intent.JSONBody(intent.Object(fields...))})
 	if err != nil {
 		return zero, err
 	}
@@ -157,7 +196,11 @@ func (service *PostgresRuntimeChangeService) SaveRuntimeSettings(ctx context.Con
 	if err != nil {
 		return zero, err
 	}
-	plan, err := etcd.NewIdempotencyMutationPlan(conditions, []keyvalue.Mutation{mutation, epoch}, func(int64, []*keyvalue.KeyValue) error { return settingsConflict() })
+	plan, err := etcd.NewIdempotencyMutationPlan(
+		conditions,
+		[]keyvalue.Mutation{mutation, epoch},
+		func(int64, []*keyvalue.KeyValue) error { return settingsConflict() },
+	)
 	if err != nil {
 		return zero, err
 	}
@@ -170,7 +213,12 @@ func (service *PostgresRuntimeChangeService) SaveRuntimeSettings(ctx context.Con
 	if err != nil {
 		return zero, errs.Wrap(errs.KindInternal, err)
 	}
-	marker, err := idempotency.NewCompletedDirectIdempotencyMarker(locator, durable, idempotency.IdempotencyResponse{Status: http.StatusOK, ContentKind: "application/json", Body: body}, time.Now().UTC())
+	marker, err := idempotency.NewCompletedDirectIdempotencyMarker(
+		locator,
+		durable,
+		idempotency.IdempotencyResponse{Status: http.StatusOK, ContentKind: "application/json", Body: body},
+		time.Now().UTC(),
+	)
 	if err != nil {
 		return zero, err
 	}
@@ -187,12 +235,18 @@ func (service *PostgresRuntimeChangeService) SaveRuntimeSettings(ctx context.Con
 	return resolved.Response, err
 }
 
-func validateSavedSettings(ctx context.Context, store directRestoreSnapshotReader, owner backingrecords.BackupOwner, settings PostgresRuntimeChangeSettings) error {
+func validateSavedSettings(
+	ctx context.Context,
+	store directRestoreSnapshotReader,
+	owner backingrecords.BackupOwner,
+	settings PostgresRuntimeChangeSettings,
+) error {
 	projection, found, err := blueprints.ReadCurrentProjection(ctx, store, owner.EnvironmentID, owner.ReadRevision)
 	if err != nil {
 		return err
 	}
-	if !found || len(projection.Record.DesiredServices) != 1 || projection.Record.DesiredServices[0].Desired.ID != owner.ServiceID {
+	if !found || len(projection.Record.DesiredServices) != 1 ||
+		projection.Record.DesiredServices[0].Desired.ID != owner.ServiceID {
 		return settingsConflict()
 	}
 	proposed, err := postgresRuntimeChangeProposedService(projection.Record.DesiredServices[0].Desired, settings)
@@ -207,7 +261,10 @@ func validateSavedSettings(ctx context.Context, store directRestoreSnapshotReade
 			return err
 		}
 		for _, mount := range *settings.AdditionalVolumes {
-			if !slices.ContainsFunc(owner.Volumes, func(v environmentprojection.EnvironmentVolumeIdentity) bool { return v.ID == mount.VolumeID }) {
+			if !slices.ContainsFunc(
+				owner.Volumes,
+				func(v environmentprojection.EnvironmentVolumeIdentity) bool { return v.ID == mount.VolumeID },
+			) {
 				return errs.New(errs.KindValidationFailed, "Volume is outside this Backing Service")
 			}
 		}

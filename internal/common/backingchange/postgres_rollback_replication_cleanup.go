@@ -70,7 +70,9 @@ func (cleanup PostgresRollbackReplicationCleanup) validateIdentity() error {
 	floor, floorErr := postgres16protocol.ParseWALLSN(standby.SourceFloor.FlushLSN)
 	if markerErr != nil || cleanup.RoleMarker != marker || cleanup.Slot != standby.Slot ||
 		cleanup.Role != standby.Slot || cleanup.SystemID != standby.SourceFloor.SystemID ||
-		!validFenceDigest(cleanup.SeedHelperID) || cleanup.SeedHelperID == standby.Preparation.Source.Target.ContainerID ||
+		!validFenceDigest(
+			cleanup.SeedHelperID,
+		) || cleanup.SeedHelperID == standby.Preparation.Source.Target.ContainerID ||
 		cleanup.SeedHelperID == standby.Created.ContainerID ||
 		restartErr != nil || floorErr != nil || restart > floor ||
 		cleanup.SourceFiles.Validate() != nil || !install.Replay || install.MaterialEvidence.Validate() != nil ||

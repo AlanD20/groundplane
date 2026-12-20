@@ -361,7 +361,10 @@ func (repository *Repository) preparePostgresReplicationRecords(
 	// Admission bound the saved settings to the reviewed input. The backing
 	// change lock excludes ordinary edits until this publication settles.
 	if rows[4] != nil {
-		result.Conditions = append(result.Conditions, keyvalue.Condition{Key: settingsKey, ModRevision: rows[4].ModRevision})
+		result.Conditions = append(
+			result.Conditions,
+			keyvalue.Condition{Key: settingsKey, ModRevision: rows[4].ModRevision},
+		)
 		result.Mutations = append(result.Mutations, keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: settingsKey})
 	}
 	result.Conditions = append(result.Conditions, volumeGuards...)

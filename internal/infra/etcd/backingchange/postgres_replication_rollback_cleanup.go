@@ -50,7 +50,8 @@ func (repository *Repository) readPostgresReplicationRollbackCleanup(
 		guards[index] = keyvalue.Condition{Key: row.Key, ModRevision: row.ModRevision}
 		previous = row.ModRevision
 	}
-	if rows[2].ModRevision != standby.Preparation.SeedReceiptRevision || rows[6].ModRevision != standby.Created.GrantRevision {
+	if rows[2].ModRevision != standby.Preparation.SeedReceiptRevision ||
+		rows[6].ModRevision != standby.Created.GrantRevision {
 		return zero, nil, invalidPostgresReplicationRollbackPublication()
 	}
 	slot, err := openPostgresReplicationRollbackSlot(
@@ -137,10 +138,17 @@ func openPostgresReplicationRollbackSource(
 		standby.Preparation.Seed != evidence(seedRow.Value, launch.CandidateInput) ||
 		report.Validate(ref.AttemptID, standby.Preparation.Source.Storage) != nil ||
 		report.LaunchRevision >= seedRow.ModRevision || launch.SlotReceiptRevision != slotRow.ModRevision ||
-		launch.SlotReceiptEvidence != evidence(slotRow.Value, plan) || launch.CandidateInput != slot.Intent.Effect.CandidateInput ||
+		launch.SlotReceiptEvidence != evidence(
+			slotRow.Value,
+			plan,
+		) || launch.CandidateInput != slot.Intent.Effect.CandidateInput ||
 		launch.CandidateVolume != standby.CandidateVolume || launch.StageVolume != placement.StageVolume ||
 		launch.StageStorage != placement.StageStorage || report.Data != placement.DataStorage || report.ManifestSHA256 != placement.ManifestSHA256 ||
-		!freshPostgresReplicationStandbyObservation(report.ObservedAt, slot.ObservedAt, seed.RecordedAt) || seed.RecordedAt.After(at) {
+		!freshPostgresReplicationStandbyObservation(
+			report.ObservedAt,
+			slot.ObservedAt,
+			seed.RecordedAt,
+		) || seed.RecordedAt.After(at) {
 		return zero, invalidPostgresReplicationRollbackPublication()
 	}
 	materials, err := decode[storedPostgresReplicationProtectedMaterials](

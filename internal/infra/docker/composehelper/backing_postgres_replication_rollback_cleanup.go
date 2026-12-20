@@ -83,7 +83,8 @@ func reconcilePostgresReplicationRollbackArtifacts(
 func retireRollbackSeed(ctx context.Context, commands runner.Runner, source string,
 	identity backingchange.PostgresRollbackReplicationCleanup, confirm func(context.Context) error, retire bool) error {
 	id := identity.SeedHelperID
-	if !validReplicationDockerID(id) || id == source || source != identity.Standby.Preparation.Source.Target.ContainerID {
+	if !validReplicationDockerID(id) || id == source ||
+		source != identity.Standby.Preparation.Source.Target.ContainerID {
 		return invalidReplicationProbe()
 	}
 	if err := confirm(ctx); err != nil {
@@ -121,13 +122,22 @@ func retireRollbackSeed(ctx context.Context, commands runner.Runner, source stri
 		return err
 	}
 	defer clear(result.Stdout)
-	if strings.TrimSpace(string(result.Stdout)) != strings.Join([]string{id, "exited", "0", "no", identity.Standby.AttemptID, identity.Slot, source}, " ") {
+	if strings.TrimSpace(
+		string(result.Stdout),
+	) != strings.Join(
+		[]string{id, "exited", "0", "no", identity.Standby.AttemptID, identity.Slot, source},
+		" ",
+	) {
 		return invalidReplicationProbe()
 	}
 	if err := confirm(ctx); err != nil {
 		return err
 	}
-	_, removeErr := runEntryCommand(ctx, commands, runner.RunCmdOpts{Name: DockerExecutable, Args: []string{"container", "rm", id}})
+	_, removeErr := runEntryCommand(
+		ctx,
+		commands,
+		runner.RunCmdOpts{Name: DockerExecutable, Args: []string{"container", "rm", id}},
+	)
 	if exists, err := present(); err != nil {
 		return err
 	} else if exists {
