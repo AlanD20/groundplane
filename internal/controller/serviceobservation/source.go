@@ -129,6 +129,16 @@ func capture(
 		monitoringMounts:            input.Projection.VolumeMounts}, true
 }
 
+// workloadTarget selects the acknowledged physical primary for Agent reads.
+// Keep the logical Service on the source for ownership and revision checks.
+func (captured source) workloadTarget() *agentpb.ServiceObservationTarget {
+	target := proto.CloneOf(captured.target)
+	if captured.physicalID != "" {
+		target.ServiceId = captured.physicalID
+	}
+	return target
+}
+
 func (captured source) unchanged(current source) bool {
 	return captured.runtimeRevision == current.runtimeRevision &&
 		captured.projectionRevision == current.projectionRevision &&

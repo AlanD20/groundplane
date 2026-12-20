@@ -6,7 +6,6 @@ import (
 
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	servicerecord "github.com/AlanD20/groundplane/internal/infra/etcd/services"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	wire "github.com/AlanD20/groundplane/internal/common/serviceobservation"
@@ -80,12 +79,7 @@ func (observer *Observer) Observe(
 			continue
 		}
 		sources[index] = captured
-		// Keep the logical Service ID for monitoring and storage rechecks.
-		target := captured.target
-		if captured.physicalID != "" && captured.physicalID != target.ServiceId {
-			target = proto.CloneOf(target)
-			target.ServiceId = captured.physicalID
-		}
+		target := captured.workloadTarget()
 		targets, ordinals = append(targets, target), append(ordinals, index)
 		replicas = append(replicas, captured.expected)
 	}

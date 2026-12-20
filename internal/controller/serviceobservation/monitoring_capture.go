@@ -57,8 +57,7 @@ func CaptureMonitoring(
 	if !ok || captured.target == nil || captured.target.DatabaseProbe != nil {
 		return MonitoringCapture{}, false
 	}
-	target := proto.CloneOf(captured.target)
-	target.DatabaseProbe = nil
+	target := captured.workloadTarget()
 	volumes, ok := monitoringVolumeTargets(service.Record.Desired.ID, captured)
 	if !ok {
 		return MonitoringCapture{}, false
@@ -89,7 +88,7 @@ func RecheckMonitoring(
 ) bool {
 	if captured.target == nil || captured.fingerprint == (monitoring.SourceFingerprint{}) ||
 		current.Record.EnvironmentID != captured.target.EnvironmentId ||
-		current.Record.Desired.ID != captured.target.ServiceId {
+		captured.source.target == nil || current.Record.Desired.ID != captured.source.target.ServiceId {
 		return false
 	}
 	checked, ok := CaptureMonitoring(ctx, releases, current)
