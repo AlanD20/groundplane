@@ -5,7 +5,18 @@ import { ResourcePanel } from "@/components/common/resource-panel";
 import { ServiceSettings } from "@/features/service/service-settings";
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 import { ManagedImageUpdate } from "./managed-image-update";
-import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { getRuntimeSettings } from "./api";
+import {
+  useRuntimeSettings,
+  PostgresRedeploy,
+} from "./backing-postgres-redeploy";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   backingDestination,
   type BackingDestination,
@@ -21,6 +32,7 @@ import {
   ArrowLeft,
   ArrowUpCircle,
   Database,
+  ChevronDown,
   FileCode2,
   Power,
   PowerOff,
@@ -67,6 +79,17 @@ export default function BackingServiceDetailPage() {
     refreshEnvironment: store.refreshEnvironmentServices,
   });
 
+  const supportsPostgresRuntimeChange =
+    svc?.adapter === "postgres" && svc.adapterVersion === "16";
+  const runtime = useRuntimeSettings(
+    supportsPostgresRuntimeChange &&
+      env?.provisioningState === "ready" &&
+      !g?.deletionTaskId &&
+      !env.deletionTaskId
+      ? g?.id
+      : undefined,
+  );
+  const [redeploy, setRedeploy] = useState<typeof runtime.saved>();
   if (!g || !env || !svc) {
     return (
       <ResourceLookupState
@@ -92,8 +115,7 @@ export default function BackingServiceDetailPage() {
     .filter(Boolean)
     .join(" ");
   const runtimeRunning = svc.runtimeIntent === "running";
-  const supportsPostgresRuntimeChange =
-    svc.adapter === "postgres" && svc.adapterVersion === "16";
+
   const canAdoptManaged =
     supportsPostgresRuntimeChange &&
     g.backingConnectionMode === "direct" &&
@@ -148,27 +170,62 @@ export default function BackingServiceDetailPage() {
             <Button variant="outline" onClick={() => setEditingName(true)}>
               Edit name
             </Button>
-            <Button
-              variant={runtimeRunning ? "outline" : "default"}
-              disabled={pendingAction !== null}
-              onClick={() =>
-                setPendingAction(runtimeRunning ? "stop" : "start")
-              }
-            >
-              {runtimeRunning ? (
-                <>
-                  <PowerOff className="size-4" /> Stop
-                </>
-              ) : (
-                <>
-                  <Power className="size-4" /> Start
-                </>
+            <div className="inline-flex">
+              <Button
+                className="rounded-r-none"
+                variant={runtimeRunning ? "outline" : "default"}
+                disabled={pendingAction !== null}
+                onClick={() =>
+                  setPendingAction(runtimeRunning ? "stop" : "start")
+                }
+              >
+                {runtimeRunning ? (
+                  <>
+                    <PowerOff className="size-4" /> Stop
+                  </>
+                ) : (
+                  <>
+                    <Power className="size-4" /> Start
+                  </>
+                )}
+              </Button>
+              {(runtimeRunning || svc.runtimeIntent === "stopped") && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    aria-label="More runtime actions"
+                    disabled={pendingAction !== null}
+                    className={buttonVariants({
+                      variant: runtimeRunning ? "outline" : "default",
+                      className: "rounded-l-none border-l-0 px-2",
+                    })}
+                  >
+                    <ChevronDown />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent>
+                    <DropdownMenuItem
+                      onClick={() =>
+                        setPendingAction(runtimeRunning ? "start" : "stop")
+                      }
+                    >
+                      {runtimeRunning
+                        ? "Start after a Task"
+                        : "Stop after a Task"}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               )}
-            </Button>
+            </div>
             {runtimeRunning && (
               <Button
-                disabled={pendingAction !== null}
-                onClick={() => setPendingAction("deploy")}
+                disabled={
+                  pendingAction !== null ||
+                  (supportsPostgresRuntimeChange && !runtime.saved)
+                }
+                onClick={() =>
+                  runtime.saved?.settings
+                    ? setRedeploy(runtime.saved)
+                    : setPendingAction("deploy")
+                }
               >
                 <ArrowUpCircle className="size-4" /> {redeployLabel}
               </Button>
@@ -176,6 +233,35 @@ export default function BackingServiceDetailPage() {
           </>
         }
       />
+      {runtime.error && (
+        <div
+          role="alert"
+          className="flex items-center gap-3 text-sm text-destructive"
+        >
+          {runtime.error}
+          <Button variant="outline" onClick={() => void runtime.refresh()}>
+            Retry
+          </Button>
+        </div>
+      )}
+      {redeploy && (
+        <PostgresRedeploy
+          project={g}
+          environment={env}
+          service={svc}
+          saved={redeploy}
+          onClose={() => {
+            setRedeploy(undefined);
+            void runtime.refresh();
+          }}
+          onSettled={async () => {
+            await Promise.all([
+              store.refreshBackingService(g.id, env.id),
+              runtime.refresh(),
+            ]);
+          }}
+        />
+      )}
       {editingName && (
         <ProjectNameDialog project={g} onClose={() => setEditingName(false)} />
       )}
@@ -238,60 +324,55 @@ export default function BackingServiceDetailPage() {
                 />
               </ResourcePanel>
             )}
-            {supportsPostgresRuntimeChange && (
-              <ResourcePanel title="PostgreSQL runtime change">
+            {supportsPostgresRuntimeChange ? (
+              runtime.saved ? (
                 <BackingPostgresRuntimeForm
-                  key={`${g.id}/${env.id}/${svc.id}/${g.backingConnectionMode}`}
+                  key={g.id}
                   project={g}
                   environment={env}
                   service={svc}
+                  saved={runtime.saved}
+                  onSave={runtime.save}
                 />
-              </ResourcePanel>
-            )}
-            <ServiceSettings
-              sections={["workload", "runtime", "healthcheck", "hooks"]}
-              env={env}
-              service={svc}
-              workspace="platform"
-              imageEditor={
-                updatingImage && svc.adapter && svc.adapter !== "custom" ? (
-                  <ManagedImageUpdate
-                    env={env}
-                    service={svc}
-                    open
-                    onOpenChange={setUpdatingImage}
-                  />
-                ) : undefined
-              }
-              imageAction={
-                svc.adapter && svc.adapter !== "custom" ? (
-                  <Button
-                    variant="outline"
-                    onClick={() => setUpdatingImage(true)}
-                  >
-                    <ArrowUpCircle /> Update image
-                  </Button>
-                ) : undefined
-              }
-            />
-            <ResourcePanel title="Scheduled runtime actions">
-              <p className="text-sm text-muted-foreground">
-                Queue a runtime action after another Task completes.
-              </p>
-              <Button
-                variant="outline"
-                disabled={pendingAction !== null}
-                onClick={() =>
-                  setPendingAction(
-                    svc.runtimeIntent === "running" ? "start" : "stop",
-                  )
+              ) : (
+                !runtime.error && (
+                  <ResourcePanel title="Runtime & image">
+                    <p className="text-sm text-muted-foreground">
+                      {env.provisioningState === "ready"
+                        ? "Loading settings…"
+                        : "Settings are available after provisioning."}
+                    </p>
+                  </ResourcePanel>
+                )
+              )
+            ) : (
+              <ServiceSettings
+                sections={["workload", "runtime", "healthcheck", "hooks"]}
+                env={env}
+                service={svc}
+                workspace="platform"
+                imageEditor={
+                  updatingImage && svc.adapter && svc.adapter !== "custom" ? (
+                    <ManagedImageUpdate
+                      env={env}
+                      service={svc}
+                      open
+                      onOpenChange={setUpdatingImage}
+                    />
+                  ) : undefined
                 }
-              >
-                {svc.runtimeIntent === "running"
-                  ? "Start after a Task"
-                  : "Stop after a Task"}
-              </Button>
-            </ResourcePanel>
+                imageAction={
+                  svc.adapter && svc.adapter !== "custom" ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => setUpdatingImage(true)}
+                    >
+                      <ArrowUpCircle /> Update image
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )}
             <ResourcePanel title="Remove containers">
               <p className="text-sm text-muted-foreground">
                 Keep this Backing Service, its configuration, connections and
@@ -383,6 +464,7 @@ export default function BackingServiceDetailPage() {
           target={svc.id}
           workspace="platform"
           destructive={pendingAction === "destroy"}
+          requirePrerequisite={actionMatchesIntent}
           startDisabled={(after) => after.length === 0 && actionMatchesIntent}
           review={(after) =>
             after.length === 0 && actionMatchesIntent ? (
@@ -393,8 +475,20 @@ export default function BackingServiceDetailPage() {
             ) : null
           }
           startLabel={actionLabel}
-          onDispatch={(after) => {
+          onDispatch={async (after) => {
             if (pendingAction === "deploy") {
+              if (supportsPostgresRuntimeChange) {
+                const latest = await getRuntimeSettings(g.id);
+                if (
+                  latest.settings ||
+                  latest.revision !== runtime.saved?.revision
+                ) {
+                  await runtime.refresh();
+                  throw new Error(
+                    "Runtime settings changed. Close this dialog and review Redeploy again.",
+                  );
+                }
+              }
               return store.commitDeploy(
                 env.id,
                 svc.id,

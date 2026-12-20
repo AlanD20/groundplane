@@ -16,11 +16,16 @@ import (
 func newBackingRuntimeChangeCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "runtime-change",
-		Short: "Review or apply a PostgreSQL runtime change",
-		Long: "Review or apply a PostgreSQL runtime change. To review rollback of a published change, run " +
+		Short: "Save, review or apply PostgreSQL runtime changes",
+		Long: "Save, review or apply PostgreSQL runtime changes. To review rollback of a published change, run " +
 			"backing-service backup restore rollback review with --restore-task set to the runtime change Task ID.",
 	}
-	cmd.AddCommand(newBackingRuntimeChangeReviewCmd(), newBackingRuntimeChangeApplyCmd())
+	cmd.AddCommand(
+		newBackingRuntimeChangeSettingsCmd(),
+		newBackingRuntimeChangeSaveCmd(),
+		newBackingRuntimeChangeReviewCmd(),
+		newBackingRuntimeChangeApplyCmd(),
+	)
 	return cmd
 }
 

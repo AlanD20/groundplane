@@ -46,6 +46,7 @@ export function TaskRunnerDialog({
   onSettled,
   onDispatch,
   runAfter = false,
+  requirePrerequisite = false,
   variant = "dialog",
   dialogClassName,
 }: {
@@ -66,6 +67,7 @@ export function TaskRunnerDialog({
   onSettled?: () => Promise<void>;
   onDispatch: (after: string[]) => Promise<string | null>;
   runAfter?: boolean;
+  requirePrerequisite?: boolean;
   // "inline" for operations with inputs (deploy, rollback), "dialog"
   // for plain confirmations (restore, run, start/stop/destroy).
   variant?: "dialog" | "inline" | "embedded";
@@ -267,6 +269,7 @@ export function TaskRunnerDialog({
           {typeof review === "function" ? review(after) : review}
           {runAfter && (
             <TaskRunAfterSelector
+              required={requirePrerequisite}
               value={after}
               onChange={setAfter}
               onBusyChange={setAfterLoading}

@@ -21,7 +21,9 @@ export function TaskRunAfterSelector({
   value,
   onChange,
   onBusyChange,
+  required = false,
 }: {
+  required?: boolean;
   value: string[];
   onChange: (ids: string[]) => void;
   onBusyChange: (busy: boolean) => void;
@@ -34,7 +36,7 @@ export function TaskRunAfterSelector({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [waitForTasks, setWaitForTasks] = useState(value.length > 0);
-  const choosing = waitForTasks || value.length > 0;
+  const choosing = required || waitForTasks || value.length > 0;
   const selectedIds = value.join(",");
   const [refreshError, setRefreshError] = useState("");
   const inputId = useId();
@@ -142,7 +144,7 @@ export function TaskRunAfterSelector({
             size="sm"
             variant={!choosing ? "default" : "ghost"}
             aria-pressed={!choosing}
-            disabled={loading}
+            disabled={loading || required}
             onClick={() => {
               setWaitForTasks(false);
               setManual("");

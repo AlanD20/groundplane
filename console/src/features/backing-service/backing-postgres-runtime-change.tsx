@@ -54,6 +54,7 @@ export async function reviewRuntimeChange(
 
 export function ReviewedPostgresRuntimeChange({
   reviewed,
+  redeploy = false,
   project,
   volumes,
   unavailable,
@@ -63,6 +64,7 @@ export function ReviewedPostgresRuntimeChange({
   onSettled,
 }: {
   reviewed: ReviewedRuntimeChange;
+  redeploy?: boolean;
   project: Project;
   volumes: Volume[];
   unavailable?: string;
@@ -201,7 +203,7 @@ export function ReviewedPostgresRuntimeChange({
     </div>
   );
 
-  if (!response.apply_available) {
+  if (!response.apply_available && !redeploy) {
     return (
       <div className="space-y-4">
         {details}
@@ -216,13 +218,18 @@ export function ReviewedPostgresRuntimeChange({
       open
       onOpenChange={onClose}
       type="update"
-      title="Review PostgreSQL runtime change"
+      title={
+        redeploy
+          ? `Redeploy · ${project.name}`
+          : "Review PostgreSQL runtime change"
+      }
       target={response.backing_service_id}
       workspace={project.name}
-      variant="embedded"
+      variant={redeploy ? "dialog" : "embedded"}
+      dialogClassName="sm:max-w-3xl"
       runAfter
-      startLabel="Apply change"
-      startDisabled={Boolean(unavailable)}
+      startLabel={redeploy ? "Redeploy" : "Apply change"}
+      startDisabled={Boolean(unavailable) || !response.apply_available}
       onDispatch={applyChange}
       onSettled={onSettled}
       review={details}

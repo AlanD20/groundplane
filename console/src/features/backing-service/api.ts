@@ -41,6 +41,32 @@ export type BackingAdapterCatalog =
 export type BackingServiceCreateAccepted =
   operations["backing-service.create"]["responses"][202]["content"]["application/json"];
 
+export type BackingPostgresRuntimeSettings =
+  operations["backing-service.runtime-settings.get"]["responses"][200]["content"]["application/json"];
+
+export function getRuntimeSettings(projectId: string, signal?: AbortSignal) {
+  return controllerRequest<BackingPostgresRuntimeSettings>(
+    `/backing-services/${encodeURIComponent(projectId)}/runtime-settings`,
+    200,
+    { signal },
+  );
+}
+
+export function saveRuntimeSettings(
+  projectId: string,
+  revision: string,
+  settings: BackingPostgresRuntimeSettings["settings"],
+  idempotencyKey: string,
+) {
+  return controllerRequest<
+    operations["backing-service.runtime-settings.save"]["responses"][200]["content"]["application/json"]
+  >(
+    `/backing-services/${encodeURIComponent(projectId)}/runtime-settings`,
+    200,
+    { method: "PUT", body: { revision, settings }, idempotencyKey },
+  );
+}
+
 type RuntimeChangeReview = operations["backing-service.runtime-change.review"];
 type RuntimeChangeApply = operations["backing-service.runtime-change.apply"];
 

@@ -3,6 +3,7 @@ package hierarchydeletionfinalization
 import (
 	"context"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backingpostgresrelease"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/backingpostgresruntime"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/gitgroupauthority"
 	hierarchydeletion "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchydeletion"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
@@ -71,6 +72,7 @@ func (repository *Preparer) prepareHierarchyDeletionServiceFinalizer(
 		etcdstore.Mutation{Type: etcdstore.MutationDelete, Key: serviceruntimerecord.Key(record.ServiceID)},
 		etcdstore.Mutation{Type: etcdstore.MutationDelete,
 			Key: backingpostgresrelease.Key(record.EnvironmentID, record.ServiceID)},
+		etcdstore.Mutation{Type: etcdstore.MutationDelete, Key: backingpostgresruntime.SettingsKey(record.EnvironmentID, record.ServiceID)},
 	)
 	effects.mutations, err = gitgroupauthority.AppendMutations(
 		effects.mutations,

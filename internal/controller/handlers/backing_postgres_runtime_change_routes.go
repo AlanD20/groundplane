@@ -28,6 +28,14 @@ type BackingPostgresRuntimeChangeOperator interface {
 		string,
 		backingservices.PostgresRuntimeChangeApplyRequest,
 	) (idempotency.IdempotencyResponse, error)
+	RuntimeSettings(context.Context, string) (backingservices.SavedPostgresRuntimeSettings, error)
+	SaveRuntimeSettings(
+		context.Context,
+		string,
+		string,
+		string,
+		*backingservices.PostgresRuntimeChangeSettings,
+	) (idempotency.IdempotencyResponse, error)
 }
 
 type backingPostgresRuntimeChangeReviewInput struct {
@@ -52,6 +60,7 @@ type backingPostgresRuntimeChangeRoutes struct {
 
 func (s *Server) registerBackingPostgresRuntimeChange(operator BackingPostgresRuntimeChangeOperator) {
 	routes := backingPostgresRuntimeChangeRoutes{server: s, operator: operator}
+	routes.registerSettings()
 	s.setRoutePolicy("POST /api/v1"+backingPostgresRuntimeChangeReviewPath, routePolicy{
 		body: jsonBody, validateJSON: validateBackingPostgresRuntimeChangeReviewJSON,
 	})

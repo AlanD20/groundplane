@@ -2215,6 +2215,91 @@
         ],
         "type": "object"
       },
+      "BackingPostgresRuntimeSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/BackingPostgresRuntimeSettings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "revision": {
+            "description": "Revision returned by the latest runtime settings read",
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/BackingPostgresRuntimeChangeSettings",
+            "description": "Saved PostgreSQL runtime changes. Omit on save to discard them."
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "type": "object"
+      },
+      "BackingPostgresRuntimeSettingsSaveRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/BackingPostgresRuntimeSettingsSaveRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "revision": {
+            "description": "Revision returned by the latest runtime settings read",
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/BackingPostgresRuntimeChangeSettings",
+            "description": "Saved PostgreSQL runtime changes. Omit on save to discard them."
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "type": "object"
+      },
+      "BackingPostgresRuntimeSettingsView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/BackingPostgresRuntimeSettingsView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "current": {
+            "$ref": "#/components/schemas/BackingPostgresRuntimeChangeConfig",
+            "description": "Acknowledged PostgreSQL runtime configuration"
+          },
+          "revision": {
+            "description": "Revision returned by the latest runtime settings read",
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/BackingPostgresRuntimeChangeSettings",
+            "description": "Saved PostgreSQL runtime changes. Omit on save to discard them."
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "type": "object"
+      },
       "BackingRecoveryPoint": {
         "additionalProperties": false,
         "properties": {
@@ -19538,6 +19623,176 @@
           }
         },
         "summary": "Review a PostgreSQL Backing Service runtime change",
+        "tags": [
+          "Backing service"
+        ]
+      }
+    },
+    "/backing-services/{project_id}/runtime-settings": {
+      "get": {
+        "operationId": "backing-service.runtime-settings.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "pattern": "^prj_[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackingPostgresRuntimeSettingsView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Show saved PostgreSQL runtime settings",
+        "tags": [
+          "Backing service"
+        ]
+      },
+      "put": {
+        "operationId": "backing-service.runtime-settings.save",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "pattern": "^prj_[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 16,
+              "pattern": "^[A-Za-z0-9._:-]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackingPostgresRuntimeSettingsSaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackingPostgresRuntimeSettings"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Save or discard PostgreSQL runtime settings",
         "tags": [
           "Backing service"
         ]

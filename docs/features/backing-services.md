@@ -128,6 +128,10 @@ while the instance is running, choose **Redeploy**.
 Redeploy recreates the containers and retains persistent Volumes. Connected
 applications can lose access while the containers are replaced.
 
+Choose **Wait for Tasks** inside Start, Stop or Redeploy to wait for prerequisites.
+To queue a start while the service is still running, use the menu beside Stop
+and choose **Start after a Task**. The reverse action is available beside Start.
+
 ### Permanent deletion
 
 Open the Backing Service's **Runtime & image** page and choose **Delete Backing Service**.
@@ -149,8 +153,12 @@ runtime Task. Provisioning must also finish before deletion is accepted.
 
 ### Reviewed database changes
 
-Open **Runtime & image → Change PostgreSQL runtime** to review proposed PostgreSQL 16
-image, CPU, memory, or startup-command changes. Fetch a new image on the owning
+Open **Runtime & image → Edit** on PostgreSQL 16. **Save** records pending
+settings on the Controller and leaves the running primary unchanged. Choose
+**Redeploy** to compare the replacement with the current primary, or discard
+pending settings to cancel. A Direct cutover requires a maintenance window.
+Successful cutover clears the pending settings. A failed preparation leaves
+them available for correction. Fetch a new image on the owning
 Agent first and select its tag and digest together. Review shows the current
 primary and planned configuration, affected consumers, and the cutover mode.
 Apply requires an Agent that supports the runtime change and submits a Task for
@@ -192,6 +200,14 @@ read-only access. Edit
 restore. Select Volumes owned by the Backing Service. Groundplane manages the
 database data Volume separately and rejects a plan if either runtime would have
 writable access to a shared Volume.
+
+To stage changes from the CLI, read the revision with
+`groundplane backing-service runtime-change settings DATABASE`, then use
+`groundplane backing-service runtime-change save DATABASE --revision REVISION --cpus 2`.
+Use the latest revision and `--discard` instead of settings to clear them.
+The API uses GET and PUT on `/backing-services/{project_id}/runtime-settings`.
+PUT takes the revision and the complete set of pending overrides in `settings`.
+Omit `settings` to discard. Review and apply must match any saved overrides.
 
 Run the same review from the CLI with
 `groundplane backing-service runtime-change review DATABASE --cpus 2`.

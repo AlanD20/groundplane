@@ -47,20 +47,23 @@ type PostgresRuntimeChangeService struct {
 	accepted    *acceptedaction.Submitter
 	replay      requestidempotency.EvidenceRepository
 	coordinator *requestidempotency.Coordinator
+	settings    *PostgresRuntimeChangeReviewService
+	writer      *etcd.IdempotencyRepository
 }
 
 func NewPostgresRuntimeChangeService(
 	reviews *PostgresRuntimeChangeReviewService,
+	writer *etcd.IdempotencyRepository,
 	repository postgresRuntimeChangeApplyRepository,
 	accepted *acceptedaction.Submitter,
 	replay requestidempotency.EvidenceRepository,
 	coordinator *requestidempotency.Coordinator,
 ) (*PostgresRuntimeChangeService, error) {
-	if reviews == nil || repository == nil || accepted == nil || replay == nil || coordinator == nil {
+	if reviews == nil || writer == nil || repository == nil || accepted == nil || replay == nil || coordinator == nil {
 		return nil, errs.New(errs.KindInternal, "PostgreSQL runtime change Apply dependencies are incomplete")
 	}
 	return &PostgresRuntimeChangeService{
-		reviews:     reviews,
+		reviews: reviews, settings: reviews, writer: writer,
 		repository:  repository,
 		accepted:    accepted,
 		replay:      replay,

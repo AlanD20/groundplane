@@ -243,7 +243,8 @@ func (repository *Repository) preparePostgresReplicationRecords(
 	appliedKey := environmentprojection.EnvironmentComposeProjectionStorageKey(plan.Environment)
 	releaseKey := backingpostgresrelease.Key(plan.Environment, plan.Service)
 	historyKey := postgresReplicationPublicationKey(ref.WorkID)
-	rows, err := repository.readExact(ctx, revision, postgresKey, appliedKey, releaseKey, historyKey)
+	settingsKey := backingpostgresruntime.SettingsKey(plan.Environment, plan.Service)
+	rows, err := repository.readExact(ctx, revision, postgresKey, appliedKey, releaseKey, historyKey, settingsKey)
 	if err != nil {
 		return zero, err
 	}
@@ -357,6 +358,12 @@ func (repository *Repository) preparePostgresReplicationRecords(
 			},
 			{Type: keyvalue.MutationPut, Key: historyKey, Value: raw},
 		}}
+	// Admission bound the saved settings to the reviewed input. The backing
+	// change lock excludes ordinary edits until this publication settles.
+	if rows[4] != nil {
+		result.Conditions = append(result.Conditions, keyvalue.Condition{Key: settingsKey, ModRevision: rows[4].ModRevision})
+		result.Mutations = append(result.Mutations, keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: settingsKey})
+	}
 	result.Conditions = append(result.Conditions, volumeGuards...)
 	joined, err := workqueue.JoinChanges(result, retained)
 	if err != nil {

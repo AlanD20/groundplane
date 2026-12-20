@@ -73,5 +73,9 @@ func newPostgresRuntimeChange(
 	if err != nil {
 		return nil, err
 	}
-	return backingservices.NewPostgresRuntimeChangeService(reviews, records, accepted, replay, intents)
+	writer, err := etcd.NewIdempotencyRepository(store)
+	if err != nil {
+		return nil, err
+	}
+	return backingservices.NewPostgresRuntimeChangeService(reviews, writer, records, accepted, replay, intents)
 }

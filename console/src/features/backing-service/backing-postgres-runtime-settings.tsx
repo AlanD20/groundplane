@@ -11,17 +11,13 @@ import {
   isDigestReference,
 } from "@/features/image-delivery/image-presentation";
 import { imageReferenceLabel, recordedImageTag } from "@/lib/image-reference";
-import type {
-  BackingPostgresRuntimeChangeReview,
-  BackingPostgresRuntimeChangeReviewRequest,
-} from "./api";
+import type { components } from "@/lib/api.generated";
+import type { BackingPostgresRuntimeChangeReview } from "./api";
 import { managedImageReferences } from "./managed-images";
 import { useAdapterCatalog } from "./use-adapter-catalog";
 
-export type PostgresRuntimeSettings = Omit<
-  BackingPostgresRuntimeChangeReviewRequest,
-  "maintenance"
->;
+export type PostgresRuntimeSettings =
+  components["schemas"]["BackingPostgresRuntimeChangeSettings"];
 
 const sharedMemory = {
   key: "shm_size_mib",
@@ -81,10 +77,27 @@ export const emptyPostgresRuntimeDraft: Draft = {
   command: "",
 };
 
+export function newPostgresRuntimeDraft(
+  settings?: PostgresRuntimeSettings,
+): Draft {
+  if (!settings) return emptyPostgresRuntimeDraft;
+  const draft: Draft = {
+    image: settings.image ?? "",
+    cpus: settings.cpus?.toString() ?? "",
+    memory: settings.memory ?? "",
+    memoryUnlimited: settings.memory === "",
+    command:
+      settings.command === undefined ? "" : JSON.stringify(settings.command),
+  };
+  for (const { key } of numericFields) draft[key] = settings[key]?.toString();
+  for (const { key } of configFields) draft[key] = settings[key];
+  return draft;
+}
+
 type RuntimeConfig = BackingPostgresRuntimeChangeReview["config"]["current"];
 export type PostgresRuntimeCurrentSettings = Partial<
   Omit<RuntimeConfig, "mounts">
-> & { memory?: string };
+> & { memory?: string; command?: string[] };
 
 export function PostgresRuntimeSettingsFields({
   draft,
@@ -219,7 +232,11 @@ export function PostgresRuntimeSettingsFields({
           aria-describedby={`${commandId}-hint`}
           rows={2}
           className="font-mono"
-          placeholder='["postgres", "-c", "random_page_cost=1.5"]'
+          placeholder={
+            current?.command?.length
+              ? JSON.stringify(current.command)
+              : '["postgres", "-c", "random_page_cost=1.5"]'
+          }
           spellCheck={false}
           value={draft.command}
           onChange={(event) => onEdit({ command: event.currentTarget.value })}
@@ -232,8 +249,8 @@ export function PostgresRuntimeSettingsFields({
       <fieldset className="min-w-0 space-y-2">
         <legend className="text-sm font-medium">Database configuration</legend>
         <p className="text-xs text-muted-foreground">
-          Use each parameter name only once across both editors. The review
-          displays configuration values. Keep credentials in Secrets.
+          Use each parameter name only once across both editors. Keep
+          credentials in Secrets.
         </p>
         <details className="text-xs text-muted-foreground">
           <summary className="w-fit cursor-pointer">
@@ -337,11 +354,11 @@ function RuntimeConfigEditor({
           size="sm"
           aria-expanded={open}
           aria-controls={`${id}-panel`}
-          aria-label={`${open ? "Hide" : "Edit"} ${label}`}
+          aria-label={`${open ? "Hide" : "Show"} ${label} editor`}
           disabled={disabled}
           onClick={() => setOpen(!open)}
         >
-          {open ? "Hide editor" : "Edit"}
+          {open ? "Hide editor" : "Show editor"}
         </Button>
       </div>
       <p className="text-xs text-muted-foreground" aria-live="polite">

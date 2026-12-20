@@ -4492,6 +4492,51 @@ type BackingPostgresRuntimeChangeStartupDiff struct {
 	WorkingDirectoryChanged bool `json:"working_directory_changed"`
 }
 
+// BackingPostgresRuntimeSettings defines model for BackingPostgresRuntimeSettings.
+type BackingPostgresRuntimeSettings struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingPostgresRuntimeSettings.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// Revision Revision returned by the latest runtime settings read
+	Revision string `json:"revision"`
+
+	// Settings Saved PostgreSQL runtime changes. Omit on save to discard them.
+	Settings *BackingPostgresRuntimeChangeSettings `json:"settings,omitempty"`
+}
+
+// BackingPostgresRuntimeSettingsSaveRequest defines model for BackingPostgresRuntimeSettingsSaveRequest.
+type BackingPostgresRuntimeSettingsSaveRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingPostgresRuntimeSettingsSaveRequest.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// Revision Revision returned by the latest runtime settings read
+	Revision string `json:"revision"`
+
+	// Settings Saved PostgreSQL runtime changes. Omit on save to discard them.
+	Settings *BackingPostgresRuntimeChangeSettings `json:"settings,omitempty"`
+}
+
+// BackingPostgresRuntimeSettingsView defines model for BackingPostgresRuntimeSettingsView.
+type BackingPostgresRuntimeSettingsView struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingPostgresRuntimeSettingsView.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// Current Acknowledged PostgreSQL runtime configuration
+	Current *BackingPostgresRuntimeChangeConfig `json:"current,omitempty"`
+
+	// Revision Revision returned by the latest runtime settings read
+	Revision string `json:"revision"`
+
+	// Settings Saved PostgreSQL runtime changes. Omit on save to discard them.
+	Settings *BackingPostgresRuntimeChangeSettings `json:"settings,omitempty"`
+}
+
 // BackingRecoveryPoint defines model for BackingRecoveryPoint.
 type BackingRecoveryPoint struct {
 	Capture           *RecoveryPointCapture          `json:"capture,omitempty"`
@@ -9530,6 +9575,11 @@ type BackingServiceRuntimeChangeApplyParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// BackingServiceRuntimeSettingsSaveParams defines parameters for BackingServiceRuntimeSettingsSave.
+type BackingServiceRuntimeSettingsSaveParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
 // BackingServiceStartParams defines parameters for BackingServiceStart.
 type BackingServiceStartParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
@@ -10740,6 +10790,9 @@ type BackingServiceRuntimeChangeApplyJSONRequestBody = BackingPostgresRuntimeCha
 
 // BackingServiceRuntimeChangeReviewJSONRequestBody defines body for BackingServiceRuntimeChangeReview for application/json ContentType.
 type BackingServiceRuntimeChangeReviewJSONRequestBody = BackingPostgresRuntimeChangeReviewRequest
+
+// BackingServiceRuntimeSettingsSaveJSONRequestBody defines body for BackingServiceRuntimeSettingsSave for application/json ContentType.
+type BackingServiceRuntimeSettingsSaveJSONRequestBody = BackingPostgresRuntimeSettingsSaveRequest
 
 // BackingServiceStartJSONRequestBody defines body for BackingServiceStart for application/json ContentType.
 type BackingServiceStartJSONRequestBody = TaskRunAfterRequest
@@ -12907,6 +12960,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /backing-services/{project_id}/runtime-changes/review (the `BackingServiceRuntimeChangeReview` operationId).
 	BackingServiceRuntimeChangeReview(ctx context.Context, projectId string, body BackingServiceRuntimeChangeReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceRuntimeSettingsGet Show saved PostgreSQL runtime settings
+	//
+	// Corresponds with GET /backing-services/{project_id}/runtime-settings (the `BackingServiceRuntimeSettingsGet` operationId).
+	BackingServiceRuntimeSettingsGet(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceRuntimeSettingsSaveWithBody Save or discard PostgreSQL runtime settings
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /backing-services/{project_id}/runtime-settings (the `BackingServiceRuntimeSettingsSave` operationId).
+	BackingServiceRuntimeSettingsSaveWithBody(ctx context.Context, projectId string, params *BackingServiceRuntimeSettingsSaveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceRuntimeSettingsSave Save or discard PostgreSQL runtime settings
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /backing-services/{project_id}/runtime-settings (the `BackingServiceRuntimeSettingsSave` operationId).
+	BackingServiceRuntimeSettingsSave(ctx context.Context, projectId string, params *BackingServiceRuntimeSettingsSaveParams, body BackingServiceRuntimeSettingsSaveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// BackingServiceStartWithBody backing-service.start
 	//
@@ -16010,6 +16082,55 @@ func (c *Client) BackingServiceRuntimeChangeReviewWithBody(ctx context.Context, 
 // Corresponds with POST /backing-services/{project_id}/runtime-changes/review (the `BackingServiceRuntimeChangeReview` operationId).
 func (c *Client) BackingServiceRuntimeChangeReview(ctx context.Context, projectId string, body BackingServiceRuntimeChangeReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewBackingServiceRuntimeChangeReviewRequest(c.Server, projectId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceRuntimeSettingsGet Show saved PostgreSQL runtime settings
+//
+// Corresponds with GET /backing-services/{project_id}/runtime-settings (the `BackingServiceRuntimeSettingsGet` operationId).
+func (c *Client) BackingServiceRuntimeSettingsGet(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceRuntimeSettingsGetRequest(c.Server, projectId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceRuntimeSettingsSaveWithBody Save or discard PostgreSQL runtime settings
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /backing-services/{project_id}/runtime-settings (the `BackingServiceRuntimeSettingsSave` operationId).
+func (c *Client) BackingServiceRuntimeSettingsSaveWithBody(ctx context.Context, projectId string, params *BackingServiceRuntimeSettingsSaveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceRuntimeSettingsSaveRequestWithBody(c.Server, projectId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceRuntimeSettingsSave Save or discard PostgreSQL runtime settings
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /backing-services/{project_id}/runtime-settings (the `BackingServiceRuntimeSettingsSave` operationId).
+func (c *Client) BackingServiceRuntimeSettingsSave(ctx context.Context, projectId string, params *BackingServiceRuntimeSettingsSaveParams, body BackingServiceRuntimeSettingsSaveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceRuntimeSettingsSaveRequest(c.Server, projectId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -23625,6 +23746,100 @@ func NewBackingServiceRuntimeChangeReviewRequestWithBody(server string, projectI
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewBackingServiceRuntimeSettingsGetRequest constructs an http.Request for the BackingServiceRuntimeSettingsGet method
+func NewBackingServiceRuntimeSettingsGetRequest(server string, projectId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backing-services/%s/runtime-settings", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewBackingServiceRuntimeSettingsSaveRequest calls the generic BackingServiceRuntimeSettingsSave builder with application/json body
+func NewBackingServiceRuntimeSettingsSaveRequest(server string, projectId string, params *BackingServiceRuntimeSettingsSaveParams, body BackingServiceRuntimeSettingsSaveJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBackingServiceRuntimeSettingsSaveRequestWithBody(server, projectId, params, "application/json", bodyReader)
+}
+
+// NewBackingServiceRuntimeSettingsSaveRequestWithBody constructs an http.Request for the BackingServiceRuntimeSettingsSave method, with any body, and a specified content type
+func NewBackingServiceRuntimeSettingsSaveRequestWithBody(server string, projectId string, params *BackingServiceRuntimeSettingsSaveParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backing-services/%s/runtime-settings", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
 
 	return req, nil
 }
@@ -38021,6 +38236,27 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /backing-services/{project_id}/runtime-changes/review (the `BackingServiceRuntimeChangeReview` operationId).
 	BackingServiceRuntimeChangeReviewWithResponse(ctx context.Context, projectId string, body BackingServiceRuntimeChangeReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceRuntimeChangeReviewResponse, error)
 
+	// BackingServiceRuntimeSettingsGetWithResponse Show saved PostgreSQL runtime settings
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /backing-services/{project_id}/runtime-settings (the `BackingServiceRuntimeSettingsGet` operationId).
+	BackingServiceRuntimeSettingsGetWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*BackingServiceRuntimeSettingsGetResponse, error)
+
+	// BackingServiceRuntimeSettingsSaveWithBodyWithResponse Save or discard PostgreSQL runtime settings
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /backing-services/{project_id}/runtime-settings (the `BackingServiceRuntimeSettingsSave` operationId).
+	BackingServiceRuntimeSettingsSaveWithBodyWithResponse(ctx context.Context, projectId string, params *BackingServiceRuntimeSettingsSaveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceRuntimeSettingsSaveResponse, error)
+
+	// BackingServiceRuntimeSettingsSaveWithResponse Save or discard PostgreSQL runtime settings
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /backing-services/{project_id}/runtime-settings (the `BackingServiceRuntimeSettingsSave` operationId).
+	BackingServiceRuntimeSettingsSaveWithResponse(ctx context.Context, projectId string, params *BackingServiceRuntimeSettingsSaveParams, body BackingServiceRuntimeSettingsSaveJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceRuntimeSettingsSaveResponse, error)
+
 	// BackingServiceStartWithBodyWithResponse backing-service.start
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -42407,6 +42643,151 @@ func (r BackingServiceRuntimeChangeReviewResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r BackingServiceRuntimeChangeReviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type BackingServiceRuntimeSettingsGetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BackingPostgresRuntimeSettingsView
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r BackingServiceRuntimeSettingsGetResponse) GetJSON200() *BackingPostgresRuntimeSettingsView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r BackingServiceRuntimeSettingsGetResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r BackingServiceRuntimeSettingsGetResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r BackingServiceRuntimeSettingsGetResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r BackingServiceRuntimeSettingsGetResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r BackingServiceRuntimeSettingsGetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BackingServiceRuntimeSettingsGetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BackingServiceRuntimeSettingsGetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BackingServiceRuntimeSettingsGetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// BackingServiceRuntimeSettingsSaveResponse200Headers the declared response headers of an HTTP 200 response for BackingServiceRuntimeSettingsSave
+type BackingServiceRuntimeSettingsSaveResponse200Headers struct {
+	ContentType *string
+}
+
+type BackingServiceRuntimeSettingsSaveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BackingPostgresRuntimeSettings
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *BackingServiceRuntimeSettingsSaveResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r BackingServiceRuntimeSettingsSaveResponse) GetJSON200() *BackingPostgresRuntimeSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r BackingServiceRuntimeSettingsSaveResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r BackingServiceRuntimeSettingsSaveResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r BackingServiceRuntimeSettingsSaveResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r BackingServiceRuntimeSettingsSaveResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r BackingServiceRuntimeSettingsSaveResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BackingServiceRuntimeSettingsSaveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BackingServiceRuntimeSettingsSaveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BackingServiceRuntimeSettingsSaveResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -56174,6 +56555,45 @@ func (c *ClientWithResponses) BackingServiceRuntimeChangeReviewWithResponse(ctx 
 	return ParseBackingServiceRuntimeChangeReviewResponse(rsp)
 }
 
+// BackingServiceRuntimeSettingsGetWithResponse Show saved PostgreSQL runtime settings
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /backing-services/{project_id}/runtime-settings (the `BackingServiceRuntimeSettingsGet` operationId).
+func (c *ClientWithResponses) BackingServiceRuntimeSettingsGetWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*BackingServiceRuntimeSettingsGetResponse, error) {
+	rsp, err := c.BackingServiceRuntimeSettingsGet(ctx, projectId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceRuntimeSettingsGetResponse(rsp)
+}
+
+// BackingServiceRuntimeSettingsSaveWithBodyWithResponse Save or discard PostgreSQL runtime settings
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /backing-services/{project_id}/runtime-settings (the `BackingServiceRuntimeSettingsSave` operationId).
+func (c *ClientWithResponses) BackingServiceRuntimeSettingsSaveWithBodyWithResponse(ctx context.Context, projectId string, params *BackingServiceRuntimeSettingsSaveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceRuntimeSettingsSaveResponse, error) {
+	rsp, err := c.BackingServiceRuntimeSettingsSaveWithBody(ctx, projectId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceRuntimeSettingsSaveResponse(rsp)
+}
+
+// BackingServiceRuntimeSettingsSaveWithResponse Save or discard PostgreSQL runtime settings
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /backing-services/{project_id}/runtime-settings (the `BackingServiceRuntimeSettingsSave` operationId).
+func (c *ClientWithResponses) BackingServiceRuntimeSettingsSaveWithResponse(ctx context.Context, projectId string, params *BackingServiceRuntimeSettingsSaveParams, body BackingServiceRuntimeSettingsSaveJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceRuntimeSettingsSaveResponse, error) {
+	rsp, err := c.BackingServiceRuntimeSettingsSave(ctx, projectId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceRuntimeSettingsSaveResponse(rsp)
+}
+
 // BackingServiceStartWithBodyWithResponse backing-service.start
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -62189,6 +62609,127 @@ func ParseBackingServiceRuntimeChangeReviewResponse(rsp *http.Response) (*Backin
 		}
 		response.ApplicationproblemJSON503 = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseBackingServiceRuntimeSettingsGetResponse parses an HTTP response from a BackingServiceRuntimeSettingsGetWithResponse call
+func ParseBackingServiceRuntimeSettingsGetResponse(rsp *http.Response) (*BackingServiceRuntimeSettingsGetResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BackingServiceRuntimeSettingsGetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackingPostgresRuntimeSettingsView
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseBackingServiceRuntimeSettingsSaveResponse parses an HTTP response from a BackingServiceRuntimeSettingsSaveWithResponse call
+func ParseBackingServiceRuntimeSettingsSaveResponse(rsp *http.Response) (*BackingServiceRuntimeSettingsSaveResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BackingServiceRuntimeSettingsSaveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackingPostgresRuntimeSettings
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers BackingServiceRuntimeSettingsSaveResponse200Headers
+		if values := rsp.Header.Values("Content-Type"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Type", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentType = &value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil

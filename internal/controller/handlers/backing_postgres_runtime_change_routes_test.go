@@ -145,3 +145,15 @@ func (fixture *postgresRuntimeChangeHTTPFixture) Apply(
 	fixture.applyCalls++
 	return fixture.response, nil
 }
+
+func (*postgresRuntimeChangeHTTPFixture) RuntimeSettings(
+	context.Context, string,
+) (backingservices.SavedPostgresRuntimeSettings, error) {
+	return backingservices.SavedPostgresRuntimeSettings{}, nil
+}
+
+func (*postgresRuntimeChangeHTTPFixture) SaveRuntimeSettings(
+	context.Context, string, string, string, *backingservices.PostgresRuntimeChangeSettings,
+) (idempotency.IdempotencyResponse, error) {
+	return idempotency.IdempotencyResponse{}, nil
+}

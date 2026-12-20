@@ -17,7 +17,7 @@ export type PostgresVolumeInventory = {
   volumes: Volume[];
 };
 
-const dataTarget = "/var/lib/postgresql/data";
+export const postgresDataTarget = "/var/lib/postgresql/data";
 
 export function newPostgresVolumeDraft(mounts: VolumeMount[] | undefined) {
   return mounts?.map((mount) => ({ ...mount, id: newULID() }));
@@ -35,20 +35,10 @@ export function parsePostgresVolumeDraft(draft: PostgresVolumeDraft) {
   });
 }
 
-export function PostgresVolumeFields({
-  inventory,
-  current,
-  dataVolumeId,
-  draft,
-  onEdit,
-}: {
-  inventory: PostgresVolumeInventory;
-  current?: VolumeMount[];
-  dataVolumeId?: string;
-  draft: PostgresVolumeDraft | undefined;
-  onEdit: (draft: PostgresVolumeDraft | undefined) => void;
-}) {
-  const desired = inventory.mounts.flatMap((mount) => {
+export function currentPostgresVolumeMounts(
+  inventory: PostgresVolumeInventory,
+) {
+  return inventory.mounts.flatMap((mount) => {
     if (mount.type !== "volume") return [];
     const volume = inventory.volumes.find(
       ({ id, key }) => id === mount.volume || key === mount.volume,
@@ -63,14 +53,30 @@ export function PostgresVolumeFields({
         ]
       : [];
   });
+}
+
+export function PostgresVolumeFields({
+  inventory,
+  current,
+  dataVolumeId,
+  draft,
+  onEdit,
+}: {
+  inventory: PostgresVolumeInventory;
+  current?: VolumeMount[];
+  dataVolumeId?: string;
+  draft: PostgresVolumeDraft | undefined;
+  onEdit: (draft: PostgresVolumeDraft | undefined) => void;
+}) {
+  const desired = currentPostgresVolumeMounts(inventory);
   const data =
     dataVolumeId ??
-    desired.find((mount) => mount.target === dataTarget)?.volume_id;
+    desired.find((mount) => mount.target === postgresDataTarget)?.volume_id;
   const options = inventory.volumes
     .filter((volume) => volume.state === "active" && volume.id !== data)
     .map((volume) => ({ value: volume.id, label: volume.slug }));
   const retained =
-    current ?? desired.filter((mount) => mount.target !== dataTarget);
+    current ?? desired.filter((mount) => mount.target !== postgresDataTarget);
   const canAdd =
     draft !== undefined &&
     draft.length < 16 &&
@@ -95,7 +101,7 @@ export function PostgresVolumeFields({
             )
           }
         />
-        Edit mounts
+        Replace additional mounts
       </label>
       {draft !== undefined && (
         <>

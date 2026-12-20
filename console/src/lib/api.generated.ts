@@ -471,6 +471,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backing-services/{project_id}/runtime-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show saved PostgreSQL runtime settings */
+        get: operations["backing-service.runtime-settings.get"];
+        /** Save or discard PostgreSQL runtime settings */
+        put: operations["backing-service.runtime-settings.save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/backing-services/{project_id}/start": {
         parameters: {
             query?: never;
@@ -3979,6 +3997,44 @@ export interface components {
             healthcheck_changed: boolean;
             user_changed: boolean;
             working_directory_changed: boolean;
+        };
+        BackingPostgresRuntimeSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingPostgresRuntimeSettings.json
+             */
+            readonly $schema?: string;
+            /** @description Revision returned by the latest runtime settings read */
+            revision: string;
+            /** @description Saved PostgreSQL runtime changes. Omit on save to discard them. */
+            settings?: components["schemas"]["BackingPostgresRuntimeChangeSettings"];
+        };
+        BackingPostgresRuntimeSettingsSaveRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingPostgresRuntimeSettingsSaveRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Revision returned by the latest runtime settings read */
+            revision: string;
+            /** @description Saved PostgreSQL runtime changes. Omit on save to discard them. */
+            settings?: components["schemas"]["BackingPostgresRuntimeChangeSettings"];
+        };
+        BackingPostgresRuntimeSettingsView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingPostgresRuntimeSettingsView.json
+             */
+            readonly $schema?: string;
+            /** @description Acknowledged PostgreSQL runtime configuration */
+            current?: components["schemas"]["BackingPostgresRuntimeChangeConfig"];
+            /** @description Revision returned by the latest runtime settings read */
+            revision: string;
+            /** @description Saved PostgreSQL runtime changes. Omit on save to discard them. */
+            settings?: components["schemas"]["BackingPostgresRuntimeChangeSettings"];
         };
         BackingRecoveryPoint: {
             capture?: components["schemas"]["RecoveryPointCapture"];
@@ -9938,6 +9994,129 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BackingPostgresRuntimeChangeReview"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "backing-service.runtime-settings.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackingPostgresRuntimeSettingsView"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "backing-service.runtime-settings.save": {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackingPostgresRuntimeSettingsSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackingPostgresRuntimeSettings"];
                 };
             };
             /** @description Conflict */
