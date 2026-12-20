@@ -97,6 +97,7 @@ function tenantSections(slug: string): CrumbOption[] {
     { label: "Projects", href: `/t/${slug}` },
     { label: "Runners", href: `/t/${slug}/runners` },
     { label: "Tasks", href: `/t/${slug}/activity` },
+    { label: "GitHub", href: `/t/${slug}?view=integrations&panel=github` },
     { label: "Settings", href: `/t/${slug}/settings` },
   ];
 }

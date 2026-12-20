@@ -47,6 +47,34 @@ export function SettingsGroup({
   );
 }
 
+export function SettingEditButton({
+  label,
+  open,
+  disabled,
+  onOpen,
+  onClose,
+}: {
+  label: string;
+  open: boolean;
+  disabled: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      aria-label={label}
+      aria-expanded={open}
+      disabled={disabled}
+      onClick={open ? onClose : onOpen}
+    >
+      Edit
+    </Button>
+  );
+}
+
 export function SettingRow({
   label,
   detail,
@@ -147,21 +175,17 @@ export function TextSetting({
       detail={detail}
       value={value || "Not set"}
       action={
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label={`Edit ${label.toLowerCase()}`}
-          aria-expanded={editing}
+        <SettingEditButton
+          label={`Edit ${label.toLowerCase()}`}
+          open={editing}
           disabled={saving}
-          onClick={() => {
-            if (editing) return;
+          onClose={() => setEditing(false)}
+          onOpen={() => {
             setDraft(value);
             setError(undefined);
             setEditing(true);
           }}
-        >
-          Edit
-        </Button>
+        />
       }
     >
       <ResourceForm

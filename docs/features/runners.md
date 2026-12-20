@@ -181,8 +181,8 @@ additional_console_origins:
   - http://127.0.0.1:5189
 ```
 
-1. Open **GitHub connections** in Tenant or Project settings, or open
-   **Integrations → GitHub** in the Environment. Select **Create GitHub App**.
+1. Open **Integrations → GitHub** in the Tenant, Project or Environment.
+   Select **Create GitHub App**.
    The **Console address** starts with the address you opened. If you enter a
    different configured address, **Continue to GitHub** opens the approval
    page there. GitHub returns to that same address. Choose the App name,

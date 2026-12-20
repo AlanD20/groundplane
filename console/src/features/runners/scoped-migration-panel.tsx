@@ -375,8 +375,8 @@ export function ScopedMigrationPanel({ runner }: { runner: Runner }) {
                     />
                     {connections?.length === 0 && (
                       <p className="text-xs text-muted-foreground">
-                        Connect a GitHub App in Settings for this Runner’s scope
-                        or a parent scope.
+                        Connect a GitHub App under Integrations → GitHub for
+                        this Runner’s scope or a parent scope.
                       </p>
                     )}
                     {connectionsError && (

@@ -1,6 +1,12 @@
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
-import { ResourcePanel } from "@/components/common/resource-panel";
+import { Settings } from "lucide-react";
+import { InlineEditorRegion } from "@/components/common/inline-editor-region";
+import {
+  settingsLayoutClassName,
+  SettingRow,
+  SettingsGroup,
+  SettingsDanger,
+} from "@/components/common/settings-layout";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -41,6 +47,11 @@ export function RunnerSettingsPanel({
     !slugTaken &&
     (slug !== runner.slug || settings.autoUpdate !== runner.autoUpdate);
 
+  function closeEditor() {
+    setDraft(null);
+    setError(null);
+  }
+
   async function save() {
     if (!canSave) return;
     setSaving(true);
@@ -60,93 +71,113 @@ export function RunnerSettingsPanel({
   }
 
   return (
-    <div className="space-y-4">
-      <ResourcePanel title="Runner settings">
-        <form
-          className="max-w-lg space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save();
-          }}
-        >
-          <div className="space-y-2">
-            <Label htmlFor="runner-edit-slug">Slug</Label>
-            <Input
-              id="runner-edit-slug"
-              value={settings.slug}
-              disabled={!editable || saving}
-              onChange={(event) =>
-                setDraft({
-                  slug: event.target.value,
-                  autoUpdate: settings.autoUpdate,
-                })
-              }
-            />
-            {slugTaken && (
-              <p className="text-sm text-destructive">
-                This Tenant already has a Runner with that slug.
-              </p>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="runner-edit-auto-update"
-              checked={settings.autoUpdate}
-              disabled={!editable || saving}
-              onChange={(event) =>
-                setDraft({
-                  slug: settings.slug,
-                  autoUpdate: event.target.checked,
-                })
-              }
-            />
-            <Label htmlFor="runner-edit-auto-update">
-              Automatically update GitHub runner software
-            </Label>
-          </div>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          <div className="flex flex-wrap gap-2">
+    <div className={settingsLayoutClassName}>
+      <SettingsGroup title="Runner settings" icon={Settings}>
+        <SettingRow
+          label="Slug and updates"
+          detail="Automatic updates apply to the GitHub runner application only."
+          value={
+            <>
+              <code>{runner.slug}</code> ·{" "}
+              {runner.autoUpdate ? "Automatic updates" : "Manual updates"}
+            </>
+          }
+          action={
             <Button
               type="button"
               size="sm"
               variant="outline"
-              disabled={!draft || saving}
-              onClick={() => {
-                setDraft(null);
-                setError(null);
-              }}
+              aria-label="Edit Runner settings"
+              aria-expanded={!!draft}
+              disabled={saving || (!draft && !editable)}
+              onClick={() =>
+                draft
+                  ? closeEditor()
+                  : setDraft({
+                      slug: runner.slug,
+                      autoUpdate: runner.autoUpdate,
+                    })
+              }
             >
-              Cancel
+              Edit
             </Button>
-            <Button size="sm" type="submit" disabled={!canSave}>
-              {saving ? "Saving…" : "Save settings"}
-            </Button>
-          </div>
-        </form>
-      </ResourcePanel>
-      <ResourcePanel
-        title="Remove Runner"
-        actions={
-          <Button
-            size="sm"
-            variant="outline"
-            className="text-destructive"
-            disabled={runner.lifecycle === "provisioning" || saving}
-            onClick={onRemove}
-          >
-            <Trash2 /> Remove Runner
-          </Button>
-        }
-      >
-        <p className="text-sm text-muted-foreground">
-          Remove this Runner and its local runtime. Deregister it in GitHub as
-          well.
-        </p>
-      </ResourcePanel>
+          }
+        >
+          {draft && (
+            <InlineEditorRegion editing>
+              <form
+                aria-label="Edit Runner settings"
+                className="max-w-lg space-y-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void save();
+                }}
+              >
+                <div className="space-y-2">
+                  <Label htmlFor="runner-edit-slug">Slug</Label>
+                  <Input
+                    id="runner-edit-slug"
+                    value={settings.slug}
+                    disabled={!editable || saving}
+                    onChange={(event) =>
+                      setDraft({
+                        slug: event.target.value,
+                        autoUpdate: settings.autoUpdate,
+                      })
+                    }
+                  />
+                  {slugTaken && (
+                    <p className="text-sm text-destructive">
+                      This Tenant already has a Runner with that slug.
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="runner-edit-auto-update"
+                    checked={settings.autoUpdate}
+                    disabled={!editable || saving}
+                    onChange={(event) =>
+                      setDraft({
+                        slug: settings.slug,
+                        autoUpdate: event.target.checked,
+                      })
+                    }
+                  />
+                  <Label htmlFor="runner-edit-auto-update">
+                    Automatically update GitHub runner software
+                  </Label>
+                </div>
+                {error && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {error}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={saving}
+                    onClick={closeEditor}
+                  >
+                    Cancel
+                  </Button>
+                  <Button size="sm" type="submit" disabled={!canSave}>
+                    {saving ? "Saving…" : "Save settings"}
+                  </Button>
+                </div>
+              </form>
+            </InlineEditorRegion>
+          )}
+        </SettingRow>
+      </SettingsGroup>
+      <SettingsDanger
+        label="Remove Runner"
+        detail="Remove this Runner and its local runtime. Deregister it in GitHub as well."
+        disabled={runner.lifecycle === "provisioning" || saving}
+        onReview={onRemove}
+      />
     </div>
   );
 }

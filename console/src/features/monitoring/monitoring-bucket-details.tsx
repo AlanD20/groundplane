@@ -25,7 +25,20 @@ const timestampFormat = {
   timeZoneName: "shortOffset",
 } satisfies Intl.DateTimeFormatOptions;
 
-const metricCell = "whitespace-nowrap px-1 py-1 text-xs";
+const metrics = ["Average", "Min", "Max"];
+const metricCell =
+  "min-w-0 px-1 py-1 text-right text-xs [overflow-wrap:anywhere] @[40rem]:whitespace-nowrap";
+
+function ReadingLabel({ children }: { children: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="block text-muted-foreground @[40rem]:hidden"
+    >
+      {children}
+    </span>
+  );
+}
 
 function formatValue(
   value: number | null,
@@ -78,52 +91,53 @@ export function MonitoringBucketDetails({
     [timeZone],
   );
   return (
-    <div id={id} className="min-w-0 border-t border-border bg-card px-3 py-2">
-      <div className="flex min-w-0 items-center gap-2 text-xs">
+    <div
+      id={id}
+      className="@container min-w-0 border-t border-border bg-card px-3 py-2"
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         <span className="shrink-0 font-semibold text-primary">{label}</span>
         <time
-          className="min-w-0 truncate text-muted-foreground"
+          className="min-w-0 text-muted-foreground"
           dateTime={new Date(bucket.from).toISOString()}
         >
           {clock.formatRange(bucket.from, bucket.to)}
         </time>
-        <span className="ml-auto hidden shrink-0 text-muted-foreground sm:inline">
+        <span className="ml-auto hidden shrink-0 text-muted-foreground @[40rem]:inline">
           {pinned ? "Enter to unpin" : "Enter to pin"}
         </span>
       </div>
       <div className="mt-1 overflow-x-auto">
         <Table
           aria-label={`${label} metrics`}
-          className="min-w-[40rem] table-fixed text-xs leading-4 tabular-nums"
+          className="block text-xs leading-4 tabular-nums @[40rem]:table"
         >
-          <TableHeader>
+          <TableHeader className="@max-[40rem]:sr-only">
             <TableRow className="border-b-0 hover:bg-transparent">
-              <TableHead className="w-1/5 border-b-0 bg-transparent px-0 py-1 text-xs">
+              <TableHead className="border-b-0 bg-transparent px-0 py-1 text-xs">
                 Series
               </TableHead>
-              {["Average", "Min", "Max", "Samples", "Contributors"].map(
-                (name) => (
-                  <TableHead
-                    key={name}
-                    className="border-b-0 bg-transparent px-1 py-1 text-xs"
-                  >
-                    {name}
-                  </TableHead>
-                ),
-              )}
+              {[...metrics, "Samples", "Contributors"].map((name) => (
+                <TableHead
+                  key={name}
+                  className="border-b-0 bg-transparent px-1 py-1 text-right text-xs"
+                >
+                  {name}
+                </TableHead>
+              ))}
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className="block @[40rem]:table-row-group">
             {series.map((item) => {
               const point = pointForTime(item, time);
               return (
                 <TableRow
                   key={item.id}
-                  className="border-t border-b-0 hover:bg-transparent"
+                  className="grid grid-cols-6 border-t border-b-0 hover:bg-transparent @[40rem]:table-row"
                 >
                   <TableHead
                     scope="row"
-                    className="border-b-0 bg-transparent px-0 py-1 text-xs text-foreground"
+                    className="border-b-0 col-span-full bg-transparent px-0 py-1 text-xs text-foreground"
                   >
                     <span className="flex items-center gap-1.5 whitespace-nowrap">
                       <span
@@ -138,7 +152,11 @@ export function MonitoringBucketDetails({
                     <>
                       {[point.average, point.minimum, point.maximum].map(
                         (value, index) => (
-                          <TableCell key={index} className={metricCell}>
+                          <TableCell
+                            key={index}
+                            className={`col-span-2 ${metricCell}`}
+                          >
+                            <ReadingLabel>{metrics[index]}</ReadingLabel>
                             {formatValue(
                               value,
                               item.unit,
@@ -152,18 +170,20 @@ export function MonitoringBucketDetails({
                   ) : (
                     <TableCell
                       colSpan={3}
-                      className="px-1 py-1 text-xs text-muted-foreground"
+                      className="col-span-full px-1 py-1 text-xs text-muted-foreground"
                     >
                       No samples in this interval
                     </TableCell>
                   )}
-                  <TableCell className={metricCell}>
+                  <TableCell className={`col-span-3 ${metricCell}`}>
+                    <ReadingLabel>Samples</ReadingLabel>
                     {formatCoverage(
                       point?.validSamples ?? 0,
                       point?.expectedSamples ?? 0,
                     )}
                   </TableCell>
-                  <TableCell className={metricCell}>
+                  <TableCell className={`col-span-3 ${metricCell}`}>
+                    <ReadingLabel>Contributors</ReadingLabel>
                     {formatCoverage(
                       point?.validContributions ?? 0,
                       point?.expectedContributions ?? 0,

@@ -21,6 +21,7 @@ import { useLinkedSlug } from "@/lib/use-linked-slug";
 import { Activity, Boxes, Cpu, Plus, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { GitHubIntegrationPage } from "@/features/git-delivery/github-connection-settings";
 import { ScopedMonitoring } from "@/features/monitoring/scoped-monitoring";
 
 export default function TenantPage() {
@@ -59,6 +60,15 @@ export default function TenantPage() {
       />
     );
   }
+
+  if (search.get("view") === "integrations")
+    return (
+      <GitHubIntegrationPage
+        deleting={Boolean(tenant.deletionTaskId)}
+        scope={{ kind: "tenant", id: tenant.id }}
+        scopeName={tenant.name}
+      />
+    );
 
   if (search.get("view") === "monitoring")
     return (

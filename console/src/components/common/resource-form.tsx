@@ -122,7 +122,7 @@ export function ResourceForm({
                       editing
                         ? workspaceSectionClassName(
                             true,
-                            "space-y-4 [&_input:not([type=checkbox]):not([type=radio])]:max-w-lg [&_[role=combobox]]:max-w-lg",
+                            "space-y-4 [&_[data-slot=secret-input]]:max-w-lg [&_input:not([type=checkbox]):not([type=radio])]:max-w-lg [&_[role=combobox]]:max-w-lg",
                           )
                         : "space-y-4 border-t border-border pt-4"
                     }

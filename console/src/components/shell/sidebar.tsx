@@ -100,6 +100,15 @@ export function Sidebar({
     icon,
     active: pathname === href,
   });
+  const integrations = (path: string): NavigationGroup => ({
+    label: "Integrations",
+    items: [
+      {
+        ...item("GitHub", `${path}?view=integrations&panel=github`, GitBranch),
+        active: pathname === path && search.get("view") === "integrations",
+      },
+    ],
+  });
 
   if (env) {
     parent = service
@@ -156,7 +165,7 @@ export function Sidebar({
             ...item("Environments", projectPath, Layers),
             active:
               pathname === projectPath &&
-              !["runners", "monitoring", "previews"].includes(
+              !["runners", "monitoring", "previews", "integrations"].includes(
                 search.get("view") ?? "",
               ),
           },
@@ -183,6 +192,7 @@ export function Sidebar({
           item("Settings", `${projectPath}/settings`, Settings),
         ],
       },
+      integrations(projectPath),
     ];
   } else if (workspace.kind === "tenant") {
     groups = [
@@ -192,7 +202,8 @@ export function Sidebar({
           {
             ...item("Projects", tenantPath, FolderKanban),
             active:
-              pathname === tenantPath && search.get("view") !== "monitoring",
+              pathname === tenantPath &&
+              !["monitoring", "integrations"].includes(search.get("view") ?? ""),
           },
           {
             ...item("Monitoring", `${tenantPath}?view=monitoring`, Activity),
@@ -204,6 +215,7 @@ export function Sidebar({
           item("Settings", `${tenantPath}/settings`, Settings),
         ],
       },
+      integrations(tenantPath),
     ];
   } else if (parts[1] === "backing-services" && parts[2]) {
     const backing = store.getBackingProject(parts[2]);

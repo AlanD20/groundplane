@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CompactReference } from "@/components/common/compact-reference";
+import { Disclosure } from "@/components/common/disclosure";
 import { DetailRow } from "@/components/common/detail-row";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -133,16 +134,26 @@ export function RunnerDetail({
                 label="Memory budget"
                 value={`${runner.memoryBytes / 2 ** 30} GiB`}
               />
-              <DetailRow label="Last report" value={lastReport} />
               <DetailRow
-                label="Created"
-                value={formatTimestamp(runner.createdAt, "Not reported")}
+                label="GitHub runner version"
+                value={runner.githubVersion || "Not reported"}
               />
               <ContainerSoftwareIdentity
                 software={runner.software}
                 unavailable="Software identity not reported"
               />
-              <CompactReference value={runner.id} label="Runner ID" />
+              <Disclosure
+                summary="Runner ID and creation date"
+                summaryClassName="text-sm text-muted-foreground"
+              >
+                <div className="space-y-2 pt-2">
+                  <CompactReference value={runner.id} label="Runner ID" />
+                  <DetailRow
+                    label="Created"
+                    value={formatTimestamp(runner.createdAt, "Not reported")}
+                  />
+                </div>
+              </Disclosure>
               {runner.removeTaskId && (
                 <TaskLink taskId={runner.removeTaskId}>Removal task</TaskLink>
               )}

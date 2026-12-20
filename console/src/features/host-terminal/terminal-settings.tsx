@@ -1,4 +1,8 @@
-import { SettingRow, SettingsGroup } from "@/components/common/settings-layout";
+import {
+  SettingEditButton,
+  SettingRow,
+  SettingsGroup,
+} from "@/components/common/settings-layout";
 import {
   ResourceForm,
   ResourceFormFooter,
@@ -74,21 +78,17 @@ export function HostTerminalSettings() {
               : "Unavailable"
         }
         action={
-          <Button
-            size="sm"
-            variant="outline"
-            aria-label="Edit terminal inactivity timeout"
-            aria-expanded={editing}
+          <SettingEditButton
+            label="Edit terminal inactivity timeout"
+            open={editing}
             disabled={!controllerConfig || saving}
-            onClick={() => {
-              if (editing) return;
+            onClose={() => setEditing(false)}
+            onOpen={() => {
               setMinutes(configuredMinutes);
               setSaveError(null);
               setEditing(true);
             }}
-          >
-            Edit
-          </Button>
+          />
         }
       >
         <ResourceForm

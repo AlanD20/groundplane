@@ -1,5 +1,5 @@
 import { EmptyState } from "@/components/common/empty-state";
-import { ResourceRow } from "@/components/common/resource-table";
+import { ResourceRow, ResourceTable } from "@/components/common/resource-table";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import { StatusBadge } from "@/components/common/status-badge";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/table";
 import { formatTimestamp } from "@/lib/format-timestamp";
 import { Activity, ChevronLeft, ChevronRight } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { MonitoringRange, MonitoringScopeKind } from "./api";
 import { formatMetric, metricAverage } from "./metric-projection";
@@ -134,50 +134,48 @@ function ScopeDetails({
     <>
       {aggregate && (
         <ResourcePanel title={childrenLabel}>
-          <div className="overflow-x-auto">
-            <Table aria-label={childrenLabel}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>
-                    {response.tenant ? "Project" : "Environment"}
-                  </TableHead>
-                  <TableHead>Runtime health</TableHead>
-                  <TableHead>Resource samples</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(aggregate.children.items ?? []).map((child) => {
-                  const href = linkFor?.(child.scope.kind, child.scope.id);
-                  return (
-                    <ResourceRow
-                      key={`${child.scope.kind}/${child.scope.id}`}
-                      href={href}
-                      className={href ? undefined : "cursor-default"}
-                    >
-                      <TableCell className="font-medium">
-                        {href ? (
-                          <Link
-                            to={href}
-                            className="hover:text-primary hover:underline"
-                          >
-                            {child.scope.name}
-                          </Link>
-                        ) : (
-                          child.scope.name
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge status={child.runtime_state} />
-                      </TableCell>
-                      <TableCell>
-                        <MonitoringStatusBadge live={child.live} now={now} />
-                      </TableCell>
-                    </ResourceRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+          <MonitoringTable label={childrenLabel}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>
+                  {response.tenant ? "Project" : "Environment"}
+                </TableHead>
+                <TableHead>Runtime health</TableHead>
+                <TableHead>Resource samples</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {(aggregate.children.items ?? []).map((child) => {
+                const href = linkFor?.(child.scope.kind, child.scope.id);
+                return (
+                  <ResourceRow
+                    key={`${child.scope.kind}/${child.scope.id}`}
+                    href={href}
+                    className={href ? undefined : "cursor-default"}
+                  >
+                    <TableCell className="font-medium">
+                      {href ? (
+                        <Link
+                          to={href}
+                          className="hover:text-primary hover:underline"
+                        >
+                          {child.scope.name}
+                        </Link>
+                      ) : (
+                        child.scope.name
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={child.runtime_state} />
+                    </TableCell>
+                    <TableCell>
+                      <MonitoringStatusBadge live={child.live} now={now} />
+                    </TableCell>
+                  </ResourceRow>
+                );
+              })}
+            </TableBody>
+          </MonitoringTable>
           {!aggregate.children.items?.length && (
             <p role="status" className="text-sm text-muted-foreground">
               No {childrenLabel.toLowerCase()} on this page.
@@ -231,6 +229,22 @@ function ScopeDetails({
   );
 }
 
+export function MonitoringTable({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <ResourceTable>
+      <Table aria-label={label} className="[&_td]:py-2 [&_th]:py-2">
+        {children}
+      </Table>
+    </ResourceTable>
+  );
+}
+
 function HostDetails({
   host,
 }: {
@@ -240,41 +254,39 @@ function HostDetails({
     <div className="grid items-start gap-4 xl:grid-cols-2">
       <ResourcePanel title="Network interfaces">
         {host.interfaces?.length ? (
-          <div className="overflow-x-auto">
-            <Table aria-label="Network interfaces">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Interface</TableHead>
-                  <TableHead className="text-right">Receive</TableHead>
-                  <TableHead className="text-right">Transmit</TableHead>
+          <MonitoringTable label="Network interfaces">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Interface</TableHead>
+                <TableHead className="text-right">Receive</TableHead>
+                <TableHead className="text-right">Transmit</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {host.interfaces.map((network) => (
+                <TableRow key={network.name}>
+                  <TableCell>
+                    <span className="mr-2 font-medium">{network.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {network.physical ? "Physical" : "Virtual"}
+                    </span>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-right tabular-nums">
+                    {formatMetric(
+                      network.receive_bytes_per_second ?? null,
+                      "bytes/s",
+                    )}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-right tabular-nums">
+                    {formatMetric(
+                      network.transmit_bytes_per_second ?? null,
+                      "bytes/s",
+                    )}
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {host.interfaces.map((network) => (
-                  <TableRow key={network.name}>
-                    <TableCell>
-                      <span className="block font-medium">{network.name}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {network.physical ? "Physical" : "Virtual"}
-                      </span>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">
-                      {formatMetric(
-                        network.receive_bytes_per_second ?? null,
-                        "bytes/s",
-                      )}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">
-                      {formatMetric(
-                        network.transmit_bytes_per_second ?? null,
-                        "bytes/s",
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </MonitoringTable>
         ) : (
           <p className="text-sm text-muted-foreground">
             No network interface observations.
@@ -283,43 +295,41 @@ function HostDetails({
       </ResourcePanel>
       <ResourcePanel title="Block devices">
         {host.devices?.length ? (
-          <div className="overflow-x-auto">
-            <Table aria-label="Block devices">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Device</TableHead>
-                  <TableHead className="text-right">Read</TableHead>
-                  <TableHead className="text-right">Write</TableHead>
+          <MonitoringTable label="Block devices">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Device</TableHead>
+                <TableHead className="text-right">Read</TableHead>
+                <TableHead className="text-right">Write</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {host.devices.map((device) => (
+                <TableRow key={`${device.major}:${device.minor}`}>
+                  <TableCell>
+                    <span className="mr-2 font-medium">{device.name}</span>
+                    {device.root_filesystem && (
+                      <span className="text-xs text-muted-foreground">
+                        Root filesystem
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-right tabular-nums">
+                    {formatMetric(
+                      device.read_bytes_per_second ?? null,
+                      "bytes/s",
+                    )}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-right tabular-nums">
+                    {formatMetric(
+                      device.write_bytes_per_second ?? null,
+                      "bytes/s",
+                    )}
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {host.devices.map((device) => (
-                  <TableRow key={`${device.major}:${device.minor}`}>
-                    <TableCell>
-                      <span className="block font-medium">{device.name}</span>
-                      {device.root_filesystem && (
-                        <span className="text-xs text-muted-foreground">
-                          Root filesystem
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">
-                      {formatMetric(
-                        device.read_bytes_per_second ?? null,
-                        "bytes/s",
-                      )}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">
-                      {formatMetric(
-                        device.write_bytes_per_second ?? null,
-                        "bytes/s",
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </MonitoringTable>
         ) : (
           <p className="text-sm text-muted-foreground">
             No block device observations.

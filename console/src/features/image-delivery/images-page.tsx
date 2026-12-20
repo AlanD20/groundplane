@@ -106,6 +106,7 @@ export default function ImagesPage() {
                   : !!image.removal_blocked)) &&
             [
               image.id,
+              imageName(image),
               ...imageReferences(image),
               ...selectedImageTags(image),
               ...image.fetches.map((fetch) => fetch.requested),
@@ -421,7 +422,7 @@ export default function ImagesPage() {
                                     )}
                                     {!tags.length && (
                                       <span className="text-xs text-muted-foreground">
-                                        No current tag
+                                        Untagged
                                       </span>
                                     )}
                                   </div>

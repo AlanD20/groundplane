@@ -1,4 +1,6 @@
 import { useState, type ComponentProps } from "react";
+import { GitBranch } from "lucide-react";
+import { PageHeader } from "@/components/common/page-header";
 import { useSearchParams } from "react-router-dom";
 import { createGitHubAppRegistrationGateway } from "./github-app-registration-api";
 import {
@@ -12,6 +14,27 @@ type Props = Omit<
   ComponentProps<typeof GitHubConnectionsRuntime>,
   "registration"
 >;
+
+export function GitHubIntegrationPage({
+  deleting,
+  ...props
+}: Props & { deleting: boolean }) {
+  const kind = props.scope.kind === "tenant" ? "Tenant" : "Project";
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="GitHub"
+        eyebrow={`${kind} · ${props.scopeName}`}
+        icon={<GitBranch />}
+      />
+      {deleting ? (
+        <p>{kind} deletion is in progress.</p>
+      ) : (
+        <GitHubConnectionSettings {...props} />
+      )}
+    </div>
+  );
+}
 
 export function GitHubConnectionSettings(props: Props) {
   return (

@@ -1,7 +1,11 @@
 import { formatTimestamp } from "@/lib/format-timestamp";
 import { useState } from "react";
 import { Bell, Send } from "lucide-react";
-import { SettingRow, SettingsGroup } from "@/components/common/settings-layout";
+import {
+  SettingEditButton,
+  SettingRow,
+  SettingsGroup,
+} from "@/components/common/settings-layout";
 import {
   ResourceForm,
   ResourceFormFooter,
@@ -151,20 +155,16 @@ function ScopedSettings({ scope }: { scope: string }) {
                 : "Loading…"
           }
           action={
-            <Button
-              size="sm"
-              variant="outline"
-              aria-label="Edit task alerts"
-              aria-expanded={editing}
+            <SettingEditButton
+              label="Edit task alerts"
+              open={editing}
               disabled={!saved || busy}
-              onClick={() => {
-                if (editing) return;
+              onClose={closeEditor}
+              onOpen={() => {
                 setError(null);
                 setEditing(true);
               }}
-            >
-              Edit
-            </Button>
+            />
           }
         >
           <ResourceForm

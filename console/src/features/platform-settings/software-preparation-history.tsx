@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, Package, RefreshCw } from "lucide-react";
 import { CompactReference } from "@/components/common/compact-reference";
 import { DetailNavigation } from "@/components/common/detail-navigation";
+import { Disclosure } from "@/components/common/disclosure";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import { ResourceRow, ResourceTable } from "@/components/common/resource-table";
 import { SettingRow, SettingsGroup } from "@/components/common/settings-layout";
@@ -94,6 +95,7 @@ function matchesPreparation(item: SoftwarePreparation, search: string) {
     item.source_kind,
     sourceNames[item.source_kind],
     item.error_detail,
+    item.error_code,
     ...item.provenance.flatMap(({ commit, ref }) => [commit, ref]),
     ...item.artifacts.flatMap(({ reference, manifest_digest }) => [
       reference,
@@ -195,7 +197,8 @@ export function SoftwarePreparationHistory({
               <PreparationStatus item={current} />
             </div>
             <p className="text-sm text-muted-foreground">
-              {sourceNames[current.source_kind]} · {selectionLabel(current)}
+              {sourceNames[current.source_kind]} · Created{" "}
+              <PreparationTime item={current} />
             </p>
           </div>
           <PreparationActions item={current} busy={busy} onReview={onReview} />
@@ -434,31 +437,7 @@ function PreparationDetails({ item }: { item: SoftwarePreparation }) {
           {item.error_detail}
         </p>
       )}
-      <dl className="grid gap-3 rounded-lg border bg-card p-4 text-sm sm:grid-cols-3">
-        <div className="min-w-0 space-y-1">
-          <dt className="text-xs text-muted-foreground">Created</dt>
-          <dd>
-            <PreparationTime item={item} />
-          </dd>
-        </div>
-        <div className="min-w-0 space-y-1">
-          <dt className="text-xs text-muted-foreground">Preparation task</dt>
-          <dd>
-            <CompactReference
-              label="Preparation task"
-              value={item.task_id}
-              hideLabel
-            />
-          </dd>
-        </div>
-        <div className="min-w-0 space-y-1">
-          <dt className="text-xs text-muted-foreground">
-            {item.source_kind === "source_ref" ? "Git ref" : "Release tag"}
-          </dt>
-          <dd className="[overflow-wrap:anywhere]">{item.ref}</dd>
-        </div>
-      </dl>
-      <SettingsGroup title="Artifacts" icon={Package}>
+      <SettingsGroup title="Selected components" icon={Package}>
         {selections[item.selection].map((component) => {
           const provenance = item.provenance.find(
             (entry) => entry.component === component,
@@ -489,6 +468,21 @@ function PreparationDetails({ item }: { item: SoftwarePreparation }) {
           );
         })}
       </SettingsGroup>
+      <Disclosure
+        summary="Preparation references"
+        summaryClassName="text-sm text-muted-foreground"
+      >
+        <div className="flex flex-wrap gap-x-4 gap-y-1 pt-2">
+          <CompactReference label="Task" value={item.task_id} />
+          <CompactReference
+            label={item.source_kind === "source_ref" ? "Git ref" : "Release tag"}
+            value={item.ref}
+          />
+          {item.error_code && (
+            <CompactReference label="Error code" value={item.error_code} />
+          )}
+        </div>
+      </Disclosure>
     </div>
   );
 }

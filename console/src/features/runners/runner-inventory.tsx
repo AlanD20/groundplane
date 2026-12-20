@@ -92,7 +92,16 @@ export function RunnerInventory({
     if (selectedId) {
       lastSelected.current = selectedId;
     } else if (lastSelected.current) {
-      document.getElementById(`runner-row-${lastSelected.current}`)?.focus();
+      const index = table.sortedRows.findIndex(
+        (runner) => runner.id === lastSelected.current,
+      );
+      if (index >= 0 && Math.floor(index / table.pageSize) !== table.page) {
+        table.setPage(Math.floor(index / table.pageSize));
+      }
+      const frame = requestAnimationFrame(() =>
+        document.getElementById(`runner-row-${lastSelected.current}`)?.focus(),
+      );
+      return () => cancelAnimationFrame(frame);
     }
   }, [selectedId]);
 
@@ -263,7 +272,7 @@ export function RunnerInventory({
                       </TableCell>
                       <TableCell>
                         <div className="flex max-w-52 flex-wrap gap-1">
-                          {runner.labels.map((value) => (
+                          {runner.labels.slice(0, 2).map((value) => (
                             <Badge
                               key={value}
                               variant="secondary"
@@ -272,6 +281,14 @@ export function RunnerInventory({
                               {value}
                             </Badge>
                           ))}
+                          {runner.labels.length > 2 && (
+                            <Badge
+                              variant="outline"
+                              title={runner.labels.slice(2).join(", ")}
+                            >
+                              +{runner.labels.length - 2}
+                            </Badge>
+                          )}
                           {!runner.labels.length && (
                             <span className="text-muted-foreground">—</span>
                           )}

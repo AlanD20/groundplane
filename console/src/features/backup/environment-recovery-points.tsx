@@ -332,8 +332,15 @@ function SourceImpact({
   }
   return (
     <>
-      <p className="text-sm font-medium">
-        {backing?.name ?? name}{" "}
+      <p className="text-sm font-medium [overflow-wrap:anywhere]">
+        {postgres ? (
+          <>
+            Restore only {name}
+            {backing && ` on ${backing.name}`}
+          </>
+        ) : (
+          backing?.name ?? name
+        )}{" "}
         {point.database && (
           <span className="text-xs text-muted-foreground">
             · {postgres ? "PostgreSQL" : "MySQL"}{" "}
@@ -341,12 +348,13 @@ function SourceImpact({
           </span>
         )}
       </p>
-      <RestoreComparison rows={rows} />
       {postgres && (
         <p className="text-xs text-muted-foreground">
-          Only the selected database is replaced. Other databases stay current.
+          All connections to this database see the restored data. Other
+          databases stay current.
         </p>
       )}
+      <RestoreComparison rows={rows} />
     </>
   );
 }

@@ -10,6 +10,7 @@ import {
 } from "@/components/common/resource-form";
 import { CompactReference } from "@/components/common/compact-reference";
 import {
+  SettingEditButton,
   SettingRow,
   SettingsDanger,
   SettingsGroup,
@@ -78,21 +79,17 @@ export function SettingsCard({ env }: { env: Environment }) {
           detail="Environment label. The new URL applies when renamed."
           value={env.name}
           action={
-            <Button
-              size="sm"
-              variant="outline"
-              aria-label="Edit environment name"
-              aria-expanded={renameOpen}
+            <SettingEditButton
+              label="Edit environment name"
+              open={renameOpen}
               disabled={networkPoolOpen || renameSaving}
-              onClick={() => {
-                if (renameOpen) return;
+              onClose={() => setRenameOpen(false)}
+              onOpen={() => {
                 setNewName(env.name);
                 setRenameError(null);
                 setRenameOpen(true);
               }}
-            >
-              Edit
-            </Button>
+            />
           }
         >
           <ResourceForm
@@ -203,21 +200,17 @@ export function SettingsCard({ env }: { env: Environment }) {
           detail="CIDR used for Environment networks. Applies when saved."
           value={<span className="font-mono">{env.networkPool}</span>}
           action={
-            <Button
-              size="sm"
-              variant="outline"
-              aria-label="Edit network pool"
-              aria-expanded={networkPoolOpen}
+            <SettingEditButton
+              label="Edit network pool"
+              open={networkPoolOpen}
               disabled={renameOpen || networkPoolSaving}
-              onClick={() => {
-                if (networkPoolOpen) return;
+              onClose={() => setNetworkPoolOpen(false)}
+              onOpen={() => {
                 setNetworkPool(env.networkPool);
                 setNetworkPoolError(null);
                 setNetworkPoolOpen(true);
               }}
-            >
-              Edit
-            </Button>
+            />
           }
         >
           <ResourceForm
@@ -289,7 +282,11 @@ export function SettingsCard({ env }: { env: Environment }) {
           <SettingRow
             label="Address range"
             detail="Includes reserved and allocated addresses."
-            value={<code>{range.start} – {range.end}</code>}
+            value={
+              <code>
+                {range.start} – {range.end}
+              </code>
+            }
           />
         )}
         <SettingRow

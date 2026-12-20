@@ -18,8 +18,17 @@ export function imageName(image: HostImage): string {
   return (
     imageCurrentTags(image)[0] ??
     recordedInventoryTag(image) ??
-    "No recorded tag"
+    untaggedImageName(image, preferredImageDigest(image))
   );
+}
+
+function untaggedImageName(image: HostImage, reference: string): string {
+  const repository = repositoryName(reference) || imageRepositories(image)[0];
+  if (repository) return repository;
+  const fetch = image.fetches.find((entry) => entry.status === "completed");
+  if (fetch && repositoryName(fetch.image)) return repositoryName(fetch.image);
+  const container = image.container_uses.find((use) => use.name);
+  return container ? `Used by ${container.name}` : "Local image";
 }
 
 function recordedInventoryTag(image: HostImage): string | null {
@@ -249,10 +258,13 @@ export function imageChoice(
   const digest = compactDigest(
     isDigestReference(value) ? value : preferredImageDigest(image),
   );
-  const label =
-    currentTags.length > 0
-      ? `${currentTags.join(" · ")} · ${digest}`
-      : `${recordedInventoryTag(image) ?? "Exact image · No selectable tag"} · ${digest}`;
+  const label = currentTags.length
+    ? `${currentTags.join(" · ")} · ${digest}`
+    : [
+        recordedInventoryTag(image) ?? untaggedImageName(image, value),
+        image.tags.length ? "Pinned" : "Untagged",
+        digest,
+      ].join(" · ");
 
   return { label, references: available, value };
 }

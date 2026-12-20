@@ -1,7 +1,6 @@
 import { useEditorSession } from "@/components/common/editor-session";
 
 import { useState } from "react";
-import { GitHubConnectionSettings } from "@/features/git-delivery/github-connection-settings";
 import { useNavigate } from "react-router-dom";
 import { Boxes, Fingerprint, Settings } from "lucide-react";
 import { ResourceLookupState } from "@/components/common/resource-lookup-state";
@@ -121,12 +120,6 @@ export default function ProjectSettingsPage() {
           value={<span className="font-mono">{project.id}</span>}
         />
       </SettingsGroup>
-
-      <GitHubConnectionSettings
-        scope={{ kind: "project", id: project.id }}
-        scopeName={project.name}
-        ancestorScopes={[{ kind: "tenant", id: tenant.id }]}
-      />
 
       <SettingsDanger
         label="Delete project"

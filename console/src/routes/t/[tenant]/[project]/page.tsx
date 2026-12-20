@@ -35,6 +35,7 @@ import {
 import { useState } from "react";
 import RunnerManager from "@/features/runners/runner-manager";
 import { Link, useSearchParams } from "react-router-dom";
+import { GitHubIntegrationPage } from "@/features/git-delivery/github-connection-settings";
 import { ScopedMonitoring } from "@/features/monitoring/scoped-monitoring";
 import { ProjectPreviews } from "@/features/git-preview/project-previews";
 
@@ -74,6 +75,16 @@ export default function TenantProjectPage() {
       />
     );
   }
+
+  if (search.get("view") === "integrations")
+    return (
+      <GitHubIntegrationPage
+        deleting={Boolean(project.deletionTaskId)}
+        scope={{ kind: "project", id: project.id }}
+        scopeName={project.name}
+        ancestorScopes={[{ kind: "tenant", id: tenant.id }]}
+      />
+    );
 
   if (search.get("view") === "runners")
     return (

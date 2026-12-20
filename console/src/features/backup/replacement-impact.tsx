@@ -60,8 +60,27 @@ export function ReplacementImpact({
   const captured = formatTimestamp(point.createdAt, "Selected point", {
     seconds: true,
   });
+  const removed = review.databases.filter((db) => db.change === "remove").length;
+  const excluded = new Set(
+    review.databases.flatMap((db) => db.excluded_consumer_attach_ids),
+  ).size;
   return (
     <div className="space-y-3">
+      <div className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 p-3 text-sm text-destructive">
+        <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+        <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+          <p className="font-semibold">
+            Replace the whole instance with only {review.selected_database}
+          </p>
+          <p>
+            Writes after capture are lost.{" "}
+            {removed > 0 &&
+              `${removed} other ${removed === 1 ? "database is" : "databases are"} removed. `}
+            {excluded > 0 &&
+              `${excluded} ${excluded === 1 ? "connection loses" : "connections lose"} access.`}
+          </p>
+        </div>
+      </div>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Badge variant="outline">
           {review.mode === "direct"
@@ -83,12 +102,10 @@ export function ReplacementImpact({
         rows={review.databases.map((database) => ({
           id: database.database,
           name: database.database,
-          detail: database.in_current_inventory
-            ? "Current database"
-            : "Missing database",
+          detail: "Database",
           live: database.in_current_inventory ? "Current data" : "Absent",
           tone: database.change === "remove" ? "exclude" : "restore",
-          after: database.change === "remove" ? "Excluded" : captured,
+          after: database.change === "remove" ? "Removed" : captured,
           note: (
             <div className="space-y-2">
               {database.retained_consumer_attach_ids.length > 0 && (
@@ -110,13 +127,6 @@ export function ReplacementImpact({
           ),
         }))}
       />
-      <p className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 p-3 text-sm text-destructive">
-        <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-        <span>
-          Only {review.selected_database} remains on the replacement. Later
-          writes are lost. Excluded connections lose access.
-        </span>
-      </p>
       <AdvancedDetails title="Replacement runtime and storage">
         <p className="break-all font-mono">{review.candidate_image}</p>
         <p>{review.recovery_format}</p>

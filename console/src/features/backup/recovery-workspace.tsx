@@ -6,6 +6,7 @@ import {
   ComparisonTable,
 } from "@/components/common/comparison-table";
 import { DetailNavigation } from "@/components/common/detail-navigation";
+import { Disclosure } from "@/components/common/disclosure";
 import { EmptyState } from "@/components/common/empty-state";
 import { ResourceRow, ResourceTable } from "@/components/common/resource-table";
 import {
@@ -311,11 +312,36 @@ export type ComparisonRow = {
 };
 
 export function RestoreComparison({ rows }: { rows: ComparisonRow[] }) {
+  const unchanged = rows.filter((row) => row.tone === "keep");
+  if (!unchanged.length) return <RestoreTable rows={rows} />;
+  const affected = rows.filter((row) => row.tone !== "keep");
+  return (
+    <div className="space-y-3">
+      {affected.length > 0 && <RestoreTable rows={affected} />}
+      <Disclosure
+        summary={`Unchanged connections (${unchanged.length})`}
+        summaryClassName="text-sm text-muted-foreground"
+      >
+        <div className="pt-2">
+          <RestoreTable rows={unchanged} label="Unchanged connections" />
+        </div>
+      </Disclosure>
+    </div>
+  );
+}
+
+function RestoreTable({
+  rows,
+  label = "Restore comparison",
+}: {
+  rows: ComparisonRow[];
+  label?: string;
+}) {
   return (
     <ComparisonTable
-      label="Restore comparison"
-      fieldLabel="What changes"
-      currentLabel="Live now"
+      label={label}
+      fieldLabel="Resource"
+      currentLabel="Current"
       proposedLabel="After restore"
       className="table-fixed text-xs [overflow-wrap:anywhere]"
       labelClassName="w-1/3"

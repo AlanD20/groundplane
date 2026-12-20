@@ -8,6 +8,7 @@ import { useDraftField } from "@/lib/use-draft-field";
 import { Boxes, Building2, Fingerprint, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
 import {
+  SettingEditButton,
   SettingRow,
   SettingsDanger,
   SettingsGroup,
@@ -25,7 +26,6 @@ import { Label } from "@/components/ui/label";
 import { MetaPill } from "@/components/common/meta-pill";
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 import { EmptyState } from "@/components/common/empty-state";
-import { GitHubConnectionSettings } from "@/features/git-delivery/github-connection-settings";
 import { useStore } from "@/lib/store";
 
 export default function TenantSettingsPage() {
@@ -59,6 +59,12 @@ export default function TenantSettingsPage() {
   const projects = store.tenantProjects.filter((p) => p.tenantId === tenant.id);
   const runners = store.runners.filter((r) => r.tenantId === tenant.id);
   const environments = projects.flatMap((p) => p.environments ?? []);
+  const closeProfile = () => {
+    setProfileOpen(false);
+    setName(tenant.name);
+    setDescription(tenant.description);
+    setMutationError(null);
+  };
 
   return (
     <div
@@ -91,28 +97,24 @@ export default function TenantSettingsPage() {
           detail="Display label in the Console. Applies when saved."
           value={tenant.name}
           action={
-            <Button
-              size="sm"
-              variant="outline"
-              aria-label="Edit tenant profile"
-              aria-expanded={profileOpen}
+            <SettingEditButton
+              label="Edit tenant profile"
+              open={profileOpen}
               disabled={mutating}
-              onClick={() => {
-                if (profileOpen) return;
+              onClose={closeProfile}
+              onOpen={() => {
                 setName(tenant.name);
                 setDescription(tenant.description);
                 setMutationError(null);
                 setProfileOpen(true);
               }}
-            >
-              Edit
-            </Button>
+            />
           }
         >
           <ResourceForm
             open={profileOpen}
             onOpenChange={(open) => {
-              if (!mutating) setProfileOpen(open);
+              if (!open && !mutating) closeProfile();
             }}
           >
             <form
@@ -176,7 +178,7 @@ export default function TenantSettingsPage() {
                   size="sm"
                   variant="outline"
                   disabled={mutating}
-                  onClick={() => setProfileOpen(false)}
+                  onClick={closeProfile}
                 >
                   Cancel
                 </Button>
@@ -226,11 +228,6 @@ export default function TenantSettingsPage() {
           value={<span className="font-mono">{tenant.id}</span>}
         />
       </SettingsGroup>
-
-      <GitHubConnectionSettings
-        scope={{ kind: "tenant", id: tenant.id }}
-        scopeName={tenant.name}
-      />
 
       <SettingsDanger
         label="Delete tenant"

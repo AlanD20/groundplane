@@ -11,7 +11,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -29,6 +28,7 @@ import { monitoringHealth } from "./health-summary";
 import type { MonitoringRange } from "./api";
 import {
   MonitoringCursorPagination,
+  MonitoringTable,
   MonitoringPagePending,
 } from "./scoped-monitoring";
 import { MonitoringMetrics } from "./monitoring-metrics";
@@ -207,108 +207,106 @@ export function EnvironmentMonitoring({ env }: { env: Environment }) {
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <Table aria-label="Environment Service health">
-                <TableHeader>
-                  <TableRow>
-                    <TableSortHead sort={table} field="name">
-                      Service
-                    </TableSortHead>
-                    <TableSortHead sort={table} field="state">
-                      Runtime
-                    </TableSortHead>
-                    <TableHead>Observed replicas</TableHead>
-                    <TableHead>Desired runtime</TableHead>
-                    <TableHead>Restarts</TableHead>
-                    <TableSortHead sort={table} field="sampled">
-                      Last observation
-                    </TableSortHead>
-                    <TableHead>
-                      <span className="sr-only">Inspect</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(response ? table.sortedRows : table.rows).map((row) => (
-                    <ResourceRow
-                      key={row.service.id}
-                      href={serviceHref(row.service.id)}
-                    >
-                      <TableCell>
-                        <Link
-                          to={serviceHref(row.service.id)}
-                          className="font-medium hover:text-primary hover:underline"
-                        >
-                          {row.service.name}
-                        </Link>
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge
-                          status={row.state}
-                          label={
-                            row.state === "running"
-                              ? "Running · no healthcheck"
-                              : undefined
-                          }
-                        />
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        {row.observation.state === "unavailable" ? (
-                          "Unavailable"
-                        ) : (
-                          <span>
-                            {row.observation.replicas.healthy +
-                              row.observation.replicas.running +
-                              row.observation.replicas.starting +
-                              row.observation.replicas.unhealthy}
-                            /{row.observation.expectedReplicas} running{" "}
-                            <span className="block text-xs text-muted-foreground">
-                              {row.observation.replicas.healthy} healthy
-                            </span>
+            <MonitoringTable label="Environment Service health">
+              <TableHeader>
+                <TableRow>
+                  <TableSortHead sort={table} field="name">
+                    Service
+                  </TableSortHead>
+                  <TableSortHead sort={table} field="state">
+                    Runtime
+                  </TableSortHead>
+                  <TableHead>Observed replicas</TableHead>
+
+                  <TableHead>Restarts</TableHead>
+                  <TableSortHead sort={table} field="sampled">
+                    Last observation
+                  </TableSortHead>
+                  <TableHead>
+                    <span className="sr-only">Inspect</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(response ? table.sortedRows : table.rows).map((row) => (
+                  <ResourceRow
+                    key={row.service.id}
+                    href={serviceHref(row.service.id)}
+                  >
+                    <TableCell>
+                      <Link
+                        to={serviceHref(row.service.id)}
+                        className="font-medium hover:text-primary hover:underline"
+                      >
+                        {row.service.name}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge
+                        status={row.state}
+                        label={
+                          row.state === "running"
+                            ? "Running · no healthcheck"
+                            : undefined
+                        }
+                      />
+                      <span className="block text-xs text-muted-foreground">
+                        Desired: {row.service.runtimeIntent}
+                      </span>
+                    </TableCell>
+                    <TableCell className="tabular-nums">
+                      {row.observation.state === "unavailable" ? (
+                        "Unavailable"
+                      ) : (
+                        <span>
+                          {row.observation.replicas.healthy +
+                            row.observation.replicas.running +
+                            row.observation.replicas.starting +
+                            row.observation.replicas.unhealthy}
+                          /{row.observation.expectedReplicas} running{" "}
+                          <span className="block text-xs text-muted-foreground">
+                            {row.observation.replicas.healthy} healthy
                           </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="capitalize text-muted-foreground">
-                        {row.service.runtimeIntent}
-                      </TableCell>
-                      <TableCell className="text-xs tabular-nums text-muted-foreground">
-                        {monitored.get(row.service.id)?.restart_count ??
-                          "Unavailable"}
-                        {monitored.get(row.service.id)?.restart_observed_at && (
-                          <span className="block">
-                            {formatTimestamp(
-                              monitored.get(row.service.id)
-                                ?.restart_observed_at,
-                              "",
-                              { seconds: true },
-                            )}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {formatTimestamp(row.sampledAt, "Not observed", {
-                          seconds: true,
-                        })}
-                        {row.state === "unavailable" && row.sampledAt && (
-                          <span className="block text-warning">
-                            Expired observation
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Link
-                          to={serviceHref(row.service.id)}
-                          className="inline-flex items-center gap-1 text-xs text-primary"
-                          aria-label={`Inspect ${row.service.name} monitoring`}
-                        >
-                          Inspect <ArrowUpRight className="size-3.5" />
-                        </Link>
-                      </TableCell>
-                    </ResourceRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                        </span>
+                      )}
+                    </TableCell>
+
+                    <TableCell className="text-xs tabular-nums text-muted-foreground">
+                      {monitored.get(row.service.id)?.restart_count ??
+                        "Unavailable"}
+                      {monitored.get(row.service.id)?.restart_observed_at && (
+                        <span className="block">
+                          {formatTimestamp(
+                            monitored.get(row.service.id)?.restart_observed_at,
+                            "",
+                            { seconds: true },
+                          )}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {formatTimestamp(row.sampledAt, "Not observed", {
+                        seconds: true,
+                      })}
+                      {row.state === "unavailable" && row.sampledAt && (
+                        <span className="block text-warning">
+                          Expired observation
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Link
+                        to={serviceHref(row.service.id)}
+                        className="inline-flex items-center gap-1 text-xs text-primary"
+                        aria-label={`Inspect ${row.service.name} monitoring`}
+                      >
+                        Inspect <ArrowUpRight className="size-3.5" />
+                      </Link>
+                    </TableCell>
+                  </ResourceRow>
+                ))}
+              </TableBody>
+            </MonitoringTable>
             {!response && (
               <div className="px-4 pb-3">
                 <TablePagination table={table} label="Services" />

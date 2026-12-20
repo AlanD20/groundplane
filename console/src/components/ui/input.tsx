@@ -33,7 +33,7 @@ function SecretInput({
   const inputId = id ?? generatedId;
   const [visible, setVisible] = useState(false);
   return (
-    <div className="relative w-full min-w-0">
+    <div data-slot="secret-input" className="relative w-full min-w-0">
       <InputControl
         autoCapitalize="none"
         spellCheck={false}

@@ -14,9 +14,9 @@ export function recordedImageTag(value: string) {
 export function imageReferenceLabel(value: string, tagOnly = false) {
   const tag = recordedImageTag(value);
   if (tag) return tagOnly ? tag : value.split("@", 1)[0];
-  if (!digestReference.test(value)) return value;
+  const digest = digestReference.exec(value);
+  if (!digest) return value;
   const repository = value.includes("@") ? value.split("@", 1)[0] : "";
-  return repository && !tagOnly
-    ? `${repository} · No recorded tag`
-    : "No recorded tag";
+  if (repository && !tagOnly) return `${repository} · Pinned`;
+  return `Pinned · ${digest[1].slice(0, digest[2].length + 12)}`;
 }
