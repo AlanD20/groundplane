@@ -123,6 +123,12 @@ Anyone who can reach the Console can use it; there is no separate login or token
 Keep Console/API listeners restricted to trusted private clients. This is host
 access, not a container shell or a Task log.
 
+If you serve the Console through a local HTTPS proxy, preserve the browser's
+Host and Origin, forward WebSocket upgrades, and set a single
+`X-Forwarded-Proto: https` header. The Controller accepts that header only
+from a loopback connection. For example, Tailscale Serve can forward to
+`http://127.0.0.1:8080` on the Controller host.
+
 Drag the top edge of the bottom panel to resize it, or focus **Resize terminal**
 and press Up or Down. **Maximize terminal in this tab** fills the tab. Use
 **Restore terminal panel** to return it to the bottom. The tabs hold independent

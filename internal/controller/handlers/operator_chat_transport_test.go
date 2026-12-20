@@ -13,7 +13,7 @@ import (
 	"github.com/AlanD20/groundplane/pkg/api"
 )
 
-func TestOperatorChatRequiresTLSOrLocalProxy(t *testing.T) {
+func TestConsoleRequiresTLSOrLocalProxyForHTTPS(t *testing.T) {
 	tests := []struct {
 		name      string
 		url       string
@@ -34,7 +34,7 @@ func TestOperatorChatRequiresTLSOrLocalProxy(t *testing.T) {
 			for _, protocol := range test.protocols {
 				request.Header.Add("X-Forwarded-Proto", protocol)
 			}
-			if got := operatorChatHTTPS(request); got != test.want {
+			if got := consoleHTTPS(request); got != test.want {
 				t.Fatalf("secure transport = %t, want %t", got, test.want)
 			}
 		})

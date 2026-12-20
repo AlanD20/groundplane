@@ -18,6 +18,7 @@ import (
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/coder/websocket"
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/oklog/ulid/v2"
 )
 
@@ -69,13 +70,15 @@ func (s *Server) registerHostTerminal() {
 }
 
 func (s *Server) ownHostTerminalRequest(ctx huma.Context, next func(huma.Context)) {
-	if !sameOriginRequest(ctx.Header("Origin"), ctx.Header("Sec-Fetch-Site"), ctx.Host(), ctx.TLS() != nil) {
+	request, _ := humago.Unwrap(ctx)
+	secure := consoleHTTPS(request)
+	if !sameOriginHTTP(request, secure) {
 		_ = huma.WriteErr(s.API, ctx, http.StatusForbidden, "host terminal requests must be same-origin")
 		return
 	}
 	owner := terminalOwner(ctx.Header("Cookie"))
 	ctx = huma.WithValue(ctx, terminalOwnerContextKey{}, owner)
-	next(huma.WithValue(ctx, terminalSecureContextKey{}, ctx.TLS() != nil))
+	next(huma.WithValue(ctx, terminalSecureContextKey{}, secure))
 }
 
 func (s *Server) openHostTerminal(
@@ -115,7 +118,7 @@ func (s *Server) streamHostTerminal(w http.ResponseWriter, r *http.Request) {
 		s.writeProblem(w, errs.New(errs.KindRequestUnavailable, "host terminal service is unavailable"))
 		return
 	}
-	if !sameOriginHTTP(r) {
+	if !sameOriginHTTP(r, consoleHTTPS(r)) {
 		s.writeRequestProblem(w, http.StatusForbidden, "host terminal requests must be same-origin")
 		return
 	}
@@ -333,11 +336,11 @@ func terminalOwner(cookieHeader string) string {
 	return owner
 }
 
-func sameOriginHTTP(r *http.Request) bool {
+func sameOriginHTTP(r *http.Request, secure bool) bool {
 	if len(r.Header.Values("Origin")) > 1 || len(r.Header.Values("Sec-Fetch-Site")) > 1 {
 		return false
 	}
-	return sameOriginRequest(r.Header.Get("Origin"), r.Header.Get("Sec-Fetch-Site"), r.Host, r.TLS != nil)
+	return sameOriginRequest(r.Header.Get("Origin"), r.Header.Get("Sec-Fetch-Site"), r.Host, secure)
 }
 
 func sameOriginRequest(origin, fetchSite, host string, tls bool) bool {

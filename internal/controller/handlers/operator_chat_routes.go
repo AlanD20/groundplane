@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -245,7 +244,7 @@ func (routes operatorChatRoutes) originAllowed(request *http.Request) bool {
 }
 
 func operatorChatRequestMatches(request *http.Request, expected string) bool {
-	if expected == "" || !operatorChatHTTPS(request) ||
+	if expected == "" || !consoleHTTPS(request) ||
 		len(request.Header.Values("Origin")) > 1 || len(request.Header.Values("Sec-Fetch-Site")) > 1 {
 		return false
 	}
@@ -269,20 +268,6 @@ func operatorChatRequestMatches(request *http.Request, expected string) bool {
 		return provided == "" || provided == expected
 	}
 	return provided == expected
-}
-
-func operatorChatHTTPS(request *http.Request) bool {
-	if request.TLS != nil {
-		return true
-	}
-	// Only the Controller host's local TLS proxy may assert HTTPS. Check
-	// the socket peer and require one unambiguous assertion.
-	peer, _, err := net.SplitHostPort(request.RemoteAddr)
-	if err != nil || !net.ParseIP(peer).IsLoopback() {
-		return false
-	}
-	protocols := request.Header.Values("X-Forwarded-Proto")
-	return len(protocols) == 1 && protocols[0] == "https"
 }
 
 func operatorChatCookieCredential(header string) string {
