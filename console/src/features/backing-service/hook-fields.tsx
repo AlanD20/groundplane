@@ -1,10 +1,10 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId } from "react";
 import { Trash2 } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { BackingHooks } from "./api";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { CodeEditor } from "@/components/ui/code-editor";
+import { ArgumentList } from "@/components/common/argument-list";
 import { FormSection } from "@/components/ui/form-section";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -47,8 +47,15 @@ export function BackingHookFields({
   onError: (message: string | null) => void;
 }) {
   const id = useId();
-  const [errors, setErrors] = useState<Record<string, string>>({});
   useEffect(() => {
+    const missingCommand = events.find(({ key }) => {
+      const hook = value[key];
+      return hook && !hook.command?.[0]?.trim();
+    });
+    if (missingCommand) {
+      onError(`Enter an executable for ${missingCommand.label}.`);
+      return;
+    }
     const invalidTimeout = events.some(({ key }) => {
       const hook = value[key];
       return (
@@ -59,18 +66,11 @@ export function BackingHookFields({
       );
     });
     onError(
-      Object.values(errors)[0] ??
-        (invalidTimeout
-          ? "Every enabled hook needs a timeout from 1 to 900 seconds."
-          : null),
+      invalidTimeout
+        ? "Every enabled hook needs a timeout from 1 to 900 seconds."
+        : null,
     );
-  }, [errors, value, onError]);
-  const setError = (key: string, message: string | null) => {
-    const next = { ...errors };
-    if (message) next[key] = message;
-    else delete next[key];
-    setErrors(next);
-  };
+  }, [value, onError]);
   const facts = value.facts ?? [];
   const inputs = value.inputs ?? [];
 
@@ -99,10 +99,8 @@ export function BackingHookFields({
                     const next = { ...value };
                     if (e.target.checked) {
                       next[event.key] = { command: [], timeout_seconds: 0 };
-                      setError(event.key, "Enter the hook command.");
                     } else {
                       delete next[event.key];
-                      setError(event.key, null);
                     }
                     onChange(next);
                   }}
@@ -121,7 +119,6 @@ export function BackingHookFields({
                     onChange={(command) =>
                       onChange({ ...value, [event.key]: { ...hook, command } })
                     }
-                    onError={(message) => setError(event.key, message)}
                   />
                   <div className="grid gap-1.5">
                     <Label htmlFor={`${id}-${event.key}-timeout`}>
@@ -349,69 +346,57 @@ function HookCommand({
   id,
   command,
   onChange,
-  onError,
 }: {
   id: string;
   command: string[];
   onChange: (command: string[]) => void;
-  onError: (message: string | null) => void;
 }) {
-  const [text, setText] = useState(JSON.stringify(command, null, 2));
+  const [executable = "", ...args] = command;
   return (
-    <div className="grid min-w-0 gap-1.5">
-      <Label htmlFor={id}>Command and arguments (JSON array)</Label>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="w-fit"
-        onClick={() => {
-          const sample = [
-            "/bin/sh",
-            "-c",
-            "# Replace this comment with your hook script\nexit 0",
-          ];
-          setText(JSON.stringify(sample, null, 2));
-          onChange(sample);
-          onError(null);
-        }}
-        disabled={command.length > 0}
-      >
-        Insert shell example
-      </Button>
-      <CodeEditor
-        id={id}
-        label="Hook command and arguments"
-        language="json"
-        value={text}
-        onValueChange={(next) => {
-          setText(next);
-          try {
-            const parsed: unknown = JSON.parse(next);
-            if (
-              !Array.isArray(parsed) ||
-              !parsed.length ||
-              !parsed.every(
-                (item): item is string => typeof item === "string",
-              ) ||
-              !parsed[0].trim()
-            ) {
-              onError(
-                "Enter a JSON array with an executable followed by its arguments.",
-              );
-              return;
-            }
-            onError(null);
-            onChange(parsed);
-          } catch {
-            onError("The hook command must be a valid JSON array.");
+    <div className="grid min-w-0 gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Label htmlFor={id}>Executable</Label>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            onChange([
+              "/bin/sh",
+              "-c",
+              "# Replace this comment with your hook script\nexit 0",
+            ])
           }
-        }}
+          disabled={!!executable || args.length > 0}
+        >
+          Insert shell example
+        </Button>
+      </div>
+      <Input
+        id={id}
+        className="font-mono"
+        spellCheck={false}
+        placeholder="/bin/sh"
+        value={executable}
+        aria-invalid={!executable.trim()}
+        aria-describedby={!executable.trim() ? `${id}-error` : undefined}
+        onChange={(event) => onChange([event.target.value, ...args])}
       />
-      <p className="text-xs text-muted-foreground">
-        For a shell script, use ["/bin/sh", "-c", "your script"]. Arguments are
-        passed literally.
-      </p>
+      {!executable.trim() && (
+        <p id={`${id}-error`} className="text-xs text-destructive">
+          Enter the executable to run inside the container.
+        </p>
+      )}
+      <ArgumentList
+        id={`${id}-args`}
+        label="Arguments"
+        description="Each field is one literal argument. For /bin/sh, enter -c first and the full script in the next field."
+        values={args}
+        onChange={(values) => onChange([executable, ...values])}
+        emptyLabel="No arguments"
+        resetLabel={false}
+        multiline
+      />
     </div>
   );
 }

@@ -22,7 +22,6 @@ export function ServiceSettings({
   env,
   service,
   workspace,
-  imageAction,
   imageEditor,
   onSaved,
   sections,
@@ -30,11 +29,14 @@ export function ServiceSettings({
   env: Environment;
   service: Service;
   workspace: string;
-  imageAction?: ReactNode;
-  imageEditor?: ReactNode;
+  imageEditor?: (controls: {
+    onClose: () => void;
+    onDispatchingChange: (busy: boolean) => void;
+  }) => ReactNode;
   onSaved?: () => void;
   sections?: ServiceFormSection[];
 }) {
+  const [dispatchingImage, setDispatchingImage] = useState(false);
   const [saved, setSaved] = useState<ServiceSettingsSection | null>(null);
   const [editing, setEditing] = useState<ServiceSettingsSection | null>(null);
   const editButtons = useRef<
@@ -52,7 +54,9 @@ export function ServiceSettings({
       section: "workload",
       ownerSection: "workload",
       label: "Container image",
-      detail: "Image reference for the next deployment.",
+      detail: imageEditor
+        ? "Save and deploy restarts the container and briefly interrupts connections."
+        : "Image reference for the next deployment.",
       value: <ImageReference value={service.image} details />,
     },
     {
@@ -249,6 +253,7 @@ export function ServiceSettings({
 
   function renderRow(row: (typeof rows)[number]) {
     const active = editing === row.section;
+    const updateImage = row.section === "workload" ? imageEditor : undefined;
     return (
       <SettingRow
         key={row.section}
@@ -256,29 +261,38 @@ export function ServiceSettings({
         detail={row.detail}
         value={row.value}
         action={
-          row.section === "workload" && imageAction ? (
-            imageAction
-          ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label={`Edit ${row.label.toLowerCase()}`}
-              aria-expanded={active}
-              disabled={editing !== null && !active}
-              ref={(node) => {
-                editButtons.current[row.section] = node;
-              }}
-              onClick={() => {
-                setSaved(null);
-                setEditing(active ? null : row.section);
-              }}
-            >
-              Edit
-            </Button>
-          )
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={
+              updateImage ? "Update image" : `Edit ${row.label.toLowerCase()}`
+            }
+            aria-expanded={active}
+            disabled={dispatchingImage || (editing !== null && !active)}
+            ref={(node) => {
+              editButtons.current[row.section] = node;
+            }}
+            onClick={() => {
+              setSaved(null);
+              setEditing(active ? null : row.section);
+            }}
+          >
+            {updateImage ? "Update image" : "Edit"}
+          </Button>
         }
       >
-        {active && (
+        {active &&
+          updateImage &&
+          updateImage({
+            onDispatchingChange: setDispatchingImage,
+            onClose: () => {
+              setEditing(null);
+              requestAnimationFrame(() =>
+                editButtons.current.workload?.focus({ preventScroll: true }),
+              );
+            },
+          })}
+        {active && !updateImage && (
           <div className="mt-3">
             <InlineEditorRegion editing={editing === row.section}>
               {editing === row.section ? (
@@ -346,9 +360,10 @@ export function ServiceSettings({
         {workspace} / {env.name} / {service.name}
       </SettingsScope>
       <p className="text-sm text-muted-foreground">
-        Changes apply on the next deploy.
+        {imageEditor
+          ? "Image updates deploy immediately. Other changes apply on the next deploy."
+          : "Changes apply on the next deploy."}
       </p>
-      {imageEditor}
       {workload.length > 0 && (
         <SettingsGroup title="Workload" icon={Layers}>
           {workload.map(renderRow)}

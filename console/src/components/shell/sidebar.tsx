@@ -57,31 +57,36 @@ export function hasWorkspaceNavigation(pathname: string) {
   );
 }
 
-export function Sidebar({
-  workspace,
-  projectSlug,
-  pathname,
-  collapsed = false,
-}: {
-  workspace: { kind: "platform" | "tenant"; slug: string };
-  projectSlug?: string;
-  pathname: string;
-  collapsed?: boolean;
-}) {
+export function useWorkspaceLinks(
+  workspace: { kind: "platform" | "tenant"; slug: string },
+  pathname: string,
+) {
   const store = useStore();
   const [search] = useSearchParams();
   const parts = pathname.split("/").filter(Boolean);
+  // Only the literal tenant and project routes take priority over a slug.
+  // Query-backed sections never reserve project or environment names.
+  const projectSlug =
+    workspace.kind === "tenant" &&
+    !(
+      parts.length === 3 &&
+      ["runners", "activity", "settings"].includes(parts[2])
+    )
+      ? parts[2]
+      : undefined;
+  const environmentName =
+    projectSlug &&
+    parts[3] &&
+    !(parts.length === 4 && ["settings", "secrets"].includes(parts[3]))
+      ? decodeURIComponent(parts[3])
+      : undefined;
   const tenant = store.getTenant(workspace.slug);
   const project = projectSlug
     ? store.getProject(workspace.slug, projectSlug)
     : undefined;
   const env =
-    project && parts[3]
-      ? store.getEnvironment(
-          workspace.slug,
-          project.slug,
-          decodeURIComponent(parts[3]),
-        )
+    project && environmentName
+      ? store.getEnvironment(workspace.slug, project.slug, environmentName)
       : undefined;
   const service = env?.services.find(
     (entry) => entry.id === search.get("service"),
@@ -289,7 +294,21 @@ export function Sidebar({
         ),
       },
     ];
-  } else return null;
+  } else groups = [];
+  return { groups, parent, projectSlug, environmentName, service };
+}
+
+export type WorkspaceLinks = ReturnType<typeof useWorkspaceLinks>;
+
+export function Sidebar({
+  links,
+  collapsed = false,
+}: {
+  links: WorkspaceLinks;
+  collapsed?: boolean;
+}) {
+  const { groups, parent } = links;
+  if (!groups.length) return null;
   return (
     <div
       className={cn(

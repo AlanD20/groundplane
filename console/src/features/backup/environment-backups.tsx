@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AdvancedDetails } from "@/components/common/resource-panel";
 import { Badge } from "@/components/ui/badge";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import type { Attach, Environment } from "@/lib/types";
 import {
@@ -44,6 +44,12 @@ export function BackupsCard({
   const policyState = store.getBackupPolicyState(env.id);
   const backup = policyState.policy;
   const points = policyState.recoveryPoints;
+  const [params] = useSearchParams();
+  const loadedLink =
+    points.loaded &&
+    !points.loadError &&
+    !points.loading &&
+    params.has("recoveryPoint");
   const [policyOpen, setPolicyOpen] = useState(false);
   const [restorePoint, setRestorePoint] = useState<RecoveryPoint | null>(null);
   const [replacement, setReplacement] = useState<{
@@ -349,6 +355,7 @@ export function BackupsCard({
           )}
           {!points.loading &&
             !points.loadError &&
+            !loadedLink &&
             points.loaded &&
             points.items.length === 0 && (
               <EmptyState
@@ -362,7 +369,7 @@ export function BackupsCard({
                 }
               />
             )}
-          {points.items.length > 0 && (
+          {(points.items.length > 0 || loadedLink) && (
             <EnvironmentRecoveryPoints
               key={env.id}
               endpoints={databaseReplacement}

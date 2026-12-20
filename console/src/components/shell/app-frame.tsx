@@ -18,7 +18,7 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Brand } from "./brand";
 import { PlatformNavigation } from "./platform-navigation";
-import { Sidebar, hasWorkspaceNavigation } from "./sidebar";
+import { Sidebar, hasWorkspaceNavigation, useWorkspaceLinks } from "./sidebar";
 import { ConsoleUtilities, WorkspaceBreadcrumbs } from "./topbar";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 import "./shell.css";
@@ -30,24 +30,6 @@ function useWorkspace(pathname: string): {
   const parts = pathname.split("/").filter(Boolean);
   if (parts[0] === "t" && parts[1]) return { kind: "tenant", slug: parts[1] };
   return { kind: "platform", slug: "platform" };
-}
-
-// The project the current route lives under, if any (/t/<tenant>/<project>/…).
-// parts[2] is only a project when it actually names one — tenant-level
-// sections (runners, activity, settings) must never trigger the project nav.
-function useProjectSlug(
-  pathname: string,
-  projectSlugs: string[],
-): string | undefined {
-  const parts = pathname.split("/").filter(Boolean);
-  if (
-    parts[0] === "t" &&
-    parts[1] &&
-    parts[2] &&
-    projectSlugs.includes(parts[2])
-  )
-    return parts[2];
-  return undefined;
 }
 
 export function AppFrame({ children }: { children: React.ReactNode }) {
@@ -76,13 +58,8 @@ function AppFrameContent({ children }: { children: React.ReactNode }) {
       navigate(`${overview}?create=tenant`);
     }
   }
-  const { tenantProjects, resourceRefreshErrors, retryResourceRefresh } =
-    useStore();
-  const projectSlug = useProjectSlug(
-    pathname,
-    tenantProjects.map((p) => p.slug),
-  );
-
+  const { resourceRefreshErrors, retryResourceRefresh } = useStore();
+  const links = useWorkspaceLinks(workspace, pathname);
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return (
@@ -153,6 +130,7 @@ function AppFrameContent({ children }: { children: React.ReactNode }) {
                   </Button>
                 )}
                 <WorkspaceBreadcrumbs
+                  links={links}
                   pathname={pathname}
                   onNewTenant={
                     hasLocalNavigation && collapsed
@@ -207,12 +185,7 @@ function AppFrameContent({ children }: { children: React.ReactNode }) {
                       id="desktop-workspace-navigation"
                       className="flex-1 overflow-y-auto"
                     >
-                      <Sidebar
-                        workspace={workspace}
-                        projectSlug={projectSlug}
-                        pathname={pathname}
-                        collapsed={collapsed}
-                      />
+                      <Sidebar links={links} collapsed={collapsed} />
                     </div>
                   </aside>
                 )}
@@ -279,11 +252,7 @@ function AppFrameContent({ children }: { children: React.ReactNode }) {
                   />
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto">
-                  <Sidebar
-                    workspace={workspace}
-                    projectSlug={projectSlug}
-                    pathname={pathname}
-                  />
+                  <Sidebar links={links} />
                 </div>
               </DrawerContent>
             </Drawer>

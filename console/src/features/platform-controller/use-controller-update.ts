@@ -9,6 +9,46 @@ import type {
 import { ControllerUpdateIntent } from "./update-intent";
 import { requestTask } from "@/features/task/api";
 
+function matchesControllerTask(
+  { task, work }: ControllerTask,
+  expectedID: string,
+  fromControllerHistory: boolean,
+) {
+  const { tenant_id, project_id, environment_id } = task.scope;
+  if (
+    task.id !== expectedID ||
+    tenant_id ||
+    project_id ||
+    environment_id ||
+    work.more
+  )
+    return false;
+
+  if (task.action === "update" && task.resource_kind === "controller") {
+    // A direct update can still be waiting on prerequisites without any work.
+    return work.items.every((item) => item.operation === "controller_software");
+  }
+  if (
+    !fromControllerHistory ||
+    task.action !== "activate" ||
+    task.resource_kind !== "software"
+  )
+    return false;
+
+  // The Controller's last-update record survives collection of the work graph.
+  if (task.history_expired && task.finished_at && !work.items.length)
+    return true;
+  const operations = new Set(work.items.map((item) => item.operation));
+  // Combined Agent updates are part of Controller work. A separate Agent
+  // operation belongs to an Agent-only activation.
+  return (
+    operations.size === work.items.length &&
+    operations.has("software_staging") &&
+    operations.has("controller_software") &&
+    operations.size === (operations.has("console_software") ? 3 : 2)
+  );
+}
+
 export function useControllerUpdate(
   request: ControllerRequest,
   rejected: (error: unknown) => boolean,
@@ -32,6 +72,7 @@ export function useControllerUpdate(
     string | null
   >(null);
   const latest = host?.controller.update.last_update;
+  const fromControllerHistory = !pendingControllerUpdate && !trackedTaskID;
   const controllerUpdateTaskID =
     pendingControllerUpdate && !pendingControllerUpdate.taskId
       ? null
@@ -103,11 +144,10 @@ export function useControllerUpdate(
         if (controller.signal.aborted) return;
         const task = detail.task;
         if (
-          task.id !== controllerUpdateTaskID ||
-          task.action !== "update" ||
-          task.scope.environment_id ||
-          detail.work.items.some(
-            (work) => work.operation !== "controller_software",
+          !matchesControllerTask(
+            detail,
+            controllerUpdateTaskID!,
+            fromControllerHistory,
           )
         ) {
           throw new Error("Controller returned a different update Task");
@@ -138,7 +178,13 @@ export function useControllerUpdate(
       controller.abort();
       clearTimeout(timer);
     };
-  }, [controllerUpdateTaskID, intent, request, refreshHost]);
+  }, [
+    controllerUpdateTaskID,
+    fromControllerHistory,
+    intent,
+    request,
+    refreshHost,
+  ]);
 
   const currentTask =
     controllerUpdateTask?.task.id === controllerUpdateTaskID

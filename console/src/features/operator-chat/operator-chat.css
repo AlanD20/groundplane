@@ -113,7 +113,7 @@
   .console-shell > .operator-chat[data-open="true"][data-expanded="false"] {
     position: relative;
     inset: auto;
-    width: min(var(--operator-chat-width), 42vw);
+    width: var(--operator-chat-width);
     flex-shrink: 0;
     border-left-width: 1px;
   }

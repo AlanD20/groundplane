@@ -1,4 +1,4 @@
-import { ChatResizeHandle, readWidth } from "./chat-resize-handle";
+import { ChatResizeHandle, useChatWidth } from "./chat-resize-handle";
 import {
   lazy,
   Suspense,
@@ -58,7 +58,7 @@ export function ChatPanel({
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
   }, []);
-  const [width, setWidth] = useState(readWidth);
+  const dock = useChatWidth();
   const [settings, setSettings] = useState<
     "provider" | "access" | "delete" | "history" | null
   >(null);
@@ -159,7 +159,7 @@ export function ChatPanel({
       ref={panel}
       aria-label="AI Chat"
       hidden={!open}
-      style={{ "--operator-chat-width": `${width}px` } as CSSProperties}
+      style={{ "--operator-chat-width": `${dock.width}px` } as CSSProperties}
       className="operator-chat min-h-0 min-w-0 flex-col border-border bg-card"
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -167,7 +167,7 @@ export function ChatPanel({
         else close();
       }}
     >
-      {!full && <ChatResizeHandle id={id} width={width} setWidth={setWidth} />}
+      {!full && <ChatResizeHandle id={id} {...dock} />}
       <header className="flex shrink-0 items-center gap-1 border-b px-3 py-2">
         {browserReady ? (
           <Button

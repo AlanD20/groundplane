@@ -1,18 +1,29 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+
 const widthKey = "groundplane.operator-chat.width";
 const minWidth = 360;
-const maxWidth = 720;
-const boundWidth = (width: number) =>
-  Math.min(maxWidth, Math.max(minWidth, width));
+const maxDockWidth = () =>
+  Math.max(minWidth, Math.min(720, Math.floor(window.innerWidth * 0.42)));
 
-export function readWidth() {
+function readWidth() {
   try {
     const saved = Number(localStorage.getItem(widthKey));
-    if (Number.isFinite(saved) && saved > 0) return boundWidth(saved);
+    if (Number.isFinite(saved) && saved >= minWidth) return saved;
   } catch {
     // The preference storage can be disabled.
   }
   return 460;
+}
+
+export function useChatWidth() {
+  const [preferred, setWidth] = useState(readWidth);
+  const [maxWidth, setMaxWidth] = useState(maxDockWidth);
+  useEffect(() => {
+    const update = () => setMaxWidth(maxDockWidth());
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return { width: Math.min(preferred, maxWidth), maxWidth, setWidth };
 }
 
 function persistWidth(value: number) {
@@ -26,12 +37,11 @@ function persistWidth(value: number) {
 export function ChatResizeHandle({
   id,
   width,
+  maxWidth,
   setWidth,
-}: {
-  id: string;
-  width: number;
-  setWidth: (width: number) => void;
-}) {
+}: { id: string } & ReturnType<typeof useChatWidth>) {
+  const boundWidth = (value: number) =>
+    Math.min(maxWidth, Math.max(minWidth, value));
   const pointer = useRef<{ x: number; width: number } | null>(null);
   return (
     <div
@@ -77,8 +87,9 @@ export function ChatResizeHandle({
                   : null;
         if (next === null) return;
         event.preventDefault();
-        setWidth(boundWidth(next));
-        persistWidth(boundWidth(next));
+        const value = boundWidth(next);
+        setWidth(value);
+        persistWidth(value);
       }}
     />
   );

@@ -87,7 +87,7 @@ export function TerminalViewport({
         xtermRef.current?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [active, terminal.visible, terminal.maximized, terminal.height]);
+  }, [active, terminal.visible]);
 
   useEffect(() => {
     if (xtermRef.current)

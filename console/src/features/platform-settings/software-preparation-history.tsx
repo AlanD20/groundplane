@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/table";
 import { SoftwareIdentity } from "@/features/image-delivery/software-identity";
 import { formatTimestamp } from "@/lib/format-timestamp";
+import { useStore } from "@/lib/store";
 import type { SoftwarePreparation } from "./software-api";
 import type { useSoftwarePreparations } from "./use-software-preparations";
 
@@ -197,7 +198,7 @@ export function SoftwarePreparationHistory({
               <PreparationStatus item={current} />
             </div>
             <p className="text-sm text-muted-foreground">
-              {sourceNames[current.source_kind]} · Created{" "}
+              <PreparationSource item={current} /> · Created{" "}
               <PreparationTime item={current} />
             </p>
           </div>
@@ -319,7 +320,9 @@ export function SoftwarePreparationHistory({
                           <span className="block max-w-64 truncate font-medium">
                             {candidateLabel(item)}
                           </span>
-                          <PreparationSource item={item} />
+                          <span className="block text-xs font-normal text-muted-foreground">
+                            <PreparationSource item={item} />
+                          </span>
                         </span>
                       </Button>
                     </TableCell>
@@ -372,23 +375,23 @@ export function SoftwarePreparationHistory({
 }
 
 function PreparationSource({ item }: { item: SoftwarePreparation }) {
-  const [first, ...others] = item.provenance;
-  const commit =
-    item.source_kind === "source_ref" &&
-    first?.commit &&
-    others.every(({ commit }) => commit === first.commit)
-      ? first.commit
-      : null;
+  const commits = new Set(
+    item.provenance.map(({ commit }) => commit).filter(Boolean),
+  );
+  const [commit] = commits;
   return (
-    <span className="block text-xs font-normal text-muted-foreground">
+    <>
       {sourceNames[item.source_kind]}
-      {commit && commit !== item.ref && (
-        <>
-          {" "}
-          · <code>{commit.slice(0, 8)}</code>
-        </>
-      )}
-    </span>
+      {commits.size > 1
+        ? ` · ${commits.size} revisions`
+        : commit &&
+          commit !== item.ref && (
+            <>
+              {" "}
+              · <code title={commit}>{commit.slice(0, 12)}</code>
+            </>
+          )}
+    </>
   );
 }
 
@@ -430,6 +433,7 @@ function PreparationActions({
 }
 
 function PreparationDetails({ item }: { item: SoftwarePreparation }) {
+  const { platform } = useStore();
   return (
     <div className="space-y-4">
       {item.error_detail && (
@@ -445,10 +449,26 @@ function PreparationDetails({ item }: { item: SoftwarePreparation }) {
           const artifact = item.artifacts.find(
             (entry) => entry.component === component,
           );
+          const installedHosts =
+            component === "agent" &&
+            item.phase === "verified" &&
+            artifact?.reference.endsWith(`@${artifact.manifest_digest}`) &&
+            /^sha256:[a-f0-9]{64}$/.test(artifact.manifest_digest)
+              ? platform.agents
+                  .filter(
+                    (agent) => agent.installedImage === artifact.reference,
+                  )
+                  .map((agent) => agent.host)
+              : [];
           return (
             <SettingRow
               key={component}
               label={componentNames[component]}
+              detail={
+                installedHosts.length
+                  ? `Installed on ${installedHosts.join(", ")}`
+                  : undefined
+              }
               value={
                 <SoftwareIdentity
                   version={
@@ -475,7 +495,9 @@ function PreparationDetails({ item }: { item: SoftwarePreparation }) {
         <div className="flex flex-wrap gap-x-4 gap-y-1 pt-2">
           <CompactReference label="Task" value={item.task_id} />
           <CompactReference
-            label={item.source_kind === "source_ref" ? "Git ref" : "Release tag"}
+            label={
+              item.source_kind === "source_ref" ? "Git ref" : "Release tag"
+            }
             value={item.ref}
           />
           {item.error_code && (

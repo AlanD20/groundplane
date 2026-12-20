@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ControllerRequestError } from "@/lib/controller-request-errors";
 import { newULID } from "@/lib/utils";
 import {
@@ -46,6 +46,11 @@ export function useOperatorChat(page: string, open: boolean) {
   const [invalidatedThrough, setInvalidatedThrough] = useState(0);
   const [composer, setComposer] = useState<ChatDraft>({ text: "" });
   const { text: draft, attachment } = composer;
+  // The operator can still edit while a conversation switch awaits the Controller.
+  const latestDraft = useRef(composer);
+  useLayoutEffect(() => {
+    latestDraft.current = composer;
+  }, [composer]);
   const setDraft = useCallback((text: string) => {
     setComposer((current) => ({ ...current, text }));
   }, []);
@@ -66,7 +71,9 @@ export function useOperatorChat(page: string, open: boolean) {
   const generation = useRef(0);
   const reopenAttempted = useRef(false);
   const pending = useRef(false);
-  const drafts = useRef(new Map<string, ChatDraft>());
+  const drafts = useRef(
+    new Map<string, { draft: ChatDraft; pending?: MessageIntent }>(),
+  );
   const intent = useRef<{ action: string; key: string } | undefined>(undefined);
   const messageIntent = useRef<MessageIntent | undefined>(undefined);
   const id = session?.id;
@@ -309,9 +316,18 @@ export function useOperatorChat(page: string, open: boolean) {
     }
   }
 
-  function reset(next?: ChatSession) {
+  function switchConversation(next?: ChatSession) {
     reopenAttempted.current = false;
-    messageIntent.current = undefined;
+    const saved = next ? drafts.current.get(next.id) : undefined;
+    if (id && next && id !== next.id) {
+      drafts.current.set(id, {
+        draft: latestDraft.current,
+        pending: messageIntent.current,
+      });
+    }
+    if (next) drafts.current.delete(next.id);
+    messageIntent.current = saved?.pending;
+    setComposer(saved?.draft ?? { text: "" });
     resetTimeline(next);
   }
 
@@ -340,7 +356,9 @@ export function useOperatorChat(page: string, open: boolean) {
           }
         }
         const next = await startSession(id, page, key, model);
-        reset(next);
+        // The first model selection binds the unsent draft to its first chat.
+        if (session) switchConversation(next);
+        else resetTimeline(next);
       },
     );
   }
@@ -456,9 +474,7 @@ export function useOperatorChat(page: string, open: boolean) {
         else if (stream !== "connected") resume();
         return;
       }
-      if (id) drafts.current.set(id, composer);
-      setComposer(drafts.current.get(target) ?? { text: "" });
-      reset(next);
+      switchConversation(next);
       setResumeKey((key) => key + 1);
     });
   }
@@ -474,8 +490,7 @@ export function useOperatorChat(page: string, open: boolean) {
       await deleteChat(target, key);
       drafts.current.delete(target);
       if (target === id) {
-        reset();
-        setComposer({ text: "" });
+        switchConversation();
       }
     });
   }

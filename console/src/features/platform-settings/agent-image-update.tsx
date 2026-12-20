@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { SettingEditButton } from "@/components/common/settings-layout";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ResourcePanel } from "@/components/common/resource-panel";
@@ -13,23 +13,24 @@ export function AgentImageUpdate({ agent }: { agent: PlatformAgent }) {
   const { agentsLoading, refreshAgents, updateAgent } = useStore();
   const [updating, setUpdating] = useState(false);
   const [image, setImage] = useState("");
+  const [dispatching, setDispatching] = useState(false);
+  function close() {
+    if (dispatching) return;
+    setUpdating(false);
+    setImage("");
+    void refreshAgents();
+  }
   return (
     <ResourcePanel
       title={`Advanced Agent image override · ${agent.host}`}
       actions={
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={agentsLoading}
-          title={
-            agent.inFlight > 0
-              ? "Choose prerequisite Tasks to wait for before updating a busy Agent"
-              : undefined
-          }
-          onClick={() => setUpdating(true)}
-        >
-          Set desired image
-        </Button>
+        <SettingEditButton
+          label={`Edit desired image for ${agent.host}`}
+          open={updating}
+          disabled={dispatching || (!updating && agentsLoading)}
+          onOpen={() => setUpdating(true)}
+          onClose={close}
+        />
       }
     >
       <DetailRow
@@ -50,13 +51,18 @@ export function AgentImageUpdate({ agent }: { agent: PlatformAgent }) {
           variant="inline"
           open={updating}
           onOpenChange={(open) => {
-            setUpdating(open);
-            if (!open) void refreshAgents();
+            if (!open) close();
           }}
           title={`Update Agent · ${agent.host}`}
           description="Select the immutable image from an Agent release. Only the Agent is replaced; failed readiness restores its previous image."
           review={
             <div className="space-y-2">
+              {agent.inFlight > 0 && (
+                <p className="text-sm text-muted-foreground">
+                  Choose prerequisite Tasks to wait for before updating a busy
+                  Agent.
+                </p>
+              )}
               <Label htmlFor={`agent-image-${agent.id}`}>
                 Desired Agent image digest
               </Label>
@@ -78,9 +84,14 @@ export function AgentImageUpdate({ agent }: { agent: PlatformAgent }) {
           workspace="platform"
           startLabel="Update Agent"
           runAfter
-          onDispatch={async (after) =>
-            (await updateAgent(agent.id, image.trim(), after)).task_id
-          }
+          onDispatch={async (after) => {
+            setDispatching(true);
+            try {
+              return (await updateAgent(agent.id, image.trim(), after)).task_id;
+            } finally {
+              setDispatching(false);
+            }
+          }}
         />
       )}
     </ResourcePanel>

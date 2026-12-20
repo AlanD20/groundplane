@@ -122,7 +122,27 @@ export function PublicIngressPanel({
       <SettingsGroup title="Public ingress" icon={Globe2}>
         <SettingRow
           label="HTTPS listener"
-          detail="Configure the Controller and Agent before publishing application Routes over HTTPS."
+          detail={
+            <>
+              Configure matching public ingress settings on the Controller and
+              Agent, then check again.{" "}
+              <a
+                href="https://github.com/AlanD20/groundplane/blob/main/docs/features/components.md#host-public-ingress"
+                target="_blank"
+                rel="noreferrer"
+                className="text-primary underline underline-offset-2"
+              >
+                Setup guide
+              </a>
+            </>
+          }
+          action={
+            onRefresh && (
+              <Button variant="outline" size="sm" onClick={onRefresh}>
+                Check again
+              </Button>
+            )
+          }
           value="Not configured"
         />
       </SettingsGroup>

@@ -77,13 +77,17 @@ export function ConnectedPublicIngress({ hostId }: { hostId?: string }) {
           cause.status === 503 &&
           cause.detail === "Public ingress is unavailable"
         ) {
+          setState(undefined);
           setFailure({ hostId, unconfigured: true });
         } else {
           setFailure({ hostId, message: showError(cause) });
         }
       }
     },
-    { key: `${hostId ?? ""}:${retry}`, enabled: Boolean(hostId) },
+    {
+      key: `${hostId ?? ""}:${retry}`,
+      enabled: Boolean(hostId) && !unconfigured,
+    },
   );
 
   return (
@@ -98,7 +102,14 @@ export function ConnectedPublicIngress({ hostId }: { hostId?: string }) {
           ? error
           : "This Controller has not reported a Host ID for public ingress."
       }
-      onRefresh={hostId ? () => setRetry((value) => value + 1) : undefined}
+      onRefresh={
+        hostId
+          ? () => {
+              setFailure(undefined);
+              setRetry((value) => value + 1);
+            }
+          : undefined
+      }
       onPreflight={async (draft, revision, signal) => {
         if (!hostId || revision === null)
           throw new Error("Reload ingress settings before reviewing changes.");

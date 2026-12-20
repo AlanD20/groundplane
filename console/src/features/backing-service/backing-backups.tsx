@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  CollectionToolbar,
   TablePagination,
   TableSortHead,
   useTableView,
@@ -23,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/common/empty-state";
 import { useStore } from "@/lib/store";
+import { formatTimestamp } from "@/lib/format-timestamp";
 import type { Project } from "@/lib/types";
 import { BackingBackupPolicyPanel } from "./backing-backup-policy";
 import { BackingRecoveryPoints } from "./backing-recovery-points";
@@ -124,64 +126,89 @@ function ConsumerBackups({
   const failed = consumers.filter(
     ({ env }) => store.getBackupPolicyState(env.id).loadError,
   );
-  let noPolicy = 0;
+  const [query, setQuery] = useState("");
+  const [coverage, setCoverage] = useState("");
   const consumerBackups = consumers.flatMap(
     ({ tenant, project, env, attaches }) => {
       const state = store.getBackupPolicyState(env.id);
-      if (!state.loaded || state.loadError) return [];
       const backup = state.policy;
-      return attaches.flatMap((attach) => {
-        const sources = backup.sources.filter(
-          (source) => source.kind === "attach" && source.targetId === attach.id,
-        );
-        if (!sources.length) noPolicy += 1;
-        return sources.map((source) => {
-          const path = [tenant.slug, project.slug, env.name]
-            .map(encodeURIComponent)
-            .join("/");
-          const params = new URLSearchParams({
-            view: "operations",
-            panel: "backups",
-            backupSource: source.id,
-          });
-          return {
-            id: source.id,
-            href: `/t/${path}?${params}`,
-            project: project.slug,
-            environment: env.name,
-            service: attach.service,
-            database: attach.database === "—" ? attach.name : attach.database,
-            enabled: backup.enabled,
-            frequency: backup.frequency,
-            keep: backup.keep,
-            encryption: backup.encryption,
-            nextRun: backup.nextRunAt,
-          };
+      const scope = [tenant.slug, project.slug, env.name];
+      const path = scope.map(encodeURIComponent).join("/");
+      return attaches.map((attach) => {
+        const source =
+          state.loaded && !state.loadError
+            ? backup.sources.find(
+                (item) => item.kind === "attach" && item.targetId === attach.id,
+              )
+            : undefined;
+        const params = new URLSearchParams({
+          view: "operations",
+          panel: "backups",
         });
+        if (source) params.set("backupSource", source.id);
+        const status = state.loadError
+          ? "Unavailable"
+          : !state.loaded
+            ? "Loading"
+            : !source
+              ? "No backup source"
+              : backup.enabled
+                ? "Enabled"
+                : "Disabled";
+        return {
+          id: attach.id,
+          href: `/t/${path}?${params}`,
+          scope: scope.join("/"),
+          service: attach.service,
+          connection: attach.name,
+          database: attach.database === "—" ? attach.name : attach.database,
+          status,
+          source,
+          backup,
+        };
       });
     },
   );
-  const enabledCount = consumerBackups.filter((c) => c.enabled).length;
+  const enabledCount = consumerBackups.filter(
+    (c) => c.status === "Enabled",
+  ).length;
+  const disabledCount = consumerBackups.filter(
+    (c) => c.status === "Disabled",
+  ).length;
+  const noPolicy = consumerBackups.filter(
+    (c) => c.status === "No backup source",
+  ).length;
+  const needle = query.trim().toLowerCase();
   const table = useTableView(
-    consumerBackups,
+    consumerBackups.filter(
+      (c) =>
+        (!coverage || coverage === c.status) &&
+        [c.scope, c.service, c.database, c.connection]
+          .join(" ")
+          .toLowerCase()
+          .includes(needle),
+    ),
     {
-      consumer: (c) => `${c.project}/${c.environment}`,
+      consumer: (c) => `${c.scope}/${c.service}`,
       database: (c) => c.database,
-      policy: (c) => Number(c.enabled),
-      next: (c) => Date.parse(c.nextRun ?? "") || 0,
+      policy: (c) => c.status,
+      next: (c) =>
+        c.status === "Enabled" ? Date.parse(c.backup.nextRunAt ?? "") || 0 : 0,
     },
     "consumer",
     "asc",
-    g.id,
+    JSON.stringify([g.id, query, coverage]),
   );
-  const disabledCount = consumerBackups.length - enabledCount;
   return (
     <ResourcePanel
       title="Consumer backups"
       actions={
-        <Badge variant={enabledCount > 0 ? "success" : "muted"}>
-          {enabledCount} enabled
-        </Badge>
+        !adapter?.custom && (
+          <Badge variant="muted">
+            {consumerBackups.length}{" "}
+            {consumerBackups.length === 1 ? "connection" : "connections"}
+          </Badge>
+        )
       }
     >
       {adapter?.custom ? (
@@ -211,7 +238,10 @@ function ConsumerBackups({
           error
           title="Some consumer backup policies are unavailable"
           description={failed
-            .map(({ project, env }) => `${project.slug}/${env.name}`)
+            .map(
+              ({ tenant, project, env }) =>
+                `${tenant.slug}/${project.slug}/${env.name}`,
+            )
             .join(", ")}
           action={
             <Button
@@ -231,80 +261,115 @@ function ConsumerBackups({
         !pending &&
         !failed.length &&
         !consumerBackups.length && (
-          <EmptyState embedded title="No consumers with backup sources yet" />
+          <EmptyState embedded title="No connected consumers yet" />
         )}
       {!adapter?.custom && consumerBackups.length > 0 && (
-        <div className="overflow-x-auto">
-          <Table className="w-full text-sm">
-            <TableHeader>
-              <TableRow className="border-b border-border text-left text-xs font-semibold text-muted-foreground">
-                <TableSortHead
-                  sort={table}
-                  field="consumer"
-                  className="py-2 pr-4"
-                >
-                  Consumer
-                </TableSortHead>
-                <TableSortHead
-                  sort={table}
-                  field="database"
-                  className="py-2 pr-4"
-                >
-                  Database
-                </TableSortHead>
-                <TableSortHead
-                  sort={table}
-                  field="policy"
-                  className="py-2 pr-4"
-                >
-                  Policy
-                </TableSortHead>
-                <TableHead className="py-2 pr-4">Records</TableHead>
-                <TableSortHead sort={table} field="next" className="py-2">
-                  Next run
-                </TableSortHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {table.rows.map((c) => (
-                <TableRow
-                  key={c.id}
-                  className="border-b border-border last:border-0"
-                >
-                  <TableCell className="py-2 pr-4">
-                    <span className="font-mono text-xs">
-                      {c.project}/{c.environment}
-                    </span>
-                    <span className="ml-2 font-mono text-xs text-muted-foreground">
-                      for {c.service}
-                    </span>
-                  </TableCell>
-                  <TableCell className="py-2 pr-4 font-mono text-xs">
-                    {c.database}
-                  </TableCell>
-                  <TableCell className="py-2 pr-4">
-                    <span className="font-mono text-xs">
-                      {c.enabled ? `${c.frequency} · keep ${c.keep}` : "off"}
-                    </span>
-                    <span className="ml-2 font-mono text-xs text-muted-foreground">
-                      {c.enabled ? c.encryption : ""}
-                    </span>
-                  </TableCell>
-                  <TableCell className="py-2 pr-4 text-xs">
-                    <Link
-                      to={c.href}
-                      className="text-primary underline underline-offset-4"
-                    >
-                      Open recovery points
-                    </Link>
-                  </TableCell>
-                  <TableCell className="py-2 text-xs text-muted-foreground">
-                    {c.enabled ? (c.nextRun ?? "—") : "—"}
-                  </TableCell>
+        <div className="space-y-3">
+          <CollectionToolbar
+            label="consumers"
+            query={query}
+            onQueryChange={setQuery}
+            filters={[
+              {
+                label: "Backup coverage",
+                value: coverage,
+                onValueChange: setCoverage,
+                options: [
+                  { label: "All coverage", value: "" },
+                  ...[
+                    "Enabled",
+                    "Disabled",
+                    "No backup source",
+                    "Unavailable",
+                    "Loading",
+                  ].map((label) => ({ label, value: label })),
+                ],
+              },
+            ]}
+          />
+          <div className="overflow-x-auto">
+            <Table className="w-full text-sm">
+              <TableHeader>
+                <TableRow className="border-b border-border text-left text-xs font-semibold text-muted-foreground">
+                  <TableSortHead
+                    sort={table}
+                    field="consumer"
+                    className="py-2 pr-4"
+                  >
+                    Consumer
+                  </TableSortHead>
+                  <TableSortHead
+                    sort={table}
+                    field="database"
+                    className="py-2 pr-4"
+                  >
+                    Database
+                  </TableSortHead>
+                  <TableSortHead
+                    sort={table}
+                    field="policy"
+                    className="py-2 pr-4"
+                  >
+                    Policy
+                  </TableSortHead>
+                  <TableHead className="py-2 pr-4">Backups</TableHead>
+                  <TableSortHead sort={table} field="next" className="py-2">
+                    Next run
+                  </TableSortHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {table.rows.map((c) => (
+                  <TableRow
+                    key={c.id}
+                    className="border-b border-border last:border-0"
+                  >
+                    <TableCell className="py-2 pr-4">
+                      <div className="font-medium">{c.service}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {c.scope}
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-2 pr-4 font-mono text-xs">
+                      {c.database}
+                      {c.connection !== c.database && (
+                        <div className="text-muted-foreground">
+                          {c.connection}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell className="py-2 pr-4">
+                      <span className="text-xs">{c.status}</span>
+                      {c.status === "Enabled" && (
+                        <div className="text-xs text-muted-foreground">
+                          {c.backup.frequency} · keep {c.backup.keep} ·{" "}
+                          {c.backup.encryption}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell className="py-2 pr-4 text-xs">
+                      <Link
+                        to={c.href}
+                        className="text-primary underline underline-offset-4"
+                      >
+                        {c.source
+                          ? "Open recovery points"
+                          : "Open environment backups"}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="py-2 text-xs text-muted-foreground">
+                      {c.status === "Enabled"
+                        ? formatTimestamp(c.backup.nextRunAt ?? "", "—")
+                        : "—"}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          {!table.total && (
+            <EmptyState embedded title="No matching consumers" />
+          )}
           <div className="mt-3">
             <TablePagination table={table} label="Consumers" />
           </div>

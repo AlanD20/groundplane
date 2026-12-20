@@ -17,17 +17,17 @@ import type { Environment, Service } from "@/lib/types";
 export function ManagedImageUpdate({
   env,
   service,
-  open,
-  onOpenChange: setOpen,
+  onClose,
+  onDispatchingChange,
 }: {
   env: Environment;
   service: Service;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
+  onDispatchingChange: (busy: boolean) => void;
 }) {
   const store = useStore();
   const [image, setImage] = useState(service.image);
-  const catalog = useAdapterCatalog(open);
+  const catalog = useAdapterCatalog(true);
   const adapter = catalog.catalog?.items?.find(
     (item) => item.key === service.adapter,
   );
@@ -36,75 +36,78 @@ export function ManagedImageUpdate({
   );
   const imagePattern = version ? new RegExp(version.image_pattern) : null;
   return (
-    <>
-      {open && (
-        <TaskRunnerDialog
-          open
-          onOpenChange={setOpen}
-          variant="inline"
-          title={`Update ${adapter?.label ?? service.adapter} image`}
-          type="deploy"
-          target={service.name}
-          workspace="platform"
-          description="Replace the database container within its selected server version. Connections are interrupted during restart; data and backup tools are retained. Major-version changes are not supported."
-          startLabel="Save and deploy"
-          startDisabled={!image.trim() || !imagePattern}
-          review={
-            <div className="space-y-3">
-              <Label htmlFor="managed-update-image">
-                Upstream image · {service.adapterVersion}
-              </Label>
-              <ImagePicker
-                id="managed-update-image"
-                value={image}
-                onChange={setImage}
-                referencesForImage={(item) =>
-                  imagePattern ? managedImageReferences(item, imagePattern) : []
-                }
-              />
-              {catalog.error && (
-                <p role="alert" className="text-sm text-destructive">
-                  {catalog.error}{" "}
-                  <Button variant="outline" size="sm" onClick={catalog.retry}>
-                    Retry
-                  </Button>
-                </p>
-              )}
-              <p className="text-sm text-muted-foreground">
-                Fetch the image on Host → Images first. If Deploy fails, the
-                image choice remains saved. Inspect the Task before retrying or
-                selecting another supported patch.
-              </p>
-            </div>
-          }
-          onDispatch={async () => {
-            if (!imagePattern)
-              throw new Error("Supported server versions are unavailable.");
-            const selected = managedUpdateReference(
-              image.trim(),
-              (await listImages()).images,
-              imagePattern,
-            );
-            await store.updateService(env.id, service.id, {
-              ...service,
-              image: selected,
-              strategy: "recreate",
-              onFailure: "leave_active",
-            });
-            return store.commitDeploy(env.id, service.id, {
-              image: selected,
-              strategy: "recreate",
-              onFailure: "leave_active",
-            });
-          }}
-          onSettled={async () => {
-            await Promise.all([
-              store.refreshEnvironmentServices(env.id),
-              store.refreshEnvironmentReleases(env.id),
-            ]);
-          }}
-        />
-      )}
-    </>
+    <TaskRunnerDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      variant="inline"
+      title={`Update ${adapter?.label ?? service.adapter} image`}
+      type="deploy"
+      target={service.name}
+      workspace="platform"
+      description="Replace the Backing Service container with a supported patch of its selected version. Connections are interrupted during restart. Persistent data is retained."
+      startLabel="Save and deploy"
+      startDisabled={!image.trim() || !imagePattern}
+      review={
+        <div className="space-y-3">
+          <Label htmlFor="managed-update-image">
+            Upstream image · {service.adapterVersion}
+          </Label>
+          <ImagePicker
+            id="managed-update-image"
+            value={image}
+            onChange={setImage}
+            referencesForImage={(item) =>
+              imagePattern ? managedImageReferences(item, imagePattern) : []
+            }
+          />
+          {catalog.error && (
+            <p role="alert" className="text-sm text-destructive">
+              {catalog.error}{" "}
+              <Button variant="outline" size="sm" onClick={catalog.retry}>
+                Retry
+              </Button>
+            </p>
+          )}
+          <p className="text-sm text-muted-foreground">
+            Fetch the image on Host → Images first. If Deploy fails, the image
+            choice remains saved. Inspect the Task before retrying or selecting
+            another supported patch.
+          </p>
+        </div>
+      }
+      onDispatch={async () => {
+        if (!imagePattern)
+          throw new Error("Supported server versions are unavailable.");
+        onDispatchingChange(true);
+        try {
+          const selected = managedUpdateReference(
+            image.trim(),
+            (await listImages()).images,
+            imagePattern,
+          );
+          await store.updateService(env.id, service.id, {
+            ...service,
+            image: selected,
+            strategy: "recreate",
+            onFailure: "leave_active",
+          });
+          return await store.commitDeploy(env.id, service.id, {
+            image: selected,
+            strategy: "recreate",
+            onFailure: "leave_active",
+          });
+        } finally {
+          onDispatchingChange(false);
+        }
+      }}
+      onSettled={async () => {
+        await Promise.all([
+          store.refreshEnvironmentServices(env.id),
+          store.refreshEnvironmentReleases(env.id),
+        ]);
+      }}
+    />
   );
 }

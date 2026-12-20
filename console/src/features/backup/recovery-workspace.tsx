@@ -16,6 +16,7 @@ import {
   useTableView,
 } from "@/components/common/table-controls";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -65,27 +66,31 @@ function filterOptions(
 
 export function RecoveryWorkspace({
   items,
-  initialSource = "",
   sourceName,
   children,
 }: {
   items: Item[];
-  initialSource?: string;
   sourceName?: string;
   children: (id: string) => ReactNode;
 }) {
   const [query, search] = useState("");
-  const [source, setSource] = useState(initialSource);
   const [status, setStatus] = useState("");
   const [destination, setDestination] = useState("");
   const [last, remember] = useState<string>();
   const [params, setParams] = useSearchParams();
+  const source = params.get("backupSource") ?? "";
   const navigate = useNavigate();
   const location = useLocation();
   const selected = params.get("recoveryPoint");
   const listParams = new URLSearchParams(params);
   listParams.delete("recoveryPoint");
   const listPath = `${location.pathname}?${listParams}`;
+  function setSource(value: string) {
+    const next = new URLSearchParams(listParams);
+    if (value) next.set("backupSource", value);
+    else next.delete("backupSource");
+    setParams(next, { replace: true });
+  }
   const returnRow = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const needle = query.trim().toLowerCase();
@@ -198,10 +203,27 @@ export function RecoveryWorkspace({
     item.sourceId,
     item.source,
   ]);
-  if (initialSource && !sources.some(([id]) => id === initialSource))
-    sources.push([initialSource, sourceName ?? "Selected source"]);
+  if (source && !sources.some(([id]) => id === source))
+    sources.push([source, sourceName ?? "Selected source"]);
   return (
     <div className="space-y-3">
+      {selected && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
+        >
+          {items.some((item) => item.id === selected)
+            ? "The linked recovery point is outside the current filters."
+            : "The linked recovery point is unavailable in the loaded history."}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setParams(listParams, { replace: true })}
+          >
+            Back to recovery points
+          </Button>
+        </div>
+      )}
       <CollectionToolbar
         query={query}
         onQueryChange={search}

@@ -15,227 +15,162 @@ import { cn } from "@/lib/utils";
 import { Check, ChevronDown, ChevronRight, Plus, Server } from "lucide-react";
 import { Fragment } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import type { WorkspaceLinks } from "./sidebar";
 
-type Crumb = { label: string; href?: string };
-type CrumbOption = { label: string; href: string };
+type CrumbOption = { label: string; href: string; active?: boolean };
+type Crumb = { label: string; href?: string; options: CrumbOption[] };
 
 function buildCrumbs(
   pathname: string,
-  lookups: {
-    tenantName: (s: string) => string;
-    projectName: (tenantSlug: string, projectSlug: string) => string;
-    backingProjectName: (s: string) => string;
-    componentName: (s: string) => string;
-    agentName: (s: string) => string;
-  },
+  links: WorkspaceLinks,
+  store: ReturnType<typeof useStore>,
 ): Crumb[] {
   const parts = pathname.split("/").filter(Boolean);
-  if (parts.length === 0) return [{ label: "Platform" }];
-
-  if (parts[0] === "platform") {
-    const map: Record<string, string> = {
-      overview: "Overview",
-      "backing-services": "Backing services",
-      components: "Components",
-      activity: "Tasks",
-      secrets: "Configuration",
-      host: "Host",
-      agents: "Agents",
-      settings: "Settings",
-    };
-    const crumbs: Crumb[] = [{ label: "Platform", href: "/platform/overview" }];
-    if (parts[1])
-      crumbs.push({
-        label: map[parts[1]] ?? parts[1],
-        href: `/platform/${parts[1]}`,
-      });
-    if (parts[1] === "host") {
-      if (parts[2] === "etcd") crumbs.push({ label: "etcd" });
-      if (parts[2] === "monitoring") crumbs.push({ label: "Monitoring" });
-      if (parts[2] === "images") crumbs.push({ label: "Images" });
-      return crumbs;
-    }
-    if (parts[1] === "agents") {
-      if (parts[2]) crumbs.push({ label: lookups.agentName(parts[2]) });
-      return crumbs;
-    }
-    if (parts[2]) {
-      crumbs.push({
-        label:
-          parts[1] === "components"
-            ? lookups.componentName(parts[2])
-            : lookups.backingProjectName(parts[2]),
-      });
-    }
-    return crumbs;
-  }
-
-  if (parts[0] === "t") {
-    const slug = parts[1];
-    const crumbs: Crumb[] = [
-      { label: lookups.tenantName(slug), href: `/t/${slug}` },
-    ];
-    if (parts[2] === "runners") crumbs.push({ label: "Runners" });
-    else if (parts[2] === "activity") crumbs.push({ label: "Tasks" });
-    else if (parts[2] === "settings") crumbs.push({ label: "Settings" });
-    else if (parts[2]) {
-      crumbs.push({
-        label: lookups.projectName(slug, parts[2]),
-        href: `/t/${slug}/${parts[2]}`,
-      });
-      if (parts[3] === "secrets") crumbs.push({ label: "Configuration" });
-      else if (parts[3] === "settings") crumbs.push({ label: "Settings" });
-      else if (parts[3]) crumbs.push({ label: parts[3] });
-    }
-    return crumbs;
-  }
-  return [{ label: "Platform" }];
-}
-
-function tenantSections(slug: string): CrumbOption[] {
-  return [
-    { label: "Projects", href: `/t/${slug}` },
-    { label: "Runners", href: `/t/${slug}/runners` },
-    { label: "Tasks", href: `/t/${slug}/activity` },
-    { label: "GitHub", href: `/t/${slug}?view=integrations&panel=github` },
-    { label: "Settings", href: `/t/${slug}/settings` },
-  ];
-}
-
-function attachOptions(
-  pathname: string,
-  crumbs: Crumb[],
-  store: ReturnType<typeof useStore>,
-): (Crumb & { options: CrumbOption[] })[] {
-  const parts = pathname.split("/").filter(Boolean);
-  const workspaces: CrumbOption[] = [
+  const options = links.groups.flatMap((group) => group.items);
+  const active = options.find((item) => item.active);
+  const workspaces = [
     { label: "Platform", href: "/platform/overview" },
     ...store.tenants.map((t) => ({ label: t.name, href: `/t/${t.slug}` })),
   ];
-  const backingProjects: CrumbOption[] = store.backingProjects.map((g) => ({
-    label: g.name,
-    href: `/platform/backing-services/${g.id}`,
-  }));
-
-  return crumbs.map((c, i) => {
-    if (i === 0) return { ...c, options: workspaces };
-
-    if (parts[0] === "platform") {
-      if (i === 2 && parts[1] === "host")
-        return {
-          ...c,
-          options: [
-            { label: "Controller", href: "/platform/host/controller" },
-            { label: "etcd", href: "/platform/host/etcd" },
-            { label: "Images", href: "/platform/host/images" },
-            { label: "Monitoring", href: "/platform/host/monitoring" },
-          ],
-        };
-      if (i === 2 && parts[1] === "agents")
-        return {
-          ...c,
-          options: store.platform.agents.map((agent) => ({
-            label: agent.host,
-            href: `/platform/agents/${agent.id}`,
-          })),
-        };
-      if (i === 2 && parts[1] === "backing-services")
-        return { ...c, options: backingProjects };
-    }
-
-    if (parts[0] === "t") {
-      const slug = parts[1];
-      const tenant = store.getTenant(slug);
-      const isSection = ["runners", "activity", "settings"].includes(parts[2]);
-      if (i === 1 && isSection) return { ...c, options: tenantSections(slug) };
-      if (i === 1) {
-        const projects = store.tenantProjects.filter(
-          (p) => p.tenantId === tenant?.id,
-        );
-        return {
-          ...c,
-          options: projects.map((p) => ({
+  if (parts[0] === "t") {
+    const slug = parts[1];
+    const tenant = store.getTenant(slug);
+    const tenantPath = `/t/${slug}`;
+    const crumbs: Crumb[] = [
+      { label: tenant?.name ?? slug, href: tenantPath, options: workspaces },
+    ];
+    const { projectSlug, environmentName, service } = links;
+    let environmentOptions: CrumbOption[] = [];
+    if (projectSlug) {
+      const project = store.getProject(slug, projectSlug);
+      const projectPath = `${tenantPath}/${projectSlug}`;
+      crumbs.push({
+        label: project?.name ?? projectSlug,
+        href: projectPath,
+        options: store.tenantProjects
+          .filter((p) => p.tenantId === tenant?.id)
+          .map((p) => ({
             label: p.name,
-            href: `/t/${slug}/${p.slug}`,
+            href: `${tenantPath}/${p.slug}`,
           })),
-        };
-      }
-      if (i === 2 && parts[2]) {
-        const envs = store.getProject(slug, parts[2])?.environments ?? [];
-        const envOptions = envs.map((e) => ({
-          label: e.name,
-          href: `/t/${slug}/${parts[2]}/${encodeURIComponent(e.name)}`,
-        }));
-        const sectionOptions: CrumbOption[] = [
-          { label: "Configuration", href: `/t/${slug}/${parts[2]}/secrets` },
-        ];
-        return { ...c, options: [...envOptions, ...sectionOptions] };
-      }
-      if (i === 3 && parts[3]) {
-        const environment = store.getEnvironment(
-          slug,
-          parts[2],
-          decodeURIComponent(parts[3]),
-        );
-        return {
-          ...c,
-          options: (environment?.services ?? []).map((service) => ({
+      });
+      environmentOptions = (project?.environments ?? []).map((e) => ({
+        label: e.name,
+        href: `${projectPath}/${encodeURIComponent(e.name)}`,
+      }));
+      if (environmentName) {
+        const envPath = `${projectPath}/${encodeURIComponent(environmentName)}`;
+        crumbs.push({
+          label: environmentName,
+          href: envPath,
+          options: [
+            ...environmentOptions,
+            { label: "Configuration", href: `${projectPath}/secrets` },
+          ],
+        });
+        if (service) {
+          const environment = store.getEnvironment(
+            slug,
+            projectSlug,
+            environmentName,
+          );
+          crumbs.push({
             label: service.name,
-            href: `${pathname}?view=overview&service=${service.id}`,
-          })),
-        };
+            href: `${envPath}?view=overview&service=${service.id}`,
+            options: (environment?.services ?? []).map((item) => ({
+              label: item.name,
+              href: `${envPath}?view=overview&service=${item.id}`,
+            })),
+          });
+        }
       }
     }
-    return { ...c, options: [] };
+    if (active && (!environmentName || active !== options[0])) {
+      crumbs.push({
+        label: active.label,
+        href: active.href,
+        options: environmentName
+          ? options
+          : [...options, ...environmentOptions],
+      });
+    }
+    return crumbs;
+  }
+
+  const crumbs: Crumb[] = [
+    { label: "Platform", href: "/platform/overview", options: workspaces },
+  ];
+  if (parts[0] !== "platform" || !parts[1]) return crumbs;
+  const section = parts[1];
+  const resource = parts[2];
+  const labels: Record<string, string> = {
+    overview: "Overview",
+    "backing-services": "Backing services",
+    components: "Components",
+    activity: "Tasks",
+    secrets: "Configuration",
+    host: "Host",
+    agents: "Agents",
+    settings: "Settings",
+  };
+  crumbs.push({
+    label: labels[section] ?? section,
+    href: `/platform/${section}`,
+    options: [],
   });
+  if (resource && section === "agents") {
+    crumbs.push({
+      label:
+        store.platform.agents.find((a) => a.id === resource)?.host ?? resource,
+      href: pathname,
+      options: store.platform.agents.map((a) => ({
+        label: a.host,
+        href: `/platform/agents/${a.id}`,
+      })),
+    });
+  }
+  if (resource && section === "backing-services") {
+    crumbs.push({
+      label:
+        store.backingProjects.find((g) => g.id === resource)?.name ?? resource,
+      href: pathname,
+      options: store.backingProjects.map((g) => ({
+        label: g.name,
+        href: `/platform/backing-services/${g.id}`,
+      })),
+    });
+  }
+  if (resource && section === "components") {
+    crumbs.push({
+      label:
+        store.platform.components.find((c) => c.kind === resource)?.name ??
+        resource,
+      href: pathname,
+      options: [],
+    });
+  }
+  if (
+    active &&
+    active.href !== crumbs.at(-1)?.href &&
+    (section === "settings" || active !== options[0])
+  ) {
+    crumbs.push({ label: active.label, href: active.href, options });
+  }
+  return crumbs;
 }
 
 export function WorkspaceBreadcrumbs({
+  links,
   pathname,
   onNewTenant,
 }: {
   pathname: string;
+  links: WorkspaceLinks;
   onNewTenant?: () => void;
 }) {
   const navigate = useNavigate();
-  const [search] = useSearchParams();
   const store = useStore();
-  const baseCrumbs = buildCrumbs(pathname, {
-    tenantName: (s) => store.tenants.find((t) => t.slug === s)?.name ?? s,
-    projectName: (tenantSlug, projectSlug) =>
-      store.getProject(tenantSlug, projectSlug)?.name ?? projectSlug,
-    backingProjectName: (s) =>
-      store.backingProjects.find((g) => g.id === s)?.name ?? s,
-    componentName: (s) =>
-      store.platform.components.find((component) => component.kind === s)
-        ?.name ?? s,
-    agentName: (s) =>
-      store.platform.agents.find((agent) => agent.id === s)?.host ?? s,
-  });
-  const parts = pathname.split("/").filter(Boolean);
-  const selectedService =
-    parts[0] === "t" && parts[3]
-      ? store
-          .getEnvironment(parts[1], parts[2], decodeURIComponent(parts[3]))
-          ?.services.find((service) => service.id === search.get("service"))
-      : undefined;
-  if (selectedService) {
-    baseCrumbs[baseCrumbs.length - 1].href = pathname;
-    baseCrumbs.push({ label: selectedService.name });
-  }
-  if (
-    parts[0] === "t" &&
-    parts.length <= 3 &&
-    search.get("view") === "monitoring"
-  )
-    baseCrumbs.push({ label: "Monitoring" });
-  if (
-    parts[0] === "t" &&
-    parts.length === 3 &&
-    search.get("view") === "previews"
-  )
-    baseCrumbs.push({ label: "PR previews" });
-  const crumbs = attachOptions(pathname, baseCrumbs, store);
+  const crumbs = buildCrumbs(pathname, links, store);
   return (
     <nav
       aria-label="Breadcrumb"
@@ -285,7 +220,7 @@ export function WorkspaceBreadcrumbs({
                       onClick={() => navigate(o.href)}
                     >
                       <span className="flex-1 truncate">{o.label}</span>
-                      {o.href === pathname && (
+                      {(o.active ?? o.href === c.href) && (
                         <Check className="size-4 text-primary" />
                       )}
                     </DropdownMenuItem>

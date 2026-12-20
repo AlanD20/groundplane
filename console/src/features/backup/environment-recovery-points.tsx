@@ -48,10 +48,10 @@ export function EnvironmentRecoveryPoints({
   const { env } = actions;
   const store = useStore();
   const [params] = useSearchParams();
-  const initialSource = params.get("backupSource") ?? "";
+  const sourceId = params.get("backupSource");
   const source = store
     .getBackupPolicyState(env.id)
-    .policy.sources.find((candidate) => candidate.id === initialSource);
+    .policy.sources.find((candidate) => candidate.id === sourceId);
   const [deleting, setDeleting] = useState<RecoveryPointGroup | null>(null);
   const groups = groupRecoveryPoints(points.items, points.nextCursor);
   const names = new Map(
@@ -102,9 +102,7 @@ export function EnvironmentRecoveryPoints({
   return (
     <>
       <RecoveryWorkspace
-        key={initialSource}
         items={items}
-        initialSource={initialSource}
         sourceName={source && backupSourceLabel(store, env, source)}
       >
         {(id) => {
@@ -339,7 +337,7 @@ function SourceImpact({
             {backing && ` on ${backing.name}`}
           </>
         ) : (
-          backing?.name ?? name
+          (backing?.name ?? name)
         )}{" "}
         {point.database && (
           <span className="text-xs text-muted-foreground">

@@ -40,7 +40,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ProjectNameDialog } from "@/features/project/project-name-dialog";
+import { ProjectNameForm } from "@/features/project/project-name-dialog";
 
 import { BackupsTab } from "./backing-backups";
 import { ConnectionsTab } from "./backing-connections";
@@ -58,7 +58,7 @@ export default function BackingServiceDetailPage() {
   const env = g?.environments?.[0];
   const svc = env?.services[0];
   const [search, setSearch] = useSearchParams();
-  const [updatingImage, setUpdatingImage] = useState(false);
+  const [savingName, setSavingName] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const tab = backingDestination(search);
   const setTab = (value: BackingDestination) =>
@@ -167,7 +167,12 @@ export default function BackingServiceDetailPage() {
                 <FileCode2 /> View Blueprint
               </Button>
             ) : null}
-            <Button variant="outline" onClick={() => setEditingName(true)}>
+            <Button
+              variant="outline"
+              aria-expanded={editingName}
+              disabled={savingName}
+              onClick={() => setEditingName(!editingName)}
+            >
               Edit name
             </Button>
             <div className="inline-flex">
@@ -233,6 +238,15 @@ export default function BackingServiceDetailPage() {
           </>
         }
       />
+      {editingName && (
+        <ProjectNameForm
+          key={g.id}
+          project={g}
+          busy={savingName}
+          setBusy={setSavingName}
+          onClose={() => setEditingName(false)}
+        />
+      )}
       {runtime.error && (
         <div
           role="alert"
@@ -261,9 +275,6 @@ export default function BackingServiceDetailPage() {
             ]);
           }}
         />
-      )}
-      {editingName && (
-        <ProjectNameDialog project={g} onClose={() => setEditingName(false)} />
       )}
       <ServiceMetadata
         service={svc}
@@ -348,29 +359,21 @@ export default function BackingServiceDetailPage() {
               )
             ) : (
               <ServiceSettings
+                key={svc.id}
                 sections={["workload", "runtime", "healthcheck", "hooks"]}
                 env={env}
                 service={svc}
                 workspace="platform"
                 imageEditor={
-                  updatingImage && svc.adapter && svc.adapter !== "custom" ? (
-                    <ManagedImageUpdate
-                      env={env}
-                      service={svc}
-                      open
-                      onOpenChange={setUpdatingImage}
-                    />
-                  ) : undefined
-                }
-                imageAction={
-                  svc.adapter && svc.adapter !== "custom" ? (
-                    <Button
-                      variant="outline"
-                      onClick={() => setUpdatingImage(true)}
-                    >
-                      <ArrowUpCircle /> Update image
-                    </Button>
-                  ) : undefined
+                  svc.adapter && svc.adapter !== "custom"
+                    ? (controls) => (
+                        <ManagedImageUpdate
+                          env={env}
+                          service={svc}
+                          {...controls}
+                        />
+                      )
+                    : undefined
                 }
               />
             )}

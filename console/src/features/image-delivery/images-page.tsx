@@ -215,7 +215,7 @@ export default function ImagesPage() {
                 <h2>Image inventory</h2>
               </CardTitle>
             </CardHeader>
-            <CardContent className="flex flex-col gap-4 p-4 sm:p-5">
+            <CardContent className="@container/images flex flex-col gap-4 p-4 sm:p-5">
               <CollectionToolbar
                 query={search}
                 onQueryChange={setSearch}
@@ -234,7 +234,7 @@ export default function ImagesPage() {
                   },
                 ]}
               >
-                <div className="flex w-full items-center gap-2 md:hidden">
+                <div className="flex w-full items-center gap-2 @[44rem]/images:hidden">
                   <Select
                     aria-label="Sort images by"
                     value={table.field}
@@ -321,19 +321,21 @@ export default function ImagesPage() {
                           <TableSortHead
                             sort={table}
                             field="created"
-                            className="hidden w-32 md:table-cell"
+                            className="hidden w-32 @[44rem]/images:table-cell"
                           >
                             Created
                           </TableSortHead>
                           <TableSortHead
                             sort={table}
                             field="size"
-                            className="hidden w-24 sm:table-cell"
+                            className="hidden w-24 @[36rem]/images:table-cell"
                           >
                             Size
                           </TableSortHead>
-                          <TableHead className="w-28 sm:w-36">Usage</TableHead>
-                          <TableHead className="w-12">
+                          <TableHead className="hidden w-36 @[28rem]/images:table-cell">
+                            Usage
+                          </TableHead>
+                          <TableHead className="hidden w-12 @[22rem]/images:table-cell">
                             <span className="sr-only">Actions</span>
                           </TableHead>
                         </TableRow>
@@ -381,7 +383,7 @@ export default function ImagesPage() {
                                     onClick={() => setSelected(image.id)}
                                     aria-label={`Inspect ${imageName(image)}, image ${shortImageId(image.id)}`}
                                   >
-                                    <span className="w-full truncate text-sm font-medium">
+                                    <span className="w-full whitespace-normal [overflow-wrap:anywhere] text-sm font-medium @[28rem]/images:truncate">
                                       {imageName(image)}
                                     </span>
                                     {tags.length !== 1 && (
@@ -391,10 +393,13 @@ export default function ImagesPage() {
                                           : `Untagged · ${shortImageId(image.id)}`}
                                       </span>
                                     )}
+                                    <span className="@[28rem]/images:hidden">
+                                      <ImageUsageBadge image={image} />
+                                    </span>
                                   </Button>
                                 </TableCell>
                                 <TableCell
-                                  className="hidden text-xs text-muted-foreground md:table-cell"
+                                  className="hidden text-xs text-muted-foreground @[44rem]/images:table-cell"
                                   title={formatTimestamp(
                                     image.created_at,
                                     "Not recorded",
@@ -405,10 +410,10 @@ export default function ImagesPage() {
                                     image.created_at,
                                   ).toLocaleDateString()}
                                 </TableCell>
-                                <TableCell className="hidden whitespace-nowrap text-xs sm:table-cell">
+                                <TableCell className="hidden whitespace-nowrap text-xs @[36rem]/images:table-cell">
                                   {imageSize(image.size_bytes)}
                                 </TableCell>
-                                <TableCell>
+                                <TableCell className="hidden @[28rem]/images:table-cell">
                                   <Button
                                     variant="ghost"
                                     size="content"
@@ -419,28 +424,10 @@ export default function ImagesPage() {
                                       setSelected(image.id);
                                     }}
                                   >
-                                    <Badge
-                                      variant={
-                                        image.containers > 0
-                                          ? "primary"
-                                          : image.removal_blocked
-                                            ? "muted"
-                                            : "success"
-                                      }
-                                      title={
-                                        image.removal_blocked ||
-                                        "No container or retained runtime requires this image"
-                                      }
-                                    >
-                                      {image.containers > 0
-                                        ? `${image.containers} container${image.containers === 1 ? "" : "s"}`
-                                        : image.removal_blocked
-                                          ? "Protected"
-                                          : "No containers"}
-                                    </Badge>
+                                    <ImageUsageBadge image={image} />
                                   </Button>
                                 </TableCell>
-                                <TableCell className="px-1">
+                                <TableCell className="hidden px-1 @[22rem]/images:table-cell">
                                   <Button
                                     variant="ghost"
                                     size="icon"
@@ -549,5 +536,29 @@ export default function ImagesPage() {
         />
       )}
     </div>
+  );
+}
+
+function ImageUsageBadge({ image }: { image: HostImage }) {
+  return (
+    <Badge
+      variant={
+        image.containers > 0
+          ? "primary"
+          : image.removal_blocked
+            ? "muted"
+            : "success"
+      }
+      title={
+        image.removal_blocked ||
+        "No container or retained runtime requires this image"
+      }
+    >
+      {image.containers > 0
+        ? `${image.containers} container${image.containers === 1 ? "" : "s"}`
+        : image.removal_blocked
+          ? "Protected"
+          : "No containers"}
+    </Badge>
   );
 }
