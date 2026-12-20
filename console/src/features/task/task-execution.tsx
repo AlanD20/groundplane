@@ -119,6 +119,7 @@ function TaskWorkExecution({
                     <Button
                       variant="outline"
                       size="sm"
+                      className="selection-surface"
                       aria-pressed={filter === group.value}
                       onClick={() => setFilter(group.value)}
                     >
@@ -162,11 +163,11 @@ function TaskWorkExecution({
             <li key={work.id}>
               <Button
                 type="button"
-                variant={selected?.id === work.id ? "secondary" : "ghost"}
+                variant="ghost"
                 size="content"
                 aria-pressed={selected?.id === work.id}
                 aria-controls={`task-focused-work-${detail.task.id}`}
-                className="w-full justify-between gap-3 px-3 py-2 text-left"
+                className="selection-surface w-full justify-between gap-3 px-3 py-2 text-left"
                 onClick={() => setSelectedId(work.id)}
               >
                 <span className="min-w-0">

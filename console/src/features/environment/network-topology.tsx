@@ -1,3 +1,4 @@
+import { Segment, SegmentedControl } from "@/components/ui/segmented-control";
 import { CreationButton } from "@/components/common/creation-button";
 import { BlueprintTopology } from "./blueprint-topology";
 import { ResourceForm } from "@/components/common/resource-form";
@@ -35,22 +36,20 @@ export function Topology({ env, now }: { env: Environment; now: number }) {
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant={view === "graph" ? "secondary" : "ghost"}
-            aria-pressed={view === "graph"}
-            onClick={() => setView("graph")}
-          >
-            Topology
-          </Button>
-          <Button
-            size="sm"
-            variant={view === "zones" ? "secondary" : "ghost"}
-            aria-pressed={view === "zones"}
-            onClick={() => setView("zones")}
-          >
-            Manage Zones
-          </Button>
+          <SegmentedControl label="Network view">
+            <Segment
+              selected={view === "graph"}
+              onClick={() => setView("graph")}
+            >
+              Topology
+            </Segment>
+            <Segment
+              selected={view === "zones"}
+              onClick={() => setView("zones")}
+            >
+              Manage Zones
+            </Segment>
+          </SegmentedControl>{" "}
           <span className="self-center font-mono text-xs text-muted-foreground">
             {env.networkPool}
           </span>

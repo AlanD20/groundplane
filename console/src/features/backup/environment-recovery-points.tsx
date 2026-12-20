@@ -198,7 +198,7 @@ function PointDetail({
               key={String(value)}
               aria-pressed={replace === value}
               onClick={() => setReplace(value)}
-              className="flex items-center gap-3 rounded-lg border bg-background/30 p-3 text-left text-sm hover:bg-muted/50 aria-pressed:border-primary/50 aria-pressed:bg-accent"
+              className="flex items-center gap-3 rounded-lg border bg-background/30 p-3 text-left text-sm hover:bg-muted/50 selection-surface"
             >
               {value ? (
                 <CircleAlert className="size-4 shrink-0 text-destructive" />

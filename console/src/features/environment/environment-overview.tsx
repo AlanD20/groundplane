@@ -1,3 +1,4 @@
+import { Segment, SegmentedControl } from "@/components/ui/segmented-control";
 import { EmptyState } from "@/components/common/empty-state";
 import {
   CollectionToolbar,
@@ -184,18 +185,11 @@ export function EnvironmentOverview({
               : []),
           ]}
         />
-        <div
-          className="flex gap-0.5 rounded-lg border border-border bg-card p-0.5"
-          role="group"
-          aria-label="Service display"
-        >
+        <SegmentedControl label="Service display">
           {(["list", "cards"] as const).map((option) => (
-            <Button
+            <Segment
               key={option}
-              size="sm"
-              variant="ghost"
-              className="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
-              aria-pressed={layout === option}
+              selected={layout === option}
               onClick={() =>
                 setSearch((current) => {
                   const next = new URLSearchParams(current);
@@ -205,9 +199,9 @@ export function EnvironmentOverview({
               }
             >
               {option === "list" ? "Table" : "Cards"}
-            </Button>
+            </Segment>
           ))}
-        </div>
+        </SegmentedControl>{" "}
       </CollectionToolbar>
       {visible.length === 0 ? (
         <EmptyState

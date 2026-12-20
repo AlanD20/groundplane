@@ -1,3 +1,4 @@
+import { Segment, SegmentedControl } from "@/components/ui/segmented-control";
 import { useVisibleRefresh } from "@/lib/use-visible-refresh";
 import { useEffect, useId, useState } from "react";
 import { SearchableChecklist } from "@/components/common/searchable-checklist";
@@ -134,16 +135,9 @@ export function TaskRunAfterSelector({
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-sm font-medium">Execution timing</h3>
-        <div
-          role="group"
-          aria-label="When to start"
-          className="flex flex-wrap gap-1 rounded-lg border border-border p-1"
-        >
-          <Button
-            type="button"
-            size="sm"
-            variant={!choosing ? "default" : "ghost"}
-            aria-pressed={!choosing}
+        <SegmentedControl label="When to start">
+          <Segment
+            selected={!choosing}
             disabled={loading || required}
             onClick={() => {
               setWaitForTasks(false);
@@ -157,12 +151,9 @@ export function TaskRunAfterSelector({
               className={choosing ? "invisible size-3" : "size-3"}
             />
             Start immediately
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={choosing ? "default" : "ghost"}
-            aria-pressed={choosing}
+          </Segment>
+          <Segment
+            selected={choosing}
             onClick={() => {
               setWaitForTasks(true);
             }}
@@ -172,8 +163,8 @@ export function TaskRunAfterSelector({
               className={choosing ? "size-3" : "invisible size-3"}
             />
             Wait for Tasks{value.length > 0 ? ` · ${value.length}` : ""}
-          </Button>
-        </div>
+          </Segment>
+        </SegmentedControl>
       </div>
       {choosing && (
         <>

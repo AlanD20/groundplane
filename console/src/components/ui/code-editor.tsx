@@ -391,7 +391,7 @@ export function CodeEditor({
             size="xs"
             variant="ghost"
             aria-pressed={wordWrap}
-            className="aria-pressed:bg-accent aria-pressed:text-primary"
+            className="selection-surface"
             onClick={() => {
               setWrapPreference(!wordWrap);
               saveEditorWordWrap(!wordWrap);

@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button";
+import { Segment, SegmentedControl } from "@/components/ui/segmented-control";
 
 export type ConfigurationType = "variable" | "secret" | "file";
 
@@ -16,7 +16,7 @@ export function ConfigurationTypeOptions({
   return (
     <fieldset disabled={disabled} className="space-y-2">
       <legend className="mb-2 text-sm font-medium">Type</legend>
-      <div className="flex flex-wrap gap-2">
+      <SegmentedControl label="Configuration type">
         {(
           [
             "variable",
@@ -24,12 +24,9 @@ export function ConfigurationTypeOptions({
             ...(files ? ["file"] : []),
           ] as ConfigurationType[]
         ).map((candidate) => (
-          <Button
-            type="button"
+          <Segment
             key={candidate}
-            size="sm"
-            variant={candidate === value ? "default" : "outline"}
-            aria-pressed={candidate === value}
+            selected={candidate === value}
             onClick={() => onChange(candidate)}
           >
             {candidate === "variable"
@@ -37,9 +34,9 @@ export function ConfigurationTypeOptions({
               : candidate === "secret"
                 ? "Secret"
                 : "File"}
-          </Button>
+          </Segment>
         ))}
-      </div>
+      </SegmentedControl>
     </fieldset>
   );
 }

@@ -39,10 +39,10 @@ export function WorkspaceNavigation({
                 aria-label={collapsed ? item.label : undefined}
                 aria-current={item.active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-10 items-start gap-3 rounded-md px-3 py-2.5 text-sm leading-5 outline-none transition-colors hover:bg-sidebar-accent focus-visible:underline focus-visible:underline-offset-4 focus-visible:[&_svg]:stroke-[3] focus-visible:[&_svg]:text-primary [overflow-wrap:anywhere]",
+                  "selection-surface flex min-h-10 items-start gap-3 rounded-md px-3 py-2.5 text-sm leading-5 outline-none transition-colors hover:bg-sidebar-accent focus-visible:underline focus-visible:underline-offset-4 focus-visible:[&_svg]:stroke-[3] focus-visible:[&_svg]:text-primary [overflow-wrap:anywhere]",
                   collapsed && "justify-center px-2",
                   item.active
-                    ? "bg-accent font-semibold text-accent-foreground"
+                    ? "font-semibold"
                     : "text-sidebar-foreground hover:text-foreground",
                 )}
               >

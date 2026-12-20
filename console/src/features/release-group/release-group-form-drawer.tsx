@@ -232,7 +232,7 @@ function ReleaseGroupForm({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => toggleService(service.name)}
-                  className={`flex items-center justify-between rounded-lg border p-3 text-left transition-colors ${selected ? "border-primary/50 bg-primary/10" : "border-border bg-surface hover:bg-muted/40"}`}
+                  className="selection-surface flex items-center justify-between rounded-lg border border-border bg-surface p-3 text-left transition-colors hover:bg-muted/40"
                 >
                   <span>
                     <span className="block font-mono text-sm">

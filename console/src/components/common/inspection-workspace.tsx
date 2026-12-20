@@ -197,7 +197,7 @@ export function InspectionWorkspace({
                         focusTarget.current = "row";
                         selectAt(index);
                       }}
-                      className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-md border border-transparent px-2.5 py-1 text-left text-sm hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-border aria-pressed:bg-accent aria-pressed:shadow-[inset_3px_0_var(--primary)] disabled:opacity-60"
+                      className="selection-surface flex min-h-11 w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-1 text-left text-sm hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
                     >
                       {icon && (
                         <span

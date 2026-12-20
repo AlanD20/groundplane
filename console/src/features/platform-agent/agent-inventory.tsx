@@ -194,11 +194,8 @@ export function AgentInventory() {
                 <ResourceRow
                   key={row.id}
                   onOpen={() => showDetails(row)}
-                  className={
-                    selected?.id === row.id
-                      ? "bg-accent"
-                      : "even:bg-background/50"
-                  }
+                  data-selected={selected?.id === row.id}
+                  className="selection-surface even:bg-background/50"
                 >
                   <TableCell>
                     <Button

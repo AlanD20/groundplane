@@ -398,3 +398,12 @@
     cursor: not-allowed;
   }
 }
+
+/* Current destinations and selected resources share a single filled state.
+   Keyboard focus remains independent of selection. */
+@layer utilities {
+  .selection-surface:is([aria-current="page"], [aria-current="true"], [aria-pressed="true"], [data-selected="true"]) {
+    background-color: var(--accent);
+    color: var(--accent-foreground);
+  }
+}

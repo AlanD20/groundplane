@@ -1,6 +1,10 @@
+import { Segment, SegmentedControl } from "@/components/ui/segmented-control";
 import { ConfigurationTypeOptions } from "@/components/common/configuration-type-options";
 import { ConfigurationTypeFilter } from "@/components/common/configuration-type-filter";
-import { BulkConfigurationMenu, type BulkConfigurationKind } from "@/components/common/bulk-configuration-menu";
+import {
+  BulkConfigurationMenu,
+  type BulkConfigurationKind,
+} from "@/components/common/bulk-configuration-menu";
 import { EntryRemoveDialog } from "./entry-remove-dialog";
 import { TaskRunAfterSelector } from "@/features/task/task-run-after-selector";
 import { EmptyState } from "@/components/common/empty-state";
@@ -123,12 +127,17 @@ export function EnvVarsCard({
   }, [fromConnection, fromValue, fromGrant, env.attaches, setSearch]);
 
   const table = useTableView(
-    entries.filter((entry) =>
-      (typeFilter === "all" ||
-        (entry.type === "file" ? "file" : entry.secret ? "secret" : "variable") === typeFilter) &&
-      `${entry.key ?? entry.path ?? ""} ${entry.exposure.join(" ")} ${entry.source.kind}`
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
+    entries.filter(
+      (entry) =>
+        (typeFilter === "all" ||
+          (entry.type === "file"
+            ? "file"
+            : entry.secret
+              ? "secret"
+              : "variable") === typeFilter) &&
+        `${entry.key ?? entry.path ?? ""} ${entry.exposure.join(" ")} ${entry.source.kind}`
+          .toLowerCase()
+          .includes(query.trim().toLowerCase()),
     ),
     {
       name: (entry) => entry.key ?? entry.path ?? "",
@@ -150,7 +159,9 @@ export function EnvVarsCard({
     setGID(String(entry.gid ?? 0));
     setSourceKind(entry.source.kind);
     setValue(
-      entry.source.kind === "literal" && !entry.secret && entry.encryption !== "age"
+      entry.source.kind === "literal" &&
+        !entry.secret &&
+        entry.encryption !== "age"
         ? (entry.source.literal ?? "")
         : "",
     );
@@ -191,10 +202,11 @@ export function EnvVarsCard({
     setSaveError(null);
   }
 
-
   async function saveEntry() {
     if (sourceKind === "literal" && !valueReady) {
-      setSaveError("Load the current value, enter a replacement, or explicitly use an empty value.");
+      setSaveError(
+        "Load the current value, enter a replacement, or explicitly use an empty value.",
+      );
       return;
     }
     if (exposure.length === 0) {
@@ -268,8 +280,7 @@ export function EnvVarsCard({
     >
       <DialogHeader>
         <DialogTitle>
-          {editing ? "Edit configuration" : "Add configuration"} ·{" "}
-          {env.name}
+          {editing ? "Edit configuration" : "Add configuration"} · {env.name}
         </DialogTitle>
       </DialogHeader>
       <div className="grid min-w-0 gap-4 md:grid-cols-2">
@@ -342,13 +353,11 @@ export function EnvVarsCard({
 
         <div className="flex flex-col gap-1.5">
           <Label>Value source</Label>
-          <div className="flex flex-wrap gap-2">
+          <SegmentedControl label="Value source">
             {(["literal", "secret_ref", "fact"] as const).map((candidate) => (
-              <Button
+              <Segment
                 key={candidate}
-                variant={sourceKind === candidate ? "default" : "outline"}
-                size="sm"
-                aria-pressed={sourceKind === candidate}
+                selected={sourceKind === candidate}
                 disabled={(tunnelOnly || backupOnly) && candidate !== "literal"}
                 onClick={() => setSourceKind(candidate)}
               >
@@ -359,13 +368,22 @@ export function EnvVarsCard({
                     fact: "Connection value",
                   }[candidate]
                 }
-              </Button>
+              </Segment>
             ))}
-          </div>
+          </SegmentedControl>
         </div>
-        {sourceKind === "literal" && <EntryLiteralValue
-          key={editing?.id ?? "new"} entry={editing} file={kind === "file"} secret={secret}
-          value={value} onChange={setValue} ready={valueReady} onReadyChange={setValueReady} />}
+        {sourceKind === "literal" && (
+          <EntryLiteralValue
+            key={editing?.id ?? "new"}
+            entry={editing}
+            file={kind === "file"}
+            secret={secret}
+            value={value}
+            onChange={setValue}
+            ready={valueReady}
+            onReadyChange={setValueReady}
+          />
+        )}
         {sourceKind !== "literal" && (
           <EntryReferenceFields
             env={env}
@@ -400,8 +418,14 @@ export function EnvVarsCard({
           services={env.services}
           value={exposure}
           onChange={setExposure}
-          allowTunnel={!service && kind === "env" && secret &&
-            env.components.some((component) => component.kind === "cloudflare-tunnel")}
+          allowTunnel={
+            !service &&
+            kind === "env" &&
+            secret &&
+            env.components.some(
+              (component) => component.kind === "cloudflare-tunnel",
+            )
+          }
           allowBackup={!service}
           onTunnelSelect={() => setSourceKind("literal")}
           onBackupSelect={() => {
@@ -414,12 +438,19 @@ export function EnvVarsCard({
           <EntryProtection
             secret={secret}
             editing={!!editing}
-            onChange={(secret) => { setSecret(secret); setEncryption(secret || backupOnly ? "age" : "none"); }}
+            onChange={(secret) => {
+              setSecret(secret);
+              setEncryption(secret || backupOnly ? "age" : "none");
+            }}
           />
         )}
         <div className="md:col-span-2">
-          <ConfigurationEncryption value={encryption} sensitive={secret} onChange={setEncryption}
-            disabled={backupOnly && !secret} />
+          <ConfigurationEncryption
+            value={encryption}
+            sensitive={secret}
+            onChange={setEncryption}
+            disabled={backupOnly && !secret}
+          />
         </div>
         {saveError && <p className="text-sm text-destructive">{saveError}</p>}
       </div>
@@ -449,7 +480,9 @@ export function EnvVarsCard({
             : editing
               ? "Save changes"
               : kind === "env"
-                ? secret ? "Add secret" : "Add variable"
+                ? secret
+                  ? "Add secret"
+                  : "Add variable"
                 : "Add file"}
         </Button>
       </DialogFooter>
@@ -481,7 +514,11 @@ export function EnvVarsCard({
         emptySecretValue={entry.emptySecretValue}
         value={entry.secret ? undefined : (literal ?? "Resolved on apply")}
         copyValue={!entry.secret ? literal : undefined}
-        loadValue={entry.secret || entry.encryption === "age" ? () => store.revealEntry(entry.id) : undefined}
+        loadValue={
+          entry.secret || entry.encryption === "age"
+            ? () => store.revealEntry(entry.id)
+            : undefined
+        }
         onEdit={() => {
           if (saving) return;
           if (editing?.id === entry.id) closeDrawer();
@@ -505,10 +542,14 @@ export function EnvVarsCard({
         }
         actions={
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <BulkConfigurationMenu size="sm" disabled={open || bulkOpen} onSelect={(kind) => {
-              setBulkKind(kind);
-              setBulkOpen(true);
-            }} />
+            <BulkConfigurationMenu
+              size="sm"
+              disabled={open || bulkOpen}
+              onSelect={(kind) => {
+                setBulkKind(kind);
+                setBulkOpen(true);
+              }}
+            />
             <CreationButton
               active={open && !editing}
               disabled={bulkOpen || !!editing || saving}
@@ -548,7 +589,10 @@ export function EnvVarsCard({
             { value: "type", label: "Type" },
           ]}
         >
-          <ConfigurationTypeFilter value={typeFilter} onChange={setTypeFilter} />
+          <ConfigurationTypeFilter
+            value={typeFilter}
+            onChange={setTypeFilter}
+          />
         </ListToolbar>
         <ul
           aria-label="Configuration values"

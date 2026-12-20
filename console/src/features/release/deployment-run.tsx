@@ -389,7 +389,7 @@ export function DeploymentRun({
                             <ContextLink
                               to={`${basePath}/releases/${release.id}${serviceId ? `?service=${serviceId}` : ""}`}
                               returnLabel="deployment run"
-                              className="inline-flex max-w-full items-center gap-1 rounded-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring aria-current:bg-accent"
+                              className="inline-flex max-w-full items-center gap-1 rounded-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring selection-surface"
                               aria-current={
                                 release.id === releaseId ? "true" : undefined
                               }

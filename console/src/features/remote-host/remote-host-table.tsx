@@ -55,7 +55,8 @@ export function RemoteHostTable({
               {rows.map((row) => (
                 <TableRow
                   key={row.id}
-                  className={selectedId === row.id ? "bg-muted" : undefined}
+                  data-selected={selectedId === row.id}
+                  className="selection-surface"
                 >
                   <TableCell>
                     <Button
