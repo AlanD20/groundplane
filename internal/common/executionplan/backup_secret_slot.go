@@ -6,9 +6,10 @@ import (
 )
 
 const (
-	MaximumBackupSecretCredentialBytes = uint64(256 << 10)
-	MaximumBackupSecretIdentityBytes   = uint64(4 << 10)
-	MaximumBackupSecretChunkBytes      = uint64(entrymaterialization.MaximumChunkBytes)
+	MaximumBackupSecretCredentialBytes      = uint64(256 << 10)
+	MaximumBackupSecretIdentityBytes        = uint64(4 << 10)
+	MaximumBackupMySQLInstancePasswordBytes = uint64(1024)
+	MaximumBackupSecretChunkBytes           = uint64(entrymaterialization.MaximumChunkBytes)
 )
 
 func backupSecretSlotMaximum(purpose agentpb.BackupSecretSlotPurpose) uint64 {
@@ -19,6 +20,8 @@ func backupSecretSlotMaximum(purpose agentpb.BackupSecretSlotPurpose) uint64 {
 	case agentpb.BackupSecretSlotPurpose_BACKUP_SECRET_SLOT_PURPOSE_CURRENT_AGE_IDENTITY,
 		agentpb.BackupSecretSlotPurpose_BACKUP_SECRET_SLOT_PURPOSE_OPERATOR_OLD_AGE_IDENTITY:
 		return MaximumBackupSecretIdentityBytes
+	case agentpb.BackupSecretSlotPurpose_BACKUP_SECRET_SLOT_PURPOSE_MYSQL_INSTANCE_BACKUP_PASSWORD:
+		return MaximumBackupMySQLInstancePasswordBytes
 	default:
 		return 0
 	}

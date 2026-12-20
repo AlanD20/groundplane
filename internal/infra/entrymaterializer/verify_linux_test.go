@@ -92,7 +92,7 @@ func TestVerifyRejectsDestinationReplacementDuringObservation(t *testing.T) {
 	var replacement, destination string
 	armed := false
 	ops.openat2 = func(parent int, name string, how *unix.OpenHow) (int, error) {
-		if armed && name == "config" && how.Flags&unix.O_PATH != 0 {
+		if armed && name == "files/config" && how.Flags&unix.O_PATH != 0 {
 			armed = false
 			if err := os.Rename(replacement, destination); err != nil {
 				return -1, err

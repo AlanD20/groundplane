@@ -2,15 +2,19 @@ package backupplanning
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 
 	attachrecord "github.com/AlanD20/groundplane/internal/infra/etcd/attachments"
 	backingpostgresrelease "github.com/AlanD20/groundplane/internal/infra/etcd/backingpostgresrelease"
+	backingrecords "github.com/AlanD20/groundplane/internal/infra/etcd/backingservices"
 	backupruntime "github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
 	blueprints "github.com/AlanD20/groundplane/internal/infra/etcd/blueprints"
 	environmentqueries "github.com/AlanD20/groundplane/internal/infra/etcd/environmentqueries"
 	hierarchyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/servicefactauthority"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
@@ -41,7 +45,8 @@ func (repository *Planner) prepareManualDatabaseSource(
 	facts, factsErr := attachrecord.DecodeAttachEncryptedFacts(read.Values[1].Value)
 	if attachErr != nil || factsErr != nil || attach.ID != attempt.TargetID ||
 		attach.EnvironmentID != consumerEnvironmentID || !attach.OwnsCredential() ||
-		attach.Status != backupAttachStatusReady || facts.AttachID != attach.ID {
+		attach.Status != backupAttachStatusReady || facts.AttachID != attach.ID ||
+		(attach.PostgresReplacementAccess != nil && attach.PostgresReplacementAccess.Disposition != attachrecord.PostgresReplacementSelectedDatabase) {
 		clear(facts.Ciphertext)
 		return backupruntime.BackupRunSourceAttemptRecord{}, errs.New(errs.KindStateConflict,
 			"database Attach evidence changed")
@@ -81,7 +86,7 @@ func (repository *Planner) prepareManualDatabaseSource(
 	if err != nil {
 		return backupruntime.BackupRunSourceAttemptRecord{}, err
 	}
-	if identity.Database == "" || identity.Role == "" {
+	if identity.Database == "" || identity.Role == "" || identity.GrantAttachID != "" || identity.GrantDatabase != "" {
 		return backupruntime.BackupRunSourceAttemptRecord{}, errs.New(errs.KindStateConflict,
 			"database Attach identity is incomplete")
 	}
@@ -89,6 +94,15 @@ func (repository *Planner) prepareManualDatabaseSource(
 	attempt.TargetRevision = read.Values[0].ModRevision
 	switch service.Record.Desired.Adapter {
 	case "postgres":
+		backings, err := backingrecords.NewRepository(repository.store)
+		if err != nil {
+			return backupruntime.BackupRunSourceAttemptRecord{}, err
+		}
+		primary, installRevision, _, err := backings.ReadManagedPostgresCommandPrimary(ctx,
+			project.ID, environment.ID, service.Record.Desired.ID, fixedRevision)
+		if err != nil {
+			return backupruntime.BackupRunSourceAttemptRecord{}, err
+		}
 		releaseRead, err := repository.reader.ReadFixedKeys(ctx, []string{
 			backingpostgresrelease.Key(environment.ID, service.Record.Desired.ID),
 		}, fixedRevision)
@@ -102,9 +116,36 @@ func (repository *Planner) prepareManualDatabaseSource(
 		}
 		release, err := backingpostgresrelease.Decode(releaseRead.Values[0].Value)
 		if err != nil || release.EnvironmentID != environment.ID || release.ServiceID != service.Record.Desired.ID ||
-			service.Record.Runtime.PostgresToolsImage != release.Release.Image {
+			primary == nil && service.Record.Runtime.PostgresToolsImage != release.Release.Image {
 			return backupruntime.BackupRunSourceAttemptRecord{}, errs.New(errs.KindStateConflict,
 				"PostgreSQL managed release evidence changed")
+		}
+		if primary != nil {
+			runtime, err := repository.reader.ReadFixedKeys(ctx, []string{
+				servicefactauthority.Key(
+					servicefactauthority.BackingRuntime,
+					environment.ID,
+					service.Record.Desired.ID,
+				),
+			}, fixedRevision)
+			if err != nil {
+				return backupruntime.BackupRunSourceAttemptRecord{}, err
+			}
+			defer etcdstore.ClearValues(runtime.Values)
+			if len(runtime.Values) != 1 {
+				return backupruntime.BackupRunSourceAttemptRecord{}, errs.New(errs.KindStateConflict,
+					"PostgreSQL Attach primary backup workload is unavailable")
+			}
+			applied, err := servicefactauthority.ReadApplied(runtime.Values[0], servicefactauthority.BackingRuntime,
+				environment.ID, service.Record.Desired.ID)
+			catalog := sha256.Sum256(releaseRead.Values[0].Value)
+			if err != nil || applied.LocalImageID != primary.GetImageId() ||
+				applied.Workload.GetServiceId() != primary.GetServiceId() ||
+				applied.Workload.GetPostgresToolsImage() != release.Release.Image ||
+				applied.ManagedReleaseSHA256 != hex.EncodeToString(catalog[:]) {
+				return backupruntime.BackupRunSourceAttemptRecord{}, errs.New(errs.KindStateConflict,
+					"PostgreSQL Attach primary differs from its acknowledged backup workload")
+			}
 		}
 		encoded, err := json.Marshal(release.Release)
 		if err != nil {
@@ -118,6 +159,9 @@ func (repository *Planner) prepareManualDatabaseSource(
 			BackingServiceID: service.Record.Desired.ID, BackingServiceRevision: backingRead.Values[2].ModRevision,
 			ConsumerServiceID: attach.ServiceID, AttachFactsRevision: read.Values[1].ModRevision,
 			Database: identity.Database, Role: identity.Role, ManagedReleaseIndex: string(encoded),
+		}
+		if err := attempt.Snapshot.Postgres.BindManagedPostgresPrimary(primary, installRevision); err != nil {
+			return backupruntime.BackupRunSourceAttemptRecord{}, err
 		}
 	case "mysql":
 		if service.Record.Desired.AdapterVersion != "8.4" || service.Record.Runtime.PostgresToolsImage != "" {

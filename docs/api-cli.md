@@ -273,8 +273,11 @@ limits where declared.
 Mutating API requests require exactly one `Idempotency-Key`: 16 through 128
 characters from letters, digits, `.`, `_`, `:` and `-` (ASCII only). Generate
 a unique key for each new intent and retain it with the request. Blueprint
-Validate, backup-key export and Project preview policy review use read-only
-POST requests without an idempotency key.
+Validate, backup-key export, Project preview policy review, and Backing Service
+restore, database replacement, rollback, and runtime change reviews use read-only POST requests
+without an idempotency key. A Managed PostgreSQL adoption review also uses a
+POST without a key. The Controller temporarily retains that review so Apply
+can bind to the exact approved plan.
 
 Equal replay resolves the original intent. Pending work may return
 `idempotency.in_progress`; settled evidence replays the original public response,

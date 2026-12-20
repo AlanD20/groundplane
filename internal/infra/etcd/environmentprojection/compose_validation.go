@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"crypto/subtle"
+	"strings"
+
+	"github.com/AlanD20/groundplane/internal/common/backingchange"
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/core"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
@@ -104,6 +107,89 @@ func validateEnvironmentProjectionArtifact(
 			capturedRuntime: kind == EnvironmentArtifactCapturedRuntime,
 		}
 	}
+	if projection.ManagedPostgresProvision != nil {
+		plan, err := validateManagedPostgresProvisionProjection(projection)
+		if err != nil {
+			return err
+		}
+		delete(expectedServices, plan.ServiceID)
+		expectedServices[plan.PrimaryID] = environmentArtifactServiceIdentity{
+			name: "gp-db-instance-" + strings.ToLower(plan.PrimaryID),
+		}
+		expectedServices[plan.ProxyID] = environmentArtifactServiceIdentity{
+			name: "gp-db-proxy-" + strings.ToLower(plan.ProxyID),
+		}
+	}
+	boundPostgresVolumes := false
+	if source := projection.BackingRuntime; source != nil && source.ManagedRollback != nil {
+		original := source.ManagedRollback.Assignment.Original
+		if !matchesManagedRollbackProjection(projection, original) {
+			return invalidBackingRuntime()
+		}
+		if len(projection.Volumes) > 1 {
+			primary := original.Primary
+			if err := ValidateManagedPostgresVolumeProjection(projection, artifact, primary.ServiceID, primary.DataVolumeID,
+				primary.DataVolumeKey, true); err != nil {
+				return err
+			}
+			boundPostgresVolumes = true
+		}
+		delete(expectedServices, original.ServiceID)
+		expectedServices[original.Primary.ServiceID] = environmentArtifactServiceIdentity{
+			name: original.Primary.ComposeName,
+		}
+		for _, service := range artifact.GetServices() {
+			if service.GetServiceId() == original.Proxy.ServiceID {
+				expectedServices[original.Proxy.ServiceID] = environmentArtifactServiceIdentity{
+					name: original.Proxy.ComposeName,
+				}
+			}
+		}
+	} else if len(projection.DesiredServices) == 1 && len(projection.Volumes) > 0 && len(artifact.GetServices()) == 1 {
+		// The native replacement runs beside the predecessor until fencing.
+		// Its physical name follows its exact volume, while the authored
+		// logical Service name and stable identity stay in the projection.
+		service, volume := projection.DesiredServices[0], projection.Volumes[0]
+		workload := artifact.GetServices()[0]
+		if len(projection.Volumes) > 1 && service.Desired.Adapter == "postgres" &&
+			service.Desired.AdapterVersion == "16" && workload.GetServiceId() == service.Desired.ID {
+			for _, candidate := range projection.Volumes {
+				if candidate.Key != "db-"+strings.ToLower(candidate.ID) || workload.GetComposeName() != "instance-"+candidate.Key {
+					continue
+				}
+				if err := ValidateDirectPostgresVolumeProjection(projection, artifact, candidate.ID, candidate.Key); err != nil {
+					return err
+				}
+				volume, boundPostgresVolumes = candidate, true
+				break
+			}
+		}
+		replaceable := service.Desired.Adapter == "postgres" || service.Desired.Adapter == "mysql" && service.Desired.AdapterVersion == "8.4"
+		if (len(projection.Volumes) == 1 || boundPostgresVolumes) &&
+			service.BackingNetworkID != "" && replaceable && workload.GetServiceId() == service.Desired.ID &&
+			volume.Key == "db-"+strings.ToLower(volume.ID) && workload.GetComposeName() == "instance-"+volume.Key {
+			identity := expectedServices[service.Desired.ID]
+			identity.name = workload.GetComposeName()
+			expectedServices[service.Desired.ID] = identity
+		} else if service.BackingNetworkID != "" && service.Desired.Adapter == "postgres" && service.Desired.AdapterVersion == "16" &&
+			workload.GetServiceId() != service.Desired.ID &&
+			managedPostgresArtifactIdentity(workload, projection.RenderGeneration) {
+			if len(projection.Volumes) > 1 {
+				if err := validateManagedPostgresCandidateVolumeProjection(projection, artifact, workload.GetServiceId()); err != nil {
+					return err
+				}
+				boundPostgresVolumes = true
+			} else if len(service.Desired.Mounts) != 1 || service.Desired.Mounts[0].Volume != volume.ID || service.Desired.Mounts[0].RO {
+				return invalidPostgresVolumeProjection()
+			}
+			// Managed restore and adoption use a derived physical Service ID.
+			// Adoption preserves the original named Volume, including its key.
+			identity := expectedServices[service.Desired.ID]
+			identity.name = workload.GetComposeName()
+			delete(expectedServices, service.Desired.ID)
+			expectedServices[workload.GetServiceId()] = identity
+		}
+	}
 	for _, component := range projection.Components {
 		if !component.Desired.Enabled {
 			continue
@@ -120,11 +206,15 @@ func validateEnvironmentProjectionArtifact(
 			expectedServices[serviceID] = expected
 		}
 	}
-	if len(artifact.GetVolumes()) != len(projection.Volumes) {
+	if !boundPostgresVolumes && len(artifact.GetVolumes()) != len(projection.Volumes) {
 		return errs.New(errs.KindValidationFailed, "Environment normalized Compose artifact coverage is incomplete")
 	}
 	if err := validateEnvironmentArtifactServices(artifact, expectedServices); err != nil {
 		return err
+	}
+	if boundPostgresVolumes {
+		// PGDATA and all mounted named Volumes were checked together above.
+		return nil
 	}
 	volumes := make(map[string]string, len(artifact.GetVolumes()))
 	for _, volume := range artifact.GetVolumes() {
@@ -142,4 +232,18 @@ func validateEnvironmentProjectionArtifact(
 		}
 	}
 	return nil
+}
+
+func managedPostgresArtifactIdentity(workload *agentpb.ComposeService, generation uint64) bool {
+	if workload == nil || workload.GetRole() != agentpb.ComposeServiceRole_COMPOSE_SERVICE_ROLE_UNSPECIFIED ||
+		workload.GetComposeName() != "gp-db-instance-"+strings.ToLower(workload.GetServiceId()) {
+		return false
+	}
+	planID, actualGeneration, valid := historicalArtifactIdentity(workload,
+		environmentArtifactServiceIdentity{renderGeneration: generation, capturedRuntime: true})
+	if !valid || actualGeneration != generation {
+		return false
+	}
+	serviceID, _, err := backingchange.ManagedPostgresCandidateIDs(planID)
+	return err == nil && workload.GetServiceId() == serviceID
 }

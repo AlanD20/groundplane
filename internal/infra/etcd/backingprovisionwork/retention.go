@@ -35,10 +35,6 @@ func (repository *Repository) PrepareRetention(
 		return false, workqueue.Change{}, err
 	}
 	defer clear(input.Wire)
-	procedure, err := input.Procedure()
-	if err != nil {
-		return false, workqueue.Change{}, err
-	}
 	change := workqueue.Change{Conditions: []keyvalue.Condition{capture,
 		{
 			Key:         workqueue.TaskKey(task.ID),
@@ -61,7 +57,11 @@ func (repository *Repository) PrepareRetention(
 			change.Mutations,
 			keyvalue.Mutation{Type: keyvalue.MutationDelete, Key: InputKey(item.ID)},
 		)
-		if procedure.AfterStart != nil && procedure.AfterStart.EncryptedInputs != nil {
+		if input.Hook != nil {
+			procedure, err := input.Procedure()
+			if err != nil {
+				return false, workqueue.Change{}, err
+			}
 			change.Mutations = append(change.Mutations, keyvalue.Mutation{Type: keyvalue.MutationDelete,
 				Key: taskconfiguration.BackingHookTaskInputKey(procedure.OperationId)})
 		}
@@ -138,6 +138,7 @@ func PrepareAttemptRetirement(view workqueue.View, snapshot workqueue.AttemptSna
 	return workqueue.Change{Conditions: collected.Conditions, Mutations: []keyvalue.Mutation{
 		{Type: keyvalue.MutationDelete, Key: ReportPrefix(attempt.ID), Prefix: true},
 		{Type: keyvalue.MutationDelete, Key: ResultKey(attempt.ID)},
+		{Type: keyvalue.MutationDelete, Key: managedPostgresProgressKey(attempt.ID)},
 		{Type: keyvalue.MutationDelete, Key: FailureKey(failureID)},
 		{Type: keyvalue.MutationDelete, Key: RecoveryResultKey(attempt.ID)},
 	}}, nil

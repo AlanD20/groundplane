@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupwork"
@@ -219,9 +220,13 @@ func postgresBackingGuardPlanSelectionMatches(
 		}
 	}
 	artifactMatches := 0
+	workloadID := serviceID
+	if primary := executionplan.BackupManagedPostgresPrimary(step); primary != nil {
+		workloadID = primary.ServiceId
+	}
 	for _, artifact := range source.Input.Artifacts {
 		for _, service := range artifact.GetServices() {
-			if service.GetServiceId() == serviceID &&
+			if service.GetServiceId() == workloadID &&
 				service.GetComposeName() == guard.GetDatabaseService().GetCurrentName() {
 				artifactMatches++
 				if !proto.Equal(artifact, guard.GetDatabaseArtifact()) {

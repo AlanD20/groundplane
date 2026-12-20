@@ -36,6 +36,14 @@ func backupRuntimePruneObject(
 	}
 	copy(artifact.Evidence.SourceSHA256[:], sourceDigest)
 	copy(artifact.Evidence.StoredSHA256[:], storedDigest)
+	switch point.SourceFormat {
+	case testbackupruntime.BackupRuntimeFormatPostgres:
+		artifact.SourceServerVersion = point.PostgresArchive.SourceServerVersion
+		artifact.BackupToolVersion = point.PostgresArchive.BackupToolVersion
+	case testbackupruntime.BackupRuntimeFormatMySQL:
+		artifact.SourceServerVersion = point.MySQLArchive.SourceServerVersion
+		artifact.BackupToolVersion = point.MySQLArchive.BackupToolVersion
+	}
 	if point.Encryption == testbackupruntime.BackupRuntimeEncryptionAge {
 		era := uint64(point.KeyEra)
 		artifact.KeyEra = &era

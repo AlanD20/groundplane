@@ -28,14 +28,6 @@ func (repository *Repository) ReadFailure(
 		return backingprovision.Failure{}, nil, err
 	}
 	defer clear(input.Wire)
-	procedure, err := input.Procedure()
-	if err != nil {
-		return backingprovision.Failure{}, nil, err
-	}
-	layout, err := backingprovision.CaptureLayout(attempt, procedure)
-	if err != nil {
-		return backingprovision.Failure{}, nil, err
-	}
 	key := FailureKey(attempt.Result.ID)
 	read, err := repository.store.GetMany(
 		ctx,
@@ -52,9 +44,34 @@ func (repository *Repository) ReadFailure(
 	if value.Key != key || value.ModRevision <= 0 || value.ModRevision > view.Work.ReadRevision {
 		return backingprovision.Failure{}, nil, invalid("backing creation failure record revision is invalid")
 	}
-	failure, err := backingprovision.DecodeFailure(attempt, layout, value.Value, *attempt.Result)
+	var failure backingprovision.Failure
+	if input.Managed != nil {
+		plan, _, planErr := input.ManagedPostgresProcedure()
+		if planErr != nil {
+			return backingprovision.Failure{}, nil, planErr
+		}
+		failure, err = backingprovision.DecodeManagedPostgresFailure(attempt, plan, value.Value, *attempt.Result)
+	} else {
+		procedure, procedureErr := input.Procedure()
+		if procedureErr != nil {
+			return backingprovision.Failure{}, nil, procedureErr
+		}
+		layout, layoutErr := backingprovision.CaptureLayout(attempt, procedure)
+		if layoutErr != nil {
+			return backingprovision.Failure{}, nil, layoutErr
+		}
+		failure, err = backingprovision.DecodeFailure(attempt, layout, value.Value, *attempt.Result)
+	}
 	if err != nil {
 		return backingprovision.Failure{}, nil, err
+	}
+	if input.Managed != nil {
+		saved, current := failure.Checkpoint, view.Checkpoint.Record
+		if (saved == nil) != (current == nil) || saved != nil && *saved != *current {
+			return backingprovision.Failure{}, nil, invalid(
+				"Managed PostgreSQL failure lost its exact installation checkpoint",
+			)
+		}
 	}
 	if !failure.RecordedAt.Equal(*attempt.FinishedAt) {
 		return backingprovision.Failure{}, nil, invalid(
@@ -81,6 +98,28 @@ func (repository *Repository) PrepareFailure(ctx context.Context, view workqueue
 		return workqueue.Change{}, workexecution.Input{}, err
 	}
 	defer clear(input.Wire)
+	failure := backingprovision.Failure{AttemptID: view.Attempt.Attempt.ID, Input: view.Attempt.Attempt.Input,
+		Reason: reason, Checkpoint: view.Checkpoint.Record, RecordedAt: at.UTC()}
+	if input.Managed != nil {
+		plan, _, err := input.ManagedPostgresProcedure()
+		if err != nil {
+			return workqueue.Change{}, workexecution.Input{}, err
+		}
+		progress, err := repository.loadManagedPostgresProgress(ctx, view, plan)
+		if err != nil {
+			return workqueue.Change{}, workexecution.Input{}, err
+		}
+		value, evidence, err := backingprovision.EncodeManagedPostgresFailure(view.Attempt.Attempt, plan, failure)
+		if err != nil {
+			return workqueue.Change{}, workexecution.Input{}, err
+		}
+		defer clear(value)
+		// Start alone cannot change the host. A consumed effect grant,
+		// even without a receipt, retains claims until cleanup is verified.
+		return repository.prepareFailureSettlement(ctx, view, input, failure, value, evidence,
+			progress.Progress.Sequence() == 0, []keyvalue.Condition{guard, progress.Guard},
+			view.Work.Task.Task.Deadline.Sub(view.Work.Task.Task.CreatedAt), at)
+	}
 	procedure, err := input.Procedure()
 	if err != nil {
 		return workqueue.Change{}, workexecution.Input{}, err
@@ -92,19 +131,34 @@ func (repository *Repository) PrepareFailure(ctx context.Context, view workqueue
 	if _, err := repository.LoadProgress(ctx, view); err != nil {
 		return workqueue.Change{}, workexecution.Input{}, err
 	}
-	failure := backingprovision.Failure{AttemptID: view.Attempt.Attempt.ID, Input: view.Attempt.Attempt.Input,
-		Reason: reason, Checkpoint: view.Checkpoint.Record, RecordedAt: at.UTC()}
 	value, evidence, err := backingprovision.EncodeFailure(view.Attempt.Attempt, layout, failure)
 	if err != nil {
 		return workqueue.Change{}, workexecution.Input{}, err
 	}
 	defer clear(value)
+	return repository.prepareFailureSettlement(ctx, view, input, failure, value, evidence,
+		view.Attempt.Attempt.StartedAt == nil, []keyvalue.Condition{guard},
+		procedure.Deadline.AsTime().Sub(procedure.CreatedAt.AsTime()), at)
+}
+
+func (repository *Repository) prepareFailureSettlement(
+	ctx context.Context,
+	view workqueue.ResumeView,
+	input Input,
+	failure backingprovision.Failure,
+	value []byte,
+	evidence workexecution.Input,
+	effectsSettled bool,
+	guards []keyvalue.Condition,
+	budget time.Duration,
+	at time.Time,
+) (workqueue.Change, workexecution.Input, error) {
 	completion, err := workqueue.NewRepository(repository.store)
 	if err != nil {
 		return workqueue.Change{}, workexecution.Input{}, err
 	}
 	request, err := completion.ReadCompletionAt(ctx, view)
-	if !view.CanSettleResult() && reason == backingprovision.Interrupted {
+	if !view.CanSettleResult() && failure.Reason == backingprovision.Interrupted {
 		request, err = completion.ReadInterruptedAt(ctx, view, workexecution.BackingProvision)
 	}
 	if err != nil {
@@ -120,7 +174,7 @@ func (repository *Repository) PrepareFailure(ctx context.Context, view workqueue
 	request.Result = workexecution.Completion{
 		Outcome:        outcome,
 		Evidence:       evidence,
-		EffectsSettled: view.Attempt.Attempt.StartedAt == nil,
+		EffectsSettled: effectsSettled,
 	}
 	var change workqueue.Change
 	if request.Result.EffectsSettled {
@@ -128,16 +182,15 @@ func (repository *Repository) PrepareFailure(ctx context.Context, view workqueue
 	} else {
 		// This first bounded cleanup only restores the captured absent
 		// runtime. It does not replay the hook or retry failed cleanup.
-		budget := procedure.Deadline.AsTime().Sub(procedure.CreatedAt.AsTime())
 		change, err = workqueue.PrepareCompletionWithRecovery(request, at.Add(budget))
 	}
 	if err != nil {
 		return workqueue.Change{}, workexecution.Input{}, err
 	}
 	key := FailureKey(evidence.ID)
+	change.Conditions = append(change.Conditions, guards...)
 	change.Conditions = append(
 		change.Conditions,
-		guard,
 		keyvalue.Condition{Key: key},
 		keyvalue.Condition{
 			Key:         workqueue.CheckpointKey(view.Attempt.Attempt.ID),

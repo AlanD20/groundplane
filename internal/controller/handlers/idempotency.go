@@ -96,11 +96,18 @@ func isReadOnlyPostPath(path string) bool {
 	if remainder, found := strings.CutPrefix(path, "/api/v1/environments/"); found {
 		environmentID, action, found := strings.Cut(remainder, "/")
 		return found && environmentID != "" && (action == "export-key" || action == "blueprint/validate" ||
+			action == "restore/preview" && ids.Validate(ids.KindEnvironment, environmentID) == nil ||
 			gitGroupReviewPath(environmentID, action))
 	}
 	if remainder, found := strings.CutPrefix(path, "/api/v1/projects/"); found {
 		projectID, action, found := strings.Cut(remainder, "/")
 		return found && action == "preview/policy/review" && ids.Validate(ids.KindProject, projectID) == nil
+	}
+	if remainder, found := strings.CutPrefix(path, "/api/v1/backing-services/"); found {
+		projectID, action, found := strings.Cut(remainder, "/")
+		return found && ids.Validate(ids.KindProject, projectID) == nil &&
+			(action == "restores/review" || action == "database-replacements/review" || action == "runtime-changes/review" ||
+				action == "postgres-managed-adoption/review" || backingPostgresRollbackReviewAction(action))
 	}
 	if remainder, found := strings.CutPrefix(path, "/api/v1/remote-hosts/"); found {
 		hostID, action, found := strings.Cut(remainder, "/")
@@ -109,6 +116,12 @@ func isReadOnlyPostPath(path string) bool {
 	remainder, hostPath := strings.CutPrefix(path, "/api/v1/hosts/")
 	hostID, action, found := strings.Cut(remainder, "/")
 	return hostPath && found && action == "public-ingress/preflight" && ids.Validate(ids.KindHost, hostID) == nil
+}
+
+func backingPostgresRollbackReviewAction(action string) bool {
+	restore, ok := strings.CutPrefix(action, "restores/")
+	taskID, suffix, found := strings.Cut(restore, "/")
+	return ok && found && suffix == "rollback/review" && ids.Validate(ids.KindTask, taskID) == nil
 }
 
 func gitGroupReviewPath(environmentID, action string) bool {

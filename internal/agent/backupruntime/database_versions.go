@@ -32,7 +32,7 @@ func ObserveDatabaseVersions(
 				resultErr = errs.WrapJoined(errs.KindInternal, resultErr, err)
 			}
 		}()
-		container, err := executor.ResolveContainer(ctx, authority.selection)
+		container, err := authority.resolveContainer(ctx, executor)
 		if err != nil {
 			return databaseversion.Target{}, err
 		}

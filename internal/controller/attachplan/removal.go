@@ -105,6 +105,10 @@ func (planner *RemovalPlanner) Build(ctx context.Context, source attachremoval.I
 	if err != nil {
 		return nil, err
 	}
+	primary, err := source.ManagedCommandPrimary()
+	if err != nil {
+		return nil, err
+	}
 	err = planner.facts.ResolveDeletionIdentity(ctx, source, func(identity Identity) error {
 		if identity.Authentication != source.Backing.Desired.Authentication ||
 			len(identity.Grants) != len(source.Attach.GrantAttachIDs) {
@@ -115,6 +119,7 @@ func (planner *RemovalPlanner) Build(ctx context.Context, source attachremoval.I
 			Authentication: authentication,
 			Role:           identity.Role,
 			Database:       identity.Database,
+			ManagedPrimary: primary,
 		}
 		if authentication == agentpb.BackingAuthentication_BACKING_AUTHENTICATION_PASSWORD {
 			credential.Password = append([]byte(nil), identity.Password...)

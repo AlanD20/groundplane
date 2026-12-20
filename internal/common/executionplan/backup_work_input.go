@@ -108,5 +108,21 @@ func OpenBackupWorkInput(
 			return nil, errs.New(errs.KindValidationFailed, "Backup attempt exceeds its captured deadline")
 		}
 	}
+	if err := verifyBackupPrimaryHost(owned, attempt.Executor.HostID); err != nil {
+		return nil, err
+	}
 	return owned, nil
+}
+
+func verifyBackupPrimaryHost(input *agentpb.BackupWorkInput, hostID string) error {
+	for _, step := range input.Steps {
+		if primary := BackupManagedPostgresPrimary(step); primary != nil &&
+			primary.HostId != hostID {
+			return errs.New(
+				errs.KindStateConflict,
+				"Backup assignment Host differs from the captured Managed PostgreSQL primary",
+			)
+		}
+	}
+	return nil
 }

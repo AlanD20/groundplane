@@ -195,6 +195,15 @@ func (tasks *fakeTasks) ResumeForward(ctx context.Context, agentID string, gener
 	return nil
 }
 
+func (tasks *fakeTasks) RequireAgentUpdateReady(
+	ctx context.Context,
+	agentID string,
+	generation uint64,
+	maximum int32,
+) error {
+	return tasks.RequireIdle(ctx, agentID, generation, maximum)
+}
+
 func (tasks *fakeTasks) RequireIdle(ctx context.Context, _ string, _ uint64, _ int32) error {
 	if err := ctx.Err(); err != nil {
 		return err

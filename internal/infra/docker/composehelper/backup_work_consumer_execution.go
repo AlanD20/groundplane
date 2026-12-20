@@ -3,7 +3,6 @@ package composehelper
 import (
 	"context"
 	"slices"
-	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/runner"
@@ -25,11 +24,7 @@ func ExecuteBackupConsumer(
 	if taskRunner == nil {
 		return nil, errs.New(errs.KindInternal, "Backup Volume consumer runner is missing")
 	}
-	deadline := input.Consumer.Attempt.Deadline
-	if source := time.Unix(0, int64(input.Consumer.Source.StepDeadlineUnixNano)); source.Before(deadline) {
-		deadline = source
-	}
-	bounded, cancel := context.WithDeadline(ctx, deadline)
+	bounded, cancel := context.WithDeadline(ctx, input.Deadline)
 	defer cancel()
 	observer, err := composeobserver.New()
 	if err != nil {
@@ -44,7 +39,12 @@ func ExecuteBackupConsumer(
 	if err != nil {
 		return nil, err
 	}
-	if !input.Inspection {
+	if !input.Inspection && input.Operation == agentpb.BackupConsumerOperation_BACKUP_CONSUMER_OPERATION_RECOVER &&
+		len(observed.Containers) > 0 {
+		if err := restartCapturedBackupContainers(bounded, taskRunner, observed.Containers); err != nil {
+			return nil, err
+		}
+	} else if !input.Inspection {
 		artifact := input.Consumer.Artifact
 		stdin, err := backupConsumerCLIInput(input.Consumer)
 		if err != nil {
@@ -85,6 +85,8 @@ func ExecuteBackupConsumer(
 				return nil, errs.New(errs.KindRequestFailed, "Backup Volume consumer Compose action failed")
 			}
 		}
+	}
+	if !input.Inspection {
 		observed, err = observer.ObserveBackupConsumer(bounded, request)
 		if err != nil {
 			return nil, err
@@ -111,4 +113,40 @@ func ExecuteBackupConsumer(
 		return nil, err
 	}
 	return response, nil
+}
+
+// Restart the already verified containers in place, preserving their captured
+// configuration and mounts. Compose recreation is reserved for an absent set.
+func restartCapturedBackupContainers(ctx context.Context, taskRunner runner.Runner,
+	containers []*agentpb.ObservedContainer,
+) error {
+	args := []string{"container", "start"}
+	for _, container := range containers {
+		if len(container.ContainerId) != 64 || !validComponentContainerID(container.ContainerId) {
+			return invalidBackupConsumerInput()
+		}
+		switch container.State {
+		case agentpb.ObservedContainerState_OBSERVED_CONTAINER_STATE_RUNNING:
+			continue
+		case agentpb.ObservedContainerState_OBSERVED_CONTAINER_STATE_CREATED,
+			agentpb.ObservedContainerState_OBSERVED_CONTAINER_STATE_EXITED:
+			args = append(args, container.ContainerId)
+		default:
+			return invalidBackupConsumerInput()
+		}
+	}
+	if len(args) == 2 {
+		return nil
+	}
+	result, err := taskRunner.Run(ctx, runner.RunCmdOpts{
+		Name: DockerExecutable, Dir: WorkDirectory, Env: slices.Clone(fixedEnvironment),
+		ReplaceEnv: true, Args: args, CaptureLimitBytes: 32 * 1024,
+	})
+	if err != nil {
+		return err
+	}
+	if result.ExitCode != 0 {
+		return errs.New(errs.KindRequestFailed, "Docker could not start the captured Backup consumer")
+	}
+	return nil
 }

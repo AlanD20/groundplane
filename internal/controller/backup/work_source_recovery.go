@@ -8,6 +8,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupwork"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 )
 
@@ -18,6 +19,12 @@ func (owner *AgentWork) ResolveSourceRecovery(ctx context.Context, identity work
 		&agentpb.BackupStagingInventory{Entries: []*agentpb.BackupRecoveredStage{entry}},
 	) != nil {
 		return nil, nil, invalidCaptureStaging()
+	}
+	if owner.instanceSources != nil {
+		decision, guards, found, err := owner.instanceSources.ResolveInstanceRestoreSourceRecovery(ctx, identity, entry)
+		if found || err != nil {
+			return decision, guards, err
+		}
 	}
 	source, err := owner.inputs.ReadStagingSource(ctx, owner.queue, identity, entry.RecoveryKeySha256)
 	if err != nil {
@@ -31,11 +38,26 @@ func (owner *AgentWork) ResolveSourceRecovery(ctx context.Context, identity work
 		return owner.restoreSourceStaging(ctx, identity, entry, source)
 	case step.GetCapture().GetVolume() != nil:
 		return owner.volumeCaptureStaging(ctx, identity, entry, source)
+	case step.GetCapture().GetInstance() != nil:
+		return owner.instanceCaptureStaging(ctx, identity, entry, source)
 	case step.GetCapture() != nil:
 		return owner.captureSourceStaging(ctx, identity, entry, source)
 	default:
 		return nil, nil, invalidCaptureStaging()
 	}
+}
+
+type instanceRestoreSourceRecovery interface {
+	ResolveInstanceRestoreSourceRecovery(context.Context, workexecution.Identity, *agentpb.BackupRecoveredStage) (
+		*agentpb.BackupStagingDisposition, []keyvalue.Condition, bool, error)
+}
+
+func (owner *AgentWork) ConfigureInstanceRestoreSourceRecovery(sources instanceRestoreSourceRecovery) error {
+	if owner == nil || sources == nil || owner.instanceSources != nil {
+		return errs.New(errs.KindInternal, "Backing Service restore source recovery configuration is invalid")
+	}
+	owner.instanceSources = sources
+	return nil
 }
 
 func (owner *AgentWork) captureSourceStaging(ctx context.Context, identity workexecution.Identity,

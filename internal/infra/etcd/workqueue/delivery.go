@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"context"
+	"slices"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
@@ -15,13 +16,35 @@ type Delivery struct {
 	Slot    SlotSnapshot
 }
 
+type deliveryScope uint8
+
+const (
+	currentDeliveries deliveryScope = iota
+	interruptedDeliveries
+	deferredBackingChangeDeliveries
+	readyMySQLBackingChangeDeliveries
+	readyLogicalPostgresDeliveries
+	readyPostgresReplicationDeliveries
+	dispatchDeliveries
+)
+
 // Deliveries is rebuilt from durable assignments after each reconnect or lost
 // transaction response. It does not create attempts, renew deadlines or infer
 // that a worker stopped. Running attempts are included for reconciliation, not
 // replay. Older-generation reservations stay occupied but are not delivered to
 // the replacement process.
 func (repository *Repository) Deliveries(ctx context.Context, identity workexecution.Identity) ([]Delivery, error) {
-	return repository.deliveries(ctx, identity, false)
+	return repository.deliveries(ctx, identity, currentDeliveries)
+}
+
+// DispatchDeliveries includes older Backing Change attempts for a Ready
+// executor that supports adoption. Dispatch must resolve the exact adoption
+// Work owner before reconciling one of those attempts.
+func (repository *Repository) DispatchDeliveries(
+	ctx context.Context,
+	identity workexecution.Identity,
+) ([]Delivery, error) {
+	return repository.deliveries(ctx, identity, dispatchDeliveries)
 }
 
 // InterruptedDeliveries inventories older-generation reservations for startup
@@ -33,13 +56,50 @@ func (repository *Repository) InterruptedDeliveries(
 	ctx context.Context,
 	identity workexecution.Identity,
 ) ([]Delivery, error) {
-	return repository.deliveries(ctx, identity, true)
+	return repository.deliveries(ctx, identity, interruptedDeliveries)
+}
+
+// InterruptedBackingChangeDeliveries inventories older Backing Change
+// reservations on a Ready replacement only while that operation remains
+// disabled. Staging may finish after the Agent has enabled unrelated work.
+func (repository *Repository) InterruptedBackingChangeDeliveries(
+	ctx context.Context,
+	identity workexecution.Identity,
+) ([]Delivery, error) {
+	return repository.deliveries(ctx, identity, deferredBackingChangeDeliveries)
+}
+
+// InterruptedReadyMySQLBackingChangeDeliveries is the post-readiness
+// inventory for readback-only MySQL recovery. It grants no old attempt.
+func (repository *Repository) InterruptedReadyMySQLBackingChangeDeliveries(
+	ctx context.Context,
+	identity workexecution.Identity,
+) ([]Delivery, error) {
+	return repository.deliveries(ctx, identity, readyMySQLBackingChangeDeliveries)
+}
+
+// InterruptedReadyLogicalPostgresDeliveries inventories older Backing Change
+// reservations for the Ready process's read-only logical restore observer.
+func (repository *Repository) InterruptedReadyLogicalPostgresDeliveries(
+	ctx context.Context,
+	identity workexecution.Identity,
+) ([]Delivery, error) {
+	return repository.deliveries(ctx, identity, readyLogicalPostgresDeliveries)
+}
+
+// InterruptedReadyPostgresReplicationDeliveries returns older reservations.
+// The recovery owner must verify the operation and takeover window before dispatch.
+func (repository *Repository) InterruptedReadyPostgresReplicationDeliveries(
+	ctx context.Context,
+	identity workexecution.Identity,
+) ([]Delivery, error) {
+	return repository.deliveries(ctx, identity, readyPostgresReplicationDeliveries)
 }
 
 func (repository *Repository) deliveries(
 	ctx context.Context,
 	identity workexecution.Identity,
-	interrupted bool,
+	scope deliveryScope,
 ) ([]Delivery, error) {
 	if err := identity.Validate(); err != nil {
 		return nil, err
@@ -63,7 +123,32 @@ func (repository *Repository) deliveries(
 	if executor.Identity != identity {
 		return nil, errs.New(errs.KindStateConflict, "executor registration has been replaced")
 	}
-	if interrupted && executor.Ready {
+	if scope == readyPostgresReplicationDeliveries {
+		if !executor.AllowsPostgresRuntimeChange() {
+			return nil, errs.New(
+				errs.KindAgentReadinessChanged,
+				"PostgreSQL replication recovery requires a Ready runtime change executor",
+			)
+		}
+	} else if scope == readyLogicalPostgresDeliveries {
+		if !executor.BackingPostgresLogicalInterruption || !executor.Allows(workexecution.BackingChange) {
+			return nil, errs.New(
+				errs.KindAgentReadinessChanged,
+				"logical PostgreSQL recovery requires a Ready Backing Service executor",
+			)
+		}
+	} else if scope == readyMySQLBackingChangeDeliveries {
+		if !executor.BackingMySQLDirect || !executor.Allows(workexecution.BackingChange) {
+			return nil, errs.New(
+				errs.KindAgentReadinessChanged,
+				"MySQL recovery requires a Ready Backing Service executor",
+			)
+		}
+	} else if scope == deferredBackingChangeDeliveries {
+		if !executor.Ready || !slices.Contains(executor.UnavailableOperations, workexecution.BackingChange) {
+			return nil, errs.New(errs.KindStateConflict, "deferred Backing Service recovery requires its dispatch to remain disabled")
+		}
+	} else if scope == interruptedDeliveries && executor.Ready {
 		return nil, errs.New(errs.KindStateConflict, "startup reconciliation requires dispatch to be disabled")
 	}
 	var slots []SlotSnapshot
@@ -114,9 +199,24 @@ func (repository *Repository) deliveries(
 		if attempt.Executor.Generation > identity.Generation {
 			return nil, corrupt()
 		}
-		if interrupted && attempt.Executor.Generation == identity.Generation ||
-			!interrupted && attempt.Executor != identity {
+		current := attempt.Executor == identity
+		if scope == dispatchDeliveries {
+			if !current &&
+				(item.Operation != workexecution.BackingChange || !executor.AllowsManagedPostgresAdoption()) {
+				continue
+			}
+		} else if scope != currentDeliveries && attempt.Executor.Generation == identity.Generation ||
+			scope == currentDeliveries && !current {
 			continue
+		}
+		switch scope {
+		case deferredBackingChangeDeliveries,
+			readyMySQLBackingChangeDeliveries,
+			readyLogicalPostgresDeliveries,
+			readyPostgresReplicationDeliveries:
+			if item.Operation != workexecution.BackingChange {
+				continue
+			}
 		}
 		result = append(result, Delivery{
 			Item:    ItemSnapshot{Item: item, Revision: itemValue.ModRevision},

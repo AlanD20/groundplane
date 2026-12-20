@@ -14,8 +14,10 @@ import (
 // RestoreAuthority owns the selected object and evidence from the sealed
 // Restore step. Neither download nor reconnect may select a newer object.
 type RestoreAuthority struct {
-	restore *agentpb.BackupRestoreAuthority
-	object  backupobject.Object
+	restore           *agentpb.BackupRestoreAuthority
+	instance          *InstanceRestoreSelection
+	logicalEncryption *agentpb.BackupEncryptionAuthority
+	object            backupobject.Object
 }
 
 func NewRestoreAuthority(environment string, selectedRestore *agentpb.BackupRestoreAuthority) (
@@ -100,6 +102,16 @@ func (authority *RestoreAuthority) Sealed() *agentpb.BackupRestoreAuthority {
 		return nil
 	}
 	return proto.Clone(authority.restore).(*agentpb.BackupRestoreAuthority)
+}
+
+func (authority *RestoreAuthority) encryptionAuthority() *agentpb.BackupEncryptionAuthority {
+	if authority.instance != nil {
+		return authority.instance.Encryption
+	}
+	if authority.logicalEncryption != nil {
+		return authority.logicalEncryption
+	}
+	return authority.restore.GetEncryption()
 }
 
 func invalidRestore() error {

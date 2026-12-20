@@ -247,9 +247,14 @@ func (repository *Planner) persistAttachInput(
 		current.Phase != hierarchydeletion.HierarchyDeletionPlanning {
 		return hierarchydeletion.CorruptHierarchyDeletion()
 	}
+	primary, err := attachremoval.ManagedPostgresPrimaryConditions(ctx, repository.store, input, read.ReadRevision)
+	if err != nil {
+		return err
+	}
+	guards := []keyvalue.Condition{{Key: key}, {Key: read.Values[1].Key, ModRevision: read.Values[1].ModRevision}}
 	tx, err := repository.store.Transact(
 		ctx,
-		[]keyvalue.Condition{{Key: key}, {Key: read.Values[1].Key, ModRevision: read.Values[1].ModRevision}},
+		append(guards, primary...),
 		[]keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: key, Value: value}},
 	)
 	if err != nil {

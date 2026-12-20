@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	attachrecord "github.com/AlanD20/groundplane/internal/infra/etcd/attachments"
+	backingrecords "github.com/AlanD20/groundplane/internal/infra/etcd/backingservices"
 	backupconfigrecord "github.com/AlanD20/groundplane/internal/infra/etcd/backupconfiguration"
 	backupplanning "github.com/AlanD20/groundplane/internal/infra/etcd/backupplanning"
 	backuppolicy "github.com/AlanD20/groundplane/internal/infra/etcd/backuppolicy"
@@ -187,6 +188,12 @@ func (repository *BackupRuntimeRepository) loadBackupRunPublicationEvidence(
 					return nil, nil, err
 				}
 			}
+			if postgres := source.Snapshot.Postgres; postgres != nil {
+				if err := addCondition(backingrecords.ManagedPostgresInstallationKey(snapshot.BackingProjectID), postgres.ManagedPrimaryRevision); err != nil {
+					etcdstore.ClearMutationValues(mutations)
+					return nil, nil, err
+				}
+			}
 		case backupruntime.BackupRuntimeSourceVolume:
 			snapshot := source.Snapshot.Volume
 			keys := []string{
@@ -305,6 +312,23 @@ func (repository *BackupRuntimeRepository) loadBackupRunPublicationEvidence(
 					Value: []byte(run.TaskID),
 				},
 			)
+		case backupruntime.BackupRuntimeSourceInstance:
+			instanceConditions, err := backupplanning.InstancePublicationConditions(
+				ctx,
+				repository.store,
+				source,
+				fixedRevision,
+			)
+			if err != nil {
+				etcdstore.ClearMutationValues(mutations)
+				return nil, nil, err
+			}
+			for _, condition := range instanceConditions {
+				if err := addCondition(condition.Key, condition.ModRevision); err != nil {
+					etcdstore.ClearMutationValues(mutations)
+					return nil, nil, err
+				}
+			}
 		}
 	}
 	return conditions, mutations, nil

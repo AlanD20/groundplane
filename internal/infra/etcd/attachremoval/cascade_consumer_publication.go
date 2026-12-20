@@ -80,6 +80,10 @@ func (repository *InputRepository) PrepareCascadeConsumer(ctx context.Context, t
 		keyvalue.Condition{Key: fenceKey, ModRevision: read.Values[0].ModRevision},
 		keyvalue.Condition{Key: attachments.AttachKey(source.Attach.ID), ModRevision: source.AttachRevision},
 		keyvalue.Condition{Key: attachments.AttachFactsKey(source.Attach.ID), ModRevision: source.FactsRevision})
+	guards, err = detachEnvironmentConditions(ctx, repository.store, source.Attach, revision, guards, true)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
 	change, err := repository.PrepareDetachPublicationCapture(ctx, task, item, input, capture.Capture, guards)
 	if err != nil {
 		return workqueue.Change{}, err

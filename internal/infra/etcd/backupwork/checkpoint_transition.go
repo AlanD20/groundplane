@@ -61,7 +61,9 @@ func advanceCheckpoint(admitted CheckpointAdmission, executor workexecution.Iden
 	switch assignment.Input.Operation {
 	case agentpb.BackupWorkOperation_BACKUP_WORK_OPERATION_CAPTURE:
 		switch {
-		case step.GetCapture().GetPostgres() != nil, step.GetCapture().GetMysql() != nil:
+		case step.GetCapture().GetPostgres() != nil,
+			step.GetCapture().GetMysql() != nil,
+			step.GetCapture().GetInstance() != nil:
 			return executionplan.AdvanceBackupDatabaseCapture(assignment, report, executor)
 		case step.GetCapture().GetVolume() != nil:
 			return executionplan.AdvanceBackupVolumeCapture(assignment, report, executor, evidence.VolumeManifest)
@@ -86,6 +88,7 @@ func advanceCheckpoint(admitted CheckpointAdmission, executor workexecution.Iden
 func checkpointGrantsEffect(report *agentpb.BackupWorkCheckpointRequest) bool {
 	volume := report.GetVolume()
 	return report.GetPostgresDumpStart() != nil || report.GetMysqlDumpStart() != nil ||
+		report.GetInstanceCaptureStart() != nil ||
 		report.GetArtifactPrepared() != nil ||
 		report.GetPostgresRestoreApplyStart() != nil ||
 		report.GetMysqlRestoreApplyStart() != nil ||

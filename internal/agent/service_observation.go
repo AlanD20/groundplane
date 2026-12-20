@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/serviceobservation"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
@@ -55,7 +56,7 @@ func (session *observationSession) start(
 		return unavailableObservation(request), nil
 	}
 	owned := proto.CloneOf(request)
-	ctx, cancel := context.WithTimeout(ctx, serviceobservation.Timeout)
+	ctx, cancel := context.WithTimeout(ctx, serviceobservation.RequestTimeout(owned))
 	session.requestID, session.cancel = owned.RequestId, cancel
 	session.workers.Add(1)
 	go func() {
@@ -88,6 +89,20 @@ func (session *observationSession) Close() error {
 
 func unavailableObservation(request *agentpb.ObserveServices) *agentpb.ServiceObservationResult {
 	result := &agentpb.ServiceObservationResult{RequestId: request.RequestId}
+	if query := request.GetManagedPostgresRestorePredecessor(); query != nil {
+		result.ManagedPostgresRestorePredecessor, _ = executionplan.EncodeManagedPostgresRestorePredecessorResult(
+			request.RequestId, query, false, nil)
+		return result
+	}
+	if query := request.GetPostgresRecoveryCatalog(); query != nil {
+		// The session has validated the nonce and closed request before
+		// entering the unavailable path.
+		result.PostgresRecoveryCatalog, _ = executionplan.UnavailablePostgresRecoveryCatalogResult(
+			request.RequestId,
+			query,
+		)
+		return result
+	}
 	if request.PublicIngress != nil {
 		result.PublicIngress = &agentpb.PublicIngressObservation{Unavailable: true}
 		return result
@@ -108,7 +123,8 @@ func (session *observationSession) handle(
 	if request == nil && cancel == nil {
 		return false, nil
 	}
-	if proto.Size(message) > serviceobservation.MaximumEnvelopeBytes || len(message.ProtoReflect().GetUnknown()) != 0 {
+	if proto.Size(message) > serviceobservation.RequestEnvelopeLimit(request) ||
+		len(message.ProtoReflect().GetUnknown()) != 0 {
 		return true, errs.New(errs.KindValidationFailed, "agent: invalid service observation envelope")
 	}
 	if cancel != nil {

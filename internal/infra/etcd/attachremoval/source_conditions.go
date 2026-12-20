@@ -111,7 +111,7 @@ func sourceConditions(
 		NeedsAgent(input) && backing.Record.Runtime.RuntimeIntent != "running" {
 		return nil, errs.New(errs.KindStateConflict, "Attach backing Service changed or is not runnable")
 	}
-	return append(dependencyGuards, []keyvalue.Condition{
+	conditions := append(dependencyGuards, []keyvalue.Condition{
 		{Key: keys[0], ModRevision: input.AttachRevision},
 		{Key: keys[1], ModRevision: input.FactsRevision},
 		exclusion,
@@ -122,5 +122,11 @@ func sourceConditions(
 		{Key: deletions.TombstoneKey("environment", input.Attach.BackingEnvironmentID)},
 		{Key: deletions.TombstoneKey("service", input.Attach.BackingServiceID)},
 		{Key: deletions.TombstoneKey("zone", input.Attach.BackingNetworkID)},
-	}...), nil
+	}...)
+	primary, err := ManagedPostgresPrimaryConditions(ctx, store, input, read.ReadRevision)
+	if err != nil {
+		return nil, err
+	}
+	conditions = append(conditions, primary...)
+	return detachEnvironmentConditions(ctx, store, input.Attach, read.ReadRevision, conditions, false)
 }

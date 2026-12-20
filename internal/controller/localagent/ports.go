@@ -194,6 +194,7 @@ type Sessions interface {
 // settlement, not just cancellation delivery or a free slot.
 type Tasks interface {
 	RequireIdle(ctx context.Context, agentID string, generation uint64, maximum int32) error
+	RequireAgentUpdateReady(ctx context.Context, agentID string, generation uint64, maximum int32) error
 	RequireUpgradeReady(ctx context.Context, agentID string, generation uint64, maximum int32) error
 	RequirePreparedReplacementReady(
 		ctx context.Context,

@@ -15,6 +15,19 @@ func RestoreVersionReviewDigest(record BackupRestoreRecord) (string, error) {
 	if record.TargetVersions == nil || record.TargetVersions.Validate() != nil {
 		return "", errs.New(errs.KindStateConflict, "Restore target versions are unavailable")
 	}
+	if target := record.CurrentTarget.Postgres; target != nil {
+		primary, err := target.Source.ManagedCommandPrimary()
+		if err != nil {
+			return "", err
+		}
+		if primary != nil && (record.TargetVersions.ContainerID != primary.GetContainerId() ||
+			record.TargetVersions.ImageID != primary.GetImageId()) {
+			return "", errs.New(
+				errs.KindStateConflict,
+				"Restore version observation belongs to another Managed PostgreSQL primary",
+			)
+		}
+	}
 	value, err := json.Marshal(struct {
 		Point          BackupRecoveryPointSnapshot
 		PointRevision  int64

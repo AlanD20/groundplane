@@ -103,7 +103,7 @@ func provisionProcedure(
 ) *agentpb.AdapterProcedure {
 	credential := input.GetCredential()
 	procedure := &agentpb.AdapterProcedure{AdapterKey: credential.AdapterKey, Authentication: credential.Authentication,
-		AttachId: input.AttachId, BackingServiceId: input.BackingServiceId, Role: credential.Role}
+		AttachId: input.AttachId, BackingServiceId: input.BackingServiceId, Role: credential.Role, ManagedPrimary: credential.ManagedPrimary}
 	if grant == nil {
 		procedure.Phase = agentpb.AdapterProcedurePhase_ADAPTER_PROCEDURE_PHASE_PROVISION
 		procedure.Database, procedure.Password = credential.Database, credential.Password

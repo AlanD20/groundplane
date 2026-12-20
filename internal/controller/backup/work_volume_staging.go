@@ -65,7 +65,7 @@ func (owner *AgentWork) volumeRestoreStaging(ctx context.Context, identity worke
 			if beforeValidation {
 				matched = matched || file.Role == expected.Role && file.SizeBytes <= expected.SizeBytes
 			} else {
-				matched = matched || proto.Equal(file, expected)
+				matched = matched || sameRecoveredFileBytes(file, expected)
 			}
 		}
 		if !matched {
@@ -109,7 +109,7 @@ func (owner *AgentWork) volumeRestoreStaging(ctx context.Context, identity worke
 		return nil, nil, err
 	}
 	result.Disposition = &agentpb.BackupStagingDisposition_ResumePrepared{ResumePrepared: &agentpb.BackupResumePrepared{
-		AssignmentResumeSha256: digest, ExpectedFiles: full,
+		AssignmentResumeSha256: digest, ExpectedFiles: proto.CloneOf(entry).Files,
 		RemainingGrowth:     agentpb.BackupRemainingGrowth_BACKUP_REMAINING_GROWTH_BOUNDED,
 		RequiredGrowthBytes: 2 * backupvolume.RestoreHeadroom}}
 	return result, guards, nil
@@ -120,7 +120,7 @@ func sameRecoveredFiles(actual, expected []*agentpb.BackupRecoveredFile) bool {
 		return false
 	}
 	for index := range actual {
-		if !proto.Equal(actual[index], expected[index]) {
+		if !sameRecoveredFileBytes(actual[index], expected[index]) {
 			return false
 		}
 	}

@@ -45,6 +45,16 @@ type Decision struct {
 	Wait        *workexecution.Wait
 }
 
+// AssignmentOwner may publish an exact assignment with operation-specific
+// storage authority after admitting it. Ordinary work uses CommitAssignment.
+type AssignmentOwner interface {
+	Assign(
+		context.Context,
+		workqueue.Assignment,
+		workqueue.Change,
+	) (workexecution.Attempt, keyvalue.TransactionResult, error)
+}
+
 type Registration struct {
 	Operation    workexecution.Operation
 	Executor     workexecution.Executor
@@ -300,12 +310,13 @@ func (scheduler *Scheduler) Schedule(
 			continue
 		}
 		request.At, request.Deadline = at, decision.Deadline
-		change, attempt, err := workqueue.PrepareAssignment(request)
-		if err != nil {
-			result.issue(entry, err)
-			continue
+		var attempt workexecution.Attempt
+		var committed keyvalue.TransactionResult
+		if assignment, ok := owner.(AssignmentOwner); ok {
+			attempt, committed, err = assignment.Assign(ctx, request, decision.Change)
+		} else {
+			attempt, committed, err = CommitAssignment(ctx, scheduler.queue, request, decision.Change)
 		}
-		committed, err := scheduler.queue.Commit(ctx, change, decision.Change)
 		if err != nil {
 			// An ambiguous transaction is not retried in this sweep. Durable
 			// assignments, not this return value, drive executor delivery.
@@ -315,6 +326,21 @@ func (scheduler *Scheduler) Schedule(
 		}
 	}
 	return result, nil
+}
+
+func CommitAssignment(
+	ctx context.Context,
+	queue *workqueue.Repository,
+	request workqueue.Assignment,
+	authority workqueue.Change,
+) (workexecution.Attempt, keyvalue.TransactionResult, error) {
+	change, attempt, err := workqueue.PrepareAssignment(request)
+	if err != nil {
+		return attempt, keyvalue.TransactionResult{}, err
+	}
+	defer keyvalue.ClearMutationValues(change.Mutations)
+	result, err := queue.Commit(ctx, change, authority)
+	return attempt, result, err
 }
 
 // Each Task gets an admission turn before another operation from the same

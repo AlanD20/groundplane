@@ -29,6 +29,7 @@ const (
 	Backup                Operation = "backup"
 	BackupPrune           Operation = "backup_prune"
 	Restore               Operation = "restore"
+	BackingChange         Operation = "backing_change"
 	Image                 Operation = "image"
 	Runner                Operation = "runner"
 	ControllerSoftware    Operation = "controller_software"

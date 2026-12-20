@@ -27,15 +27,16 @@ type PreparationOwner interface {
 }
 
 type Prepared struct {
-	Task            workexecution.Task
-	Graph           []workexecution.Item
-	Authority       workqueue.Change
-	Planning        bool
-	Staged          bool
-	Initial         []workexecution.Item
-	Pending         *Pending
-	BackingCreation bool
-	Decision        *workexecution.Input
+	Task                  workexecution.Task
+	Graph                 []workexecution.Item
+	Authority             workqueue.Change
+	Planning              bool
+	Staged                bool
+	Initial               []workexecution.Item
+	Pending               *Pending
+	BackingCreation       bool
+	DirectPostgresRestore bool
+	Decision              *workexecution.Input
 	// Finalize releases operation-owned inert capture drafts. True is reserved
 	// for a known successful final native promotion; unknown outcomes pass false
 	// and the owner checks its durable active-root guard before abandonment.
@@ -72,10 +73,15 @@ type Preparations struct {
 	owners          map[ownerKey]PreparationOwner
 	cleanups        map[ownerKey]func(context.Context, workqueue.TaskSnapshot, time.Time) (bool, error)
 	backingCreation *workqueue.BackingCreationPublisher
+	backingRecovery *workqueue.BackingRecoveryPublisher
 }
 
 func (preparations *Preparations) ConfigureBackingCreation(publisher *workqueue.BackingCreationPublisher) {
 	preparations.backingCreation = publisher
+}
+
+func (preparations *Preparations) ConfigureBackingRecovery(publisher *workqueue.BackingRecoveryPublisher) {
+	preparations.backingRecovery = publisher
 }
 
 func NewPreparations(queue *workqueue.Repository, registrations []Registration) (*Preparations, error) {
@@ -293,6 +299,28 @@ func (preparations *Preparations) Advance(
 			promotion,
 			prepared.Authority,
 		)
+	} else if inputKind == workqueue.BackingInstanceRestorePreparationKind || inputKind == workqueue.BackingInstanceRollbackPreparationKind ||
+		inputKind == workqueue.BackingPostgresRuntimeChangePreparationKind || inputKind == workqueue.BackingDatabaseReplacementPreparationKind {
+		if preparations.backingRecovery == nil || prepared.Decision != nil || prepared.Staged || len(prepared.Graph) != 1 {
+			return false, errs.New(errs.KindInternal, "this action cannot use Backing recovery publication")
+		}
+		switch {
+		case inputKind == workqueue.BackingDatabaseReplacementPreparationKind:
+			result, err = preparations.backingRecovery.CommitPostgresDatabaseReplacement(ctx, task, prepared.Task, prepared.Graph[0], at,
+				dependencyChange, promotion, prepared.Authority)
+		case inputKind == workqueue.BackingPostgresRuntimeChangePreparationKind:
+			result, err = preparations.backingRecovery.CommitPostgresRuntimeChange(ctx, task, prepared.Task, prepared.Graph[0], at,
+				dependencyChange, promotion, prepared.Authority)
+		case prepared.DirectPostgresRestore && inputKind == workqueue.BackingInstanceRestorePreparationKind:
+			result, err = preparations.backingRecovery.CommitDirectPostgresRestore(ctx, task, prepared.Task, prepared.Graph[0], at,
+				dependencyChange, promotion, prepared.Authority)
+		default:
+			result, err = preparations.backingRecovery.Commit(ctx, inputKind, task, prepared.Task, prepared.Graph[0], at,
+				dependencyChange, promotion, prepared.Authority)
+		}
+		if err == workqueue.ErrBackingRecoveryPublicationBudget {
+			return preparations.rejectCompilerFailure(ctx, task, dependencyChange, err, at)
+		}
 	} else {
 		result, err = preparations.queue.Commit(ctx, dependencyChange, promotion, prepared.Authority)
 	}

@@ -102,7 +102,7 @@ func CredentialProcedures(input *agentpb.AttachRemovalInput) ([]*agentpb.Adapter
 func removalProcedure(input *agentpb.AttachRemovalInput, grant *agentpb.AttachGrantRemoval) *agentpb.AdapterProcedure {
 	credential := input.GetCredential()
 	procedure := &agentpb.AdapterProcedure{AdapterKey: credential.AdapterKey, Authentication: credential.Authentication,
-		AttachId: input.AttachId, BackingServiceId: input.BackingServiceId, Role: credential.Role}
+		AttachId: input.AttachId, BackingServiceId: input.BackingServiceId, Role: credential.Role, ManagedPrimary: credential.ManagedPrimary}
 	if grant != nil {
 		procedure.Phase, procedure.GrantOn = agentpb.AdapterProcedurePhase_ADAPTER_PROCEDURE_PHASE_REVOKE, grant.Database
 	} else {

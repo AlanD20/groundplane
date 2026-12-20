@@ -43,22 +43,33 @@ func (owner *Work) ReconcileInterrupted(
 			return loadErr
 		}
 		defer clear(input.Wire)
-		procedure, loadErr := input.Procedure()
-		if loadErr != nil {
-			return loadErr
-		}
-		layout, loadErr := backingprovision.CaptureLayout(view.Attempt.Attempt, procedure)
-		if loadErr != nil {
-			return loadErr
-		}
 		source, loadErr := owner.records.LoadRecoveryForAttempt(ctx, view.Work, view.Attempt.Attempt)
 		if loadErr != nil {
 			return loadErr
 		}
-		report := backingprovision.RecoveryReport{AttemptID: view.Attempt.Attempt.ID, ForwardID: source.Recovery.Forward.ID,
-			Failure: source.Recovery.Evidence, Input: view.Attempt.Attempt.Input, ServiceID: layout.ServiceID,
-			Status: backingprovision.RecoveryInterrupted, ObservedAt: at}
-		raw, _, encodeErr := backingprovision.EncodeRecoveryReport(view.Attempt.Attempt, source.Recovery, layout, report)
+		attempt := view.Attempt.Attempt
+		report := backingprovision.RecoveryReport{AttemptID: attempt.ID, Input: attempt.Input, Status: backingprovision.RecoveryInterrupted, ObservedAt: at}
+		var raw []byte
+		var encodeErr error
+		if source.Managed != nil {
+			plan, _, err := input.ManagedPostgresProcedure()
+			if err != nil {
+				return err
+			}
+			report.ForwardID, report.Failure, report.ServiceID = source.Managed.Forward.ID, source.Managed.Evidence, plan.ServiceID
+			raw, _, encodeErr = backingprovision.EncodeManagedPostgresRecoveryReport(attempt, *source.Managed, plan, report)
+		} else {
+			procedure, err := input.Procedure()
+			if err != nil {
+				return err
+			}
+			layout, err := backingprovision.CaptureLayout(attempt, procedure)
+			if err != nil {
+				return err
+			}
+			report.ForwardID, report.Failure, report.ServiceID = source.Recovery.Forward.ID, source.Recovery.Evidence, layout.ServiceID
+			raw, _, encodeErr = backingprovision.EncodeRecoveryReport(attempt, source.Recovery, layout, report)
+		}
 		if encodeErr != nil {
 			return encodeErr
 		}

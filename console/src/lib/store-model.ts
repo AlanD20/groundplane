@@ -174,6 +174,10 @@ export type StoreContext = State &
       environmentId: string,
       signal?: AbortSignal,
     ) => Promise<void>;
+    refreshBackingService: (
+      projectId: string,
+      environmentId: string,
+    ) => Promise<void>;
     getTenant: (slug: string) => Tenant | undefined;
     getProject: (tenantSlug: string, slug: string) => Project | undefined;
     getProjectById: (id: string) => Project | undefined;

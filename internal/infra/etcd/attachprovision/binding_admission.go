@@ -6,6 +6,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/attachments"
+	backingrecords "github.com/AlanD20/groundplane/internal/infra/etcd/backingservices"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentfence"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
@@ -62,6 +63,13 @@ func (repository *InputRepository) PendingBindingConditions(
 		return nil, checkpointConflict("Attach binding ownership read is incomplete")
 	}
 	conditions := append([]keyvalue.Condition(nil), source.Conditions...)
+	if generation.AdapterKey == "postgres" && generation.Provision != nil && generation.Provision.RequiresProvisioning {
+		conditions = append(
+			conditions,
+			keyvalue.Condition{Key: backingrecords.ManagedPostgresInstallationKey(generation.BackingProjectID),
+				ModRevision: generation.Provision.ManagedPrimaryRevision},
+		)
+	}
 	ownFacts := record.OwnsCredential() && (len(generation.FactSets) != 0 || record.HookBundle)
 	for index, key := range keys {
 		value := read.Values[index]

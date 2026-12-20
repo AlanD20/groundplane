@@ -57,6 +57,10 @@ func (input RemovalInput) Validate() error {
 		input.Attempt.Executor.Executor != workexecution.Agent || ValidateRemoval(input.Removal) != nil {
 		return invalid("Attach removal requires its captured Agent assignment")
 	}
+	if primary := input.Removal.GetCredential().GetManagedPrimary(); primary != nil &&
+		primary.HostId != input.Attempt.Executor.HostID {
+		return invalid("Attach removal Managed PostgreSQL primary belongs to a different host")
+	}
 	return nil
 }
 

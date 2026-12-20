@@ -15,6 +15,7 @@ const (
 	Format = "volume-tar-v1"
 
 	MaxEntries            = 2048
+	MaxExtendedEntries    = 1 << 20
 	MaxPathBytes          = 4095
 	MaxManifestEntryBytes = 8192
 	RestoreHeadroom       = 64 * 1024 * 1024
@@ -23,7 +24,25 @@ const (
 	maximumMode           = 0o7777
 	maximumSmallOctal     = 0o7777777
 	maximumLargeOctal     = 0o77777777777
+	maximumPathInventory  = 256 << 20
 )
+
+// ArchiveLimits bounds the canonical stream and its retained path inventory.
+// The ordinary managed Volume operations use their existing smaller limit.
+type ArchiveLimits struct {
+	MaxEntries     uint64
+	MaxSourceBytes uint64
+}
+
+var volumeArchiveLimits = ArchiveLimits{MaxEntries: MaxEntries, MaxSourceBytes: backupformat.MaxStoredBytes}
+
+func (limits ArchiveLimits) Validate() error {
+	if limits.MaxEntries == 0 || limits.MaxEntries > MaxExtendedEntries ||
+		limits.MaxSourceBytes < 3*TarBlockBytes || limits.MaxSourceBytes > backupformat.MaxStoredBytes {
+		return invalid("canonical archive limits are invalid")
+	}
+	return nil
+}
 
 type EntryKind uint8
 
@@ -69,25 +88,41 @@ type ValidatedArchive struct {
 }
 
 func (evidence ArtifactEvidence) Validate() error {
-	if err := evidence.Source.Validate(backupformat.MaxStoredBytes); err != nil {
+	return volumeArchiveLimits.ValidateEvidence(evidence)
+}
+
+func (limits ArchiveLimits) ValidateEvidence(evidence ArtifactEvidence) error {
+	if err := limits.Validate(); err != nil {
 		return err
 	}
-	if evidence.Archive.EntryCount < 1 || evidence.Archive.EntryCount > MaxEntries {
+	if err := evidence.Source.Validate(limits.MaxSourceBytes); err != nil {
+		return err
+	}
+	if evidence.Archive.EntryCount < 1 || evidence.Archive.EntryCount > limits.MaxEntries {
 		return invalid("volume archive entry count is invalid")
 	}
 	if evidence.Archive.SourceSizeBytes != evidence.Source.SizeBytes {
 		return invalid("volume archive source sizes do not match")
 	}
-	if evidence.Source.SizeBytes < 3*TarBlockBytes || evidence.Source.SizeBytes%TarBlockBytes != 0 {
+	if evidence.Source.SizeBytes < 3*TarBlockBytes || evidence.Source.SizeBytes%TarBlockBytes != 0 ||
+		evidence.Archive.EntryCount > evidence.Source.SizeBytes/TarBlockBytes-2 {
 		return invalid("volume archive source size is not canonical")
 	}
 	return nil
 }
 
 func ValidateEntries(entries []Entry) error {
-	if len(entries) < 1 || len(entries) > MaxEntries {
-		return invalid("volume archive must contain 1 through 2048 entries")
+	return volumeArchiveLimits.ValidateEntries(entries)
+}
+
+func (limits ArchiveLimits) ValidateEntries(entries []Entry) error {
+	if err := limits.Validate(); err != nil {
+		return err
 	}
+	if len(entries) < 1 || uint64(len(entries)) > limits.MaxEntries {
+		return invalid("volume archive entry count exceeds its limit")
+	}
+	var pathBytes uint64
 	for index := range entries {
 		if err := validateEntryShape(entries[index], index); err != nil {
 			return err
@@ -95,10 +130,24 @@ func ValidateEntries(entries []Entry) error {
 		if index > 1 && bytes.Compare(entries[index-1].Path, entries[index].Path) >= 0 {
 			return invalid("volume archive paths must be unique and byte-sorted")
 		}
+		if err := AddInventoryPath(&pathBytes, len(entries[index].Path)); err != nil {
+			return err
+		}
 		if _, err := planHeader(entries[index], uint64(index)); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+// AddInventoryPath keeps archive inspection and initial filesystem snapshots
+// within the same bound as canonical validation.
+func AddInventoryPath(total *uint64, size int) error {
+	if total == nil || *total > maximumPathInventory || size < 1 || size > MaxPathBytes ||
+		uint64(size) > maximumPathInventory-*total {
+		return invalid("canonical archive path inventory exceeds its limit")
+	}
+	*total += uint64(size)
 	return nil
 }
 
@@ -158,8 +207,8 @@ func validateEntryShape(entry Entry, index int) error {
 	return nil
 }
 
-func archiveSize(entries []Entry) (uint64, error) {
-	if err := ValidateEntries(entries); err != nil {
+func (limits ArchiveLimits) sourceSize(entries []Entry) (uint64, error) {
+	if err := limits.ValidateEntries(entries); err != nil {
 		return 0, err
 	}
 	size := uint64(2 * TarBlockBytes)
@@ -176,7 +225,7 @@ func archiveSize(entries []Entry) (uint64, error) {
 			return 0, invalid("volume archive size arithmetic overflowed")
 		}
 		size += addition
-		if size > backupformat.MaxStoredBytes {
+		if size > limits.MaxSourceBytes {
 			return 0, invalid("volume archive exceeds the source limit")
 		}
 	}
@@ -188,15 +237,6 @@ func rounded(value uint64) uint64 {
 		return value
 	}
 	return value + TarBlockBytes - value%TarBlockBytes
-}
-
-func cloneEntries(entries []Entry) []Entry {
-	result := make([]Entry, len(entries))
-	for index := range entries {
-		result[index] = entries[index]
-		result[index].Path = append([]byte(nil), entries[index].Path...)
-	}
-	return result
 }
 
 func invalid(message string) error {

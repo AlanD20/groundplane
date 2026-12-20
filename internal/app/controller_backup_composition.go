@@ -11,6 +11,7 @@ import (
 	requestidempotency "github.com/AlanD20/groundplane/internal/controller/idempotency"
 	"github.com/AlanD20/groundplane/internal/controller/secretvalue"
 	"github.com/AlanD20/groundplane/internal/controller/taskdependencies"
+	"github.com/AlanD20/groundplane/internal/controller/workloadseal"
 	ageinfra "github.com/AlanD20/groundplane/internal/infra/age"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
 	backuppolicy "github.com/AlanD20/groundplane/internal/infra/etcd/backuppolicy"
@@ -50,6 +51,7 @@ func newControllerBackupComposition(
 	volumeRoot string,
 	versionObserver backupcapability.DatabaseVersionObserver,
 	accepted *acceptedaction.Submitter,
+	images workloadseal.Resolver,
 ) (*controllerBackupComposition, error) {
 	foundation, err := controllerbackup.NewFoundation(
 		store,
@@ -63,6 +65,7 @@ func newControllerBackupComposition(
 		intentProtector,
 		controllerKey,
 		accepted,
+		images,
 	)
 	if err != nil {
 		return nil, err

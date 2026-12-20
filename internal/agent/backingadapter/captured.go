@@ -13,7 +13,7 @@ import (
 // ExecuteCapturedProcedure runs a freshly authorized procedure. Reconnection
 // inspects its recorded execs elsewhere and must never call this method again.
 func (runtime *Runtime) ExecuteCapturedProcedure(ctx context.Context, procedure *agentpb.AdapterProcedure,
-	containerID string, executor *backingcommand.Executor, recorder backingcommand.Recorder,
+	containerID, hostID string, executor *backingcommand.Executor, recorder backingcommand.Recorder,
 ) error {
 	if runtime == nil || runtime.compiler == nil || executor == nil || recorder == nil {
 		return errs.New(errs.KindInternal, "captured adapter execution is not configured")
@@ -30,7 +30,13 @@ func (runtime *Runtime) ExecuteCapturedProcedure(ctx context.Context, procedure 
 		return errs.New(errs.KindValidationFailed, "compiled adapter procedure is empty or oversized")
 	}
 	for _, operation := range compiled {
-		if err := runtime.VerifyBackingContainer(ctx, containerID, procedure.BackingServiceId); err != nil {
+		var err error
+		if primary := procedure.ManagedPrimary; primary != nil {
+			err = runtime.verifyManagedPostgresPrimary(ctx, primary, containerID, hostID)
+		} else {
+			err = runtime.VerifyBackingContainer(ctx, containerID, procedure.BackingServiceId)
+		}
+		if err != nil {
 			return err
 		}
 		program, args, input, err := adapterCommand(operation)

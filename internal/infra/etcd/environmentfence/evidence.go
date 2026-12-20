@@ -389,6 +389,7 @@ func validateEnvironmentMutationFenceOwner(owner Owner) error {
 	switch owner.Kind {
 	case backupruntime.BackupOperationBackup,
 		backupruntime.BackupOperationRestore,
+		backupruntime.BackupOperationBackingChange,
 		backupruntime.BackupOperationRotation,
 		backupruntime.BackupOperationPrune,
 		backupruntime.BackupOperationDeletion:

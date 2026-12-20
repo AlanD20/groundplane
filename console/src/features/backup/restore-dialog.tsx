@@ -282,11 +282,36 @@ export function RestoreDialog({
             </Button>
           </div>
         )}
-        <p className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
-          {point.sourceKind === "config"
-            ? "Entries missing from this backup will be removed. Managed files are updated; running Services load the restored values on their next Deploy."
-            : "This overwrites current data and temporarily stops Services using this target. Previously running Services restart after Restore finishes."}
-        </p>
+        <div className="space-y-2 rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
+          {point.database?.family === "postgres" ? (
+            <>
+              <p>
+                This replaces the selected database. Tables created after the
+                Recovery Point and later changes to its data will be lost.
+                Other databases stay current, and authorized access, including
+                rotated credentials, is preserved.
+              </p>
+              <p>
+                Restore needs temporary space for a second copy of this database
+                in the same instance. Services using this database briefly stop
+                during the switch. Previously running Services restart after
+                Restore verifies the replacement.
+              </p>
+            </>
+          ) : point.sourceKind === "config" ? (
+            <p>
+              Entries missing from this backup will be removed. Managed files
+              are updated. Running Services load the restored values on their
+              next Deploy.
+            </p>
+          ) : (
+            <p>
+              This overwrites current data and temporarily stops Services using
+              this target. Previously running Services restart after Restore
+              finishes.
+            </p>
+          )}
+        </div>
         {needsIdentity && (
           <div className="space-y-2">
             <Label htmlFor={identityId}>

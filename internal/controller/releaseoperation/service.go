@@ -9,6 +9,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/imagefence"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/acceptedaction"
+	"github.com/AlanD20/groundplane/internal/controller/entryfiles"
 	"github.com/AlanD20/groundplane/internal/controller/previewruntime"
 	agentregistration "github.com/AlanD20/groundplane/internal/infra/etcd/agentregistration"
 	idempotencyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
@@ -40,6 +41,7 @@ type localAgentReader interface {
 }
 
 type Service struct {
+	entryFileValues entryfiles.Resolver
 	previewRuntime  *previewruntime.Materializer
 	remotePlacement *remoteDeploymentPreparation
 	acceptedActions *acceptedaction.Submitter
@@ -97,14 +99,14 @@ func NewService(
 	agents *agentregistration.Repository,
 	images workloadseal.Resolver,
 	observer rollingpredecessor.Observer,
-	acceptedActions *acceptedaction.Submitter, queue *workqueue.Repository,
+	acceptedActions *acceptedaction.Submitter, queue *workqueue.Repository, entryFileValues entryfiles.Resolver,
 ) (*Service, error) {
 	if ledger == nil || services == nil || groups == nil || idempotency == nil || coordinator == nil ||
 		plans == nil || scripts == nil || artifacts == nil || agents == nil ||
 		images == nil ||
 		observer == nil ||
 		acceptedActions == nil ||
-		queue == nil {
+		queue == nil || entryFileValues == nil {
 		return nil, errs.New(errs.KindInternal, "release operation dependencies are not configured")
 	}
 	if timeout == 0 {
@@ -121,7 +123,8 @@ func NewService(
 		return nil, err
 	}
 	return &Service{
-		agents: agents, images: images, observer: observer, acceptedActions: acceptedActions, queue: queue,
+		entryFileValues: entryFileValues,
+		agents:          agents, images: images, observer: observer, acceptedActions: acceptedActions, queue: queue,
 		ledger: ledger, services: services, groups: groups, idempotency: idempotency,
 		coordinator: coordinator, plans: plans, scripts: scripts, preparation: preparation,
 		timeout: timeout, now: time.Now,

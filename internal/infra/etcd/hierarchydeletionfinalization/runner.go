@@ -66,7 +66,7 @@ func (repository *Preparer) prepareHierarchyDeletionReservationFinalizer(
 	}
 	mutation := etcdstore.Mutation{Type: etcdstore.MutationDelete, Key: networkreservations.EnvironmentPoolRegistryKey}
 	values := [][]byte(nil)
-	if len(next.Reservations) != 0 {
+	if len(next.Reservations) != 0 || len(next.PostgresReplication) != 0 {
 		value, encodeErr := recordcodec.Encode("environment_pool_registry", next)
 		if encodeErr != nil {
 			return Effects{}, encodeErr

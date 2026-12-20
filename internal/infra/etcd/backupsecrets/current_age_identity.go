@@ -79,12 +79,29 @@ func decodeCurrentAgeIdentityEvidence(
 	keyValue := result.Values[dynamic.currentAgeKey]
 	encryptedValue := result.Values[dynamic.currentAgeValue]
 	if keyValue == nil || keyValue.ModRevision != recordRevision ||
-		encryptedValue == nil || encryptedValue.ModRevision != valueRevision ||
-		!backupSecretRecordMatches(encryptedValue, encryption.SecretSlot) {
+		encryptedValue == nil || encryptedValue.ModRevision != valueRevision {
+		return errs.New(errs.KindStateConflict, "backup sealed current age identity changed")
+	}
+	return decodeSealedCurrentAgeIdentity(
+		evidence,
+		environmentID,
+		recipient,
+		uint64(era),
+		encryption,
+		keyValue,
+		encryptedValue,
+	)
+}
+
+func decodeSealedCurrentAgeIdentity(evidence *Evidence, environmentID, expectedRecipient string, era uint64,
+	encryption *agentpb.BackupEncryptionAuthority, keyValue, encryptedValue *etcdstore.KeyValue,
+) error {
+	if keyValue == nil || !backupSecretRecordMatches(encryptedValue, encryption.GetSecretSlot()) {
 		return errs.New(errs.KindStateConflict, "backup sealed current age identity changed")
 	}
 	key, err := backuppolicy.DecodeBackupKeyRecord(keyValue.Value)
-	if err != nil || key.EnvironmentID != environmentID || key.KeyEra != era || key.Recipient != recipient {
+	if err != nil || key.EnvironmentID != environmentID || uint64(key.KeyEra) != era ||
+		expectedRecipient != "" && key.Recipient != expectedRecipient {
 		return errs.New(errs.KindStateConflict, "backup current age recipient or key era changed")
 	}
 	recipientDigest := sha256.Sum256([]byte(key.Recipient))

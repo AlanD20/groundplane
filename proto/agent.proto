@@ -109,6 +109,59 @@ message WorkStartAck {
   RestoredPrivateEdgePruneCompletionGrant restored_private_edge_prune_completion = 5;
 }
 
+message ManagedPostgresAdoptionAssignment {
+  WorkAttemptIdentity attempt = 1;
+  bytes plan = 2;
+  WorkInputReference approved = 3;
+  WorkInputReference primary = 4;
+  WorkInputReference proxy = 5;
+  bytes incumbent_artifact = 6;
+  bytes primary_artifact = 7;
+  bytes proxy_artifact = 8;
+  int64 owner_head_revision = 9;
+  bytes recovery = 10;
+}
+
+message ManagedPostgresAdoptionStartRequest {
+  WorkAttemptIdentity attempt = 1;
+}
+
+message ManagedPostgresAdoptionStartAck {
+  WorkStartAck start = 1;
+}
+
+message ManagedPostgresAdoptionFenceRequest {
+  WorkAttemptIdentity attempt = 1;
+  bytes action = 2;
+  bytes report = 3;
+}
+
+message ManagedPostgresAdoptionFenceReply {
+  ManagedPostgresAdoptionFenceRequest accepted = 1;
+  bytes grant = 2;
+  WorkInputReference evidence = 3;
+  int64 revision = 4;
+}
+
+message ManagedPostgresAdoptionRuntimeRequest {
+  WorkAttemptIdentity attempt = 1;
+  oneof payload {
+    bytes action = 2;
+    bytes report = 3;
+    bytes completion = 4;
+    bytes compensation_action = 5;
+    bytes compensation_report = 6;
+    bytes compensated = 7;
+  }
+}
+
+message ManagedPostgresAdoptionRuntimeReply {
+  ManagedPostgresAdoptionRuntimeRequest accepted = 1;
+  bytes grant = 2;
+  WorkInputReference evidence = 3;
+  int64 revision = 4;
+}
+
 // Captured Environment cleanup under one hierarchy-removal work item. No child
 // Task or generic step list is delivered. Start/checkpoints grant host effects.
 message EnvironmentRemovalAssignment {
@@ -174,23 +227,63 @@ message BackingProvisionAssignment {
   WorkAttemptIdentity attempt = 1;
   BackingProvisionInput input = 2;
   bytes recovery_source = 3;
+  ManagedPostgresProvisionAssignment managed_postgres = 4;
+}
+
+message ManagedPostgresProvisionAssignment {
+  bytes plan = 1;
+  WorkConfigurationReference configuration = 2;
+  int64 owner_head_revision = 3;
 }
 
 message BackingProvisionCheckpointRequest {
   WorkAttemptIdentity attempt = 1;
   bytes progress = 2;
+  ManagedPostgresProvisionEffect managed_postgres = 3;
 }
 
 message BackingProvisionCheckpointAck {
   WorkAttemptIdentity attempt = 1;
   bytes progress = 2;
   WorkInputReference evidence = 3;
+  ManagedPostgresProvisionEffectAck managed_postgres = 4;
+}
+
+message ManagedPostgresProvisionEffect {
+  string stage = 1;
+  ManagedPostgresProvisionObservation observation = 2;
+}
+
+message ManagedPostgresProvisionObservation {
+  int64 grant_revision = 1;
+  int64 observed_at_unix_nano = 2;
+  string object = 3;
+  uint64 data_device = 4;
+  uint64 data_inode = 5;
+  int64 started_at_unix_nano = 6;
+  string content_sha256 = 7;
+  string primary_config_sha256 = 8;
+  string proxy_config_sha256 = 9;
+}
+
+message ManagedPostgresProvisionEffectAck {
+  ManagedPostgresProvisionEffect accepted = 1;
+  int64 grant_revision = 2;
+  int64 admitted_at_unix_nano = 3;
+  bool replay_only = 4;
+  ManagedPostgresProvisionObservation recorded = 5;
 }
 
 message BackingProvisionCompletionRequest {
   WorkAttemptIdentity attempt = 1;
   WorkInputReference evidence = 2;
   bytes runtime_observation = 3;
+  ManagedPostgresProvisionCompletion managed_postgres = 4;
+}
+
+message ManagedPostgresProvisionCompletion {
+  bytes topology = 1;
+  bytes envoy_readback = 2;
 }
 
 message BackingProvisionCompletionAck {
@@ -231,6 +324,7 @@ message BackingProvisionFileRequest {
   WorkAttemptIdentity attempt = 1;
   string stage_id = 2;
   string destination = 3;
+  bool managed_postgres_provision = 4;
 }
 
 message BackingProvisionFileDelivery {
@@ -629,6 +723,7 @@ message AttachCredentialProvision {
   bytes password = 4;
   string database = 5;
   repeated AttachGrantProvision grants = 6;
+  ManagedPostgresCommandPrimary managed_primary = 7;
 }
 
 message AttachGrantProvision {
@@ -699,6 +794,7 @@ message AttachCredentialRemoval {
   bytes password = 4; // only password-only authentication needs it for Detach
   string database = 5;
   repeated AttachGrantRemoval grants = 6;
+  ManagedPostgresCommandPrimary managed_primary = 7;
 }
 
 message AttachGrantRemoval {
@@ -1188,6 +1284,7 @@ message Authenticate {
   bytes process_generation = 4; // exactly 16 bytes, distinct from durable Agent generation
   bytes postgres16_managed_release_sha256 = 5; // exactly 32 bytes
   uint32 channel_schema = 6; // must match the current channel, independently of sealed plan format
+  string postgres_catalog_recipient = 7; // optional connection-local age X25519 public key
 }
 
 message AgentConfig {
@@ -1307,6 +1404,119 @@ message AgentMessage {
     PublicIngressFailureDiagnostic public_ingress_failure_diagnostic = 119;
     OperatorRootDiskResult operator_root_disk_result = 120;
     OperatorHostCommandResult operator_host_command_result = 121;
+    BackingChangeGrantRequest backing_change_grant_request = 122;
+    BackingChangeLaunchRequest backing_change_launch_request = 123;
+    BackingChangePostgresRecoveryRequest backing_change_postgres_recovery_request = 124;
+    BackingChangePostgresShutdownRequest backing_change_postgres_shutdown_request = 125;
+    BackingChangePostgresDormantRequest backing_change_postgres_dormant_request = 126;
+    BackingChangePostgresVerifyRequest backing_change_postgres_verify_request = 127;
+    BackingChangePostgresFenceActionRequest backing_change_postgres_fence_action_request = 128;
+    BackingChangePostgresFenceReport backing_change_postgres_fence_report = 129;
+    BackingChangePostgresFinalDataRequest backing_change_postgres_final_data_request = 130;
+    BackingChangePostgresStartRequest backing_change_postgres_start_request = 131;
+    BackingChangePostgresRunningReport backing_change_postgres_running_report = 132;
+    BackingChangePostgresServingReport backing_change_postgres_serving_report = 133;
+    BackingChangeCompletionRequest backing_change_completion_request = 134;
+    BackingChangeMySQLLoaderRequest backing_change_mysql_loader_request = 135;
+    BackingChangeMySQLBootstrapRequest backing_change_mysql_bootstrap_request = 136;
+    BackingChangeMySQLHandoffRequest backing_change_mysql_handoff_request = 137;
+    BackingChangePostgresRollbackFencePreflight backing_change_postgres_rollback_fence_preflight = 138;
+    BackingChangePostgresRollbackFenceActionRequest backing_change_postgres_rollback_fence_action_request = 139;
+    BackingChangePostgresRollbackFenceReport backing_change_postgres_rollback_fence_report = 140;
+    BackingChangePostgresRollbackOriginalReport backing_change_postgres_rollback_original_report = 141;
+    BackingChangeMySQLServingRootRequest backing_change_mysql_serving_root_request = 142;
+    BackingChangePostgresRollbackInspectionRequest backing_change_postgres_rollback_inspection_request = 143;
+    BackingChangePostgresRollbackEnableRequest backing_change_postgres_rollback_enable_request = 144;
+    BackingChangePostgresRollbackStartedReport backing_change_postgres_rollback_started_report = 145;
+    BackingChangePostgresRollbackServingReport backing_change_postgres_rollback_serving_report = 146;
+    BackingChangePostgresAccessReviewRequest backing_change_postgres_access_review_request = 147;
+    BackingChangePostgresPasswordRequest backing_change_postgres_password_request = 148;
+    BackingChangePostgresRollbackRestartRequest backing_change_postgres_rollback_restart_request = 149;
+    BackingChangePostgresRollbackRestartReport backing_change_postgres_rollback_restart_report = 150;
+    BackingChangePostgresAccessProofRequest backing_change_postgres_access_proof_request = 151;
+    BackingChangeManagedEndpointRequest backing_change_managed_endpoint_request = 152;
+    BackingChangeManagedEndpointReport backing_change_managed_endpoint_report = 153;
+    BackingChangePostgresInterruptedCandidateCleanupReport backing_change_postgres_interrupted_candidate_cleanup_report = 154;
+    BackingChangeMySQLDormantRequest backing_change_mysql_dormant_request = 155;
+    BackingChangePostgresInterruptedServingReport backing_change_postgres_interrupted_serving_report = 156;
+    BackingChangePostgresServingAccessScope backing_change_postgres_serving_access_request = 157;
+    BackingChangePostgresServingPasswordRequest backing_change_postgres_serving_password_request = 158;
+    BackingChangePostgresServingAccessProof backing_change_postgres_serving_access_proof = 159;
+    BackingChangePostgresInterruptedAdoptedCleanupReport backing_change_postgres_interrupted_adopted_cleanup_report = 160;
+    BackingChangeMySQLFenceCandidateRequest backing_change_mysql_fence_candidate_request = 161;
+    BackingChangeMySQLFenceActionRequest backing_change_mysql_fence_action_request = 162;
+    BackingChangeMySQLFenceReport backing_change_mysql_fence_report = 163;
+    BackingChangePostgresInterruptedStoppedCleanupReport backing_change_postgres_interrupted_stopped_cleanup_report = 164;
+    BackingChangeMySQLFinalDataScope backing_change_mysql_final_data_request = 165;
+    BackingChangeMySQLFinalDataReport backing_change_mysql_final_data_report = 166;
+    BackingChangePostgresInterruptedAdoptedObservation backing_change_postgres_interrupted_adopted_observation = 167;
+    BackingChangePostgresOriginalRecoveryReport backing_change_postgres_original_recovery_report = 168;
+    BackingChangePostgresOriginalRetiredReport backing_change_postgres_original_retired_report = 169;
+    BackingChangePostgresOriginalRestartRequest backing_change_postgres_original_restart_request = 170;
+    BackingChangePostgresOriginalRunningReport backing_change_postgres_original_running_report = 171;
+    BackingChangePostgresOriginalPolicyRequest backing_change_postgres_original_policy_request = 172;
+    BackingChangePostgresOriginalPolicyReport backing_change_postgres_original_policy_report = 173;
+    BackingChangeMySQLCandidateStartRequest backing_change_mysql_candidate_start = 174;
+    BackingChangeMySQLCandidateStartedReport backing_change_mysql_candidate_started_report = 175;
+    BackingChangeManagedPostgresDormantRequest backing_change_managed_postgres_dormant_request = 176;
+    BackingChangePostgresReplicationSeedReport backing_change_postgres_replication_seed_report = 177;
+    BackingChangeMySQLDirectEndpointReport backing_change_mysql_direct_endpoint_report = 178;
+    BackingChangeMySQLServingReport backing_change_mysql_serving_report = 179;
+    BackingChangePostgresReplicationBridgeRequest backing_change_postgres_replication_bridge_request = 180;
+    BackingChangeManagedEndpointInterruptedReport backing_change_managed_endpoint_interrupted_report = 181;
+    BackingChangeManagedPostgresRestartRequest backing_change_managed_postgres_restart_request = 182;
+    BackingChangeManagedPostgresRestartActionRequest backing_change_managed_postgres_restart_action_request = 183;
+    BackingChangeManagedPostgresRestartReport backing_change_managed_postgres_restart_report = 184;
+    BackingChangeManagedPostgresStartInterruptedReport backing_change_managed_postgres_start_interrupted_report = 185;
+    BackingChangeManagedPostgresOriginalRequest backing_change_managed_postgres_original_request = 186;
+    BackingChangeManagedPostgresRollbackPreflightReport backing_change_managed_postgres_rollback_preflight_report = 187;
+    BackingChangeManagedPostgresRollbackFenceGrantRequest backing_change_managed_postgres_rollback_fence_grant_request = 188;
+    BackingChangeManagedPostgresRollbackFenceActionRequest backing_change_managed_postgres_rollback_fence_action_request = 189;
+    BackingChangeManagedPostgresRollbackFencedReport backing_change_managed_postgres_rollback_fenced_report = 190;
+    BackingChangeManagedPostgresRollbackOriginalArtifactRequest backing_change_managed_postgres_rollback_original_artifact_request = 191;
+    BackingChangeManagedPostgresRollbackOriginalReport backing_change_managed_postgres_rollback_original_report = 192;
+    BackingChangeManagedPostgresRollbackEnableRequest backing_change_managed_postgres_rollback_enable_request = 193;
+    BackingChangeManagedPostgresRollbackStartedReport backing_change_managed_postgres_rollback_started_report = 194;
+    BackingChangeManagedPostgresRollbackSwitchRequest backing_change_managed_postgres_rollback_switch_request = 195;
+    BackingChangeManagedPostgresRollbackSwitchReport backing_change_managed_postgres_rollback_switch_report = 196;
+    BackingChangeManagedPostgresRollbackSwitchDispatchRequest backing_change_managed_postgres_rollback_switch_dispatch_request = 197;
+    BackingChangeManagedPostgresRollbackServingRequest backing_change_managed_postgres_rollback_serving_request = 198;
+    BackingChangeManagedPostgresRollbackServingDispatchRequest backing_change_managed_postgres_rollback_serving_dispatch_request = 199;
+    BackingChangeManagedPostgresRollbackServingReport backing_change_managed_postgres_rollback_serving_report = 200;
+    BackingChangeManagedPostgresRollbackServingRecoveryReport backing_change_managed_postgres_rollback_serving_recovery_report = 201;
+    BackingChangeManagedPostgresRollbackPolicyTakeoverRequest backing_change_managed_postgres_rollback_policy_takeover_request = 202;
+    BackingChangeManagedPostgresRollbackSwitchRecoveryReport backing_change_managed_postgres_rollback_switch_recovery_report = 203;
+    BackingChangeManagedPostgresRollbackSwitchTakeoverRequest backing_change_managed_postgres_rollback_switch_takeover_request = 204;
+    BackingChangeManagedPostgresRollbackStartedRecoveryReport backing_change_managed_postgres_rollback_started_recovery_report = 205;
+    BackingChangeManagedPostgresRollbackStartTakeoverRequest backing_change_managed_postgres_rollback_start_takeover_request = 206;
+    BackingChangeManagedPostgresRollbackOriginalRecoveryReport backing_change_managed_postgres_rollback_original_recovery_report = 207;
+    BackingChangeManagedPostgresRollbackFencedRecoveryReport backing_change_managed_postgres_rollback_fenced_recovery_report = 208;
+    BackingChangeManagedPostgresRollbackShutdownTakeoverRequest backing_change_managed_postgres_rollback_shutdown_takeover_request = 209;
+    BackingChangeManagedPostgresFenceInterruptedReport backing_change_managed_postgres_fence_interrupted_report = 210;
+    BackingChangeManagedPostgresFenceShutdownRequest backing_change_managed_postgres_fence_shutdown_request = 211;
+    BackingChangeManagedPostgresStorageRetirementRequest backing_change_managed_postgres_storage_retirement_request = 212;
+    BackingChangeMySQLPrivateAccessRequest backing_change_mysql_private_access_request = 213;
+    BackingChangeMySQLServingAccessRequest backing_change_mysql_serving_access_request = 214;
+    BackingChangeMySQLServingReadbackReport backing_change_mysql_serving_readback_report = 215;
+    BackingChangeMySQLStartReadbackReport backing_change_mysql_start_readback_report = 216;
+    BackingChangeMySQLEndpointReadbackReport backing_change_mysql_endpoint_readback_report = 217;
+    BackingChangeMySQLVerifyServingReadbackReport backing_change_mysql_verify_serving_readback_report = 218;
+    BackingChangeMySQLFenceReadbackReport backing_change_mysql_fence_readback_report = 219;
+    BackingChangeMySQLFinalDataReadbackReport backing_change_mysql_final_data_readback_report = 220;
+    BackingChangePostgresReplicationStandbyRequest backing_change_postgres_replication_standby_request = 221;
+    BackingChangePostgresReplicationStandbyObservationRequest backing_change_postgres_replication_standby_observation_request = 222;
+    BackingChangePostgresReplicationProtectedSetupRequest backing_change_postgres_replication_protected_setup_request = 223;
+    BackingChangePostgresReplicationStandbyCreateRequest backing_change_postgres_replication_standby_create_request = 224;
+    BackingChangePostgresReplicationStandbyPreparationRequest backing_change_postgres_replication_standby_preparation_request = 225;
+    BackingChangePostgresReplicationCutoverRequest backing_change_postgres_replication_cutover_request = 226;
+    BackingChangePostgresReplicationPreparationRequest backing_change_postgres_replication_preparation_request = 227;
+    BackingChangePostgresReplicationBridgeRetirementRequest backing_change_postgres_replication_bridge_retirement_request = 228;
+    ManagedPostgresAdoptionStartRequest managed_postgres_adoption_start_request = 229;
+    ManagedPostgresAdoptionFenceRequest managed_postgres_adoption_fence_request = 230;
+    ManagedPostgresAdoptionRuntimeRequest managed_postgres_adoption_runtime_request = 231;
+    BackingChangePostgresLogicalInterruptionReport backing_change_postgres_logical_interruption_report = 232;
+    BackingChangePostgresLogicalCleanupRequest backing_change_postgres_logical_cleanup_request = 233;
+    BackingChangeDirectPostgresInterruptedReport backing_change_direct_postgres_interrupted_report = 234;
   }
 }
 
@@ -1337,6 +1547,20 @@ message Ready {
   bool remote_git_image_ready = 12;
   bool operator_root_disk_ready = 13;
   bool operator_host_command_ready = 14;
+  bool backing_change_ready = 15; // bounded Backing Service work available on the configured Agent
+  bool backing_postgres_connected_ready = 16; // supports private and serving credential verification for connected PostgreSQL restore
+  bool backing_postgres_stopped_cleanup_ready = 17; // accepts the scoped stopped-helper cleanup before storage adoption
+  bool backing_postgres_recovered_adoption_ready = 18;
+  bool backing_postgres_original_recovery_ready = 19;
+  bool backing_mysql_direct_ready = 20; // supports the Direct MySQL instance restore worker
+  bool backing_postgres_managed_ready = 21; // supports the Managed PostgreSQL instance restore worker
+  bool backing_postgres_managed_rollback_ready = 22; // supports the separate Managed PostgreSQL rollback and recovery protocol
+  bool backing_postgres_managed_fence_recovery_ready = 23; // accepts readback of a dispatched forward shutdown
+  bool backing_postgres_managed_private_cleanup_ready = 24; // supports private Managed restore cleanup before placement
+  bool backing_postgres_runtime_change_ready = 25; // supports replication-backed PostgreSQL runtime changes
+  bool backing_postgres_bridge_retirement_ready = 26; // supports recovery of an interrupted private replication bridge
+  bool managed_postgres_adoption_ready = 27; // supports the dedicated Direct-to-Managed PostgreSQL adoption protocol
+  bool backing_postgres_logical_interruption_ready = 28; // observes an interrupted private logical restore
 }
 
 message BuildProvenance {
@@ -1405,6 +1629,8 @@ message ServiceObservationTarget {
   string compose_project = 15; // required only for a Component; exact captured Compose project
   ServiceProxyImplementation proxy_implementation = 16;
   string proxy_address = 17; // optional exact private IPv4 on the acknowledged proxy
+  PostgresGenerationProbe postgres_generation_probe = 18; // exact Direct restore incumbent, one target only
+  PostgresGenerationProbe mysql_generation_probe = 19; // exact MySQL Direct restore incumbent, mutually exclusive with PostgreSQL
 }
 
 message ServiceWorkloadObservation {
@@ -1428,10 +1654,86 @@ message DatabaseVersionObservation {
   string image_id = 5;
 }
 
+// Read-only Docker generation procedure selected from a validated applied
+// database artifact. The enclosing field selects the engine.
+message PostgresGenerationProbe {
+  string artifact_id = 1;
+  string project_id = 2;
+  string compose_project = 3;
+  string container_id = 4; // required when the applied receipt names an exact container
+  string local_image_id = 5;
+  PostgresAbsenceScope absence_scope = 6; // positive census, independent of missing generation
+  PostgresReplicationSourceVolume replication_source = 7; // exact running PostgreSQL source only, mutually exclusive with absence
+}
+
+message PostgresReplicationSourceVolume {
+  string volume_id = 1;
+  string volume_key = 2;
+}
+
+message PostgresAbsenceScope {
+  string consumer_network_id = 1;
+  string retained_volume_id = 2;
+  string retained_volume_key = 3;
+}
+
+message PostgresAbsenceObservation {
+  string artifact_id = 1;
+  PostgresAbsenceScope scope = 2;
+  string consumer_docker_id = 3;
+  string prior_container_id = 4;
+}
+
+message PostgresGenerationObservation {
+  string artifact_id = 1;
+  string container_id = 2;
+  string local_image_id = 3;
+  google.protobuf.Timestamp started_at = 4;
+  string restart_policy = 5;
+  uint32 maximum_restart_retries = 6;
+  PostgresReplicationSourceObservation replication_source = 7;
+}
+
+message PostgresReplicationSourceObservation {
+  bytes config_sha256 = 1;
+  uint64 data_device = 2;
+  uint64 data_inode = 3;
+}
+
 message ObserveServices {
   string request_id = 1; // raw ULID; correlated with the exact authenticated session
   repeated ServiceObservationTarget targets = 2;
   ObservePublicIngress public_ingress = 3; // mutually exclusive with targets
+  ObservePostgresRecoveryCatalog postgres_recovery_catalog = 4; // mutually exclusive with targets and public_ingress
+  ObserveManagedPostgresRestorePredecessor managed_postgres_restore_predecessor = 5; // mutually exclusive
+}
+
+message ObserveManagedPostgresRestorePredecessor {
+  bytes scope = 1; // canonical installed listener and predecessor authority
+}
+
+message ManagedPostgresRestorePredecessorResult {
+  bytes request_sha256 = 1; // exact query and outer nonce
+  oneof outcome {
+    bool present = 2; // exact known primary is still present
+    bytes absence = 3; // canonical secret-free positive Docker census
+    bool unavailable = 4;
+  }
+}
+
+// Exact read-only query on the selected authenticated Agent process. The
+// predecessor is canonical secret-free runtime identity; no applied Compose
+// bytes or credentials travel in the catalog exchange.
+message ObservePostgresRecoveryCatalog {
+  bytes predecessor = 1;
+  string runtime_reference_id = 2;
+  bytes runtime_reference_sha256 = 3;
+  int64 read_revision = 4;
+  bytes runtime_sha256 = 5;
+  int64 intent_revision = 6;
+  bytes intent_sha256 = 7;
+  bytes protected_artifact = 8; // optional age ciphertext for the authenticated connection
+  string managed_adoption_consumer_subnet = 9; // nonempty selects Direct-to-Managed preflight instead of catalog observation
 }
 
 message CancelServiceObservation {
@@ -1459,6 +1761,10 @@ message ServiceObservationRow {
   ServiceProxyObservationState proxy_state = 5;
   repeated ServiceContainerObservation containers = 6;
   DatabaseVersionObservation database_versions = 7;
+  PostgresGenerationObservation postgres_generation = 8;
+  PostgresAbsenceObservation postgres_absence = 9;
+  PostgresGenerationObservation mysql_generation = 10;
+  PostgresAbsenceObservation mysql_absence = 11;
 }
 
 // Selected workload metadata only; no environment, commands or healthcheck output.
@@ -1483,6 +1789,17 @@ message ServiceObservationResult {
   string request_id = 1;
   repeated ServiceObservationRow observations = 2;
   PublicIngressObservation public_ingress = 3; // only for the matching Host evidence request
+  PostgresRecoveryCatalogResult postgres_recovery_catalog = 4; // only for the corresponding catalog request
+  ManagedPostgresRestorePredecessorResult managed_postgres_restore_predecessor = 5; // only for the corresponding request
+}
+
+message PostgresRecoveryCatalogResult {
+  bytes request_sha256 = 1; // includes the outer request ID and exact query
+  bytes catalog = 2; // bounded canonical secret-free PostgreSQL catalog
+  uint64 data_device = 3;
+  uint64 data_inode = 4;
+  bool unavailable = 5; // requires absent catalog and storage identity
+  bytes managed_adoption = 6; // canonical bounded endpoint and primary preflight, mutually exclusive with catalog and storage fields
 }
 
 // Read-only Host evidence for public ingress. Destinations are the exact
@@ -1886,6 +2203,147 @@ message ControllerMessage {
     OperatorRootDiskRequest operator_root_disk_request = 145;
     OperatorHostCommandRequest operator_host_command_request = 146;
     OperatorHostCommandCancel operator_host_command_cancel = 147;
+    BackingChangeAssignment backing_change_assignment = 148;
+    BackingChangeEffectGrant backing_change_effect_grant = 149;
+    BackingChangeLaunchAck backing_change_launch_ack = 150;
+    BackingChangePostgresRecoveryAck backing_change_postgres_recovery_ack = 151;
+    BackingChangePostgresShutdownAck backing_change_postgres_shutdown_ack = 152;
+    BackingChangePostgresDormantAck backing_change_postgres_dormant_ack = 153;
+    BackingChangePostgresVerifyAck backing_change_postgres_verify_ack = 154;
+    BackingChangePostgresFenceActionAck backing_change_postgres_fence_action_ack = 155;
+    BackingChangePostgresFenceReceiptAck backing_change_postgres_fence_receipt_ack = 156;
+    BackingChangePostgresFinalDataAck backing_change_postgres_final_data_ack = 157;
+    BackingChangePostgresStartAck backing_change_postgres_start_ack = 158;
+    BackingChangePostgresRunningAck backing_change_postgres_running_ack = 159;
+    BackingChangePostgresServingAck backing_change_postgres_serving_ack = 160;
+    BackingChangeCompletionAck backing_change_completion_ack = 161;
+    BackingChangeMySQLLoaderAck backing_change_mysql_loader_ack = 162;
+    BackingChangeMySQLBootstrapDelivery backing_change_mysql_bootstrap_delivery = 163;
+    BackingChangeMySQLHandoffAck backing_change_mysql_handoff_ack = 164;
+    BackingChangePostgresRollbackFenceGrant backing_change_postgres_rollback_fence_grant = 165;
+    BackingChangePostgresRollbackFenceActionAck backing_change_postgres_rollback_fence_action_ack = 166;
+    BackingChangePostgresRollbackFenceReceiptAck backing_change_postgres_rollback_fence_receipt_ack = 167;
+    BackingChangePostgresRollbackOriginalAck backing_change_postgres_rollback_original_ack = 168;
+    BackingChangeMySQLServingRootDelivery backing_change_mysql_serving_root_delivery = 169;
+    BackingChangePostgresRollbackInspectionDelivery backing_change_postgres_rollback_inspection_delivery = 170;
+    BackingChangePostgresRollbackEnableGrant backing_change_postgres_rollback_enable_grant = 171;
+    BackingChangePostgresRollbackStartedAck backing_change_postgres_rollback_started_ack = 172;
+    BackingChangePostgresRollbackServingAck backing_change_postgres_rollback_serving_ack = 173;
+    BackingChangePostgresAccessReviewDelivery backing_change_postgres_access_review_delivery = 174;
+    BackingChangePostgresPasswordDelivery backing_change_postgres_password_delivery = 175;
+    BackingChangePostgresRollbackRestartGrant backing_change_postgres_rollback_restart_grant = 176;
+    BackingChangePostgresRollbackRestartAck backing_change_postgres_rollback_restart_ack = 177;
+    BackingChangePostgresAccessProofAck backing_change_postgres_access_proof_ack = 178;
+    BackingChangeManagedEndpointAdmission backing_change_managed_endpoint_admission = 179;
+    BackingChangeManagedEndpointAck backing_change_managed_endpoint_ack = 180;
+    BackingChangePostgresInterruptedCandidateCleanupDelivery backing_change_postgres_interrupted_candidate_cleanup_delivery = 181;
+    BackingChangePostgresInterruptedCandidateCleanupAck backing_change_postgres_interrupted_candidate_cleanup_ack = 182;
+    BackingChangeMySQLDormantAck backing_change_mysql_dormant_ack = 183;
+    BackingChangePostgresInterruptedServingDelivery backing_change_postgres_interrupted_serving_delivery = 184;
+    BackingChangePostgresInterruptedServingAck backing_change_postgres_interrupted_serving_ack = 185;
+    BackingChangePostgresServingAccessDelivery backing_change_postgres_serving_access_delivery = 186;
+    BackingChangePostgresServingPasswordDelivery backing_change_postgres_serving_password_delivery = 187;
+    BackingChangePostgresServingAccessAck backing_change_postgres_serving_access_ack = 188;
+    BackingChangePostgresInterruptedAdoptedCleanupDelivery backing_change_postgres_interrupted_adopted_cleanup_delivery = 189;
+    BackingChangePostgresInterruptedAdoptedCleanupAck backing_change_postgres_interrupted_adopted_cleanup_ack = 190;
+    BackingChangeMySQLFenceCandidateDelivery backing_change_mysql_fence_candidate_delivery = 191;
+    BackingChangeMySQLFenceActionAck backing_change_mysql_fence_action_ack = 192;
+    BackingChangeMySQLFenceReceiptAck backing_change_mysql_fence_receipt_ack = 193;
+    BackingChangePostgresInterruptedStoppedCleanupDelivery backing_change_postgres_interrupted_stopped_cleanup_delivery = 194;
+    BackingChangePostgresInterruptedStoppedCleanupAck backing_change_postgres_interrupted_stopped_cleanup_ack = 195;
+    BackingChangeMySQLFinalDataDelivery backing_change_mysql_final_data_delivery = 196;
+    BackingChangeMySQLFinalDataAck backing_change_mysql_final_data_ack = 197;
+    BackingChangePostgresOriginalRecoveryDelivery backing_change_postgres_original_recovery_delivery = 198;
+    BackingChangePostgresOriginalRecoveryAck backing_change_postgres_original_recovery_ack = 199;
+    BackingChangePostgresOriginalRetiredAck backing_change_postgres_original_retired_ack = 200;
+    BackingChangePostgresOriginalRestartGrant backing_change_postgres_original_restart_grant = 201;
+    BackingChangePostgresOriginalRunningAck backing_change_postgres_original_running_ack = 202;
+    BackingChangePostgresOriginalPolicyGrant backing_change_postgres_original_policy_grant = 203;
+    BackingChangePostgresOriginalPolicyAck backing_change_postgres_original_policy_ack = 204;
+    BackingChangeMySQLCandidateStartAck backing_change_mysql_candidate_start_ack = 205;
+    BackingChangeMySQLCandidateStartedAck backing_change_mysql_candidate_started_ack = 206;
+    BackingChangeManagedPostgresDormantGrant backing_change_managed_postgres_dormant_grant = 207;
+    BackingChangePostgresReplicationSeedAck backing_change_postgres_replication_seed_ack = 208;
+    BackingChangeMySQLDirectEndpointAck backing_change_mysql_direct_endpoint_ack = 209;
+    BackingChangeMySQLServingAck backing_change_mysql_serving_ack = 210;
+    BackingChangePostgresReplicationBridgeReply backing_change_postgres_replication_bridge_reply = 211;
+    BackingChangeManagedEndpointInterruptedDelivery backing_change_managed_endpoint_interrupted_delivery = 212;
+    BackingChangeManagedEndpointInterruptedAck backing_change_managed_endpoint_interrupted_ack = 213;
+    BackingChangeManagedPostgresRestartDelivery backing_change_managed_postgres_restart_delivery = 214;
+    BackingChangeManagedPostgresRestartGrant backing_change_managed_postgres_restart_grant = 215;
+    BackingChangeManagedPostgresRestartAck backing_change_managed_postgres_restart_ack = 216;
+    BackingChangeManagedPostgresStartInterruptedDelivery backing_change_managed_postgres_start_interrupted_delivery = 217;
+    BackingChangeManagedPostgresStartInterruptedAck backing_change_managed_postgres_start_interrupted_ack = 218;
+    BackingChangeManagedPostgresOriginalDelivery backing_change_managed_postgres_original_delivery = 219;
+    BackingChangeManagedPostgresOriginalAck backing_change_managed_postgres_original_ack = 220;
+    BackingChangeManagedPostgresRollbackPreflightAck backing_change_managed_postgres_rollback_preflight_ack = 221;
+    BackingChangeManagedPostgresRollbackFenceGrant backing_change_managed_postgres_rollback_fence_grant = 222;
+    BackingChangeManagedPostgresRollbackFenceActionAck backing_change_managed_postgres_rollback_fence_action_ack = 223;
+    BackingChangeManagedPostgresRollbackFencedAck backing_change_managed_postgres_rollback_fenced_ack = 224;
+    BackingChangeManagedPostgresRollbackOriginalArtifactDelivery backing_change_managed_postgres_rollback_original_artifact_delivery = 225;
+    BackingChangeManagedPostgresRollbackOriginalAck backing_change_managed_postgres_rollback_original_ack = 226;
+    BackingChangeManagedPostgresRollbackEnableGrant backing_change_managed_postgres_rollback_enable_grant = 227;
+    BackingChangeManagedPostgresRollbackStartedAck backing_change_managed_postgres_rollback_started_ack = 228;
+    BackingChangeManagedPostgresRollbackSwitchGrant backing_change_managed_postgres_rollback_switch_grant = 229;
+    BackingChangeManagedPostgresRollbackSwitchAck backing_change_managed_postgres_rollback_switch_ack = 230;
+    BackingChangeManagedPostgresRollbackSwitchDispatchAck backing_change_managed_postgres_rollback_switch_dispatch_ack = 231;
+    BackingChangeManagedPostgresRollbackServingGrant backing_change_managed_postgres_rollback_serving_grant = 232;
+    BackingChangeManagedPostgresRollbackServingDispatchAck backing_change_managed_postgres_rollback_serving_dispatch_ack = 233;
+    BackingChangeManagedPostgresRollbackServingAck backing_change_managed_postgres_rollback_serving_ack = 234;
+    BackingChangeManagedPostgresRollbackServingRecoveryDelivery backing_change_managed_postgres_rollback_serving_recovery_delivery = 235;
+    BackingChangeManagedPostgresRollbackServingRecoveryAck backing_change_managed_postgres_rollback_serving_recovery_ack = 236;
+    BackingChangeManagedPostgresRollbackPolicyTakeoverDelivery backing_change_managed_postgres_rollback_policy_takeover_delivery = 237;
+    BackingChangeManagedPostgresRollbackPolicyTakeoverAck backing_change_managed_postgres_rollback_policy_takeover_ack = 238;
+    BackingChangeManagedPostgresRollbackSwitchRecoveryDelivery backing_change_managed_postgres_rollback_switch_recovery_delivery = 239;
+    BackingChangeManagedPostgresRollbackSwitchRecoveryAck backing_change_managed_postgres_rollback_switch_recovery_ack = 240;
+    BackingChangeManagedPostgresRollbackSwitchTakeoverDelivery backing_change_managed_postgres_rollback_switch_takeover_delivery = 241;
+    BackingChangeManagedPostgresRollbackSwitchTakeoverAck backing_change_managed_postgres_rollback_switch_takeover_ack = 242;
+    BackingChangeManagedPostgresRollbackStartedRecoveryDelivery backing_change_managed_postgres_rollback_started_recovery_delivery = 243;
+    BackingChangeManagedPostgresRollbackStartedRecoveryAck backing_change_managed_postgres_rollback_started_recovery_ack = 244;
+    BackingChangeManagedPostgresRollbackStartTakeoverDelivery backing_change_managed_postgres_rollback_start_takeover_delivery = 245;
+    BackingChangeManagedPostgresRollbackStartTakeoverAck backing_change_managed_postgres_rollback_start_takeover_ack = 246;
+    BackingChangeManagedPostgresRollbackOriginalRecoveryDelivery backing_change_managed_postgres_rollback_original_recovery_delivery = 247;
+    BackingChangeManagedPostgresRollbackOriginalRecoveryAck backing_change_managed_postgres_rollback_original_recovery_ack = 248;
+    BackingChangeManagedPostgresRollbackFencedRecoveryDelivery backing_change_managed_postgres_rollback_fenced_recovery_delivery = 249;
+    BackingChangeManagedPostgresRollbackFencedRecoveryAck backing_change_managed_postgres_rollback_fenced_recovery_ack = 250;
+    BackingChangeManagedPostgresRollbackShutdownTakeoverDelivery backing_change_managed_postgres_rollback_shutdown_takeover_delivery = 251;
+    BackingChangeManagedPostgresRollbackShutdownTakeoverAck backing_change_managed_postgres_rollback_shutdown_takeover_ack = 252;
+    BackingChangeManagedPostgresFenceInterruptedDelivery backing_change_managed_postgres_fence_interrupted_delivery = 253;
+    BackingChangeManagedPostgresFenceInterruptedAck backing_change_managed_postgres_fence_interrupted_ack = 254;
+    BackingChangeManagedPostgresFenceShutdownAck backing_change_managed_postgres_fence_shutdown_ack = 255;
+    BackingChangeManagedPostgresStorageRetirementAck backing_change_managed_postgres_storage_retirement_ack = 256;
+    BackingChangeMySQLPrivateAccessAck backing_change_mysql_private_access_ack = 257;
+    BackingChangeMySQLServingAccessAck backing_change_mysql_serving_access_ack = 258;
+    BackingChangeMySQLServingReadbackDelivery backing_change_mysql_serving_readback_delivery = 259;
+    BackingChangeMySQLServingReadbackAck backing_change_mysql_serving_readback_ack = 260;
+    BackingChangeMySQLStartReadbackDelivery backing_change_mysql_start_readback_delivery = 261;
+    BackingChangeMySQLStartReadbackAck backing_change_mysql_start_readback_ack = 262;
+    BackingChangeMySQLEndpointReadbackDelivery backing_change_mysql_endpoint_readback_delivery = 263;
+    BackingChangeMySQLEndpointReadbackAck backing_change_mysql_endpoint_readback_ack = 264;
+    BackingChangeMySQLVerifyServingReadbackDelivery backing_change_mysql_verify_serving_readback_delivery = 265;
+    BackingChangeMySQLVerifyServingReadbackAck backing_change_mysql_verify_serving_readback_ack = 266;
+    BackingChangeMySQLFenceReadbackDelivery backing_change_mysql_fence_readback_delivery = 267;
+    BackingChangeMySQLFenceReadbackAck backing_change_mysql_fence_readback_ack = 268;
+    BackingChangeMySQLFinalDataReadbackDelivery backing_change_mysql_final_data_readback_delivery = 269;
+    BackingChangeMySQLFinalDataReadbackAck backing_change_mysql_final_data_readback_ack = 270;
+    BackingChangePostgresReplicationStandbyReply backing_change_postgres_replication_standby_reply = 271;
+    BackingChangePostgresReplicationStandbyObservationReply backing_change_postgres_replication_standby_observation_reply = 272;
+    BackingChangePostgresReplicationProtectedSetupReply backing_change_postgres_replication_protected_setup_reply = 273;
+    BackingChangePostgresReplicationStandbyCreateReply backing_change_postgres_replication_standby_create_reply = 274;
+    BackingChangePostgresReplicationStandbyPreparationDelivery backing_change_postgres_replication_standby_preparation_delivery = 275;
+    BackingChangePostgresReplicationCutoverReply backing_change_postgres_replication_cutover_reply = 276;
+    BackingChangePostgresReplicationPreparationReply backing_change_postgres_replication_preparation_reply = 277;
+    BackingChangePostgresReplicationBridgeRetirementDelivery backing_change_postgres_replication_bridge_retirement_delivery = 278;
+    BackingChangePostgresReplicationBridgeRetirementReply backing_change_postgres_replication_bridge_retirement_reply = 279;
+    ManagedPostgresAdoptionAssignment managed_postgres_adoption_assignment = 280;
+    ManagedPostgresAdoptionStartAck managed_postgres_adoption_start_ack = 281;
+    ManagedPostgresAdoptionFenceReply managed_postgres_adoption_fence_reply = 282;
+    ManagedPostgresAdoptionRuntimeReply managed_postgres_adoption_runtime_reply = 283;
+    BackingChangePostgresLogicalInterruptionDelivery backing_change_postgres_logical_interruption_delivery = 284;
+    BackingChangePostgresLogicalInterruptionAck backing_change_postgres_logical_interruption_ack = 285;
+    BackingChangePostgresLogicalCleanupGrant backing_change_postgres_logical_cleanup_grant = 286;
+    BackingChangeDirectPostgresInterruptedDelivery backing_change_direct_postgres_interrupted_delivery = 287;
+    BackingChangeDirectPostgresInterruptedAck backing_change_direct_postgres_interrupted_ack = 288;
   }
 }
 
@@ -3579,6 +4037,7 @@ enum BackupResourceKind {
   BACKUP_RESOURCE_KIND_ATTACH = 1;
   BACKUP_RESOURCE_KIND_ENVIRONMENT = 2;
   BACKUP_RESOURCE_KIND_VOLUME = 3;
+  BACKUP_RESOURCE_KIND_BACKING_INSTANCE = 4; // stable backing svc_ id
 }
 
 message BackupResourceIdentity {
@@ -3798,6 +4257,8 @@ message BackupWorkCheckpointRequest {
     BackupMySQLRestoreVerified mysql_restore_verified = 36;
     BackupMySQLServiceProgress mysql_service_progress = 37;
     BackupDatabaseConsumerRecovery database_consumer_recovery = 38;
+    BackupInstanceCaptureStart instance_capture_start = 39;
+    BackupInstanceContainerObserved instance_container_observed = 40;
   }
 }
 
@@ -3904,6 +4365,8 @@ message BackupCaptureResume {
   BackupArtifactPrepared prepared_artifact = 5;
   BackupPostgresDumpStart dump_start = 6;
   BackupMySQLDumpStart mysql_dump_start = 7;
+  BackupInstanceCaptureStart instance_start = 8;
+  BackupInstanceContainerObserved instance_observed = 9;
   oneof checkpoint {
     BackupArtifactPrepared artifact_prepared = 10;
     BackupUploadVerified upload_verified = 11;
@@ -3915,6 +4378,8 @@ message BackupCaptureResume {
     BackupUploadCompleted upload_completed = 17;
     BackupMySQLContainerObserved mysql_container_observed = 18;
     BackupMySQLDumpStart mysql_dump_start_checkpoint = 19;
+    BackupInstanceCaptureStart instance_capture_start_checkpoint = 20;
+    BackupInstanceContainerObserved instance_container_observed_checkpoint = 21;
   }
 }
 
@@ -3998,6 +4463,7 @@ message BackupCaptureAuthority {
     BackupConfigCaptureAuthority config = 11;
     BackupVolumeCaptureAuthority volume = 12;
     BackupMySQLCaptureAuthority mysql = 13;
+    BackupInstanceCaptureAuthority instance = 14;
   }
 }
 
@@ -4119,6 +4585,8 @@ message BackupRecoveredFile {
   BackupRecoveredFileRole role = 1;
   uint64 size_bytes = 2;
   bytes sha256 = 3;
+  // The exact inventoried file still has its unpublished staging name.
+  optional bool partial = 4;
 }
 
 message BackupStagingRecoveryPlan {
@@ -4392,6 +4860,7 @@ message BackupArtifactPrepared {
     BackupConfigArchiveEvidence config = 11;
     BackupVolumeArchiveEvidence volume = 12;
     BackupMySQLArchiveEvidence mysql = 13;
+    BackupInstanceArchiveEvidence instance = 14;
   }
 }
 
@@ -4711,6 +5180,7 @@ message BackupPostgresCaptureAuthority {
   string role_name = 6;
   uint64 max_plaintext_bytes = 7; // 5497558138880 none; 5496216289016 age
   bytes managed_release_index = 8; // canonical release-owned index, native images and helper measurements
+  ManagedPostgresCommandPrimary managed_primary = 9;
 }
 
 message BackupPostgresRestoreAuthority {
@@ -4723,6 +5193,7 @@ message BackupPostgresRestoreAuthority {
   bytes managed_release_index = 7;
   BackupPostgresArchiveEvidence expected_archive = 8;
   DatabaseVersionObservation expected_target_versions = 9;
+  ManagedPostgresCommandPrimary managed_primary = 10;
 }
 
 message BackupPostgresContainerObserved {
@@ -4733,6 +5204,7 @@ message BackupPostgresContainerObserved {
   bytes observed_labels_sha256 = 5;
   bytes observation_sha256 = 6;
   bytes database_image_id_sha256 = 7;
+  google.protobuf.Timestamp database_started_at = 8;
 }
 
 message BackupPostgresDumpStart {
@@ -4874,6 +5346,2961 @@ message BackupMySQLArchiveEvidence {
   string backup_tool_version = 2;
   string artifact_format = 3; // exactly mysql-logical-v1
   uint32 adapter_contract_version = 4;
+}
+
+// Whole-instance capture reuses the service fact's exact image and sealed
+// Compose artifact. The runtime binds the acknowledged serving generation;
+// the Agent records the actual incarnation before the helper may start.
+message BackupInstanceCaptureAuthority {
+  uint32 adapter_contract_version = 1;
+  RevisionDigest runtime = 2;
+  string docker_data_volume_name = 3;
+  BackupInstanceStagingAuthority staging = 4;
+  oneof adapter {
+    BackupPostgresInstanceCaptureAuthority postgres = 10;
+    BackupMySQLInstanceCaptureAuthority mysql = 11;
+  }
+}
+
+// Bounds apply to the private capture tree and its canonical archive. The
+// stage is owned by the assignment, never by the selected database runtime.
+message BackupInstanceStagingAuthority {
+  uint64 max_tree_bytes = 1;
+  uint64 max_plaintext_bytes = 2;
+  uint64 max_entries = 3;
+}
+
+message BackupPostgresInstanceCaptureAuthority {
+  bytes managed_release_index = 1; // canonical release-owned index, native images and helper measurements
+  string docker_socket_volume_name = 2;
+  ManagedPostgresCommandPrimary managed_primary = 3; // physical primary for a logical Managed Backing Service
+}
+
+message BackupMySQLInstanceCaptureAuthority {
+  string tool_image_reference = 1; // digest-pinned MySQL Shell artifact
+  bytes tool_local_image_id_sha256 = 2;
+  string backup_account = 3;
+  string password_slot_id = 4;
+  RevisionDigest password_slot = 5;
+  repeated string excluded_accounts = 6; // canonical sorted set of additional task-owned accounts
+}
+
+message BackupInstanceContainerObserved {
+  string service_id = 1;
+  string database_container_id = 2; // 64 lowercase hexadecimal characters
+  google.protobuf.Timestamp database_started_at = 3;
+  bytes database_image_id_sha256 = 4;
+  uint32 observed_label_count = 5;
+  bytes observed_labels_sha256 = 6;
+  string docker_data_volume_name = 7;
+  string docker_socket_volume_name = 8; // present only for PostgreSQL
+  string mysql_server_uuid = 9; // present only for MySQL
+}
+
+// The capture helper must remain unstarted until this checkpoint is durable.
+// Reconnect reconciles the recorded helper and stage before another launch.
+message BackupInstanceCaptureStart {
+  string point_id = 1;
+  string tool_container_id = 2; // 64 lowercase hexadecimal characters
+  string docker_staging_volume_name = 3;
+}
+
+enum BackupInstanceArchiveFormat {
+  BACKUP_INSTANCE_ARCHIVE_FORMAT_UNSPECIFIED = 0;
+  BACKUP_INSTANCE_ARCHIVE_FORMAT_POSTGRES_BASE_BACKUP_V1 = 1;
+  BACKUP_INSTANCE_ARCHIVE_FORMAT_MYSQL_SHELL_DUMP_V1 = 2;
+}
+
+// These hashes bind canonical inventory and archive tree evidence to the
+// authenticated Recovery Point without publishing names or credential material.
+message BackupInstanceArchiveEvidence {
+  BackupInstanceArchiveFormat format = 1;
+  uint32 adapter_contract_version = 2;
+  string source_server_version = 3;
+  string backup_tool_version = 4;
+  bytes catalog_inventory_sha256 = 5;
+  bytes content_manifest_sha256 = 6;
+  bytes full_tree_sha256 = 7;
+  uint64 entry_count = 8;
+  uint64 tree_size_bytes = 9;
+}
+
+// Recovery input sealed under the candidate plan. A physical archive uses
+// archive and staging together. A logical replacement uses only the logical
+// payload and its verified custom archive metadata.
+message BackupInstanceRestoreArtifact {
+  string backing_project_id = 1;
+  string environment_id = 2;
+  string backing_service_id = 3;
+  string source_id = 4;
+  string point_id = 5;
+  int64 point_mod_revision = 6;
+  BackupObjectIdentity object = 7;
+  BackupArtifactEvidence expected_evidence = 8;
+  BackupEncryptionAuthority encryption = 9;
+  BackupInstanceArchiveEvidence archive = 10;
+  BackupInstanceStagingAuthority staging = 11;
+  BackupPostgresLogicalReplacement postgres_logical_replacement = 12;
+}
+
+message BackupPostgresLogicalReplacement {
+  string source_tenant_id = 1;
+  string source_project_id = 2;
+  string source_environment_id = 3;
+  string source_attach_id = 4;
+  string source_consumer_service_id = 5;
+  string database_name = 6;
+  string database_role = 7;
+  string candidate_volume_id = 8;
+  repeated string retained_consumer_attach_ids = 9;
+  repeated BackupPostgresLogicalExcludedDatabase excluded_databases = 10;
+  WorkInputReference selection = 11;
+  WorkInputReference exclusions = 12;
+  BackupPostgresArchiveEvidence expected_archive = 13;
+}
+
+message BackupPostgresLogicalExcludedDatabase {
+  string database_name = 1;
+  repeated string consumer_attach_ids = 2;
+}
+
+// Approved serving settings for a replacement database generation. The Agent
+// validates a private candidate first and applies these settings at promotion.
+message BackingInstanceRuntime {
+  uint64 render_generation = 1;
+  string image_reference = 2;
+  bytes local_image_id_sha256 = 3;
+  ComposeArtifact compose = 4;
+  repeated MaterializeFile files = 5;
+  BackingInstanceMySQLRestoreTool mysql_restore_tool = 6;
+  BackingInstanceMySQLServingRoot mysql_serving_root = 7;
+}
+
+// Exact immutable encrypted entry generation referenced by the approved
+// serving environment file. The digest covers the stored encrypted record.
+message BackingInstanceMySQLServingRoot {
+  string entry_id = 1;
+  string generation_id = 2;
+  RevisionDigest encrypted_generation = 3;
+}
+
+message BackingInstanceMySQLRestoreTool {
+  string host_id = 1;
+  string architecture = 2;
+  string variant = 3;
+  string image_reference = 4;
+  bytes config_digest_sha256 = 5;
+  bytes local_image_id_sha256 = 6;
+}
+
+// The accepted native Task owns the Plan hash in attempt.input. Assignment
+// carries only immutable, non-secret inputs. It does not grant a host effect.
+message BackingChangeAssignment {
+  WorkAttemptIdentity attempt = 1;
+  bytes plan = 2;
+  bytes restore_artifact = 3;
+  bytes runtime_input = 4;
+  bytes prior_runtime_input = 5; // immutable Direct predecessor or reviewed installed Managed PostgreSQL topology, absent on proved Direct absence
+  bytes cutover_progress = 6; // canonical Controller snapshot, never a grant to act
+  int64 pending_grant_revision = 7; // zero when the snapshot has no pending effect
+  bytes prior_absence_input = 8; // present only for a reviewed missing prior runtime
+  BackingChangeDormantCandidate verified_postgres_candidate = 9; // present only after the native VerifyCandidate receipt commits
+  BackingChangeStartedPostgresCandidate started_postgres_candidate = 10; // present only after the Direct EnableCandidate receipt commits
+  int64 started_postgres_dispatch_revision = 11; // original admitted Start revision for the delivered observation
+  bytes postgres_rollback = 12; // canonical non-secret rollback snapshot, exclusive with forward restore fields
+  bytes managed_endpoint_authority = 13; // canonical non-secret reviewed route and topology, Managed mode only
+  WorkInputReference managed_endpoint_input = 14; // immutable reference to that review
+  BackingChangeMySQLCommittedFinalData verified_mysql_final_data = 15; // non-secret historical observation, never Start authority
+  BackingChangeMySQLCommittedStarted verified_mysql_started = 16; // committed Docker observation, never Start authority
+  BackingChangeMySQLCommittedEndpoint verified_mysql_endpoint = 17; // committed Direct endpoint observation, never a grant
+  BackingChangeMySQLCommittedServing verified_mysql_serving = 18; // committed SQL observation, safe to replay for terminal publication
+  bytes managed_postgres_rollback = 19; // canonical non-secret Managed rollback snapshot, exclusive with other assignment fields
+  BackingChangePostgresRuntimeChangeAssignment postgres_runtime_change = 20; // exclusive with historical restore and rollback fields
+}
+
+message BackingChangePostgresRuntimeChangeAssignment {
+  bytes plan = 1; // canonical ChangeRuntime plan
+  bytes runtime_input = 2; // sealed candidate Compose and materialization manifest
+  bytes cutover_progress = 3; // canonical Controller snapshot, never a grant to act
+  int64 pending_grant_revision = 4;
+  int64 attempt_started_at_unix_nano = 5; // original admitted Start, zero for a fresh assignment
+  bytes replication_review = 6; // canonical non-secret reviewed source, bridge, slot policy and seed tools
+  bytes managed_endpoint_authority = 7; // Managed mode only
+  WorkInputReference managed_endpoint_input = 8;
+}
+
+message BackingChangePostgresReplicationBridgeRetirementScope {
+  WorkAttemptIdentity forward = 1;
+  int64 forward_started_at_unix_nano = 2;
+  string replacement_host_id = 3;
+  string replacement_agent_id = 4;
+  uint64 replacement_generation = 5;
+  bytes snapshot = 6;
+}
+
+message BackingChangePostgresReplicationBridgeRetirementDelivery {
+  BackingChangePostgresReplicationBridgeRetirementScope scope = 1;
+}
+
+message BackingChangePostgresReplicationBridgeRetirementRequest {
+  BackingChangePostgresReplicationBridgeRetirementScope scope = 1;
+  oneof action {
+    bool lookup = 2;
+    bytes preflight = 3;
+    bytes observation = 4;
+    bytes created = 5; // physical Create readback; never admits a Docker effect
+    bytes attach_observed = 6; // physical membership readback after an expired Attach
+    bool detach_lookup = 7; // reopen authority for readback only
+    bytes detach_preflight = 8; // requests disconnection of the exact source
+    bytes detached = 9; // verifies the bridge is empty after disconnection
+    bytes slot_observed = 10; // verifies the exact source slot after its original deadline
+    bool slot_retirement_lookup = 11;
+    bytes slot_retirement_preflight = 12;
+    bytes slot_retired = 13;
+    bool seed_stage_retirement_lookup = 14;
+    bytes seed_stage_retirement_preflight = 15;
+    bytes seed_stage_retired = 16;
+    bool seed_helper_retirement_lookup = 17;
+    bytes seed_helper_retirement_preflight = 18;
+    bytes seed_helper_retired = 19;
+    bytes seed_observed = 20;
+    bool seed_stop = 21;
+    bytes seed_stopped = 22;
+    bool seed_remove = 23;
+    bytes seed_removed = 24;
+    bool admitted_seed_stage_lookup = 25;
+    bytes admitted_seed_stage_preflight = 26;
+    bytes admitted_seed_stage_retired = 27;
+    bytes wal_observed = 28;
+    bool wal_undo = 29;
+    bytes wal_restored = 30;
+    bytes protected_source_observed = 31;
+    bool protected_source_file_undo = 32;
+    bytes protected_source_files_restored = 33;
+    bytes protected_source_undo_observed = 34;
+    bool protected_source_undo_continue = 35;
+    bytes protected_source_undo_completed = 36;
+    bytes protected_source_sql_observed = 37;
+    bool protected_source_reload = 38;
+    bytes protected_source_reloaded = 39;
+    bool protected_source_role_retire = 40;
+    bytes protected_source_role_retired = 41;
+    bool protected_source_tls_retire = 42;
+    bytes protected_source_tls_retired = 43;
+    bytes protected_source_reload_recovery_observed = 44;
+    bool protected_source_reload_retry = 45;
+    bytes protected_source_reload_recovery_completed = 46;
+    bytes protected_source_role_recovery_observed = 47;
+    bool protected_source_role_retry = 48;
+    bytes protected_source_role_recovery_completed = 49;
+    bytes protected_source_tls_recovery_observed = 50;
+    bool protected_source_tls_retry = 51;
+    bytes protected_source_tls_recovery_completed = 52;
+    bytes standby_recovery_observed = 53;
+    bool standby_stop = 54;
+    bytes standby_stopped = 55;
+    bool standby_remove = 56;
+    bytes standby_removed = 57;
+    bool standby_access_retire = 58;
+    bytes standby_access_retired = 59;
+    bytes standby_stop_retry = 60;
+    bytes standby_remove_retry = 61;
+    bytes standby_access_retry = 62;
+    bytes writer_fence_recovery_observed = 63;
+    bytes writer_fence_recovery_cutoff = 64;
+    bytes writer_recovery_drain_preflight = 65;
+    bytes writer_recovery_drained = 66;
+    bytes verify_final_data_recovered = 67;
+    bytes enable_candidate_recovery_observed = 68;
+    bytes private_promotion_recovery = 69;
+    bytes private_shutdown_recovery = 70;
+    bytes storage_transfer_recovery = 71;
+    bytes serving_create_recovery = 72;
+    bytes serving_start_recovery = 73;
+  }
+}
+
+message BackingChangePostgresReplicationBridgeRetirementReply {
+  BackingChangePostgresReplicationBridgeRetirementRequest accepted = 1;
+  bool absent = 2;
+  bytes grant = 3;
+  bytes observation = 4;
+  int64 revision = 5;
+  WorkInputReference evidence = 6;
+  bytes created = 7; // committed readback exactly matching the request
+  bytes detach_grant = 8;
+  bytes detached = 9;
+  bytes slot_retirement_grant = 10;
+  bytes slot_retired = 11;
+  bytes seed_stage_retirement_grant = 12;
+  bytes seed_stage_retired = 13;
+  bytes seed_helper_retirement_grant = 14;
+  bytes seed_helper_retired = 15;
+  bytes seed_stop_grant = 16;
+  bytes seed_removal_grant = 17;
+  bytes admitted_seed_stage_grant = 18;
+  bytes wal_undo_grant = 19;
+  bytes protected_source_file_undo_grant = 20;
+  bytes protected_source_undo_continuation_grant = 21;
+  bytes protected_source_reload_grant = 22;
+  bytes protected_source_role_retirement_grant = 23;
+  bytes protected_source_tls_retirement_grant = 24;
+  bytes standby_stop_grant = 25;
+  bytes standby_removal_grant = 26;
+  bytes standby_access_retirement_grant = 27;
+  bytes writer_recovery_drain_grant = 28;
+  bytes private_promotion_recovery_grant = 29;
+  bytes private_shutdown_recovery_grant = 30;
+  bytes storage_transfer_recovery_grant = 31;
+  bytes serving_create_recovery_grant = 32;
+  BackingChangePostgresReplicationServingInput serving_runtime_input = 33;
+  bytes serving_start_recovery_grant = 34;
+}
+
+message BackingChangePostgresReplicationServingInput {
+  bytes runtime_input = 1;
+  bytes managed_endpoint_authority = 2;
+  WorkInputReference managed_endpoint_input = 3;
+}
+
+message BackingChangePostgresReplicationPreparationRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 attempt_started_at_unix_nano = 2;
+  int64 verify_candidate_revision = 3;
+  bytes slot_intent = 4;
+  int64 slot_grant_revision = 5; // Slot receipt actions only
+  int64 slot_receipt_revision = 6; // Seed launch actions only
+  WorkInputReference slot_receipt_evidence = 7; // Seed launch actions only
+  oneof action {
+    bytes admit_slot = 8;
+    bool lookup_slot_grant = 9;
+    bytes record_slot = 10;
+    bool lookup_slot_receipt = 11;
+    bytes admit_seed_launch = 12;
+    bool lookup_seed_launch = 13;
+    bytes admit_wal_policy = 14;
+    bool lookup_wal_policy_grant = 15;
+    bytes record_wal_policy = 16;
+  }
+}
+
+message BackingChangePostgresReplicationPreparationReply {
+  BackingChangePostgresReplicationPreparationRequest request = 1; // exact authenticated request echo
+  int64 revision = 2;
+  google.protobuf.Timestamp recorded_at = 3;
+  bool replay = 4; // required for lookups, never permits an effect
+  WorkInputReference evidence = 5; // committed slot receipt only
+  oneof result {
+    bytes slot_grant = 6;
+    bytes slot_receipt = 7;
+    bytes seed_launch = 8;
+    bytes wal_policy_grant = 9;
+    bytes wal_policy_installed = 10;
+  }
+}
+
+message BackingChangeManagedPostgresRollbackPreflightReport {
+  WorkAttemptIdentity attempt = 1;
+  int64 attempt_started_at_unix_nano = 2;
+  string current_container_id = 3;
+  int64 current_started_at_unix_nano = 4;
+  uint64 current_data_device = 5;
+  uint64 current_data_inode = 6;
+  BackingChangePostgresFencedRuntime original_fence = 7; // includes observed original storage identity
+  bytes envoy_readback = 8;
+  int64 observed_at_unix_nano = 9;
+}
+
+message BackingChangeManagedPostgresRollbackPreflightAck {
+  BackingChangeManagedPostgresRollbackPreflightReport accepted = 1;
+  int64 revision = 2;
+}
+
+message BackingChangeManagedPostgresRollbackFenceGrantRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 attempt_started_at_unix_nano = 2;
+  int64 preflight_revision = 3;
+}
+
+// Only FenceCurrent sequence 1 is representable by this message. Later
+// rollback effects require distinct authority and wire messages.
+message BackingChangeManagedPostgresRollbackFenceEffect {
+  WorkInputReference plan = 1;
+  WorkInputReference target_runtime = 2;
+  string target_volume_id = 3;
+}
+
+message BackingChangeManagedPostgresRollbackFenceGrant {
+  BackingChangeManagedPostgresRollbackFenceGrantRequest accepted = 1;
+  BackingChangeManagedPostgresRollbackFenceEffect effect = 2;
+  int64 grant_revision = 3;
+  int64 admitted_at_unix_nano = 4;
+  bool replay = 5;
+}
+
+message BackingChangeManagedPostgresRollbackFenceActionRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 attempt_started_at_unix_nano = 2;
+  int64 grant_revision = 3;
+  BackingChangeManagedPostgresRollbackFenceEffect effect = 4;
+  BackingChangePostgresFenceAction action = 5;
+}
+
+message BackingChangeManagedPostgresRollbackFenceActionAck {
+  BackingChangeManagedPostgresRollbackFenceActionRequest admitted = 1;
+  int64 action_revision = 2;
+  bool replay = 3;
+}
+
+message BackingChangeManagedPostgresRollbackFencedReport {
+  WorkAttemptIdentity attempt = 1;
+  int64 attempt_started_at_unix_nano = 2;
+  int64 grant_revision = 3;
+  WorkInputReference preflight_evidence = 4;
+  BackingChangePostgresFencedRuntime original = 5;
+  BackingChangePostgresFencedRuntime candidate = 6;
+  uint64 active_generation = 7;
+  uint64 restart_generation = 8;
+  uint64 saved_generation = 9;
+  string config_sha256 = 10;
+  int64 observed_at_unix_nano = 11;
+}
+
+message BackingChangeManagedPostgresRollbackFencedAck {
+  BackingChangeManagedPostgresRollbackFencedReport accepted = 1;
+  int64 receipt_revision = 2;
+  WorkInputReference proof = 3;
+}
+
+message BackingChangeManagedPostgresRollbackFencedRecoveryScope {
+  BackingChangeManagedPostgresRollbackFenceGrantRequest original = 1;
+  string actor_host_id = 2;
+  string actor_agent_id = 3;
+  uint64 actor_generation = 4;
+  int64 recovery_revision = 5;
+  int64 admitted_at_unix_nano = 6;
+  int64 expires_at_unix_nano = 7;
+  int64 grant_revision = 8;
+  int64 disabled_revision = 9;
+  int64 shutdown_revision = 10;
+  int64 shutdown_admitted_at_unix_nano = 11;
+  BackingChangeManagedPostgresRollbackShutdownTakeoverScope takeover = 12;
+}
+
+message BackingChangeManagedPostgresRollbackFencedRecoveryDelivery {
+  BackingChangeManagedPostgresRollbackFencedRecoveryScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+  BackingChangeManagedPostgresRollbackFenceGrant grant = 3;
+}
+
+message BackingChangeManagedPostgresRollbackFencedRecoveryReport {
+  BackingChangeManagedPostgresRollbackFencedRecoveryScope scope = 1;
+  BackingChangeManagedPostgresRollbackFencedReport readback = 2;
+}
+
+message BackingChangeManagedPostgresRollbackFencedRecoveryAck {
+  BackingChangeManagedPostgresRollbackFencedRecoveryReport accepted = 1;
+  int64 receipt_revision = 2;
+  WorkInputReference proof = 3;
+  BackingChangeManagedPostgresRollbackOriginalRecoveryDelivery original_recovery = 4;
+}
+
+message BackingChangeManagedPostgresRollbackShutdownTakeoverScope {
+  BackingChangeManagedPostgresRollbackFenceGrantRequest original = 1;
+  string actor_host_id = 2;
+  string actor_agent_id = 3;
+  uint64 actor_generation = 4;
+  int64 recovery_revision = 5;
+  int64 admitted_at_unix_nano = 6;
+  int64 expires_at_unix_nano = 7;
+  int64 grant_revision = 8;
+  int64 disabled_revision = 9;
+  int64 disabled_admitted_at_unix_nano = 10;
+}
+
+message BackingChangeManagedPostgresRollbackShutdownTakeoverDelivery {
+  BackingChangeManagedPostgresRollbackShutdownTakeoverScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+  BackingChangeManagedPostgresRollbackFenceGrant grant = 3;
+}
+
+message BackingChangeManagedPostgresRollbackShutdownTakeoverRequest {
+  BackingChangeManagedPostgresRollbackShutdownTakeoverScope scope = 1;
+}
+
+message BackingChangeManagedPostgresRollbackShutdownTakeoverAck {
+  BackingChangeManagedPostgresRollbackShutdownTakeoverRequest accepted = 1;
+  int64 shutdown_revision = 2;
+  bool fresh = 3;
+  BackingChangeManagedPostgresRollbackFencedRecoveryDelivery fenced_recovery = 4;
+}
+
+message BackingChangeManagedPostgresRollbackOriginalArtifactRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 attempt_started_at_unix_nano = 2;
+  int64 fence_revision = 3;
+  WorkInputReference fence_proof = 4;
+}
+
+message BackingChangeManagedPostgresRollbackOriginalArtifactDelivery {
+  BackingChangeManagedPostgresRollbackOriginalArtifactRequest accepted = 1;
+  bytes artifact = 2; // sealed physical predecessor Compose, never re-rendered desired state
+}
+
+message BackingChangeManagedPostgresRollbackOriginalReport {
+  WorkAttemptIdentity attempt = 1;
+  int64 attempt_started_at_unix_nano = 2;
+  int64 fence_revision = 3;
+  WorkInputReference fence_proof = 4;
+  string original_image_id = 5;
+  string original_artifact_sha256 = 6;
+  uint64 active_generation = 7;
+  uint64 restart_generation = 8;
+  uint64 saved_generation = 9;
+  int64 observed_at_unix_nano = 10;
+}
+
+message BackingChangeManagedPostgresRollbackOriginalAck {
+  BackingChangeManagedPostgresRollbackOriginalReport accepted = 1;
+  int64 receipt_revision = 2;
+  WorkInputReference proof = 3;
+}
+
+message BackingChangeManagedPostgresRollbackOriginalRecoveryScope {
+  BackingChangeManagedPostgresRollbackOriginalArtifactRequest original = 1;
+  string actor_host_id = 2;
+  string actor_agent_id = 3;
+  uint64 actor_generation = 4;
+  int64 recovery_revision = 5;
+  int64 admitted_at_unix_nano = 6;
+  int64 expires_at_unix_nano = 7;
+}
+
+message BackingChangeManagedPostgresRollbackOriginalRecoveryDelivery {
+  BackingChangeManagedPostgresRollbackOriginalRecoveryScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+  bytes original_artifact = 3;
+}
+
+message BackingChangeManagedPostgresRollbackOriginalRecoveryReport {
+  BackingChangeManagedPostgresRollbackOriginalRecoveryScope scope = 1;
+  BackingChangeManagedPostgresRollbackOriginalReport readback = 2;
+}
+
+message BackingChangeManagedPostgresRollbackOriginalRecoveryAck {
+  BackingChangeManagedPostgresRollbackOriginalRecoveryReport accepted = 1;
+  int64 receipt_revision = 2;
+  WorkInputReference proof = 3;
+  BackingChangeManagedPostgresRollbackStartTakeoverDelivery start_takeover = 4;
+}
+
+message BackingChangeManagedPostgresRollbackEnableRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 attempt_started_at_unix_nano = 2;
+  int64 verification_revision = 3;
+  WorkInputReference verification_proof = 4;
+}
+
+// Only EnableOriginal sequence 3 is representable here.
+message BackingChangeManagedPostgresRollbackEnableEffect {
+  WorkInputReference plan = 1;
+  WorkInputReference target_runtime = 2;
+  string target_volume_id = 3;
+  WorkInputReference after = 4;
+}
+
+message BackingChangeManagedPostgresRollbackEnableGrant {
+  BackingChangeManagedPostgresRollbackEnableRequest accepted = 1;
+  BackingChangeManagedPostgresRollbackEnableEffect effect = 2;
+  int64 grant_revision = 3;
+  int64 admitted_at_unix_nano = 4;
+  bool replay = 5;
+  bytes original_artifact = 6;
+  BackingChangeManagedPostgresRollbackStartTakeoverScope takeover = 7; // historical admission, only on replacement readback
+}
+
+message BackingChangeManagedPostgresRollbackStartedReport {
+  WorkAttemptIdentity attempt = 1;
+  int64 attempt_started_at_unix_nano = 2;
+  int64 grant_revision = 3;
+  int64 verification_revision = 4;
+  WorkInputReference verification_proof = 5;
+  string original_container_id = 6;
+  int64 original_started_at_unix_nano = 7;
+  string original_endpoint_id = 8;
+  uint64 original_data_device = 9;
+  uint64 original_data_inode = 10;
+  BackingChangePostgresFencedRuntime candidate = 11;
+  uint64 active_generation = 12;
+  uint64 restart_generation = 13;
+  uint64 saved_generation = 14;
+  int64 observed_at_unix_nano = 15;
+}
+
+message BackingChangeManagedPostgresRollbackStartedAck {
+  BackingChangeManagedPostgresRollbackStartedReport accepted = 1;
+  int64 receipt_revision = 2;
+  WorkInputReference proof = 3;
+}
+
+message BackingChangeManagedPostgresRollbackStartedRecoveryScope {
+  BackingChangeManagedPostgresRollbackEnableRequest original = 1;
+  string actor_host_id = 2;
+  string actor_agent_id = 3;
+  uint64 actor_generation = 4;
+  int64 recovery_revision = 5;
+  int64 admitted_at_unix_nano = 6;
+  int64 expires_at_unix_nano = 7;
+  int64 grant_revision = 8;
+}
+
+message BackingChangeManagedPostgresRollbackStartedRecoveryDelivery {
+  BackingChangeManagedPostgresRollbackStartedRecoveryScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+  BackingChangeManagedPostgresRollbackEnableGrant grant = 3;
+}
+
+message BackingChangeManagedPostgresRollbackStartedRecoveryReport {
+  BackingChangeManagedPostgresRollbackStartedRecoveryScope scope = 1;
+  BackingChangeManagedPostgresRollbackStartedReport readback = 2;
+  BackingChangeManagedPostgresRollbackStartTakeoverScope takeover = 3;
+  int64 grant_admitted_at_unix_nano = 4;
+}
+
+message BackingChangeManagedPostgresRollbackStartedRecoveryAck {
+  BackingChangeManagedPostgresRollbackStartedRecoveryReport accepted = 1;
+  int64 receipt_revision = 2;
+  WorkInputReference proof = 3;
+  BackingChangeManagedPostgresRollbackSwitchTakeoverDelivery switch_takeover = 4;
+}
+
+message BackingChangeManagedPostgresRollbackStartTakeoverScope {
+  BackingChangeManagedPostgresRollbackEnableRequest original = 1;
+  string actor_host_id = 2;
+  string actor_agent_id = 3;
+  uint64 actor_generation = 4;
+  int64 recovery_revision = 5;
+  int64 admitted_at_unix_nano = 6;
+  int64 expires_at_unix_nano = 7;
+  int64 anchor_revision = 8;
+  int64 anchor_at_unix_nano = 9;
+}
+
+message BackingChangeManagedPostgresRollbackStartTakeoverDelivery {
+  BackingChangeManagedPostgresRollbackStartTakeoverScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+  bytes original_artifact = 3;
+}
+
+message BackingChangeManagedPostgresRollbackStartTakeoverRequest {
+  BackingChangeManagedPostgresRollbackStartTakeoverScope scope = 1;
+}
+
+message BackingChangeManagedPostgresRollbackStartTakeoverAck {
+  BackingChangeManagedPostgresRollbackStartTakeoverRequest accepted = 1;
+  int64 dispatch_revision = 2; // exact Start grant revision
+  bool fresh = 3;
+  BackingChangeManagedPostgresRollbackStartedRecoveryDelivery started_recovery = 4;
+}
+
+message BackingChangeManagedPostgresRollbackSwitchRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 attempt_started_at_unix_nano = 2;
+  int64 started_revision = 3;
+  WorkInputReference started_proof = 4;
+}
+
+// Only SwitchToOriginal sequence 4 is representable here.
+message BackingChangeManagedPostgresRollbackSwitchEffect {
+  WorkInputReference plan = 1;
+  WorkInputReference target_runtime = 2;
+  string target_volume_id = 3;
+  WorkInputReference after = 4;
+  uint64 expected_endpoint_epoch = 5;
+  uint64 endpoint_epoch = 6;
+}
+
+message BackingChangeManagedPostgresRollbackSwitchGrant {
+  BackingChangeManagedPostgresRollbackSwitchRequest accepted = 1;
+  BackingChangeManagedPostgresRollbackSwitchEffect effect = 2;
+  int64 grant_revision = 3;
+  int64 admitted_at_unix_nano = 4;
+  bool replay = 5;
+  bytes original_artifact = 6;
+  int64 dispatch_revision = 7; // zero until activation authority commits
+  BackingChangeManagedPostgresRollbackSwitchTakeoverScope takeover = 8; // historical admission, only on replacement readback
+}
+
+message BackingChangeManagedPostgresRollbackSwitchDispatchRequest {
+  BackingChangeManagedPostgresRollbackSwitchRequest switch_request = 1;
+  int64 grant_revision = 2;
+}
+
+message BackingChangeManagedPostgresRollbackSwitchDispatchAck {
+  BackingChangeManagedPostgresRollbackSwitchDispatchRequest accepted = 1;
+  int64 dispatch_revision = 2;
+  bool replay = 3;
+}
+
+message BackingChangeManagedPostgresRollbackSwitchReport {
+  WorkAttemptIdentity attempt = 1;
+  int64 attempt_started_at_unix_nano = 2;
+  int64 grant_revision = 3;
+  int64 dispatch_revision = 4;
+  int64 started_revision = 5;
+  WorkInputReference started_proof = 6;
+  string original_container_id = 7;
+  int64 original_started_at_unix_nano = 8;
+  string original_endpoint_id = 9;
+  uint64 active_generation = 10;
+  uint64 restart_generation = 11;
+  uint64 saved_generation = 12;
+  string config_sha256 = 13;
+  int64 observed_at_unix_nano = 14;
+}
+
+message BackingChangeManagedPostgresRollbackSwitchAck {
+  BackingChangeManagedPostgresRollbackSwitchReport accepted = 1;
+  int64 receipt_revision = 2;
+  WorkInputReference proof = 3;
+}
+
+message BackingChangeManagedPostgresRollbackSwitchRecoveryScope {
+  BackingChangeManagedPostgresRollbackSwitchRequest original = 1;
+  string actor_host_id = 2;
+  string actor_agent_id = 3;
+  uint64 actor_generation = 4;
+  int64 recovery_revision = 5;
+  int64 admitted_at_unix_nano = 6;
+  int64 expires_at_unix_nano = 7;
+  int64 grant_revision = 8;
+  int64 dispatch_revision = 9;
+}
+
+message BackingChangeManagedPostgresRollbackSwitchRecoveryDelivery {
+  BackingChangeManagedPostgresRollbackSwitchRecoveryScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+  BackingChangeManagedPostgresRollbackSwitchGrant grant = 3;
+  bool converge = 4;
+}
+
+message BackingChangeManagedPostgresRollbackSwitchRecoveryReport {
+  BackingChangeManagedPostgresRollbackSwitchRecoveryScope scope = 1;
+  BackingChangeManagedPostgresRollbackSwitchReport readback = 2;
+}
+
+message BackingChangeManagedPostgresRollbackSwitchRecoveryAck {
+  BackingChangeManagedPostgresRollbackSwitchRecoveryReport accepted = 1;
+  int64 receipt_revision = 2;
+  WorkInputReference proof = 3;
+  BackingChangeManagedPostgresRollbackPolicyTakeoverDelivery policy_takeover = 4;
+}
+
+message BackingChangeManagedPostgresRollbackSwitchTakeoverScope {
+  BackingChangeManagedPostgresRollbackSwitchRequest original = 1;
+  string actor_host_id = 2;
+  string actor_agent_id = 3;
+  uint64 actor_generation = 4;
+  int64 recovery_revision = 5;
+  int64 admitted_at_unix_nano = 6;
+  int64 expires_at_unix_nano = 7;
+  int64 anchor_revision = 8;
+  int64 anchor_at_unix_nano = 9;
+}
+
+message BackingChangeManagedPostgresRollbackSwitchTakeoverDelivery {
+  BackingChangeManagedPostgresRollbackSwitchTakeoverScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+  bytes original_artifact = 3;
+}
+
+message BackingChangeManagedPostgresRollbackSwitchTakeoverRequest {
+  BackingChangeManagedPostgresRollbackSwitchTakeoverScope scope = 1;
+}
+
+message BackingChangeManagedPostgresRollbackSwitchTakeoverAck {
+  BackingChangeManagedPostgresRollbackSwitchTakeoverRequest accepted = 1;
+  int64 dispatch_revision = 2;
+  bool fresh = 3;
+  BackingChangeManagedPostgresRollbackSwitchRecoveryDelivery switch_recovery = 4;
+}
+
+message BackingChangeManagedPostgresRollbackServingRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 attempt_started_at_unix_nano = 2;
+  int64 switch_revision = 3;
+  WorkInputReference switch_proof = 4;
+}
+
+// Only VerifyOriginalServing sequence 5 is representable here.
+message BackingChangeManagedPostgresRollbackServingEffect {
+  WorkInputReference plan = 1;
+  WorkInputReference target_runtime = 2;
+  string target_volume_id = 3;
+  WorkInputReference after = 4;
+  uint64 endpoint_epoch = 5;
+}
+
+message BackingChangeManagedPostgresRollbackServingGrant {
+  BackingChangeManagedPostgresRollbackServingRequest accepted = 1;
+  BackingChangeManagedPostgresRollbackServingEffect effect = 2;
+  int64 grant_revision = 3;
+  int64 admitted_at_unix_nano = 4;
+  bool replay = 5;
+  bytes original_artifact = 6;
+  int64 dispatch_revision = 7; // zero until restart-policy dispatch admission
+  BackingChangeManagedPostgresRollbackServingReadback before = 8; // immutable dispatch observation
+  BackingChangeManagedPostgresRollbackPolicyTakeoverScope takeover = 9; // historical admission, only on replacement readback
+}
+
+message BackingChangeManagedPostgresRollbackServingReadback {
+  string original_container_id = 1;
+  int64 original_started_at_unix_nano = 2;
+  string original_endpoint_id = 3;
+  string server_version = 4;
+  int64 postmaster_started_at_unix_nano = 5;
+  string stable_alias = 6;
+  uint64 active_generation = 7;
+  uint64 restart_generation = 8;
+  uint64 saved_generation = 9;
+  string config_sha256 = 10;
+  BackingChangeManagedPostgresRestartPolicy policy = 11;
+  int64 observed_at_unix_nano = 12;
+}
+
+message BackingChangeManagedPostgresRollbackServingDispatchRequest {
+  BackingChangeManagedPostgresRollbackServingRequest serving_request = 1;
+  int64 grant_revision = 2;
+  BackingChangeManagedPostgresRollbackServingReadback before = 3;
+}
+
+message BackingChangeManagedPostgresRollbackServingDispatchAck {
+  BackingChangeManagedPostgresRollbackServingDispatchRequest accepted = 1;
+  int64 dispatch_revision = 2;
+  bool replay = 3;
+}
+
+message BackingChangeManagedPostgresRollbackServingReport {
+  BackingChangeManagedPostgresRollbackServingRequest serving_request = 1;
+  int64 grant_revision = 2;
+  int64 dispatch_revision = 3;
+  BackingChangeManagedPostgresRollbackServingReadback readback = 4;
+}
+
+message BackingChangeManagedPostgresRollbackServingAck {
+  BackingChangeManagedPostgresRollbackServingReport accepted = 1;
+  int64 receipt_revision = 2;
+  WorkInputReference proof = 3;
+}
+
+message BackingChangeManagedPostgresRollbackServingRecoveryScope {
+  BackingChangeManagedPostgresRollbackServingRequest original = 1;
+  string actor_host_id = 2;
+  string actor_agent_id = 3;
+  uint64 actor_generation = 4;
+  int64 recovery_revision = 5;
+  int64 admitted_at_unix_nano = 6;
+  int64 expires_at_unix_nano = 7;
+  int64 grant_revision = 8;
+  int64 dispatch_revision = 9;
+}
+
+message BackingChangeManagedPostgresRollbackServingRecoveryDelivery {
+  BackingChangeManagedPostgresRollbackServingRecoveryScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+  BackingChangeManagedPostgresRollbackServingGrant grant = 3;
+}
+
+message BackingChangeManagedPostgresRollbackServingRecoveryReport {
+  BackingChangeManagedPostgresRollbackServingRecoveryScope scope = 1;
+  BackingChangeManagedPostgresRollbackServingReadback readback = 2;
+}
+
+message BackingChangeManagedPostgresRollbackServingRecoveryAck {
+  BackingChangeManagedPostgresRollbackServingRecoveryReport accepted = 1;
+  int64 receipt_revision = 2;
+  WorkInputReference proof = 3;
+}
+
+message BackingChangeManagedPostgresRollbackPolicyTakeoverScope {
+  BackingChangeManagedPostgresRollbackServingRequest original = 1;
+  string actor_host_id = 2;
+  string actor_agent_id = 3;
+  uint64 actor_generation = 4;
+  int64 recovery_revision = 5;
+  int64 admitted_at_unix_nano = 6;
+  int64 expires_at_unix_nano = 7;
+  int64 anchor_revision = 8;
+  int64 anchor_at_unix_nano = 9;
+}
+
+message BackingChangeManagedPostgresRollbackPolicyTakeoverDelivery {
+  BackingChangeManagedPostgresRollbackPolicyTakeoverScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+  bytes original_artifact = 3;
+}
+
+message BackingChangeManagedPostgresRollbackPolicyTakeoverRequest {
+  BackingChangeManagedPostgresRollbackPolicyTakeoverScope scope = 1;
+  BackingChangeManagedPostgresRollbackServingReadback before = 2;
+}
+
+message BackingChangeManagedPostgresRollbackPolicyTakeoverAck {
+  BackingChangeManagedPostgresRollbackPolicyTakeoverRequest accepted = 1;
+  int64 dispatch_revision = 2;
+  bool fresh = 3;
+  BackingChangeManagedPostgresRollbackServingRecoveryDelivery serving_recovery = 4;
+}
+
+message BackingChangeMySQLCommittedFinalData {
+  BackingChangeMySQLFinalDataDelivery delivery = 1;
+  BackingChangeMySQLFinalDataReport report = 2;
+  BackingChangeMySQLFinalDataAck ack = 3;
+}
+
+message BackingChangeMySQLCommittedStarted {
+  BackingChangeMySQLCandidateStartedReport report = 1;
+  BackingChangeMySQLCandidateStartedAck ack = 2;
+}
+
+message BackingChangeMySQLCommittedEndpoint {
+  BackingChangeMySQLDirectEndpointReport report = 1;
+  BackingChangeMySQLDirectEndpointAck ack = 2;
+}
+
+message BackingChangeMySQLCommittedServing {
+  BackingChangeMySQLServingReport report = 1;
+  BackingChangeMySQLServingAck ack = 2;
+}
+
+// Read-only replacement-process observation of an already committed cutover.
+message BackingChangeMySQLServingReadbackScope {
+  WorkAttemptIdentity forward = 1;
+  int64 forward_started_at_unix_nano = 2;
+  string replacement_host_id = 3;
+  string replacement_agent_id = 4;
+  uint64 replacement_generation = 5;
+  int64 lease_revision = 6;
+  int64 admitted_at_unix_nano = 7;
+  int64 expires_at_unix_nano = 8;
+  int64 serving_receipt_revision = 9;
+  WorkInputReference serving_proof = 10;
+}
+
+message BackingChangeMySQLServingReadbackDelivery {
+  BackingChangeMySQLServingReadbackScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+}
+
+message BackingChangeMySQLServingReadbackReport {
+  BackingChangeMySQLServingReadbackScope scope = 1;
+  bytes observation_sha256 = 2;
+  int64 observed_at_unix_nano = 3;
+}
+
+message BackingChangeMySQLServingReadbackAck {
+  BackingChangeMySQLServingReadbackReport accepted = 1;
+  int64 settlement_revision = 2;
+}
+
+message BackingChangeManagedEndpointRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  WorkInputReference authority = 3;
+}
+
+message BackingChangeManagedEndpointAdmission {
+  BackingChangeManagedEndpointRequest accepted = 1;
+  bytes effect = 2; // canonical exact pending SwitchEndpoint effect
+  int64 dispatch_revision = 3;
+  int64 admitted_at_unix_nano = 4;
+  bool replay = 5; // previous dispatch can only be inspected
+}
+
+message BackingChangeManagedEndpointReport {
+  WorkAttemptIdentity attempt = 1;
+  bytes report = 2; // canonical non-secret observation of the exact admitted map
+}
+
+message BackingChangeManagedEndpointAck {
+  BackingChangeManagedEndpointReport accepted = 1;
+  bytes receipt = 2; // canonical native SwitchEndpoint receipt
+  int64 receipt_revision = 3;
+}
+
+enum ManagedPostgresOriginalRecoveryStage {
+  MANAGED_POSTGRES_ORIGINAL_RECOVERY_STAGE_UNSPECIFIED = 0;
+  MANAGED_POSTGRES_ORIGINAL_RECOVERY_STAGE_RETIRE_CANDIDATE = 1;
+  MANAGED_POSTGRES_ORIGINAL_RECOVERY_STAGE_RESTART_ORIGINAL = 2;
+  MANAGED_POSTGRES_ORIGINAL_RECOVERY_STAGE_RESTORE_POLICY = 3;
+  MANAGED_POSTGRES_ORIGINAL_RECOVERY_STAGE_PUBLISH = 4;
+}
+
+enum ManagedPostgresOriginalRecoveryAction {
+  MANAGED_POSTGRES_ORIGINAL_RECOVERY_ACTION_UNSPECIFIED = 0;
+  MANAGED_POSTGRES_ORIGINAL_RECOVERY_ACTION_RETIRE_GRANT = 1;
+  MANAGED_POSTGRES_ORIGINAL_RECOVERY_ACTION_RETIRED = 2;
+  MANAGED_POSTGRES_ORIGINAL_RECOVERY_ACTION_START_GRANT = 3;
+  MANAGED_POSTGRES_ORIGINAL_RECOVERY_ACTION_RUNNING = 4;
+  MANAGED_POSTGRES_ORIGINAL_RECOVERY_ACTION_POLICY_GRANT = 5;
+  MANAGED_POSTGRES_ORIGINAL_RECOVERY_ACTION_POLICY_RECEIPT = 6;
+  MANAGED_POSTGRES_ORIGINAL_RECOVERY_ACTION_PUBLISH = 7;
+}
+
+message BackingChangeManagedPostgresOriginalScope {
+  WorkAttemptIdentity forward = 1;
+  int64 forward_started_at_unix_nano = 2;
+  string replacement_host_id = 3;
+  string replacement_agent_id = 4;
+  uint64 replacement_generation = 5;
+  int64 verified_revision = 6;
+  int64 candidate_grant_revision = 7;
+  int64 fence_revision = 8;
+  int64 phase_revision = 9;
+  BackingChangePostgresFencedRuntime fence = 10;
+  int64 fence_shutdown_at_unix_nano = 11;
+  int64 fence_expires_at_unix_nano = 12;
+}
+
+message BackingChangeManagedPostgresOriginalDelivery {
+  BackingChangeManagedPostgresOriginalScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+  ManagedPostgresOriginalRecoveryStage stage = 3;
+  BackingChangeCandidateLaunch private_launch = 4;
+  int64 private_launch_revision = 5;
+  BackingChangePostgresShutdown private_shutdown = 6;
+  bytes original_artifact = 7;
+  bytes resume = 8; // canonical stage-specific durable recovery state
+}
+
+message BackingChangeManagedPostgresOriginalRequest {
+  BackingChangeManagedPostgresOriginalScope scope = 1;
+  ManagedPostgresOriginalRecoveryAction action = 2;
+  bytes body = 3; // canonical action-specific observation or admission request
+}
+
+message BackingChangeManagedPostgresOriginalAck {
+  BackingChangeManagedPostgresOriginalRequest accepted = 1;
+  int64 revision = 2;
+  bytes body = 3; // canonical action-specific admission, when granted
+  BackingChangeManagedPostgresOriginalDelivery next = 4;
+}
+
+// Read-only replacement of a consumed predecessor shutdown at checkpoint 3.
+message BackingChangeManagedPostgresFenceInterruptedScope {
+  WorkAttemptIdentity forward = 1;
+  int64 forward_started_at_unix_nano = 2;
+  string replacement_host_id = 3;
+  string replacement_agent_id = 4;
+  uint64 replacement_generation = 5;
+  int64 grant_revision = 6;
+  int64 shutdown_revision = 7;
+  int64 shutdown_at_unix_nano = 8;
+  int64 disable_revision = 9;
+  int64 disable_at_unix_nano = 10;
+  int64 shutdown_expires_at_unix_nano = 11;
+}
+
+message BackingChangeManagedPostgresFenceInterruptedDelivery {
+  BackingChangeManagedPostgresFenceInterruptedScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+}
+
+message BackingChangeManagedPostgresFenceInterruptedReport {
+  BackingChangeManagedPostgresFenceInterruptedScope scope = 1;
+  BackingChangePostgresFencedRuntime original = 2;
+  uint64 active_generation = 3;
+  uint64 saved_generation = 4;
+  uint64 restart_generation = 5;
+  string config_sha256 = 6;
+  int64 observed_at_unix_nano = 7;
+}
+
+message BackingChangeManagedPostgresFenceInterruptedAck {
+  BackingChangeManagedPostgresFenceInterruptedReport accepted = 1;
+  bytes receipt = 2;
+  int64 receipt_revision = 3;
+  BackingChangeManagedPostgresOriginalDelivery next = 4;
+}
+
+message BackingChangeManagedPostgresFenceShutdownRequest {
+  BackingChangeManagedPostgresFenceInterruptedScope scope = 1;
+  int64 observed_at_unix_nano = 2;
+}
+
+message BackingChangeManagedPostgresFenceShutdownAck {
+  BackingChangeManagedPostgresFenceShutdownRequest accepted = 1;
+  bool fresh = 2;
+  BackingChangeManagedPostgresFenceInterruptedDelivery readback = 3;
+}
+
+// Read-only replacement of a consumed candidate Start at checkpoint 7.
+message BackingChangeManagedPostgresStartInterruptedScope {
+  WorkAttemptIdentity forward = 1;
+  int64 forward_started_at_unix_nano = 2;
+  string replacement_host_id = 3;
+  string replacement_agent_id = 4;
+  uint64 replacement_generation = 5;
+  int64 grant_revision = 6;
+  int64 dispatch_revision = 7;
+  int64 admitted_at_unix_nano = 8;
+  BackingChangePostgresFencedRuntime fence = 9;
+  WorkInputReference prior_absence = 10;
+}
+
+message BackingChangeManagedPostgresStartInterruptedDelivery {
+  BackingChangeManagedPostgresStartInterruptedScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+}
+
+message BackingChangeManagedPostgresStartInterruptedReport {
+  BackingChangeManagedPostgresStartInterruptedScope scope = 1;
+  BackingChangeStartedPostgresCandidate started = 2;
+  int64 observed_at_unix_nano = 3;
+  BackingChangeDormantCandidate never_started = 4;
+}
+
+message BackingChangeManagedPostgresStartInterruptedAck {
+  BackingChangeManagedPostgresStartInterruptedReport accepted = 1;
+  bytes receipt = 2;
+  int64 receipt_revision = 3;
+  BackingChangeManagedEndpointInterruptedDelivery endpoint_delivery = 4;
+}
+
+// Read-only recovery after the sole admitted Direct Docker Start.
+message BackingChangeDirectPostgresInterruptedScope {
+  WorkAttemptIdentity forward = 1;
+  int64 forward_started_at_unix_nano = 2;
+  string replacement_host_id = 3;
+  string replacement_agent_id = 4;
+  uint64 replacement_generation = 5;
+  int64 enable_grant_revision = 6;
+  int64 start_dispatch_revision = 7;
+  int64 admitted_at_unix_nano = 8;
+  BackingChangePostgresFencedRuntime fence = 9;
+  int64 endpoint_observation_grant_revision = 10;
+}
+
+message BackingChangeDirectPostgresInterruptedDelivery {
+  BackingChangeDirectPostgresInterruptedScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+}
+
+message BackingChangeDirectPostgresInterruptedReport {
+  BackingChangeDirectPostgresInterruptedScope scope = 1;
+  BackingChangeStartedPostgresCandidate started = 2;
+  int64 observed_at_unix_nano = 3;
+}
+
+message BackingChangeDirectPostgresInterruptedAck {
+  BackingChangeDirectPostgresInterruptedReport accepted = 1;
+  bytes receipt = 2;
+  int64 receipt_revision = 3;
+  BackingChangeDirectPostgresInterruptedDelivery endpoint_delivery = 4;
+  BackingChangePostgresInterruptedServingDelivery serving_delivery = 5;
+}
+
+// Readback scope for one exact switch on a replacement Agent of the same host.
+// The optional continuation names a separately committed, time-limited authorization.
+message BackingChangeManagedEndpointInterruptedScope {
+  WorkAttemptIdentity forward = 1;
+  int64 forward_started_at_unix_nano = 2;
+  string replacement_host_id = 3;
+  string replacement_agent_id = 4;
+  uint64 replacement_generation = 5;
+  int64 grant_revision = 6;
+  int64 dispatch_revision = 7;
+  int64 admitted_at_unix_nano = 8;
+  BackingChangeStartedPostgresCandidate candidate = 9;
+  int64 continuation_revision = 10;
+  int64 continuation_expires_at_unix_nano = 11;
+}
+
+message BackingChangeManagedEndpointInterruptedDelivery {
+  BackingChangeManagedEndpointInterruptedScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+}
+
+message BackingChangeManagedEndpointInterruptedReport {
+  BackingChangeManagedEndpointInterruptedScope scope = 1;
+  bytes report = 2; // canonical observation of the exact successor map
+}
+
+message BackingChangeManagedEndpointInterruptedAck {
+  BackingChangeManagedEndpointInterruptedReport accepted = 1;
+  bytes receipt = 2; // canonical native SwitchEndpoint receipt including proof
+  int64 receipt_revision = 3;
+  BackingChangePostgresInterruptedServingDelivery serving_delivery = 4;
+}
+
+message BackingChangeManagedPostgresDormantRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  WorkInputReference authority = 3;
+  oneof action {
+    bytes preflight = 4; // canonical adopted storage and private address evidence
+    bool lookup = 5; // inspect only an already committed admission
+    bool transfer = 6; // admit only the recovered inode transfer to the approved candidate Volume
+  }
+}
+
+message BackingChangeManagedPostgresDormantGrant {
+  BackingChangeManagedPostgresDormantRequest accepted = 1;
+  bytes effect = 2; // canonical VerifyCandidate effect
+  bytes preflight = 3; // canonical evidence retained at the original admission
+  int64 dispatch_revision = 4;
+  int64 recovery_revision = 5;
+  int64 shutdown_revision = 6;
+  int64 admitted_at_unix_nano = 7;
+  bool replay = 8; // never repeat the dormant create on a replay
+  bool absent = 9; // exact lookup found no committed admission; grants no effect
+  int64 transfer_revision = 10; // only set in a reply to the storage transfer action
+}
+
+message BackingChangeGrantRequest {
+  WorkAttemptIdentity attempt = 1;
+  uint64 effect_sequence = 2;
+}
+
+// The commitment revision identifies the exact durable grant. An acknowledged
+// replay preserves that revision and never authorizes a second effect.
+message BackingChangeEffectGrant {
+  WorkAttemptIdentity attempt = 1;
+  bytes effect = 2;
+  int64 grant_revision = 3;
+  bool replay = 4;
+}
+
+// Reconcile the candidate prepared by the exact VerifyCandidate effect.
+// Record before starting it and look up this entry after an uncertain reply.
+message BackingChangeLaunchRequest {
+  WorkAttemptIdentity attempt = 1;
+  uint64 effect_sequence = 2;
+  int64 grant_revision = 3;
+  oneof action {
+    BackingChangeCandidateLaunch record = 4;
+    bool lookup = 5;
+  }
+}
+
+message BackingChangeLaunchAck {
+  WorkAttemptIdentity attempt = 1;
+  uint64 effect_sequence = 2;
+  int64 grant_revision = 3;
+  BackingChangeCandidateLaunch launch = 4;
+  int64 launch_revision = 5;
+  bool lookup = 6;
+}
+
+message BackingChangeCandidateLaunch {
+  string container_id = 1;
+  oneof engine {
+    BackingChangePostgresLaunch postgres = 2;
+    BackingChangeMySQLLaunch mysql = 3;
+    BackingChangePostgresLogicalLaunch postgres_logical = 4;
+  }
+}
+
+message BackingChangePostgresLaunch {
+  string stage_volume_name = 1;
+  uint64 payload_device = 2;
+  uint64 payload_inode = 3;
+  uint64 data_inode = 4;
+}
+
+// Logical launch precedes initdb. Only the payload inode exists before the
+// admitted container starts. The imported data inode is proved separately.
+message BackingChangePostgresLogicalLaunch {
+  string stage_volume_name = 1;
+  uint64 payload_device = 2;
+  uint64 payload_inode = 3;
+  string candidate_volume_id = 4;
+  WorkInputReference artifact = 5;
+  uint64 source_bytes = 6;
+  bytes source_sha256 = 7;
+}
+
+message BackingChangeMySQLLaunch {
+  string network_id = 1;
+  string data_volume = 2;
+  bytes request_sha256 = 3;
+}
+
+// Request the candidate-only bootstrap password under the live verification
+// grant. Delivery bytes are transient on this authenticated Agent stream.
+message BackingChangeMySQLBootstrapRequest {
+  BackingChangeLaunchRequest scope = 1;
+  WorkInputReference runtime_input = 2;
+}
+
+message BackingChangeMySQLBootstrapDelivery {
+  BackingChangeMySQLBootstrapRequest request = 1;
+  bytes password = 2;
+}
+
+message BackingChangeMySQLServingRootRequest {
+  BackingChangeMySQLBootstrapRequest scope = 1;
+  BackingInstanceMySQLServingRoot root = 2;
+  bytes shutdown_intent_sha256 = 3;
+}
+
+message BackingChangeMySQLServingRootDelivery {
+  BackingChangeMySQLServingRootRequest request = 1;
+  bytes password = 2;
+}
+
+// Bound to the live VerifyCandidate grant and its acknowledged private process.
+message BackingChangePostgresAccessReviewRequest {
+  BackingChangeLaunchRequest scope = 1;
+  string candidate_container_id = 2;
+  int64 candidate_started_at_unix_nano = 3;
+}
+
+message BackingChangePostgresAccessReviewDelivery {
+  BackingChangePostgresAccessReviewRequest request = 1;
+  bytes review = 2;
+}
+
+message BackingChangePostgresPasswordRequest {
+  BackingChangePostgresAccessReviewRequest candidate = 1;
+  WorkInputReference review = 2;
+  string credential_attach_id = 3;
+  int64 facts_revision = 4;
+  bytes facts_ciphertext_sha256 = 5;
+  string recipient = 6;
+}
+
+// The age envelope contains the exact request digest and the selected password,
+// encrypted to the authenticated Agent's ephemeral recipient.
+message BackingChangePostgresPasswordDelivery {
+  BackingChangePostgresPasswordRequest request = 1;
+  bytes ciphertext = 2;
+}
+
+// A durable non-secret proof of access reconciliation before private shutdown.
+message BackingChangePostgresAccessProofRequest {
+  BackingChangePostgresAccessReviewRequest candidate = 1;
+  oneof action {
+    bool lookup = 2;
+    bytes record = 3;
+  }
+}
+
+message BackingChangePostgresAccessProofAck {
+  BackingChangePostgresAccessProofRequest request = 1;
+  bytes proof = 2;
+  int64 proof_revision = 3;
+}
+
+// Durable, strictly ordered readback and recording for the private MySQL
+// candidate. The original boot and loader checkpoints remain authoritative.
+enum BackingChangeMySQLHandoffStage {
+  BACKING_CHANGE_MYSQL_HANDOFF_STAGE_UNSPECIFIED = 0;
+  BACKING_CHANGE_MYSQL_HANDOFF_STAGE_SHUTDOWN_INTENT = 1;
+  BACKING_CHANGE_MYSQL_HANDOFF_STAGE_CLEAN_STOP = 2;
+  BACKING_CHANGE_MYSQL_HANDOFF_STAGE_TRANSFER_INTENT = 3;
+  BACKING_CHANGE_MYSQL_HANDOFF_STAGE_TRANSFERRED = 4;
+}
+
+message BackingChangeMySQLHandoffRequest {
+  BackingChangeLaunchRequest scope = 1;
+  BackingChangeMySQLHandoffStage stage = 2;
+  oneof action {
+    bool lookup = 3;
+    BackingChangeMySQLHandoffObservation record = 4;
+  }
+}
+
+message BackingChangeMySQLDormantRequest {
+  BackingChangeLaunchRequest scope = 1;
+  oneof action {
+    bool lookup = 2;
+    BackingChangeDormantCandidate record = 3;
+  }
+}
+
+message BackingChangeMySQLDormantAck {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  bool lookup = 3;
+  int64 observation_revision = 4;
+  BackingChangeDormantCandidate observation = 5;
+}
+
+// Read-only replay of the exact verified candidate under its FenceOriginal grant.
+enum BackingChangeMySQLCandidateStartAction {
+  BACKING_CHANGE_MYSQL_CANDIDATE_START_ACTION_UNSPECIFIED = 0;
+  BACKING_CHANGE_MYSQL_CANDIDATE_START_ACTION_LOOKUP = 1;
+  BACKING_CHANGE_MYSQL_CANDIDATE_START_ACTION_ADMIT = 2;
+}
+
+message BackingChangeMySQLCandidateStartRequest {
+  WorkAttemptIdentity attempt = 1;
+  BackingChangeMySQLCandidateStartAction action = 2;
+  int64 grant_revision = 3;
+  bytes effect_sha256 = 4;
+  WorkInputReference final_data_proof = 5;
+  BackingChangeDormantCandidate candidate = 6;
+  string consumer_docker_id = 7;
+  BackingChangeMySQLFenceStorage storage = 8;
+  bytes catalog_sha256 = 9;
+  bytes tree_sha256 = 10;
+  uint64 bytes = 11;
+  uint64 entries = 12;
+}
+
+message BackingChangeMySQLCandidateStartRecorded {
+  int64 revision = 1;
+  google.protobuf.Timestamp admitted_at = 2;
+  bool may_dispatch = 3;
+}
+
+message BackingChangeMySQLCandidateStartAck {
+  WorkAttemptIdentity attempt = 1;
+  BackingChangeMySQLCandidateStartAction action = 2;
+  bytes request_sha256 = 3;
+  oneof result {
+    bool absent = 4;
+    BackingChangeMySQLCandidateStartRecorded recorded = 5;
+  }
+}
+
+message BackingChangeMySQLCandidateStartedReport {
+  // Canonical intent of the admitted start, including the exact prepared data.
+  BackingChangeMySQLCandidateStartRequest intent = 1;
+  int64 dispatch_revision = 2;
+  google.protobuf.Timestamp observed_at = 3;
+  google.protobuf.Timestamp started_at = 4;
+  string network = 5;
+  string endpoint_id = 6;
+  string address = 7;
+  BackingChangeMySQLStartReadbackReport recovered = 8; // present only for a replacement observation
+}
+
+message BackingChangeMySQLCandidateStartedAck {
+  WorkAttemptIdentity attempt = 1;
+  bytes report_sha256 = 2;
+  int64 receipt_revision = 3;
+  bytes receipt = 4;
+}
+
+// Read-only inspection after an admitted candidate Start. The original intent
+// and dispatch are historical and cannot authorize the replacement to Start.
+message BackingChangeMySQLStartReadbackScope {
+  BackingChangeMySQLCandidateStartRequest intent = 1;
+  int64 forward_started_at_unix_nano = 2;
+  string replacement_host_id = 3;
+  string replacement_agent_id = 4;
+  uint64 replacement_generation = 5;
+  int64 dispatch_revision = 6;
+  int64 dispatch_admitted_at_unix_nano = 7;
+  int64 lease_revision = 8;
+  int64 admitted_at_unix_nano = 9;
+  int64 expires_at_unix_nano = 10;
+}
+
+message BackingChangeMySQLStartReadbackDelivery {
+  BackingChangeMySQLStartReadbackScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+}
+
+message BackingChangeMySQLStartReadbackReport {
+  BackingChangeMySQLStartReadbackScope scope = 1;
+  int64 started_at_unix_nano = 2;
+  string network = 3;
+  string endpoint_id = 4;
+  string address = 5;
+  int64 observed_at_unix_nano = 6;
+}
+
+message BackingChangeMySQLStartReadbackAck {
+  BackingChangeMySQLStartReadbackReport accepted = 1;
+  BackingChangeMySQLCandidateStartedAck receipt = 2;
+}
+
+message BackingChangePostgresReplicationProtectedSetupRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 verify_candidate_revision = 2;
+  int64 started_at_unix_nano = 3;
+  oneof action {
+    bool material_lookup = 4;
+    bytes material_proof = 5;
+    bool install_lookup = 6;
+    bytes install = 7;
+    bool receipt_lookup = 8;
+    bytes receipt = 9;
+  }
+}
+
+message BackingChangePostgresReplicationProtectedSetupReply {
+  BackingChangePostgresReplicationProtectedSetupRequest accepted = 1;
+  int64 revision = 2;
+  int64 recorded_at_unix_nano = 3;
+  int64 expires_at_unix_nano = 4;
+  WorkInputReference evidence = 5;
+  bool replay = 6;
+  oneof result {
+    bytes material = 7;
+    bytes install = 8;
+    bytes receipt = 9;
+  }
+}
+
+message BackingChangePostgresReplicationStandbyCreateRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 verify_candidate_revision = 2;
+  int64 started_at_unix_nano = 3;
+  oneof action {
+    bool admission_lookup = 4;
+    bytes preflight = 5;
+    bool receipt_lookup = 6;
+    bytes observation = 7;
+  }
+}
+
+message BackingChangePostgresReplicationStandbyCreateReply {
+  BackingChangePostgresReplicationStandbyCreateRequest accepted = 1;
+  int64 revision = 2;
+  int64 recorded_at_unix_nano = 3;
+  WorkInputReference evidence = 4;
+  bool replay = 5;
+  oneof result {
+    bytes grant = 6;
+    bytes observation = 7;
+  }
+}
+
+message BackingChangePostgresReplicationStandbyPreparationRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 verify_candidate_revision = 2;
+  int64 started_at_unix_nano = 3;
+  int64 created_revision = 4;
+  WorkInputReference created_evidence = 5;
+}
+
+message BackingChangePostgresReplicationStandbyPreparationDelivery {
+  BackingChangePostgresReplicationStandbyPreparationRequest accepted = 1;
+  bytes preparation = 2;
+}
+
+message BackingChangePostgresReplicationStandbyRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 verify_candidate_revision = 2;
+  int64 started_at_unix_nano = 5;
+  oneof mode {
+    bool launch_lookup = 3;
+    bytes launch = 4;
+  }
+}
+
+message BackingChangePostgresReplicationStandbyReply {
+  BackingChangePostgresReplicationStandbyRequest accepted = 1;
+  bytes launch = 2;
+  int64 revision = 3;
+  int64 recorded_at_unix_nano = 4;
+  bool replay = 5;
+}
+
+message BackingChangePostgresReplicationStandbyObservationRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 verify_candidate_revision = 2;
+  int64 launch_revision = 3;
+  int64 started_at_unix_nano = 6;
+  oneof mode {
+    bool receipt_lookup = 4;
+    bytes observation = 5;
+  }
+}
+
+message BackingChangePostgresReplicationStandbyObservationReply {
+  BackingChangePostgresReplicationStandbyObservationRequest accepted = 1;
+  bytes observation = 2;
+  int64 receipt_revision = 3;
+  int64 recorded_at_unix_nano = 4;
+  WorkInputReference evidence = 5;
+}
+
+message BackingChangePostgresReplicationWALProof {
+  int64 prior_revision = 1;
+  WorkInputReference prior_evidence = 2;
+  WorkInputReference reference = 3;
+  bytes proof = 4;
+  int64 observed_at_unix_nano = 5;
+}
+
+message BackingChangePostgresReplicationCutoverRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 fence_revision = 2;
+  int64 started_at_unix_nano = 3;
+  int64 replay_grant_revision = 4;
+  int64 enable_revision = 18;
+  int64 promotion_revision = 24;
+  int64 shutdown_revision = 29;
+  int64 storage_revision = 34;
+  int64 created_revision = 39;
+  int64 started_revision = 44;
+  int64 switch_revision = 46;
+  int64 serving_revision = 49;
+  int64 retirement_revision = 50;
+  int64 original_retired_revision = 55;
+  int64 replacement_restart_revision = 56;
+  oneof action {
+    bool prepare_disconnect = 5;
+    bytes disconnect_preflight = 6;
+    bool lookup_disconnect_grant = 7;
+    bytes disconnect_observation = 8;
+    bool lookup_disconnect_observation = 9;
+    BackingChangePostgresReplicationWALProof cutoff = 10;
+    bool lookup_cutoff = 11;
+    BackingChangePostgresReplicationWALProof replay = 12;
+    bool lookup_replay = 13;
+    bytes drain_preflight = 14;
+    bool lookup_drain_grant = 15;
+    bytes drain_observation = 16;
+    bool lookup_drain_observation = 17;
+    bool prepare_private_promotion = 19;
+    bytes private_promotion_preflight = 20;
+    bool lookup_private_promotion_grant = 21;
+    bytes private_promotion_observation = 22;
+    bool lookup_private_promotion_observation = 23;
+    bool admit_private_shutdown = 25;
+    bool lookup_private_shutdown_grant = 26;
+    bytes private_shutdown_observation = 27;
+    bool lookup_private_shutdown_observation = 28;
+    bool admit_storage_transfer = 30;
+    bool lookup_storage_transfer_grant = 31;
+    bytes storage_transfer_observation = 32;
+    bool lookup_storage_transfer_observation = 33;
+    bool admit_serving_create = 35;
+    bool lookup_serving_create_grant = 36;
+    bytes serving_created = 37;
+    bool lookup_serving_created = 38;
+    bool admit_serving_start = 40;
+    bool lookup_serving_start_grant = 41;
+    bytes serving_started = 42;
+    bool lookup_serving_started = 43;
+    bool commit_serving_enable = 45;
+    bytes direct_endpoint_observation = 47;
+    bool lookup_direct_endpoint = 48;
+    bool admit_original_retirement = 51;
+    bool lookup_original_retirement_grant = 52;
+    bytes original_retired = 53;
+    bool lookup_original_retired = 54;
+    bool admit_replacement_restart = 57;
+    bool lookup_replacement_restart_grant = 58;
+    bytes replacement_restarted = 59;
+    bool lookup_replacement_restarted = 60;
+  }
+}
+
+message BackingChangePostgresReplicationCutoverReply {
+  BackingChangePostgresReplicationCutoverRequest accepted = 1;
+  int64 revision = 2;
+  WorkInputReference evidence = 3;
+  oneof result {
+    bytes disconnect_preparation = 4;
+    bytes disconnect_grant = 5;
+    bytes disconnect_observation = 6;
+    BackingChangePostgresReplicationWALProof cutoff = 7;
+    bool replay_recorded = 8;
+    bytes drain_grant = 9;
+    bytes drain_observation = 10;
+    bytes private_promotion_preparation = 11;
+    bytes private_promotion_grant = 12;
+    bytes private_promotion_observation = 13;
+    bytes private_shutdown_grant = 14;
+    bytes private_shutdown_receipt = 15;
+    bytes storage_transfer_grant = 16;
+    bytes storage_transfer_receipt = 17;
+    bytes serving_create_grant = 18;
+    bytes serving_created_receipt = 19;
+    bytes serving_start_grant = 20;
+    bytes serving_started_receipt = 21;
+    bytes serving_enabled = 22;
+    bytes direct_endpoint_receipt = 23;
+    bytes original_retirement_grant = 24;
+    bool original_retirement_absent = 25;
+    bytes original_retired_receipt = 26;
+    bytes replacement_restart_grant = 27;
+    bool replacement_restart_absent = 28;
+    bytes replacement_restarted_receipt = 29;
+  }
+}
+
+message BackingChangePostgresReplicationSeedReport {
+  WorkAttemptIdentity attempt = 1;
+  int64 verify_candidate_revision = 2;
+  bytes receipt = 3;
+}
+
+message BackingChangePostgresReplicationSeedAck {
+  WorkAttemptIdentity attempt = 1;
+  bytes report_sha256 = 2;
+  int64 receipt_revision = 3;
+  WorkInputReference evidence = 4;
+  google.protobuf.Timestamp recorded_at = 5;
+}
+
+message BackingChangeMySQLDirectEndpointReport {
+  BackingChangeMySQLCandidateStartedReport started = 1;
+  WorkInputReference started_proof = 2;
+  int64 grant_revision = 3;
+  bytes effect_sha256 = 4;
+  google.protobuf.Timestamp observed_at = 5;
+  string stable_alias = 6;
+  BackingChangeMySQLEndpointReadbackReport recovered = 7; // replacement observation under a scoped read-only lease
+}
+
+message BackingChangeMySQLDirectEndpointAck {
+  WorkAttemptIdentity attempt = 1;
+  bytes report_sha256 = 2;
+  int64 receipt_revision = 3;
+  bytes receipt = 4;
+}
+
+message BackingChangeMySQLEndpointReadbackScope {
+  BackingChangeMySQLCommittedStarted started = 1;
+  int64 forward_started_at_unix_nano = 2;
+  string replacement_host_id = 3;
+  string replacement_agent_id = 4;
+  uint64 replacement_generation = 5;
+  int64 grant_revision = 6;
+  int64 lease_revision = 7;
+  int64 admitted_at_unix_nano = 8;
+  int64 expires_at_unix_nano = 9;
+}
+
+message BackingChangeMySQLEndpointReadbackDelivery {
+  BackingChangeMySQLEndpointReadbackScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+}
+
+message BackingChangeMySQLEndpointReadbackReport {
+  BackingChangeMySQLEndpointReadbackScope scope = 1;
+  int64 started_at_unix_nano = 2;
+  string network = 3;
+  string endpoint_id = 4;
+  string address = 5;
+  string stable_alias = 6;
+  int64 observed_at_unix_nano = 7;
+}
+
+message BackingChangeMySQLEndpointReadbackAck {
+  BackingChangeMySQLEndpointReadbackReport accepted = 1;
+  BackingChangeMySQLDirectEndpointAck receipt = 2;
+}
+
+message BackingChangeMySQLServingReport {
+  BackingChangeEffectGrant grant = 1;
+  google.protobuf.Timestamp observed_at = 2;
+  string server_version = 3;
+  string server_uuid = 4;
+  WorkInputReference source = 5;
+  WorkInputReference consumers = 6;
+  int64 access_proof_revision = 7;
+  BackingChangeMySQLVerifyServingReadbackScope recovered = 8; // fresh observation of retained endpoint by a replacement Agent
+}
+
+message BackingChangeMySQLVerifyServingReadbackScope {
+  BackingChangeMySQLCommittedEndpoint endpoint = 1;
+  int64 forward_started_at_unix_nano = 2;
+  string replacement_host_id = 3;
+  string replacement_agent_id = 4;
+  uint64 replacement_generation = 5;
+  int64 grant_revision = 6;
+  int64 lease_revision = 7;
+  int64 admitted_at_unix_nano = 8;
+  int64 expires_at_unix_nano = 9;
+}
+
+message BackingChangeMySQLVerifyServingReadbackDelivery {
+  BackingChangeMySQLVerifyServingReadbackScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+}
+
+// Keep replacement authorization separate from the original Agent's result route.
+message BackingChangeMySQLVerifyServingReadbackReport {
+  BackingChangeMySQLServingReport observed = 1;
+}
+
+message BackingChangeMySQLVerifyServingReadbackAck {
+  BackingChangeMySQLVerifyServingReadbackReport accepted = 1;
+  BackingChangeMySQLServingAck receipt = 2;
+}
+
+message BackingChangeMySQLServingAccessRequest {
+  BackingChangeMySQLServingReport scope = 1;
+  int64 endpoint_revision = 2;
+  oneof action {
+    bool lookup = 3;
+    bool review = 4;
+    BackingChangeMySQLPrivateAccessPassword password = 5;
+    WorkInputReference prove = 6;
+  }
+}
+
+message BackingChangeMySQLServingAccessAck {
+  BackingChangeMySQLServingAccessRequest accepted = 1;
+  BackingChangeMySQLPrivateAccessReview review = 2;
+  bytes ciphertext = 3;
+  int64 proof_revision = 4;
+  bytes certificate_sha256 = 5;
+}
+
+message BackingChangeMySQLServingAck {
+  WorkAttemptIdentity attempt = 1;
+  bytes report_sha256 = 2;
+  int64 receipt_revision = 3;
+  bytes receipt = 4;
+}
+
+message BackingChangeMySQLFinalDataScope {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  bytes effect_sha256 = 3;
+}
+
+message BackingChangeMySQLFinalDataDelivery {
+  BackingChangeMySQLFinalDataScope scope = 1;
+  BackingChangeMySQLFenceCandidateDelivery candidate = 2;
+  BackingChangeMySQLFenceReport fence_report = 3;
+  BackingChangeMySQLFenceReceiptAck fence_ack = 4;
+}
+
+message BackingChangeMySQLFinalDataReport {
+  BackingChangeMySQLFinalDataScope scope = 1;
+  google.protobuf.Timestamp observed_at = 2;
+  string artifact_id = 3;
+  string artifact_sha256 = 4;
+  string fence_proof_id = 5;
+  string fence_proof_sha256 = 6;
+  BackingChangeDormantCandidate candidate = 7;
+  string consumer_docker_id = 8;
+  BackingChangeMySQLFenceStorage storage = 9;
+  bytes catalog_sha256 = 10;
+  bytes tree_sha256 = 11;
+  uint64 bytes = 12;
+  uint64 entries = 13;
+  BackingChangeMySQLFinalDataReadbackScope recovered = 14;
+}
+
+message BackingChangeMySQLFinalDataReadbackScope {
+  BackingChangeMySQLFinalDataScope original = 1;
+  int64 forward_started_at_unix_nano = 2;
+  string replacement_host_id = 3;
+  string replacement_agent_id = 4;
+  uint64 replacement_generation = 5;
+  int64 lease_revision = 6;
+  int64 admitted_at_unix_nano = 7;
+  int64 expires_at_unix_nano = 8;
+}
+
+message BackingChangeMySQLFinalDataReadbackDelivery {
+  BackingChangeMySQLFinalDataReadbackScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+  BackingChangeMySQLFinalDataDelivery delivery = 3;
+}
+
+message BackingChangeMySQLFinalDataReadbackReport {
+  BackingChangeMySQLFinalDataReport observed = 1;
+}
+
+message BackingChangeMySQLFinalDataReadbackAck {
+  BackingChangeMySQLFinalDataReadbackReport accepted = 1;
+  BackingChangeMySQLFinalDataAck receipt = 2;
+}
+
+message BackingChangeMySQLFinalDataAck {
+  BackingChangeMySQLFinalDataScope scope = 1;
+  bytes report_sha256 = 2;
+  int64 receipt_revision = 3;
+  bytes receipt = 4;
+}
+
+message BackingChangeMySQLFenceCandidateRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  bytes effect_sha256 = 3;
+}
+
+message BackingChangeMySQLFenceCandidateDelivery {
+  BackingChangeMySQLFenceCandidateRequest scope = 1;
+  google.protobuf.Timestamp granted_at = 2;
+  bytes verified_candidate_receipt = 3;
+  BackingChangeDormantCandidate dormant = 4;
+  BackingChangeCandidateLaunch launch = 5;
+  BackingChangeMySQLLoaderObservation loader = 6;
+  BackingChangeMySQLShutdownIntent shutdown = 7;
+  BackingChangeMySQLCleanStop stopped = 8;
+  BackingChangeMySQLTransferIntent transfer = 9;
+  BackingChangeMySQLTransferred adopted = 10;
+  bytes certificate_sha256 = 11;
+  repeated BackingChangeMySQLFenceConsumer reviewed_consumers = 12;
+}
+
+message BackingChangeMySQLFenceConsumer {
+  string attach_id = 1;
+  string tenant_id = 2;
+  string project_id = 3;
+  string environment_id = 4;
+  string service_id = 5;
+}
+
+enum BackingChangeMySQLFenceAction {
+  BACKING_CHANGE_MYSQL_FENCE_ACTION_UNSPECIFIED = 0;
+  BACKING_CHANGE_MYSQL_FENCE_ACTION_DISABLE_RESTART = 1;
+  BACKING_CHANGE_MYSQL_FENCE_ACTION_REQUEST_SHUTDOWN = 2;
+}
+
+message BackingChangeMySQLFenceStorage {
+  uint64 device = 1;
+  uint64 inode = 2;
+  string server_uuid = 3;
+}
+
+message BackingChangeMySQLFenceLogPrefix {
+  uint32 size = 1;
+  bytes sha256 = 2;
+}
+
+message BackingChangeMySQLFenceAdmission {
+  bytes target = 1;
+  bool restart_disabled = 2;
+  BackingChangeMySQLFenceLogPrefix engine_log_prefix = 3;
+}
+
+message BackingChangeMySQLFenceActionRequest {
+  BackingChangeMySQLFenceCandidateRequest scope = 1;
+  BackingChangeMySQLFenceAction action = 2;
+  BackingChangeMySQLFenceStorage storage = 3;
+  oneof mode {
+    bool lookup = 4;
+    BackingChangeMySQLFenceAdmission admit = 5;
+  }
+}
+
+message BackingChangeMySQLFenceActionAck {
+  BackingChangeMySQLFenceActionRequest request = 1;
+  BackingChangeMySQLFenceAdmission recorded = 2;
+  int64 action_revision = 3;
+  bool first_admission = 4;
+}
+
+message BackingChangeMySQLFencePresent {
+  string container_id = 1;
+  google.protobuf.Timestamp started_at = 2;
+  google.protobuf.Timestamp finished_at = 3;
+  BackingChangeMySQLFenceStorage storage = 4;
+  BackingChangeMySQLFenceLogPrefix engine_log_prefix = 5;
+  bytes engine_shutdown_sha256 = 6;
+}
+
+message BackingChangeMySQLFenceAbsence {
+  string project_id = 1;
+  string environment_id = 2;
+  string service_id = 3;
+  string prior_container_id = 4;
+  string consumer_network_id = 5;
+  string consumer_docker_id = 6;
+  string dormant_candidate_id = 7;
+  repeated string observed_volume_ids = 8;
+  repeated string checked_consumer_ids = 9;
+  repeated string checked_attach_ids = 10;
+}
+
+message BackingChangeMySQLFenceReport {
+  BackingChangeMySQLFenceCandidateRequest scope = 1;
+  google.protobuf.Timestamp observed_at = 2;
+  oneof proof {
+    BackingChangeMySQLFencePresent present = 3;
+    BackingChangeMySQLFenceAbsence absence = 4;
+  }
+  BackingChangeMySQLFenceReadbackScope recovered = 5;
+}
+
+message BackingChangeMySQLFenceReadbackScope {
+  BackingChangeMySQLFenceCandidateRequest original = 1;
+  int64 forward_started_at_unix_nano = 2;
+  int64 original_granted_at_unix_nano = 3;
+  string replacement_host_id = 4;
+  string replacement_agent_id = 5;
+  uint64 replacement_generation = 6;
+  int64 lease_revision = 7;
+  int64 admitted_at_unix_nano = 8;
+  int64 expires_at_unix_nano = 9;
+  BackingChangeMySQLFenceActionAck disabled = 10;
+  BackingChangeMySQLFenceActionAck shutdown = 11;
+}
+
+message BackingChangeMySQLFenceReadbackDelivery {
+  BackingChangeMySQLFenceReadbackScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+  BackingChangeMySQLFenceCandidateDelivery candidate = 3;
+}
+
+message BackingChangeMySQLFenceReadbackReport {
+  BackingChangeMySQLFenceReport observed = 1;
+}
+
+message BackingChangeMySQLFenceReadbackAck {
+  BackingChangeMySQLFenceReadbackReport accepted = 1;
+  BackingChangeMySQLFenceReceiptAck receipt = 2;
+}
+
+message BackingChangeMySQLFenceReceiptAck {
+  BackingChangeMySQLFenceCandidateRequest scope = 1;
+  bytes report_sha256 = 2;
+  int64 receipt_revision = 3;
+  bytes receipt = 4;
+}
+
+message BackingChangeMySQLHandoffAck {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  BackingChangeMySQLHandoffStage stage = 3;
+  bool lookup = 4;
+  int64 observation_revision = 5;
+  BackingChangeMySQLHandoffObservation observation = 6;
+}
+
+message BackingChangeMySQLHandoffObservation {
+  oneof evidence {
+    BackingChangeMySQLShutdownIntent shutdown_intent = 1;
+    BackingChangeMySQLCleanStop clean_stop = 2;
+    BackingChangeMySQLTransferIntent transfer_intent = 3;
+    BackingChangeMySQLTransferred transferred = 4;
+  }
+}
+
+message BackingChangeMySQLShutdownIntent {
+  string candidate_id = 1;
+  string loader_id = 2;
+  bytes catalog_sha256 = 3;
+  uint64 user_databases = 4;
+  string source_volume = 5;
+  string source_mountpoint = 6;
+  string source_volume_created_at = 7;
+  uint64 source_device = 8;
+  uint64 source_inode = 9;
+  uint64 source_uid = 10;
+  uint64 source_gid = 11;
+  uint64 source_mode = 12;
+  uint32 log_prefix_size = 13;
+  bytes log_prefix_sha256 = 14;
+}
+
+message BackingChangeMySQLCleanStop {
+  int64 finished_at_unix_nano = 1;
+  bytes shutdown_log_sha256 = 2;
+}
+
+message BackingChangeMySQLTransferIntent {
+  uint64 device = 1;
+  uint64 inode = 2;
+}
+
+message BackingChangeMySQLTransferred {
+  string docker_volume = 1;
+  string server_uuid = 2;
+  bytes tree_sha256 = 3;
+  uint64 bytes = 4;
+  uint64 entries = 5;
+  uint64 target_device = 6;
+  uint64 target_inode = 7;
+}
+
+// Checkpoint the exact isolated MySQL Shell writer before its first start.
+// The scope is a lookup of the acknowledged candidate boot and original grant.
+message BackingChangeMySQLLoaderRequest {
+  BackingChangeLaunchRequest scope = 1;
+  oneof action {
+    BackingChangeMySQLLoaderObservation record = 2;
+    bool lookup = 3;
+  }
+}
+
+message BackingChangeMySQLLoaderAck {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  BackingChangeMySQLLoaderObservation observation = 3;
+  int64 loader_revision = 4;
+  bool lookup = 5;
+}
+
+message BackingChangeMySQLLoaderObservation {
+  string container_id = 1;
+  int64 started_at_unix_nano = 2;
+  string server_uuid = 3;
+  string server_version = 4;
+  string stage_volume_name = 5;
+  uint64 stage_device = 6;
+  uint64 stage_inode = 7;
+  bytes artifact_sha256 = 8;
+  bytes archive_tree_sha256 = 9;
+  string helper_id = 10;
+  bytes helper_request_sha256 = 11;
+}
+
+message BackingChangePostgresRecoveryRequest {
+  BackingChangeLaunchRequest scope = 1; // exact VerifyCandidate lookup
+  oneof action {
+    BackingChangePostgresRecovery record = 2;
+    bool lookup = 3;
+  }
+}
+
+message BackingChangePostgresRecoveryAck {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  BackingChangePostgresRecovery observation = 3;
+  int64 recovery_revision = 4;
+  bool lookup = 5;
+}
+
+message BackingChangePostgresRecovery {
+  string container_id = 1;
+  int64 started_at_unix_nano = 2;
+  string server_version = 3;
+  bytes image_id = 4;
+  bytes catalog_sha256 = 5;
+  uint64 payload_device = 6;
+  uint64 payload_inode = 7;
+  uint64 data_inode = 8;
+  string logical_restore_tool_version = 9;
+}
+
+message BackingChangePostgresShutdownRequest {
+  BackingChangeLaunchRequest scope = 1; // exact VerifyCandidate lookup
+  oneof action {
+    BackingChangePostgresShutdown record = 2;
+    bool lookup = 3;
+  }
+}
+
+message BackingChangePostgresShutdownAck {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  BackingChangePostgresShutdown shutdown = 3;
+  int64 shutdown_revision = 4;
+  bool lookup = 5;
+}
+
+message BackingChangePostgresShutdown {
+  string container_id = 1;
+  int64 started_at_unix_nano = 2;
+  int64 finished_at_unix_nano = 3;
+  bytes control_sha256 = 4;
+}
+
+message BackingChangePostgresDormantRequest {
+  BackingChangeLaunchRequest scope = 1; // exact VerifyCandidate lookup
+  oneof action {
+    BackingChangeDormantCandidate record = 2;
+    bool lookup = 3;
+  }
+}
+
+message BackingChangePostgresDormantAck {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  BackingChangeDormantCandidate observation = 3;
+  int64 dormant_revision = 4;
+  bool lookup = 5;
+}
+
+message BackingChangeDormantCandidate {
+  string candidate_input_id = 1;
+  string candidate_input_sha256 = 2;
+  string artifact_id = 3;
+  string container_id = 4;
+  string local_image_id = 5;
+  bytes config_sha256 = 6;
+  string data_volume_id = 7;
+  string data_docker_name = 8;
+  uint64 data_device = 9;
+  uint64 data_inode = 10;
+}
+
+message BackingChangePostgresVerifyRequest {
+  BackingChangeLaunchRequest scope = 1; // exact VerifyCandidate lookup
+  BackingChangeDormantCandidate expected = 2;
+  int64 managed_placement_revision = 3; // required for Managed dormant placement
+}
+
+message BackingChangePostgresVerifyAck {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  BackingChangeDormantCandidate observation = 3;
+  int64 receipt_revision = 4;
+  int64 managed_placement_revision = 5;
+}
+
+enum BackingChangePostgresFenceAction {
+  BACKING_CHANGE_POSTGRES_FENCE_ACTION_UNSPECIFIED = 0;
+  BACKING_CHANGE_POSTGRES_FENCE_ACTION_DISABLE_RESTART = 1;
+  BACKING_CHANGE_POSTGRES_FENCE_ACTION_REQUEST_SHUTDOWN = 2;
+}
+
+message BackingChangePostgresFenceActionRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  BackingChangePostgresFenceAction action = 3;
+  string container_id = 4;
+  int64 started_at_unix_nano = 5;
+  bool restart_disabled = 6;
+  uint64 data_device = 7;
+  uint64 data_inode = 8;
+}
+
+message BackingChangePostgresFenceActionAck {
+  BackingChangePostgresFenceActionRequest admitted = 1;
+  int64 action_revision = 2;
+  bool replay = 3;
+}
+
+message BackingChangePostgresFenceReport {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  int64 observed_at_unix_nano = 3;
+  oneof result {
+    BackingChangePostgresFencedRuntime original = 4;
+    BackingChangePostgresAbsentRuntime absence = 5;
+  }
+}
+
+message BackingChangePostgresFencedRuntime {
+  string container_id = 1;
+  int64 started_at_unix_nano = 2;
+  int64 finished_at_unix_nano = 3;
+  bool restart_disabled = 4;
+  optional int32 exit_code = 5;
+  uint64 data_device = 6;
+  uint64 data_inode = 7;
+}
+
+message BackingChangePostgresAbsentRuntime {
+  string project_id = 1;
+  string environment_id = 2;
+  string service_id = 3;
+  string consumer_network_id = 4;
+  string consumer_docker_id = 5;
+  string prior_container_id = 6;
+  repeated string checked_consumer_ids = 7;
+  repeated string observed_volume_ids = 8;
+  string dormant_candidate_id = 9;
+  string private_docker_id = 10; // Managed only
+  string inactive_proxy_id = 11; // Managed only
+  uint64 inactive_proxy_epoch = 12; // Managed only
+}
+
+message BackingChangePostgresFenceReceiptAck {
+  BackingChangePostgresFenceReport accepted = 1;
+  int64 receipt_revision = 2;
+  string proof_id = 3;
+  string proof_sha256 = 4;
+}
+
+// A read-only observation of the original fence and the exact still-serving
+// replacement. Only the matching committed grant can admit rollback actions.
+message BackingChangePostgresRollbackFencePreflight {
+  WorkAttemptIdentity attempt = 1;
+  BackingChangePostgresFencedRuntime original = 2;
+  BackingChangeStartedPostgresCandidate serving = 3;
+  int64 observed_at_unix_nano = 4;
+}
+
+message BackingChangePostgresRollbackFenceGrant {
+  BackingChangePostgresRollbackFencePreflight accepted = 1;
+  bytes effect = 2; // Canonical RollbackEffect JSON for FenceCurrent.
+  int64 grant_revision = 3;
+  bool replay = 4;
+}
+
+message BackingChangePostgresRollbackFenceActionRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  BackingChangePostgresFenceAction action = 3;
+  BackingChangeStartedPostgresCandidate candidate = 4;
+}
+
+message BackingChangePostgresRollbackFenceActionAck {
+  BackingChangePostgresRollbackFenceActionRequest admitted = 1;
+  int64 action_revision = 2;
+  bool replay = 3;
+}
+
+message BackingChangePostgresRollbackFenceReport {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  BackingChangePostgresFencedRuntime original = 3;
+  BackingChangePostgresFencedRuntime candidate = 4;
+  int64 observed_at_unix_nano = 5;
+}
+
+message BackingChangePostgresRollbackFenceReceiptAck {
+  BackingChangePostgresRollbackFenceReport accepted = 1;
+  int64 receipt_revision = 2;
+  string proof_id = 3;
+  string proof_sha256 = 4;
+  int64 recorded_at_unix_nano = 5;
+}
+
+// VerifyOriginal binds the retained runtime and reviewed artifact while
+// both generations are still fenced.
+message BackingChangePostgresRollbackOriginalReport {
+  WorkAttemptIdentity attempt = 1;
+  int64 fence_revision = 2;
+  BackingChangePostgresFencedRuntime original = 3;
+  BackingChangePostgresFencedRuntime candidate = 4;
+  string original_image_id = 5;
+  string original_artifact_sha256 = 6;
+  int64 observed_at_unix_nano = 7;
+}
+
+message BackingChangePostgresRollbackOriginalAck {
+  BackingChangePostgresRollbackOriginalReport accepted = 1;
+  int64 receipt_revision = 2;
+  string proof_id = 3;
+  string proof_sha256 = 4;
+}
+
+// The rollback Agent may inspect the applied configuration only on its own
+// running attempt. A fence revision of zero requests preflight material.
+message BackingChangePostgresRollbackInspectionRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 fence_revision = 2;
+  bool original_artifact = 3; // false selects candidate/prior inputs only
+}
+
+// These private bytes are separate from routine assignment and are never
+// placed in an acknowledgement journal or a public observation.
+message BackingChangePostgresRollbackInspectionDelivery {
+  BackingChangePostgresRollbackInspectionRequest accepted = 1;
+  bytes candidate_runtime = 2;
+  bytes prior_runtime = 3;
+  bytes original_artifact = 4; // present only for the exact committed fence
+}
+
+// A cleanup scope never grants forward execution on the replaced attempt.
+message BackingChangePostgresInterruptedCandidateCleanupScope {
+  WorkAttemptIdentity forward = 1;
+  string replacement_host_id = 2;
+  string replacement_agent_id = 3;
+  uint64 replacement_generation = 4;
+  int64 candidate_grant_revision = 5;
+  int64 cleanup_grant_revision = 6;
+}
+
+// Read-only replacement-Agent inspection of a private logical restore.
+message BackingChangePostgresLogicalInterruptionScope {
+  WorkAttemptIdentity forward = 1;
+  int64 forward_started_at_unix_nano = 2;
+  string replacement_host_id = 3;
+  string replacement_agent_id = 4;
+  uint64 replacement_generation = 5;
+  int64 candidate_grant_revision = 6;
+  int64 launch_revision = 7;
+  int64 import_revision = 8; // zero if no verified import was recorded
+}
+
+message BackingChangePostgresLogicalInterruptionDelivery {
+  BackingChangePostgresLogicalInterruptionScope scope = 1;
+  bytes plan = 2;
+  bytes restore_artifact = 3;
+  bytes candidate_runtime = 4;
+  BackingChangeCandidateLaunch launch = 5;
+  BackingChangePostgresRecovery imported = 6;
+  bytes managed_endpoint_authority = 7;
+  WorkInputReference managed_endpoint_input = 8;
+  BackingChangePostgresLogicalCleanupInput cleanup = 9;
+}
+
+message BackingChangePostgresLogicalCleanupInput {
+  int64 observation_revision = 1;
+  BackingChangePostgresLogicalInterruptionReport observation = 2;
+  bytes prior_runtime = 3;
+}
+
+message BackingChangePostgresLogicalCleanupRequest {
+  BackingChangePostgresLogicalInterruptionScope scope = 1;
+  int64 observation_revision = 2;
+}
+
+message BackingChangePostgresLogicalCleanupGrant {
+  BackingChangePostgresLogicalCleanupRequest request = 1;
+  int64 grant_revision = 2;
+  int64 admitted_at_unix_nano = 3;
+  int64 expires_at_unix_nano = 4;
+  bool replay = 5;
+}
+
+enum BackingChangePostgresLogicalCandidateState {
+  BACKING_CHANGE_POSTGRES_LOGICAL_CANDIDATE_STATE_UNSPECIFIED = 0;
+  BACKING_CHANGE_POSTGRES_LOGICAL_CANDIDATE_STATE_CREATED = 1;
+  BACKING_CHANGE_POSTGRES_LOGICAL_CANDIDATE_STATE_RUNNING = 2;
+  BACKING_CHANGE_POSTGRES_LOGICAL_CANDIDATE_STATE_EXITED = 3;
+  BACKING_CHANGE_POSTGRES_LOGICAL_CANDIDATE_STATE_ABSENT = 4;
+}
+
+message BackingChangePostgresLogicalInterruptionReport {
+  BackingChangePostgresLogicalInterruptionScope scope = 1;
+  string retained_container_id = 2;
+  uint64 payload_device = 3;
+  uint64 payload_inode = 4;
+  BackingChangePostgresLogicalCandidateState state = 5;
+  bool stage_present = 6;
+  int64 candidate_started_at_unix_nano = 7;
+  int64 candidate_exited_at_unix_nano = 8;
+  int64 observed_at_unix_nano = 9;
+  int64 cleanup_grant_revision = 10;
+  bytes source_recovery_key_sha256 = 11;
+}
+
+message BackingChangePostgresLogicalInterruptionAck {
+  BackingChangePostgresLogicalInterruptionScope scope = 1;
+  int64 observation_revision = 2;
+  int64 cleanup_grant_revision = 3;
+}
+
+message BackingChangePostgresInterruptedCandidateCleanupDelivery {
+  BackingChangePostgresInterruptedCandidateCleanupScope scope = 1;
+  int64 forward_started_at_unix_nano = 2;
+  int64 cleanup_recorded_at_unix_nano = 3;
+  bytes plan = 4;
+  bytes restore_artifact = 5;
+  bytes candidate_runtime = 6;
+  BackingChangeCandidateLaunch launch = 7; // absent if the grant proved no recorded launch
+  int64 launch_revision = 8;
+  bytes managed_endpoint_authority = 9;
+  WorkInputReference managed_endpoint_input = 10;
+}
+
+message BackingChangePostgresInterruptedCandidateCleanupReport {
+  BackingChangePostgresInterruptedCandidateCleanupScope scope = 1;
+  string recovery_point_id = 2;
+  string retained_container_id = 3;
+  string candidate_stage_volume = 4;
+  bytes source_recovery_key_sha256 = 5;
+  int64 observed_at_unix_nano = 6;
+}
+
+message BackingChangePostgresInterruptedCandidateCleanupAck {
+  BackingChangePostgresInterruptedCandidateCleanupScope scope = 1;
+  int64 receipt_revision = 2;
+}
+
+message BackingChangePostgresInterruptedAdoptedCleanupDelivery {
+  BackingChangePostgresInterruptedCandidateCleanupDelivery cleanup = 1;
+  int64 verified_revision = 2;
+  BackingChangeDormantCandidate dormant = 3;
+  BackingChangePostgresShutdown shutdown = 4;
+  oneof predecessor {
+    bytes prior_runtime = 5;
+    bytes prior_absence = 6;
+  }
+  bytes managed_endpoint_authority = 7;
+  WorkInputReference managed_endpoint_input = 8;
+  bool managed_cleanup_replay = 9;
+}
+
+message BackingChangePostgresInterruptedAdoptedCleanupReport {
+  BackingChangePostgresInterruptedCandidateCleanupReport cleanup = 1;
+  int64 verified_revision = 2;
+  string container_id = 3;
+  string volume_id = 4;
+  string docker_name = 5;
+  uint64 device = 6;
+  uint64 inode = 7;
+  int64 adopted_observed_at_unix_nano = 8;
+}
+
+message BackingChangePostgresInterruptedAdoptedCleanupAck {
+  BackingChangePostgresInterruptedCandidateCleanupAck cleanup = 1;
+  int64 verified_revision = 2;
+}
+
+message BackingChangePostgresInterruptedStoppedCleanupDelivery {
+  BackingChangePostgresInterruptedCandidateCleanupDelivery cleanup = 1;
+  int64 shutdown_revision = 2;
+  BackingChangePostgresShutdown shutdown = 3;
+  oneof predecessor {
+    bytes prior_runtime = 4;
+    bytes prior_absence = 5;
+  }
+  bool inspect_adoption = 6;
+  BackingChangePostgresInterruptedAdoptedObservation recovered_adoption = 7;
+  int64 observation_revision = 8;
+  int64 transfer_revision = 9; // optional exact admitted transfer; destination absence must still be proven
+  int64 placement_revision = 10;
+  int64 placement_admitted_at_unix_nano = 11;
+  int64 dormant_revision = 12; // Managed missing-primary placement recorded before VerifyCandidate
+  BackingChangeDormantCandidate dormant = 13;
+}
+
+message BackingChangePostgresInterruptedStoppedCleanupReport {
+  BackingChangePostgresInterruptedCandidateCleanupReport cleanup = 1;
+  int64 shutdown_revision = 2;
+  bool adoption_destination_absent = 3;
+  int64 transfer_revision = 4;
+  int64 retirement_revision = 5;
+  int64 placement_revision = 6;
+}
+
+message BackingChangePostgresInterruptedStoppedCleanupAck {
+  BackingChangePostgresInterruptedCandidateCleanupAck cleanup = 1;
+  int64 shutdown_revision = 2;
+  int64 transfer_revision = 3;
+  int64 retirement_revision = 4;
+  int64 placement_revision = 5;
+}
+
+// Without an observation, this only looks up previously recorded custody.
+message BackingChangeManagedPostgresStorageRetirementRequest {
+  BackingChangePostgresInterruptedCandidateCleanupScope scope = 1;
+  int64 shutdown_revision = 2;
+  int64 transfer_revision = 3;
+  uint64 device = 4;
+  uint64 inode = 5;
+  int64 observed_at_unix_nano = 6;
+  int64 placement_revision = 7;
+}
+
+message BackingChangeManagedPostgresStorageRetirementAck {
+  BackingChangeManagedPostgresStorageRetirementRequest accepted = 1;
+  int64 retirement_revision = 2;
+  uint64 device = 3;
+  uint64 inode = 4;
+}
+
+// The private MySQL candidate remains disconnected from consumer networks.
+message BackingChangeMySQLPrivateAccessRequest {
+  BackingChangeLaunchRequest scope = 1;
+  int64 launch_revision = 2;
+  int64 loader_revision = 3;
+  BackingChangeMySQLPrivateAccessObservation observed = 4;
+  oneof action {
+    bool lookup = 5;
+    bool review = 6;
+    BackingChangeMySQLPrivateAccessPassword password = 7;
+    WorkInputReference prove = 8;
+  }
+}
+
+message BackingChangeMySQLPrivateAccessObservation {
+  string container_id = 1;
+  string private_network_id = 2;
+  string data_volume = 3;
+  string local_image_id = 4;
+  string server_uuid = 5;
+  string server_version = 6;
+  string loader_id = 7;
+  bytes catalog_sha256 = 8;
+  int64 started_at_unix_nano = 9;
+  int64 observed_at_unix_nano = 10;
+  uint64 data_device = 11;
+  uint64 data_inode = 12;
+  bytes certificate_sha256 = 13;
+}
+
+message BackingChangeMySQLPrivateAccessPassword {
+  WorkInputReference review = 1;
+  string attach_id = 2;
+  string recipient = 3;
+}
+
+message BackingChangeMySQLPrivateAccessCredential {
+  string attach_id = 1;
+  int64 facts_revision = 2;
+  bytes ciphertext_sha256 = 3;
+  string account = 4;
+  string database = 5;
+  repeated string grant_attach_ids = 6;
+}
+
+message BackingChangeMySQLPrivateAccessReview {
+  WorkInputReference closure = 1;
+  WorkInputReference reference = 2;
+  repeated BackingChangeMySQLPrivateAccessCredential credentials = 3;
+}
+
+message BackingChangeMySQLPrivateAccessAck {
+  BackingChangeMySQLPrivateAccessRequest accepted = 1;
+  BackingChangeMySQLPrivateAccessReview review = 2;
+  bytes ciphertext = 3;
+  int64 proof_revision = 4;
+}
+
+// Recovery observation made under the stopped-helper grant when storage was
+// already adopted. The Controller separately authorizes any removal.
+message BackingChangePostgresInterruptedAdoptedObservation {
+  BackingChangePostgresInterruptedCandidateCleanupScope scope = 1;
+  int64 shutdown_revision = 2;
+  BackingChangeDormantCandidate dormant = 3;
+  WorkInputReference prior_runtime = 4;
+  uint64 prior_data_device = 5;
+  uint64 prior_data_inode = 6;
+  int64 observed_at_unix_nano = 7;
+  int64 inspection_grant_revision = 8;
+}
+
+// The consumed candidate Start and the replacement Agent allowed to inspect it.
+message BackingChangePostgresOriginalRecoveryScope {
+  WorkAttemptIdentity forward = 1;
+  int64 forward_started_at_unix_nano = 2;
+  string replacement_host_id = 3;
+  string replacement_agent_id = 4;
+  uint64 replacement_generation = 5;
+  int64 fence_revision = 6;
+  int64 final_data_revision = 7;
+  int64 enable_grant_revision = 8;
+  int64 start_dispatch_revision = 9;
+  int64 dispatch_admitted_at_unix_nano = 10;
+}
+
+// Grants only readback of the verified dormant replacement and fenced original.
+message BackingChangePostgresOriginalRecoveryDelivery {
+  BackingChangePostgresOriginalRecoveryScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+  BackingChangePostgresFencedRuntime original = 3;
+  BackingChangePostgresOriginalRetirementGrant retirement = 4;
+  BackingChangePostgresOriginalRestartDelivery restart = 5;
+}
+
+message BackingChangePostgresOriginalRecoveryReport {
+  BackingChangePostgresOriginalRecoveryScope scope = 1;
+  BackingChangePostgresFencedRuntime original = 2;
+  BackingChangeDormantCandidate candidate = 3;
+  bool candidate_never_started = 4;
+  string candidate_restart_policy = 5;
+  bool candidate_endpoint_absent = 6;
+  int64 observed_at_unix_nano = 7;
+}
+
+message BackingChangePostgresOriginalRecoveryAck {
+  BackingChangePostgresOriginalRecoveryScope scope = 1;
+  int64 inspection_revision = 2;
+  BackingChangePostgresOriginalRetirementGrant retirement = 3;
+}
+
+message BackingChangePostgresOriginalRetirementGrant {
+  int64 inspection_revision = 1;
+  int64 retirement_revision = 2;
+  int64 granted_at_unix_nano = 3;
+  bool dispatch = 4;
+  string candidate_restart_policy = 5;
+  int64 observed_at_unix_nano = 6;
+}
+
+message BackingChangePostgresOriginalRetiredReport {
+  BackingChangePostgresOriginalRecoveryScope scope = 1;
+  BackingChangePostgresOriginalRetirementGrant grant = 2;
+  BackingChangePostgresFencedRuntime original = 3;
+  string candidate_container_id = 4;
+  string candidate_volume_id = 5;
+  string candidate_docker_name = 6;
+  uint64 candidate_device = 7;
+  uint64 candidate_inode = 8;
+  int64 observed_at_unix_nano = 9;
+}
+
+message BackingChangePostgresOriginalRetiredAck {
+  BackingChangePostgresOriginalRecoveryScope scope = 1;
+  int64 retirement_revision = 2;
+  int64 receipt_revision = 3;
+  BackingChangePostgresOriginalRestartDelivery restart = 4;
+}
+
+message BackingChangePostgresOriginalRestartDelivery {
+  bytes original_applied_artifact = 1;
+  BackingChangePostgresOriginalRetiredReport retired = 2;
+  int64 retired_revision = 3;
+  BackingChangePostgresOriginalRestartGrant issued = 4;
+  BackingChangePostgresOriginalPolicyDelivery policy = 5;
+}
+
+message BackingChangePostgresOriginalRestartRequest {
+  BackingChangePostgresOriginalRecoveryScope scope = 1;
+  int64 retired_revision = 2;
+  BackingChangePostgresFencedRuntime original = 3;
+  string original_artifact_sha256 = 4;
+  bool candidate_absent = 5;
+  int64 observed_at_unix_nano = 6;
+}
+
+message BackingChangePostgresOriginalRestartGrant {
+  BackingChangePostgresOriginalRestartRequest accepted = 1;
+  int64 start_revision = 2;
+  int64 admitted_at_unix_nano = 3;
+  int64 expires_at_unix_nano = 4;
+  bool readback_only = 5;
+}
+
+message BackingChangePostgresOriginalRunningReport {
+  BackingChangePostgresOriginalRecoveryScope scope = 1;
+  int64 retired_revision = 2;
+  int64 start_revision = 3;
+  BackingChangePostgresRollbackStartedRuntime original = 4;
+  string stable_alias = 5;
+  string network_name = 6;
+  string server_version = 7;
+  int64 postmaster_started_at_unix_nano = 8;
+  int64 observed_at_unix_nano = 9;
+  bool candidate_absent = 10;
+  bool serving_primary = 11;
+  bool restart_disabled = 12;
+}
+
+message BackingChangePostgresOriginalRunningAck {
+  BackingChangePostgresOriginalRecoveryScope scope = 1;
+  int64 start_revision = 2;
+  int64 running_revision = 3;
+  int64 running_recorded_at_unix_nano = 4;
+}
+
+message BackingChangePostgresOriginalPolicyDelivery {
+  BackingChangePostgresOriginalRunningReport running = 1;
+  int64 running_revision = 2;
+  BackingChangePostgresOriginalPolicyGrant issued = 3;
+  int64 running_recorded_at_unix_nano = 4;
+}
+
+message BackingChangePostgresOriginalPolicyRequest {
+  BackingChangePostgresOriginalRecoveryScope scope = 1;
+  int64 running_revision = 2;
+  BackingChangePostgresRollbackStartedRuntime original = 3;
+  bool candidate_absent = 4;
+  int64 observed_at_unix_nano = 5;
+}
+
+message BackingChangePostgresOriginalPolicyGrant {
+  BackingChangePostgresOriginalPolicyRequest accepted = 1;
+  int64 action_revision = 2;
+  int64 granted_at_unix_nano = 3;
+  string policy = 4;
+  int32 maximum_retry_count = 5;
+  bool readback_only = 6;
+  int64 expires_at_unix_nano = 7;
+}
+
+message BackingChangePostgresOriginalPolicyReport {
+  BackingChangePostgresOriginalPolicyRequest observation = 1;
+  int64 action_revision = 2;
+  string policy = 3;
+  int32 maximum_retry_count = 4;
+}
+
+message BackingChangePostgresOriginalPolicyAck {
+  BackingChangePostgresOriginalRecoveryScope scope = 1;
+  int64 action_revision = 2;
+  int64 receipt_revision = 3;
+}
+
+// Exact original VerifyServing grant and its already-started candidate. The
+// replacement generation may inspect this candidate and report readiness.
+message BackingChangePostgresInterruptedServingScope {
+  WorkAttemptIdentity forward = 1;
+  int64 forward_started_at_unix_nano = 2;
+  string replacement_host_id = 3;
+  string replacement_agent_id = 4;
+  uint64 replacement_generation = 5;
+  int64 grant_revision = 6;
+  int64 dispatch_revision = 7;
+  BackingChangeStartedPostgresCandidate candidate = 8;
+  BackingChangePostgresServingReplacement probe_authorization = 9;
+}
+
+message BackingChangePostgresInterruptedServingDelivery {
+  BackingChangePostgresInterruptedServingScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+}
+
+message BackingChangePostgresInterruptedServingReport {
+  BackingChangePostgresInterruptedServingScope scope = 1;
+  BackingChangePostgresServingReport observed = 2;
+}
+
+message BackingChangePostgresInterruptedServingAck {
+  BackingChangePostgresInterruptedServingScope scope = 1;
+  int64 receipt_revision = 2;
+  WorkInputReference proof = 3;
+  BackingChangeManagedPostgresRestartDelivery managed_restart_delivery = 4;
+}
+
+message BackingChangePostgresRollbackEnableRequest {
+  BackingChangePostgresRollbackOriginalReport observed = 1;
+  int64 verify_revision = 2;
+}
+
+message BackingChangePostgresRollbackEnableGrant {
+  BackingChangePostgresRollbackEnableRequest accepted = 1;
+  bytes effect = 2; // Canonical RollbackEffect JSON for EnableOriginal.
+  int64 grant_revision = 3;
+  int64 admitted_at_unix_nano = 4;
+  bool replay = 5;
+}
+
+message BackingChangePostgresRollbackStartedRuntime {
+  string container_id = 1;
+  string local_image_id = 2;
+  string artifact_sha256 = 3;
+  string network_id = 4;
+  string endpoint_id = 5;
+  string address = 6;
+  int64 started_at_unix_nano = 7;
+  uint64 data_device = 8;
+  uint64 data_inode = 9;
+}
+
+message BackingChangePostgresRollbackStartedReport {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  BackingChangePostgresRollbackStartedRuntime original = 3;
+  BackingChangePostgresFencedRuntime candidate = 4;
+  int64 observed_at_unix_nano = 5;
+}
+
+message BackingChangePostgresRollbackStartedAck {
+  BackingChangePostgresRollbackStartedReport accepted = 1;
+  int64 receipt_revision = 2;
+  string proof_id = 3;
+  string proof_sha256 = 4;
+}
+
+message BackingChangePostgresRollbackServingReport {
+  WorkAttemptIdentity attempt = 1;
+  int64 started_revision = 2;
+  BackingChangePostgresRollbackStartedRuntime original = 3;
+  BackingChangePostgresFencedRuntime candidate = 4;
+  string stable_alias = 5;
+  string network_name = 6;
+  string server_version = 7;
+  int64 postmaster_started_at_unix_nano = 8;
+  bool primary = 9;
+  int64 checked_at_unix_nano = 10;
+  int64 observed_at_unix_nano = 11;
+}
+
+message BackingChangePostgresRollbackServingAck {
+  BackingChangePostgresRollbackServingReport accepted = 1;
+  int64 receipt_revision = 2;
+  WorkInputReference endpoint_proof = 3;
+  WorkInputReference serving_proof = 4;
+  int64 recorded_at_unix_nano = 5;
+}
+
+message BackingChangePostgresRollbackRestartRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 serving_revision = 2;
+  BackingChangePostgresRollbackStartedRuntime original = 3;
+  BackingChangePostgresFencedRuntime candidate = 4;
+  string policy = 5;
+  uint64 maximum_retry_count = 6;
+}
+
+message BackingChangePostgresRollbackRestartGrant {
+  BackingChangePostgresRollbackRestartRequest admitted = 1;
+  int64 action_revision = 2;
+  int64 admitted_at_unix_nano = 3;
+  bool replay = 4;
+}
+
+message BackingChangePostgresRollbackRestartReport {
+  BackingChangePostgresRollbackRestartRequest observed = 1;
+  int64 action_revision = 2;
+  int64 observed_at_unix_nano = 3;
+}
+
+message BackingChangePostgresRollbackRestartAck {
+  BackingChangePostgresRollbackRestartReport accepted = 1;
+  int64 receipt_revision = 2;
+}
+
+message BackingChangePostgresFinalDataRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  int64 observed_at_unix_nano = 3;
+  BackingChangeDormantCandidate candidate = 4;
+  string artifact_id = 5;
+  string artifact_sha256 = 6;
+}
+
+message BackingChangePostgresFinalDataAck {
+  BackingChangePostgresFinalDataRequest accepted = 1;
+  int64 receipt_revision = 2;
+  string proof_id = 3;
+  string proof_sha256 = 4;
+}
+
+message BackingChangePostgresStartRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  BackingChangeDormantCandidate candidate = 3;
+}
+
+message BackingChangePostgresStartAck {
+  BackingChangePostgresStartRequest admitted = 1;
+  int64 dispatch_revision = 2;
+  bool replay = 3;
+  int64 admitted_at_unix_nano = 4;
+}
+
+message BackingChangeStartedPostgresCandidate {
+  BackingChangeDormantCandidate prepared = 1;
+  int64 started_at_unix_nano = 2;
+  string network = 3;
+  string network_id = 4;
+  string endpoint_id = 5;
+  string address = 6;
+}
+
+enum BackingChangePostgresRunningStep {
+  BACKING_CHANGE_POSTGRES_RUNNING_STEP_UNSPECIFIED = 0;
+  BACKING_CHANGE_POSTGRES_RUNNING_STEP_ENABLED = 1;
+  BACKING_CHANGE_POSTGRES_RUNNING_STEP_DIRECT_ENDPOINT = 2;
+}
+
+message BackingChangePostgresRunningReport {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  int64 observed_at_unix_nano = 3;
+  BackingChangeStartedPostgresCandidate started = 4;
+  BackingChangePostgresRunningStep step = 5;
+  int64 dispatch_revision = 6; // only for ENABLED
+}
+
+message BackingChangePostgresRunningAck {
+  BackingChangePostgresRunningReport accepted = 1;
+  int64 receipt_revision = 2;
+  string proof_id = 3;
+  string proof_sha256 = 4;
+}
+
+message BackingChangePostgresServingReport {
+  WorkAttemptIdentity attempt = 1;
+  int64 grant_revision = 2;
+  BackingChangeStartedPostgresCandidate started = 3;
+  string server_version = 4;
+  int64 postmaster_started_at_unix_nano = 5;
+  int64 observed_at_unix_nano = 6;
+}
+
+message BackingChangePostgresServingAck {
+  BackingChangePostgresServingReport accepted = 1;
+  int64 receipt_revision = 2;
+  string proof_id = 3;
+  string proof_sha256 = 4;
+}
+
+message BackingChangeCompletionRequest {
+  WorkAttemptIdentity attempt = 1;
+  WorkInputReference evidence = 2;
+}
+
+message BackingChangeCompletionAck {
+  BackingChangeCompletionRequest accepted = 1;
+  google.protobuf.Timestamp started_at = 2;
+  google.protobuf.Timestamp finished_at = 3;
+  string outcome = 4;
 }
 
 enum BackupVolumeEntryKind {
@@ -5047,6 +8474,7 @@ enum BackupSecretSlotPurpose {
   BACKUP_SECRET_SLOT_PURPOSE_S3_SECRET_KEY = 2;
   BACKUP_SECRET_SLOT_PURPOSE_CURRENT_AGE_IDENTITY = 3;
   BACKUP_SECRET_SLOT_PURPOSE_OPERATOR_OLD_AGE_IDENTITY = 4;
+  BACKUP_SECRET_SLOT_PURPOSE_MYSQL_INSTANCE_BACKUP_PASSWORD = 5;
 }
 
 message BackupSecretSlotHeader {
@@ -5099,6 +8527,21 @@ message AdapterProcedure {
   string database = 7;
   string grant_on = 8;
   BackingAuthentication authentication = 9;
+  ManagedPostgresCommandPrimary managed_primary = 10;
+}
+
+// Exact physical primary selected from the logical Backing Service's
+// acknowledged Managed PostgreSQL installation.
+message ManagedPostgresCommandPrimary {
+  string host_id = 1;
+  string container_id = 2;
+  string service_id = 3;
+  string project_id = 4;
+  string environment_id = 5;
+  string image_id = 6;
+  string plan_id = 7;
+  uint64 render_generation = 8;
+  google.protobuf.Timestamp started_at = 9;
 }
 
 enum MaterializationOutputKind {
@@ -5584,4 +9027,162 @@ message BackingAccessStage {
   string outcome = 2;
   string failure = 3;
   int64 elapsed_nanoseconds = 4;
+}
+
+// A protected access exchange for the destination already observed by VerifyServing.
+message BackingChangePostgresServingAccessScope {
+  BackingChangePostgresServingReport observed = 1;
+  WorkInputReference endpoint_proof = 2;
+  BackingChangePostgresServingReplacement replacement = 3;
+}
+
+message BackingChangeManagedPostgresRestartRequest {
+  WorkAttemptIdentity forward = 1;
+  string actor_host_id = 2;
+  string actor_agent_id = 3;
+  uint64 actor_generation = 4;
+}
+
+message BackingChangeManagedPostgresRestartPolicy {
+  string name = 1;
+  int32 maximum_retry_count = 2;
+}
+
+message BackingChangeManagedPostgresRestartObservation {
+  BackingChangeStartedPostgresCandidate candidate = 1;
+  string server_version = 2;
+  int64 postmaster_started_at_unix_nano = 3;
+  int64 observed_at_unix_nano = 4;
+  uint64 endpoint_epoch = 5;
+  bytes config_sha256 = 6;
+  BackingChangeManagedPostgresRestartPolicy policy = 7;
+}
+
+message BackingChangeManagedPostgresRestartBasis {
+  int64 serving_revision = 1;
+  WorkInputReference serving_proof = 2;
+  WorkInputReference switch_proof = 3;
+  WorkInputReference endpoint_input = 4;
+  BackingChangeManagedPostgresRestartObservation accepted = 5;
+}
+
+message BackingChangeManagedPostgresRestartScope {
+  BackingChangeManagedPostgresRestartRequest request = 1;
+  int64 forward_started_at_unix_nano = 2;
+  bytes switch_report = 3;
+  int64 switch_revision = 4;
+  BackingChangeManagedPostgresRestartBasis basis = 5;
+}
+
+message BackingChangeManagedPostgresRestartDelivery {
+  BackingChangeManagedPostgresRestartScope scope = 1;
+  BackingChangeAssignment assignment = 2;
+  int64 committed_receipt_revision = 3;
+  WorkInputReference committed_receipt_proof = 4;
+}
+
+message BackingChangeManagedPostgresRestartActionRequest {
+  BackingChangeManagedPostgresRestartScope scope = 1;
+  BackingChangeManagedPostgresRestartObservation before = 2;
+}
+
+message BackingChangeManagedPostgresRestartGrant {
+  BackingChangeManagedPostgresRestartActionRequest request = 1;
+  int64 revision = 2;
+  int64 admitted_at_unix_nano = 3;
+  int64 expires_at_unix_nano = 4;
+  bool replay = 5;
+  bool absent = 6;
+}
+
+message BackingChangeManagedPostgresRestartReport {
+  BackingChangeManagedPostgresRestartScope scope = 1;
+  int64 action_revision = 2;
+  BackingChangeManagedPostgresRestartObservation observed = 3;
+}
+
+message BackingChangeManagedPostgresRestartAck {
+  BackingChangeManagedPostgresRestartReport accepted = 1;
+  int64 receipt_revision = 2;
+}
+
+// The connected replacement's bounded read-only grant. Its claims must
+// match an existing durable authorization on the authenticated channel.
+message BackingChangePostgresServingReplacement {
+  string host_id = 1;
+  string agent_id = 2;
+  uint64 generation = 3;
+  int64 authorization_revision = 4;
+  int64 expires_at_unix_nano = 5;
+}
+
+message BackingChangePostgresServingAccessDelivery {
+  BackingChangePostgresServingAccessScope request = 1;
+  WorkInputReference review = 2;
+  bytes reviewed_access = 3;
+}
+
+message BackingChangePostgresServingPasswordRequest {
+  BackingChangePostgresServingAccessScope scope = 1;
+  WorkInputReference review = 2;
+  string credential_attach_id = 3;
+  int64 facts_revision = 4;
+  bytes facts_ciphertext_sha256 = 5;
+  string recipient = 6;
+}
+
+message BackingChangePostgresServingPasswordDelivery {
+  BackingChangePostgresServingPasswordRequest request = 1;
+  bytes ciphertext = 2;
+}
+
+message BackingChangePostgresServingAccessProof {
+  BackingChangePostgresServingAccessScope scope = 1;
+  WorkInputReference review = 2;
+  int64 reobserved_at_unix_nano = 3;
+  bytes checks_sha256 = 4;
+  uint32 check_count = 5;
+}
+
+message BackingChangePostgresServingAccessAck {
+  BackingChangePostgresServingAccessProof accepted = 1;
+  int64 proof_revision = 2;
+}
+
+enum BackingChangePostgresReplicationBridgeAction {
+  BACKING_CHANGE_POSTGRES_REPLICATION_BRIDGE_ACTION_UNSPECIFIED = 0;
+  BACKING_CHANGE_POSTGRES_REPLICATION_BRIDGE_ACTION_CREATE = 1;
+  BACKING_CHANGE_POSTGRES_REPLICATION_BRIDGE_ACTION_ATTACH_SOURCE = 2;
+}
+
+message BackingChangePostgresReplicationBridgeRequest {
+  WorkAttemptIdentity attempt = 1;
+  int64 verify_candidate_revision = 2;
+  WorkInputReference bridge_scope = 3;
+  WorkInputReference source_runtime = 4;
+  string source_volume_id = 5;
+  BackingChangePostgresReplicationBridgeAction action = 6;
+  oneof mode {
+    bytes preflight = 7;
+    bool grant_lookup = 8;
+    bytes receipt_report = 9;
+    bool receipt_lookup = 10;
+  }
+}
+
+message BackingChangePostgresReplicationBridgeReply {
+  WorkAttemptIdentity attempt = 1;
+  bytes request_sha256 = 2;
+  BackingChangePostgresReplicationBridgeAction action = 3;
+  oneof result {
+    bytes grant = 4;
+    BackingChangePostgresReplicationBridgeReceipt receipt = 5;
+  }
+}
+
+message BackingChangePostgresReplicationBridgeReceipt {
+  int64 receipt_revision = 1;
+  WorkInputReference evidence = 2;
+  google.protobuf.Timestamp recorded_at = 3;
+  bytes report = 4;
 }

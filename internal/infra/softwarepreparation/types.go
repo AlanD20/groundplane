@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/AlanD20/groundplane/internal/common/mysql84protocol"
 	"github.com/AlanD20/groundplane/internal/common/runner"
 	"github.com/AlanD20/groundplane/internal/infra/consolerelease"
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -160,10 +161,12 @@ func equalResolvedRelease(left, right *ResolvedRelease) bool {
 }
 
 type Input struct {
-	OperationID             string         `json:"operation_id"`
-	Source                  ResolvedSource `json:"source"`
-	ControllerToolCatalog   []byte         `json:"controller_tool_catalog,omitempty"`
-	ControllerCatalogSHA256 string         `json:"controller_catalog_sha256,omitempty"`
+	OperationID                 string         `json:"operation_id"`
+	Source                      ResolvedSource `json:"source"`
+	ControllerToolCatalog       []byte         `json:"controller_tool_catalog,omitempty"`
+	ControllerCatalogSHA256     string         `json:"controller_catalog_sha256,omitempty"`
+	ControllerMySQLShellCatalog []byte         `json:"controller_mysql_shell_catalog,omitempty"`
+	ControllerMySQLShellSHA256  string         `json:"controller_mysql_shell_sha256,omitempty"`
 }
 
 type Artifact struct {
@@ -174,11 +177,12 @@ type Artifact struct {
 }
 
 type ControllerResult struct {
-	Artifact       Artifact `json:"artifact"`
-	BinarySHA256   string   `json:"binary_sha256"`
-	MetadataSHA256 string   `json:"metadata_sha256"`
-	CLISHA256      string   `json:"cli_sha256"`
-	APISHA256      string   `json:"api_sha256,omitempty"`
+	Artifact       Artifact                     `json:"artifact"`
+	BinarySHA256   string                       `json:"binary_sha256"`
+	MetadataSHA256 string                       `json:"metadata_sha256"`
+	CLISHA256      string                       `json:"cli_sha256"`
+	APISHA256      string                       `json:"api_sha256,omitempty"`
+	MySQLShell     mysql84protocol.ReleaseImage `json:"mysql_shell,omitzero"`
 }
 
 type AgentResult struct {

@@ -138,6 +138,8 @@ func backupResumePreparedSourceMatches(
 		return prepared.GetPostgres() != nil
 	case capture.GetMysql() != nil:
 		return prepared.GetMysql() != nil
+	case capture.GetInstance() != nil:
+		return BackupInstancePreparedMatchesCapture(prepared, capture)
 	default:
 		return false
 	}

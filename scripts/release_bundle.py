@@ -15,6 +15,7 @@ import subprocess
 import tarfile
 
 import deploy
+from mysql84_tools import load_catalog as load_mysql84_catalog
 from postgres16_tools import database_runtime_image
 from controller_release import build_metadata
 from release_postgres16 import load_catalog
@@ -25,13 +26,15 @@ IMAGE = re.compile(r"[a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64}")
 ARCHES = {"x86_64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
 
 
-def payload(version: str, agent: str | None, runner: str, arch: str, postgres_catalog: bytes) -> dict[str, bytes]:
+def payload(version: str, agent: str | None, runner: str, arch: str,
+            postgres_catalog: bytes, mysql_catalog: bytes) -> dict[str, bytes]:
     sources = [deploy.CONTROLLER, deploy.CONTROLLER_METADATA, deploy.CLI,
                deploy.RELEASE_STAGER, deploy.BOOTSTRAP_HELPER, deploy.UPDATE_CLIENT,
                deploy.CONTROLLER_UNIT, deploy.TMPFILES, deploy.CONFIG_EXAMPLE,
                ROOT / "openapi.json",
                ROOT / "scripts" / "install_bundle.py", ROOT / "scripts" / "install_agent.py",
                ROOT / "scripts" / "postgres16_tools.py",
+               ROOT / "scripts" / "mysql84_tools.py",
                ROOT / "scripts" / "release_selection.py"]
     files = {source.name: source.read_bytes() for source in sources}
     metadata = build_metadata(files["controller-release.json"])
@@ -42,6 +45,7 @@ def payload(version: str, agent: str | None, runner: str, arch: str, postgres_ca
     files["install-runtime.sh"] = deploy.REMOTE_INSTALL.encode()
     files["setup-host.sh"] = deploy.REMOTE_SETUP.encode()
     files["postgres16-release.json"] = postgres_catalog
+    files["mysql84-release.json"] = mysql_catalog
     postgres = json.loads(postgres_catalog)
     manifest = {"schema": 1, "version": version, "os": "linux", "arch": arch,
                 "agent_image": agent, "runner_image": runner,
@@ -88,6 +92,7 @@ def main() -> None:
     parser.add_argument("--controller-only", action="store_true")
     parser.add_argument("--runner-image", required=True, help="published repository@sha256:digest")
     parser.add_argument("--postgres16-release", required=True, help="native-pair managed PostgreSQL release catalog")
+    parser.add_argument("--mysql84-release", required=True, help="native-pair MySQL Shell release catalog")
     parser.add_argument("--output", default=".tmp/releases", help="new artifacts below repository .tmp")
     args = parser.parse_args()
     if not VERSION.fullmatch(args.version) or len(args.version) > 100:
@@ -114,13 +119,16 @@ def main() -> None:
     }
     postgres_catalog, _ = load_catalog(Path(args.postgres16_release), published=True)
     environment["POSTGRES16_RELEASE_BASE64"] = base64.b64encode(postgres_catalog).decode("ascii")
+    mysql_catalog, _ = load_mysql84_catalog(Path(args.mysql84_release))
+    environment["MYSQL84_RELEASE_BASE64"] = base64.b64encode(mysql_catalog).decode("ascii")
     if subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=normal"], cwd=ROOT):
         raise ValueError("release Controller requires a clean source checkout")
     source_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     subprocess.run(["bash", "scripts/repo-env.sh", "make", "controller", "cli", f"VERSION=controller/v{args.version}",
                     "SOURCE_KIND=release", f"SOURCE_COMMIT={source_commit}"],
                    cwd=ROOT, env=environment, check=True)
-    files = payload(args.version, args.agent_image, args.runner_image, ARCHES[platform.machine()], postgres_catalog)
+    files = payload(args.version, args.agent_image, args.runner_image, ARCHES[platform.machine()],
+                    postgres_catalog, mysql_catalog)
     write_release_archives(destination, files)
     checksum = hashlib.sha256(destination.read_bytes()).hexdigest()
     print(f"Bundle: {destination}\nSHA256: {checksum}")

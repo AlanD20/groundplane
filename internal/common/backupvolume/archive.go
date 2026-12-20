@@ -11,6 +11,15 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/backupformat"
 )
 
+// ArchiveEntryReader opens one regular file when the writer reaches it. The
+// writer closes it before requesting another file.
+type ArchiveEntryReader func(index int, entry Entry) (io.ReadCloser, error)
+
+// ArchiveManifestEntry encodes one canonical entry with its one-based ordinal.
+// The encoder must not mutate the entry. Only the encoded bytes enter the
+// manifest digest.
+type ArchiveManifestEntry func(ordinal uint64, entry Entry) ([]byte, error)
+
 // Write emits one canonical archive and verifies every regular-file reader
 // against its declared exact length, EOF, and content digest.
 func Write(
@@ -20,29 +29,50 @@ func Write(
 	contents []io.Reader,
 	manifest []ManifestEntryBytes,
 ) (ArtifactEvidence, error) {
-	if destination == nil {
-		return ArtifactEvidence{}, invalid("volume archive destination is required")
-	}
 	if len(contents) != len(entries) {
 		return ArtifactEvidence{}, invalid("volume archive content reader count does not match")
-	}
-	sourceSize, err := archiveSize(entries)
-	if err != nil {
-		return ArtifactEvidence{}, err
 	}
 	if err := ValidateManifest(manifest, len(entries)); err != nil {
 		return ArtifactEvidence{}, err
 	}
-	contentManifest, err := ContentManifestSHA256(manifest)
+	for index, entry := range entries {
+		if (contents[index] != nil) != (entry.Kind == EntryRegular) {
+			return ArtifactEvidence{}, invalid("volume archive content reader does not match entry kind")
+		}
+	}
+	return volumeArchiveLimits.Write(ctx, destination, entries,
+		func(index int, _ Entry) (io.ReadCloser, error) { return io.NopCloser(contents[index]), nil },
+		func(ordinal uint64, _ Entry) ([]byte, error) { return manifest[ordinal-1].Bytes, nil })
+}
+
+func (limits ArchiveLimits) Write(
+	ctx context.Context,
+	destination io.Writer,
+	entries []Entry,
+	openFile ArchiveEntryReader,
+	encodeManifest ArchiveManifestEntry,
+) (ArtifactEvidence, error) {
+	if ctx == nil || destination == nil || openFile == nil || encodeManifest == nil {
+		return ArtifactEvidence{}, invalid("canonical archive write input is missing")
+	}
+	sourceSize, err := limits.sourceSize(entries)
 	if err != nil {
 		return ArtifactEvidence{}, err
 	}
-	fullTree, err := FullTreeSHA256(entries)
+	fullTree, err := limits.FullTreeSHA256(entries)
 	if err != nil {
 		return ArtifactEvidence{}, err
 	}
 	writer := archiveWriter{destination: destination, digest: sha256.New()}
+	manifestDigest := startManifestDigest(uint64(len(entries)))
 	for index, entry := range entries {
+		encoded, err := encodeManifest(uint64(index+1), entry)
+		if err != nil {
+			return ArtifactEvidence{}, err
+		}
+		if err := writeManifestEntry(manifestDigest, encoded); err != nil {
+			return ArtifactEvidence{}, err
+		}
 		plan, planErr := planHeader(entry, uint64(index))
 		if planErr != nil {
 			return ArtifactEvidence{}, planErr
@@ -63,16 +93,22 @@ func Write(
 			return ArtifactEvidence{}, err
 		}
 		if entry.Kind == EntryDirectory {
-			if contents[index] != nil {
-				return ArtifactEvidence{}, invalid("volume archive directory has a content reader")
-			}
 			continue
 		}
-		if contents[index] == nil {
+		content, err := openFile(index, entry)
+		if err != nil {
+			return ArtifactEvidence{}, err
+		}
+		if content == nil {
 			return ArtifactEvidence{}, invalid("volume archive regular file has no content reader")
 		}
-		if err := writer.file(ctx, contents[index], entry); err != nil {
-			return ArtifactEvidence{}, err
+		writeErr := writer.file(ctx, content, entry)
+		closeErr := content.Close()
+		if writeErr != nil {
+			return ArtifactEvidence{}, writeErr
+		}
+		if closeErr != nil {
+			return ArtifactEvidence{}, closeErr
 		}
 		if err := writer.zeros(ctx, rounded(entry.SizeBytes)-entry.SizeBytes); err != nil {
 			return ArtifactEvidence{}, err
@@ -84,8 +120,9 @@ func Write(
 	if writer.count != sourceSize {
 		return ArtifactEvidence{}, internal("volume archive writer produced an unexpected size")
 	}
-	var sourceDigest [sha256.Size]byte
+	var sourceDigest, contentManifest [sha256.Size]byte
 	copy(sourceDigest[:], writer.digest.Sum(nil))
+	copy(contentManifest[:], manifestDigest.Sum(nil))
 	return ArtifactEvidence{
 		Source: backupformat.Evidence{SizeBytes: sourceSize, SHA256: sourceDigest},
 		Archive: ArchiveEvidence{
@@ -105,24 +142,38 @@ func Validate(
 	manifest []ManifestEntryBytes,
 	expected ArtifactEvidence,
 ) (ValidatedArchive, error) {
-	if source == nil {
-		return ValidatedArchive{}, invalid("volume archive source is required")
-	}
 	if err := expected.Validate(); err != nil {
 		return ValidatedArchive{}, err
 	}
 	if err := ValidateManifest(manifest, int(expected.Archive.EntryCount)); err != nil {
 		return ValidatedArchive{}, err
 	}
+	return volumeArchiveLimits.ValidateArchive(ctx, source,
+		func(ordinal uint64, _ Entry) ([]byte, error) { return manifest[ordinal-1].Bytes, nil }, expected)
+}
+
+func (limits ArchiveLimits) ValidateArchive(
+	ctx context.Context,
+	source io.Reader,
+	encodeManifest ArchiveManifestEntry,
+	expected ArtifactEvidence,
+) (ValidatedArchive, error) {
+	if ctx == nil || source == nil || encodeManifest == nil {
+		return ValidatedArchive{}, invalid("canonical archive validation input is missing")
+	}
+	if err := limits.ValidateEvidence(expected); err != nil {
+		return ValidatedArchive{}, err
+	}
 	reader := archiveReader{source: source, remaining: expected.Source.SizeBytes, digest: sha256.New()}
-	entries := make([]Entry, 0, expected.Archive.EntryCount)
+	entries := make([]Entry, 0, min(expected.Archive.EntryCount, MaxEntries))
+	manifestDigest := startManifestDigest(expected.Archive.EntryCount)
+	var pathBytes uint64
+	var first, second, memberBlock [TarBlockBytes]byte
 	for {
-		var first [TarBlockBytes]byte
 		if err := reader.read(ctx, first[:]); err != nil {
 			return ValidatedArchive{}, err
 		}
 		if allZero(first[:]) {
-			var second [TarBlockBytes]byte
 			if err := reader.read(ctx, second[:]); err != nil {
 				return ValidatedArchive{}, err
 			}
@@ -131,13 +182,15 @@ func Validate(
 			}
 			break
 		}
+		if uint64(len(entries)) >= expected.Archive.EntryCount {
+			return ValidatedArchive{}, invalid("volume archive contains more entries than its evidence")
+		}
 		firstHeader, err := parseHeader(first)
 		if err != nil {
 			return ValidatedArchive{}, err
 		}
 		var pax *paxValues
 		var paxPayload []byte
-		var memberBlock [TarBlockBytes]byte
 		memberHeader := firstHeader
 		if firstHeader.typeflag == 'x' {
 			if firstHeader.size == 0 || firstHeader.size > maxPAXPayload {
@@ -178,6 +231,9 @@ func Validate(
 		if err := validateEntryShape(entry, len(entries)); err != nil {
 			return ValidatedArchive{}, err
 		}
+		if err := AddInventoryPath(&pathBytes, len(entry.Path)); err != nil {
+			return ValidatedArchive{}, err
+		}
 		if len(entries) > 1 && bytes.Compare(entries[len(entries)-1].Path, entry.Path) >= 0 {
 			return ValidatedArchive{}, invalid("volume archive paths are duplicated or out of order")
 		}
@@ -200,10 +256,14 @@ func Validate(
 				return ValidatedArchive{}, err
 			}
 		}
-		entries = append(entries, entry)
-		if len(entries) > MaxEntries {
-			return ValidatedArchive{}, invalid("volume archive exceeds its entry limit")
+		encoded, err := encodeManifest(uint64(len(entries)+1), entry)
+		if err != nil {
+			return ValidatedArchive{}, err
 		}
+		if err := writeManifestEntry(manifestDigest, encoded); err != nil {
+			return ValidatedArchive{}, err
+		}
+		entries = append(entries, entry)
 	}
 	if reader.remaining != 0 {
 		return ValidatedArchive{}, invalid("volume archive has additional footer or trailing bytes")
@@ -214,29 +274,23 @@ func Validate(
 	if subtle.ConstantTimeCompare(reader.digest.Sum(nil), expected.Source.SHA256[:]) != 1 {
 		return ValidatedArchive{}, invalid("volume archive source digest does not match")
 	}
-	if err := ValidateEntries(entries); err != nil {
-		return ValidatedArchive{}, err
-	}
-	manifestDigest, err := ContentManifestSHA256(manifest)
-	if err != nil {
-		return ValidatedArchive{}, err
-	}
-	treeDigest, err := FullTreeSHA256(entries)
+	treeDigest, err := limits.FullTreeSHA256(entries)
 	if err != nil {
 		return ValidatedArchive{}, err
 	}
 	if uint64(len(entries)) != expected.Archive.EntryCount ||
-		subtle.ConstantTimeCompare(manifestDigest[:], expected.Archive.ContentManifestSHA256[:]) != 1 ||
+		subtle.ConstantTimeCompare(manifestDigest.Sum(nil), expected.Archive.ContentManifestSHA256[:]) != 1 ||
 		subtle.ConstantTimeCompare(treeDigest[:], expected.Archive.FullTreeSHA256[:]) != 1 {
 		return ValidatedArchive{}, invalid("volume archive manifest evidence does not match")
 	}
-	return ValidatedArchive{Entries: cloneEntries(entries), Evidence: expected}, nil
+	return ValidatedArchive{Entries: entries, Evidence: expected}, nil
 }
 
 type archiveWriter struct {
 	destination io.Writer
 	digest      hash.Hash
 	count       uint64
+	buffer      [32 * 1024]byte
 }
 
 func (writer *archiveWriter) write(ctx context.Context, value []byte) error {
@@ -278,7 +332,7 @@ func (writer *archiveWriter) zeros(ctx context.Context, count uint64) error {
 
 func (writer *archiveWriter) file(ctx context.Context, source io.Reader, entry Entry) error {
 	digest := sha256.New()
-	buffer := make([]byte, 32*1024)
+	buffer := writer.buffer[:]
 	remaining := entry.SizeBytes
 	for remaining > 0 {
 		want := uint64(len(buffer))
@@ -310,6 +364,7 @@ type archiveReader struct {
 	source    io.Reader
 	remaining uint64
 	digest    hash.Hash
+	buffer    [32 * 1024]byte
 }
 
 func (reader *archiveReader) read(ctx context.Context, destination []byte) error {
@@ -342,7 +397,7 @@ func (reader *archiveReader) zeroPadding(ctx context.Context, size uint64) error
 
 func (reader *archiveReader) file(ctx context.Context, size uint64) ([sha256.Size]byte, error) {
 	digest := sha256.New()
-	buffer := make([]byte, 32*1024)
+	buffer := reader.buffer[:]
 	remaining := size
 	for remaining > 0 {
 		want := uint64(len(buffer))

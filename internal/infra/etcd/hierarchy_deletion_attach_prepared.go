@@ -70,6 +70,15 @@ func (repository *HierarchyDeletionRepository) PrepareHierarchyCaptureEnvelope(c
 		return workqueue.Change{}, err
 	}
 	defer current.Clear()
+	primary, err := attachremoval.ManagedPostgresPrimaryConditions(
+		ctx,
+		repository.store,
+		current.Source.Input,
+		view.ReadRevision,
+	)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
 	digest, err := attachremoval.Digest(current.Source.Input)
 	if err != nil || current.Revision != 0 || capture.FrozenSHA256 != digest || capture.TaskID != view.Task.Task.ID ||
 		capture.WorkItemID != view.Item.Item.ID || capture.OperationID != HierarchyAttachOperation(view) ||
@@ -83,7 +92,7 @@ func (repository *HierarchyDeletionRepository) PrepareHierarchyCaptureEnvelope(c
 	}
 	key := hierarchyAttachPreparedKey(view.Item.Item.ID)
 	return workqueue.Change{Conditions: append(
-		current.Conditions,
+		append(current.Conditions, primary...),
 		keyvalue.Condition{Key: workqueue.TaskKey(view.Task.Task.ID), ModRevision: view.Task.Revision},
 		keyvalue.Condition{Key: workqueue.ItemKey(view.Item.Item.ID), ModRevision: view.Item.Revision},
 		keyvalue.Condition{

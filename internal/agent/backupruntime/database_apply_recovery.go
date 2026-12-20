@@ -15,9 +15,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// Inspect the spent execution before a read-only database verification. Neither
+// Inspect the spent execution before resuming the proven database transition. Neither
 // executor has a start recorder, so this path cannot authorize another apply.
-func provePostgresRecovery(ctx context.Context, assignment *agentpb.BackupRecoveryAssignment,
+func provePostgresRecovery(ctx context.Context, host *BackupConsumerHost, assignment *agentpb.BackupRecoveryAssignment,
 	resume *agentpb.BackupRestoreResume, publisher *checkpointdelivery.BackupSource,
 ) (resultErr error) {
 	step := assignment.Input.Steps[0]
@@ -38,7 +38,7 @@ func provePostgresRecovery(ctx context.Context, assignment *agentpb.BackupRecove
 			resultErr = errs.WrapJoined(errs.KindInternal, resultErr, err)
 		}
 	}()
-	container, err := executor.ResolveContainer(ctx, authority.selection)
+	container, err := authority.resolveContainer(ctx, executor)
 	if err != nil {
 		return err
 	}
@@ -46,6 +46,17 @@ func provePostgresRecovery(ctx context.Context, assignment *agentpb.BackupRecove
 		return invalidDatabaseStaging()
 	}
 	if _, err := executor.RecoverExecution(ctx, container, original, execID); err != nil {
+		return err
+	}
+	swap := postgresSwap{
+		executor:  executor,
+		container: container,
+		apply:     original,
+		deadline:  uint64(assignment.Attempt.Deadline.AsTime().UnixNano()),
+	}
+	if err := swap.finish(ctx, func() error {
+		return databaseStopRecoveryConsumers(ctx, host, assignment, resume, publisher)
+	}); err != nil {
 		return err
 	}
 	nonce, err := newPostgresNonce()
@@ -58,6 +69,9 @@ func provePostgresRecovery(ctx context.Context, assignment *agentpb.BackupRecove
 	}, nil, nil)
 	if err != nil || !bytes.Equal(bytes.TrimSpace(result.Proof), []byte(authority.database)) {
 		return errs.New(errs.KindStateConflict, "PostgreSQL recovery could not verify the restored database")
+	}
+	if err := swap.retire(ctx); err != nil {
+		return err
 	}
 	digest := sha256.Sum256(result.Proof)
 	return publisher.PostgresRestoreVerified(ctx, &agentpb.BackupPostgresRestoreVerified{

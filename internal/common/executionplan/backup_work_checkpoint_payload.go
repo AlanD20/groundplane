@@ -47,6 +47,10 @@ func validateBackupWorkCheckpointPayload(request *agentpb.BackupWorkCheckpointRe
 		valid = checkpoint != nil && validBackupMySQLObservation(checkpoint.MysqlContainerObserved)
 	case *agentpb.BackupWorkCheckpointRequest_MysqlDumpStart:
 		valid = checkpoint != nil && validBackupMySQLDump(checkpoint.MysqlDumpStart)
+	case *agentpb.BackupWorkCheckpointRequest_InstanceContainerObserved:
+		valid = checkpoint != nil && validBackupInstanceObservation(checkpoint.InstanceContainerObserved)
+	case *agentpb.BackupWorkCheckpointRequest_InstanceCaptureStart:
+		valid = checkpoint != nil && validBackupInstanceStart(checkpoint.InstanceCaptureStart)
 	case *agentpb.BackupWorkCheckpointRequest_MysqlRestoreApplyStart:
 		valid = checkpoint != nil && validBackupMySQLApply(checkpoint.MysqlRestoreApplyStart)
 	case *agentpb.BackupWorkCheckpointRequest_MysqlRestoreVerified:

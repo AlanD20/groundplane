@@ -8,6 +8,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/hierarchydeletion"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
+	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
 type HierarchyAttachInput struct {
@@ -74,8 +75,18 @@ func (repository *HierarchyDeletionRepository) LoadHierarchyAttachInput(
 	return source, nil
 }
 
-func hierarchyAttachClaims(work workexecution.Item, source attachremoval.Input) workexecution.Item {
+func hierarchyAttachClaims(work workexecution.Item, source attachremoval.Input) (workexecution.Item, error) {
+	primary, err := source.ManagedCommandPrimary()
+	if err != nil {
+		return workexecution.Item{}, err
+	}
+	if primary != nil && primary.HostId != work.Placement.HostID {
+		return workexecution.Item{}, errs.New(
+			errs.KindStateConflict,
+			"hierarchy Attach removal backing PostgreSQL primary belongs to another host",
+		)
+	}
 	work.Claims = append(work.Claims, workexecution.Claim{ScopeID: source.Attach.BackingServiceID},
 		workexecution.Claim{HostID: work.Placement.HostID, ScopeID: source.Attach.BackingServiceID})
-	return work
+	return work, nil
 }

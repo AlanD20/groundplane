@@ -17,6 +17,7 @@ import (
 // BackupSource returns only after the Controller's exact native
 // receipt, and an unknown Ack never grants permission to call ExecAttach.
 type postgresStartRecorder struct {
+	prepare    func(context.Context) error
 	publisher  *checkpointdelivery.BackupSource
 	step       *agentpb.BackupStepAuthority
 	authority  postgresStepAuthority
@@ -83,7 +84,7 @@ func (recorder *postgresStartRecorder) RecordDumpStart(ctx context.Context,
 func (recorder *postgresStartRecorder) RecordRestoreApplyStart(ctx context.Context,
 	start postgres16execution.Start,
 ) error {
-	if recorder == nil || recorder.publisher == nil || recorder.step == nil {
+	if recorder == nil || recorder.publisher == nil || recorder.step == nil || recorder.prepare == nil {
 		return invalidDatabaseStaging()
 	}
 	restore := recorder.step.GetRestore()
@@ -116,5 +117,6 @@ func (recorder *postgresStartRecorder) RecordRestoreApplyStart(ctx context.Conte
 		return err
 	}
 	recorder.applyStart = request.GetPostgresRestoreApplyStart()
-	return nil
+	// No candidate DDL before the Controller acknowledges this specific import.
+	return recorder.prepare(ctx)
 }

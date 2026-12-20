@@ -24,11 +24,11 @@ func (repository *Repository) ReadTaskReplay(ctx context.Context, task TaskSnaps
 	if read.Values[0] == nil {
 		return idempotency.IdempotencyMarker{}, nil, corrupt()
 	}
-	locator, err := recordcodec.Decode[idempotency.IdempotencyLocator](read.Values[0].Value, "execution_replay")
+	binding, err := recordcodec.Decode[taskReplayBinding](read.Values[0].Value, "execution_replay")
 	if err != nil {
 		return idempotency.IdempotencyMarker{}, nil, err
 	}
-	markerKey, err := idempotency.IdempotencyMarkerKey(locator)
+	markerKey, err := idempotency.IdempotencyMarkerKey(binding.IdempotencyLocator)
 	if err != nil {
 		return idempotency.IdempotencyMarker{}, nil, corrupt()
 	}
@@ -40,7 +40,7 @@ func (repository *Repository) ReadTaskReplay(ctx context.Context, task TaskSnaps
 	if markers.Values[0] == nil {
 		return idempotency.IdempotencyMarker{}, nil, corrupt()
 	}
-	marker, err := idempotency.DecodeIdempotencyMarker(markers.Values[0].Value, locator)
+	marker, err := idempotency.DecodeIdempotencyMarker(markers.Values[0].Value, binding.IdempotencyLocator)
 	if err != nil {
 		return idempotency.IdempotencyMarker{}, nil, err
 	}

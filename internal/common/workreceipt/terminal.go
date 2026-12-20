@@ -112,6 +112,8 @@ func Terminal(
 		body = payload.BackingProvisionFailureAck
 	case *agentpb.ControllerMessage_BackingProvisionRecoveryAck:
 		body = payload.BackingProvisionRecoveryAck
+	case *agentpb.ControllerMessage_BackingChangeCompletionAck:
+		body = payload.BackingChangeCompletionAck
 	case *agentpb.ControllerMessage_ResolverWorkResultAck:
 		body = payload.ResolverWorkResultAck
 	default:
@@ -150,7 +152,9 @@ func Terminal(
 		}
 	}
 	var reference *agentpb.WorkInputReference
-	if binding, ok := body.(interface {
+	if ack := reply.GetBackingChangeCompletionAck(); ack != nil {
+		reference = ack.GetAccepted().GetEvidence()
+	} else if binding, ok := body.(interface {
 		GetBindingResult() *agentpb.WorkInputReference
 	}); ok {
 		reference = binding.GetBindingResult()

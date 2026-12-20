@@ -2,6 +2,7 @@ package backupqueries
 
 import (
 	"context"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/backingservices"
 	backuppolicy "github.com/AlanD20/groundplane/internal/infra/etcd/backuppolicy"
 	connectorrecord "github.com/AlanD20/groundplane/internal/infra/etcd/connectors"
 	deletionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
@@ -52,19 +53,46 @@ func ReadPolicySnapshot(
 	store policyReader,
 	environmentID string,
 ) (BackupPolicyProjection, error) {
+	return readPolicySnapshot(ctx, store, environmentID, nil)
+}
+
+// ReadBackingPolicySnapshot uses the same fixed revision as Backing Service
+// ownership validation. The backing view never exposes consumer policy data.
+func ReadBackingPolicySnapshot(
+	ctx context.Context,
+	store policyReader,
+	owner backingservices.BackupOwner,
+) (BackupPolicyProjection, error) {
+	if owner.ReadRevision <= 0 || owner.EnvironmentID == "" || owner.ProjectID == "" || owner.ServiceID == "" {
+		return BackupPolicyProjection{}, recordcodec.CorruptRecord()
+	}
+	return readPolicySnapshot(ctx, store, owner.EnvironmentID, &owner)
+}
+
+func readPolicySnapshot(
+	ctx context.Context,
+	store policyReader,
+	environmentID string,
+	backing *backingservices.BackupOwner,
+) (BackupPolicyProjection, error) {
+	var revision int64
+	if backing != nil {
+		revision = backing.ReadRevision
+	}
 	base, err := store.GetMany(ctx, etcdstore.GetManyRequest{Keys: []string{
 		hierarchyrecord.EnvironmentKey(environmentID),
 		backuppolicy.BackupPolicyKey(environmentID),
 		backuppolicy.BackupKeyKey(environmentID),
 		backuppolicy.BackupKeyValueKey(environmentID),
 		coordinationrecord.Key(environmentID),
-	}})
+	}, Revision: revision})
 	if err != nil {
 		return BackupPolicyProjection{}, err
 	}
-	if base == nil || len(base.Values) != 5 {
+	if base == nil || len(base.Values) != 5 || revision > 0 && base.ReadRevision != revision {
 		return BackupPolicyProjection{}, errs.New(errs.KindInternal, "backup policy projection read is incomplete")
 	}
+	defer etcdstore.ClearValues(base.Values)
 	if base.Values[0] == nil {
 		return BackupPolicyProjection{}, errs.New(errs.KindEnvironmentNotFound, "environment was not found")
 	}
@@ -126,15 +154,25 @@ func ReadPolicySnapshot(
 		support.Values[0] == nil {
 		return BackupPolicyProjection{}, recordcodec.CorruptRecord()
 	}
+	defer etcdstore.ClearValues(support.Values)
 	project, err := hierarchyrecord.DecodeProject(support.Values[0].Value)
 	if err != nil || project.ID != environment.ProjectID {
 		return BackupPolicyProjection{}, recordcodec.CorruptRecord()
 	}
-	if project.Kind != hierarchyrecord.ProjectKindTenant || project.TenantID == "" {
+	if backing == nil && (project.Kind != hierarchyrecord.ProjectKindTenant || project.TenantID == "") {
 		return BackupPolicyProjection{}, errs.New(
 			errs.KindValidationFailed,
 			"backing environments cannot own backup policies",
 		)
+	}
+	if backing != nil {
+		if project.Kind != hierarchyrecord.ProjectKindBacking || project.TenantID != "" ||
+			project.ID != backing.ProjectID {
+			return BackupPolicyProjection{}, recordcodec.CorruptRecord()
+		}
+		if policy != nil && policy.Frequency != "" && (policy.Encryption != "age" || len(policy.SourceIDs) != 1) {
+			return BackupPolicyProjection{}, recordcodec.CorruptRecord()
+		}
 	}
 	if policy == nil {
 		if coordination.CurrentBackupScheduleState != nil {
@@ -197,6 +235,13 @@ func ReadPolicySnapshot(
 		}
 		source, decodeErr := backuppolicy.DecodeBackupSourceRecord(primary.Value)
 		if decodeErr != nil || source.ID != sourceID || source.EnvironmentID != environmentID {
+			return BackupPolicyProjection{}, recordcodec.CorruptRecord()
+		}
+		if backing != nil {
+			if source.Kind != core.BackupSourceInstance || source.TargetID != backing.ServiceID {
+				return BackupPolicyProjection{}, recordcodec.CorruptRecord()
+			}
+		} else if source.Kind == core.BackupSourceInstance {
 			return BackupPolicyProjection{}, recordcodec.CorruptRecord()
 		}
 		identity := struct {

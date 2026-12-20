@@ -1,6 +1,7 @@
 package backingpostgresruntime
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/postgres16protocol"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/serviceruntimerecord"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/protobuf/proto"
@@ -77,6 +79,12 @@ func TestPatchAdvancesOnlyDatabaseAuthority(t *testing.T) {
 	if err := Validate(prior); err != nil {
 		t.Fatal(err)
 	}
+	priorRaw, err := Encode(prior)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backingKey := Key(prior.EnvironmentID, prior.ServiceID)
+	reader := patchAcknowledgementReader{key: backingKey, value: priorRaw, revision: 12, selected: 8}
 	for _, changed := range []string{"none", "data", "tools"} {
 		t.Run(changed, func(t *testing.T) {
 			next := proto.Clone(artifact).(*agentpb.ComposeArtifact)
@@ -105,7 +113,7 @@ func TestPatchAdvancesOnlyDatabaseAuthority(t *testing.T) {
 						Sequence: 1, Evidence: workexecution.Input{ID: "plan_" + suffix, SHA256: strings.Repeat("f", 64)},
 						RecordedAt: now}, RenderGeneration: 1, AcknowledgedAt: now}}
 			_, admissionErr := ValidatePatchArtifact(prior, next)
-			result, err := FromDeployment(prior, runtime)
+			conditions, mutations, err := PrepareAcknowledgement(context.Background(), reader, runtime, 12)
 			if changed != "none" {
 				if err == nil || admissionErr == nil {
 					t.Fatal("patch acknowledged changed data or tool authority")
@@ -115,17 +123,37 @@ func TestPatchAdvancesOnlyDatabaseAuthority(t *testing.T) {
 			if err != nil || admissionErr != nil {
 				t.Fatalf("patch: %v; runtime validation: %v", err, serviceruntimerecord.Validate(runtime))
 			}
-			value, err := Encode(result)
-			if err != nil {
-				t.Fatal(err)
+			if len(conditions) != 1 || conditions[0] != (keyvalue.Condition{Key: backingKey, ModRevision: 8}) ||
+				len(mutations) != 1 || mutations[0].Type != keyvalue.MutationPut || mutations[0].Key != backingKey {
+				t.Fatal("patch did not preserve the exact compare-and-write on the prior Backing record")
 			}
-			decoded, err := Decode(value)
+			decoded, err := Decode(mutations[0].Value)
 			if err != nil || decoded.LocalImageID != workload.ImageReference || decoded.ToolsImage != tools ||
-				decoded.CatalogSHA256 != prior.CatalogSHA256 || decoded.Provisioning != nil || decoded.Deployment == nil {
+				decoded.CatalogSHA256 != prior.CatalogSHA256 || decoded.Provisioning != nil || decoded.Deployment == nil ||
+				*decoded.Deployment != runtime.Source {
 				t.Fatalf("database authority did not advance independently: %v", err)
 			}
 		})
 	}
+}
+
+type patchAcknowledgementReader struct {
+	key      string
+	value    []byte
+	revision int64
+	selected int64
+}
+
+func (reader patchAcknowledgementReader) GetMany(
+	_ context.Context,
+	request keyvalue.GetManyRequest,
+) (*keyvalue.GetManyResult, error) {
+	if request.Revision != reader.revision || !slices.Equal(request.Keys, []string{reader.key}) {
+		return nil, nil
+	}
+	return &keyvalue.GetManyResult{ReadRevision: reader.revision, Values: []*keyvalue.KeyValue{{
+		Key: reader.key, ModRevision: reader.selected, Version: 1, Value: slices.Clone(reader.value),
+	}}}, nil
 }
 
 func fillNativeBackingReceipt(

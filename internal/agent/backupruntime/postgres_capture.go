@@ -101,7 +101,7 @@ func capturePostgres(ctx context.Context, assignment *agentpb.BackupWorkAssignme
 				resultErr = errs.WrapJoined(errs.KindInternal, resultErr, closeErr)
 			}
 		}()
-		container, err := executor.ResolveContainer(ctx, authority.selection)
+		container, err := authority.resolveContainer(ctx, executor)
 		if err != nil {
 			return err
 		}
@@ -162,7 +162,7 @@ func capturePostgres(ctx context.Context, assignment *agentpb.BackupWorkAssignme
 					resultErr = errs.WrapJoined(errs.KindInternal, resultErr, closeErr)
 				}
 			}()
-			container, err := executor.ResolveContainer(ctx, authority.selection)
+			container, err := authority.resolveContainer(ctx, executor)
 			if err != nil || container.ID != containerID {
 				return errs.New(errs.KindStateConflict, "PostgreSQL dump container identity changed")
 			}

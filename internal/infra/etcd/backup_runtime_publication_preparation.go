@@ -2,7 +2,10 @@ package etcd
 
 import (
 	"context"
+	"github.com/AlanD20/groundplane/internal/core"
+	backingrecords "github.com/AlanD20/groundplane/internal/infra/etcd/backingservices"
 	backupconfigrecord "github.com/AlanD20/groundplane/internal/infra/etcd/backupconfiguration"
+	backupplanning "github.com/AlanD20/groundplane/internal/infra/etcd/backupplanning"
 	backuppolicy "github.com/AlanD20/groundplane/internal/infra/etcd/backuppolicy"
 	backupruntime "github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupscheduling"
@@ -12,6 +15,7 @@ import (
 	hierarchyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/postgresbackingguard"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/servicefactauthority"
 	servicerecord "github.com/AlanD20/groundplane/internal/infra/etcd/services"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -242,6 +246,18 @@ func backupRunExternalConditions(
 	}
 	for _, source := range run.Sources {
 		allowed[backuppolicy.BackupSourceKey(source.SourceID)] = struct{}{}
+		if postgres := source.Snapshot.Postgres; postgres != nil {
+			allowed[backingrecords.ManagedPostgresInstallationKey(postgres.BackingProjectID)] = struct{}{}
+		}
+		if snapshot := source.Snapshot.Instance; snapshot != nil {
+			allowed[servicefactauthority.Key(backupplanning.InstanceRuntimeKind(source.Format), snapshot.BackingEnvironmentID, snapshot.BackingServiceID)] = struct{}{}
+			allowed[servicerecord.ServiceRuntimeKey(snapshot.BackingServiceID)] = struct{}{}
+			allowed[backuppolicy.BackupSourceEnvironmentKey(snapshot.BackingEnvironmentID, source.SourceID)] = struct{}{}
+			allowed[backuppolicy.BackupSourceIdentityKey(snapshot.BackingEnvironmentID, core.BackupSourceInstance, snapshot.BackingServiceID)] = struct{}{}
+			if source.Format == backupruntime.BackupRuntimeFormatPostgresInstance {
+				allowed[backingrecords.ManagedPostgresInstallationKey(snapshot.BackingProjectID)] = struct{}{}
+			}
+		}
 		if source.Snapshot.Volume != nil {
 			allowed[projectionrecord.EnvironmentComposeProjectionStorageKey(source.Snapshot.Volume.EnvironmentID)] = struct{}{}
 			for _, service := range source.Snapshot.Volume.Services {

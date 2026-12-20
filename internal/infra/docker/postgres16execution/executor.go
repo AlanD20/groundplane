@@ -70,6 +70,7 @@ type Container struct {
 	ID              string
 	ImageID         string
 	Name            string
+	StartedAt       time.Time
 	NetworkMode     string
 	Runtime         string
 	AppArmorProfile string
@@ -77,6 +78,7 @@ type Container struct {
 	CgroupnsMode    string
 	Labels          map[string]string
 	Mounts          []Mount
+	Socket          postgres16protocol.SocketVolume
 }
 
 // Result carries Docker's exact Exec ID/inspection together with bounded

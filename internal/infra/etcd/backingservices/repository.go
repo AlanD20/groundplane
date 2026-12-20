@@ -10,6 +10,7 @@ import (
 	servicerecord "github.com/AlanD20/groundplane/internal/infra/etcd/services"
 	"strings"
 
+	"github.com/AlanD20/groundplane/internal/common/backingchange"
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/core"
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -19,6 +20,7 @@ import (
 // records that make up one backing service. It is never persisted itself.
 type Record struct {
 	Authentication   core.BackingAuthentication
+	ConnectionMode   backingchange.ConnectionMode
 	ProjectID        string
 	EnvironmentID    string
 	ServiceID        string
@@ -192,9 +194,24 @@ func (repository *Repository) composeBackingService(
 			"Backing-service Service projection is inconsistent",
 		)
 	}
+	var mode backingchange.ConnectionMode
+	var installationRevision int64
+	if service.Record.Desired.Adapter == "postgres" && service.Record.Desired.AdapterVersion == "16" {
+		mode, installationRevision, err = repository.readPostgresConnectionMode(
+			ctx,
+			project.Record.ID,
+			environmentID,
+			serviceID,
+			project.ReadRevision,
+		)
+		if err != nil {
+			return etcdstore.Versioned[Record]{}, err
+		}
+	}
 	return etcdstore.Versioned[Record]{
 		Record: Record{
 			Authentication: service.Record.Desired.Authentication,
+			ConnectionMode: mode,
 			ProjectID:      project.Record.ID, EnvironmentID: environmentID, ServiceID: serviceID,
 			BackingNetworkID: service.Record.BackingNetworkID,
 		},
@@ -203,9 +220,38 @@ func (repository *Repository) composeBackingService(
 			environmentValue.ModRevision,
 			service.Revision,
 			servicerecord.ServiceRuntimeRevision(service),
+			installationRevision,
 		),
 		ReadRevision: project.ReadRevision,
 	}, nil
+}
+
+func (repository *Repository) readPostgresConnectionMode(
+	ctx context.Context,
+	projectID, environmentID, serviceID string,
+	revision int64,
+) (backingchange.ConnectionMode, int64, error) {
+	key := ManagedPostgresInstallationKey(projectID)
+	read, err := repository.store.GetMany(ctx, etcdstore.GetManyRequest{Revision: revision, Keys: []string{key}})
+	if err != nil {
+		return "", 0, err
+	}
+	if read == nil || read.ReadRevision != revision || len(read.Values) != 1 {
+		return "", 0, recordcodec.CorruptRecord()
+	}
+	defer etcdstore.ClearValues(read.Values)
+	row := read.Values[0]
+	if row == nil {
+		return backingchange.Direct, 0, nil
+	}
+	installation, err := recordcodec.Decode[ManagedPostgresInstallation](row.Value, managedPostgresInstallKind)
+	topology := installation.Topology
+	if err != nil || row.Key != key || row.ModRevision <= 0 || row.ModRevision > revision ||
+		topology.Validate() != nil || topology.Primary.ProjectID != projectID || topology.Primary.EnvironmentID != environmentID ||
+		topology.ServiceID != serviceID {
+		return "", 0, recordcodec.CorruptRecord()
+	}
+	return backingchange.Managed, row.ModRevision, nil
 }
 
 func (repository *Repository) singleOwnerID(

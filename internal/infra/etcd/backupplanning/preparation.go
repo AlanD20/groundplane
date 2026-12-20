@@ -11,6 +11,7 @@ import (
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
+	"google.golang.org/protobuf/proto"
 )
 
 // PrepareManualRunSources derives all durable evidence from one fixed revision.
@@ -37,7 +38,7 @@ func (repository *Planner) PrepareManualRunSources(
 			ids.KindPlan,
 			input.PlanID,
 		) != nil || !backupruntime.ValidBackupRuntimeInstant(input.CreatedAt) ||
-		input.FixedRevision < 0 {
+		input.FixedRevision < 0 || input.BackingProjectID != "" && ids.Validate(ids.KindProject, input.BackingProjectID) != nil {
 		return ManualRunSources{}, errs.New(
 			errs.KindValidationFailed,
 			"manual backup run input is invalid",
@@ -81,9 +82,13 @@ func (repository *Planner) PrepareManualRunSources(
 			"backup policy is disabled or unconfigured",
 		)
 	}
-	owner, err := repository.manualBackupOwner(ctx, environment, fixedRevision)
+	owner, backing, err := repository.manualBackupRunOwner(ctx, input, environment, fixedRevision)
 	if err != nil {
 		return ManualRunSources{}, err
+	}
+	if backing != nil &&
+		(policy.Encryption != string(backupruntime.BackupRuntimeEncryptionAge) || len(policy.SourceIDs) != 1) {
+		return ManualRunSources{}, backupruntime.CorruptBackupRuntimeRecord()
 	}
 	scope, err := repository.manualBackupPlanScope(ctx, anchor.Values[0], owner.ProjectID, fixedRevision)
 	if err != nil {
@@ -165,6 +170,7 @@ func (repository *Planner) PrepareManualRunSources(
 	run.Sources = make([]backupruntime.BackupRunSourceAttemptRecord, len(sourceRead.Values))
 	authorities := make([]*agentpb.BackupStepAuthority, len(sourceRead.Values))
 	artifacts := make([]*agentpb.ComposeArtifact, 0)
+	var instanceToolGuards []etcdstore.Condition
 	for index, value := range sourceRead.Values {
 		if value == nil {
 			return ManualRunSources{}, errs.New(
@@ -176,6 +182,21 @@ func (repository *Planner) PrepareManualRunSources(
 		if decodeErr != nil || source.ID != policy.SourceIDs[index] ||
 			source.EnvironmentID != input.EnvironmentID {
 			return ManualRunSources{}, backupruntime.CorruptBackupRuntimeRecord()
+		}
+		if err := repository.validateBackupRunSourceScope(ctx, source, backing, fixedRevision); err != nil {
+			return ManualRunSources{}, err
+		}
+		if backing != nil {
+			attempt, authority, selected, err := prepareInstanceSource(ctx, input.ResolveInstance, *backing, run,
+				source, value.ModRevision, connectorAuthority, encryptionAuthority)
+			if err != nil {
+				return ManualRunSources{}, err
+			}
+			run.Sources[index], authorities[index] = attempt, authority
+			scope.Services = append(scope.Services, proto.CloneOf(selected.Fact))
+			artifacts = append(artifacts, proto.CloneOf(selected.Artifact))
+			instanceToolGuards = selected.PlacementGuards
+			continue
 		}
 		if backupruntime.BackupRuntimeSourceKind(source.Kind) == backupruntime.BackupRuntimeSourceAttach &&
 			resolveDatabase == nil {
@@ -201,14 +222,19 @@ func (repository *Planner) PrepareManualRunSources(
 		EnvironmentID: input.EnvironmentID, OperationID: input.OperationID, TaskID: input.TaskID,
 		Kind: backupruntime.BackupOperationBackup, CreatedAt: run.CreatedAt, UpdatedAt: run.CreatedAt,
 	}
+	name := environment.Name
+	if backing != nil {
+		name = backing.Project.Name
+	}
 	return ManualRunSources{
-		EnvironmentName: environment.Name,
-		Run:             run,
-		Owner:           owner,
-		Lock:            lock,
-		ReadRevision:    fixedRevision,
-		Scope:           scope,
-		Authority:       authorities,
-		Artifacts:       artifacts,
+		EnvironmentName:    name,
+		Run:                run,
+		Owner:              owner,
+		Lock:               lock,
+		ReadRevision:       fixedRevision,
+		Scope:              scope,
+		Authority:          authorities,
+		Artifacts:          artifacts,
+		InstanceToolGuards: instanceToolGuards,
 	}, nil
 }

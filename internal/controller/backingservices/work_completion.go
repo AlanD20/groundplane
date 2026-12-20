@@ -5,11 +5,14 @@ import (
 	"encoding/hex"
 	"time"
 
+	"github.com/AlanD20/groundplane/internal/common/backingchange"
 	"github.com/AlanD20/groundplane/internal/common/backingprovision"
+	"github.com/AlanD20/groundplane/internal/common/backingruntimefact"
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/agentregistration"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/protobuf/proto"
@@ -21,7 +24,8 @@ func (service *WorkReports) CompleteBackingProvision(
 	authorization agentregistration.WorkAuthorization,
 	request *agentpb.BackingProvisionCompletionRequest,
 ) (*agentpb.BackingProvisionCompletionAck, error) {
-	if request == nil || executionplan.RejectUnknown(request) != nil || request.Evidence == nil {
+	if request == nil || executionplan.RejectUnknown(request) != nil || request.Evidence == nil ||
+		(request.ManagedPostgres == nil) == (len(request.RuntimeObservation) == 0) {
 		return nil, errs.New(errs.KindValidationFailed, "backing creation completion evidence is required")
 	}
 	guards, err := authorization.Conditions()
@@ -35,11 +39,24 @@ func (service *WorkReports) CompleteBackingProvision(
 	if view.Attempt.Attempt.Direction != workexecution.Forward || view.Checkpoint.Record == nil {
 		return nil, errs.New(errs.KindStateConflict, "backing creation completion has no final forward checkpoint")
 	}
-	observation, err := backingprovision.DecodeRuntimeObservation(request.RuntimeObservation)
-	if err != nil {
-		return nil, err
+	var evidence workexecution.Input
+	var observedAt time.Time
+	var topology backingchange.ManagedPostgresTopology
+	var observation backingruntimefact.Observation
+	if request.ManagedPostgres != nil {
+		topology, evidence, err = backingprovision.DecodeManagedPostgresCompletion(
+			request.ManagedPostgres,
+			view.Attempt.Attempt.Input.ID,
+		)
+		observedAt = topology.ObservedAt
+	} else {
+		observation, err = backingprovision.DecodeRuntimeObservation(request.RuntimeObservation)
+		if err != nil {
+			return nil, err
+		}
+		evidence, err = backingprovision.CompletionEvidence(view.Attempt.Attempt, *view.Checkpoint.Record, observation)
+		observedAt = observation.ObservedAt
 	}
-	evidence, err := backingprovision.CompletionEvidence(view.Attempt.Attempt, *view.Checkpoint.Record, observation)
 	if err != nil {
 		return nil, err
 	}
@@ -49,16 +66,28 @@ func (service *WorkReports) CompleteBackingProvision(
 	}
 	if view.Attempt.Attempt.FinishedAt == nil {
 		at := time.Now().UTC()
-		if observation.ObservedAt.After(at.Add(30 * time.Second)) {
+		if observedAt.After(at.Add(30 * time.Second)) {
 			return nil, errs.New(
 				errs.KindValidationFailed,
 				"backing creation observation is ahead of the Controller clock",
 			)
 		}
-		if observation.ObservedAt.After(at) {
-			at = observation.ObservedAt
+		if observedAt.After(at) {
+			at = observedAt
 		}
-		change, _, err := service.records.PrepareCompleted(ctx, view, observation, at)
+		var change workqueue.Change
+		if request.ManagedPostgres != nil {
+			change, _, err = service.records.PrepareManagedPostgresCompleted(
+				ctx,
+				service.owners,
+				view,
+				topology,
+				request.ManagedPostgres.EnvoyReadback,
+				at,
+			)
+		} else {
+			change, _, err = service.records.PrepareCompleted(ctx, view, observation, at)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -91,6 +120,29 @@ func (service *WorkReports) CompleteBackingProvision(
 		attempt.Outcome != workexecution.Succeeded && attempt.Outcome != workexecution.Cancelled &&
 			attempt.Outcome != workexecution.Superseded {
 		return nil, errs.New(errs.KindStateConflict, "backing creation completion replay differs from its saved result")
+	}
+	if request.ManagedPostgres != nil {
+		if view.Checkpoint.Record == nil {
+			return nil, errs.New(
+				errs.KindStateConflict,
+				"Managed PostgreSQL completion lost its installation checkpoint",
+			)
+		}
+		receipt, _, err := service.records.ReadManagedPostgresCompleted(
+			ctx,
+			attempt,
+			*view.Checkpoint.Record,
+			view.Work.ReadRevision,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if !receipt.MatchesReadback(request.ManagedPostgres.EnvoyReadback) {
+			return nil, errs.New(
+				errs.KindStateConflict,
+				"Managed PostgreSQL completion replay changed the saved Envoy readback",
+			)
+		}
 	}
 	encoded, err := encodeBackingReference(evidence)
 	if err != nil {

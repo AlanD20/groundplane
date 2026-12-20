@@ -4,6 +4,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/AlanD20/groundplane/internal/common/environmentpath"
 	"github.com/AlanD20/groundplane/internal/common/version"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/protobuf/proto"
@@ -19,6 +20,19 @@ func (c *Client) sendReady(stream agentStream) error {
 		provenance = &agentpb.BuildProvenance{Kind: source.Kind, Commit: source.Commit}
 	}
 	stagingReady := c.staging != nil && c.staging.ready && !c.staging.reinspect.Load()
+	backingChangeReady := stagingReady && c.executionWorkers != nil && c.executionWorkers.backingChanges != nil
+	connectedPostgresReady := backingChangeReady && c.executionWorkers.backingChanges.native != nil &&
+		c.executionWorkers.backingChanges.compose != nil
+	stoppedPostgresReady := connectedPostgresReady && c.executionWorkers.backingChanges.rollback != nil
+	postgresRuntimeChangeReady := stoppedPostgresReady && runtime.GOOS == "linux" && c.images != nil &&
+		c.observer != nil &&
+		environmentpath.ValidateRoot(c.executionWorkers.backingChanges.volumeRoot) == nil
+	managedPostgresReady := stoppedPostgresReady && c.executionWorkers.backingChanges.materializer != nil &&
+		environmentpath.ValidateRoot(c.executionWorkers.backingChanges.volumeRoot) == nil
+	managedPostgresAdoptionReady := postgresRuntimeChangeReady && managedPostgresReady &&
+		c.postgresCatalog.runner != nil
+	directMySQLReady := connectedPostgresReady && runtime.GOOS == "linux" &&
+		environmentpath.ValidateRoot(c.executionWorkers.backingChanges.volumeRoot) == nil
 	capacity := c.availableWorkCapacity()
 	variant := ""
 	if runtime.GOARCH == "arm64" {
@@ -38,14 +52,31 @@ func (c *Client) sendReady(stream agentStream) error {
 			Source:          provenance,
 			StagingReady:    &stagingReady,
 			OperatingSystem: runtime.GOOS, Architecture: runtime.GOARCH,
-			ArchitectureVariant:      variant,
-			PublicIngressReady:       c.publicIngress != nil,
-			RemoteImageReady:         c.remoteImage != nil,
-			RemoteGitImageReady:      sessionManagedGitReady(stream),
-			PrivateOriginReady:       origin != nil,
-			PrivateOriginPeer:        origin,
-			OperatorRootDiskReady:    operatorDiskReady,
-			OperatorHostCommandReady: operatorCommandReady,
+			ArchitectureVariant:           variant,
+			PublicIngressReady:            c.publicIngress != nil,
+			RemoteImageReady:              c.remoteImage != nil,
+			RemoteGitImageReady:           sessionManagedGitReady(stream),
+			PrivateOriginReady:            origin != nil,
+			PrivateOriginPeer:             origin,
+			OperatorRootDiskReady:         operatorDiskReady,
+			OperatorHostCommandReady:      operatorCommandReady,
+			BackingChangeReady:            backingChangeReady,
+			BackingPostgresConnectedReady: connectedPostgresReady,
+			BackingPostgresLogicalInterruptionReady: stoppedPostgresReady && runtime.GOOS == "linux" &&
+				environmentpath.ValidateRoot(c.executionWorkers.backingChanges.volumeRoot) == nil,
+			BackingPostgresManagedReady:               managedPostgresReady,
+			BackingPostgresManagedRollbackReady:       managedPostgresReady,
+			BackingPostgresRuntimeChangeReady:         postgresRuntimeChangeReady,
+			ManagedPostgresAdoptionReady:              managedPostgresAdoptionReady,
+			BackingPostgresManagedPrivateCleanupReady: managedPostgresReady,
+			BackingPostgresManagedFenceRecoveryReady:  managedPostgresReady,
+			BackingMysqlDirectReady:                   directMySQLReady,
+			BackingPostgresStoppedCleanupReady:        stoppedPostgresReady,
+			BackingPostgresBridgeRetirementReady: stoppedPostgresReady &&
+				environmentpath.ValidateRoot(c.executionWorkers.backingChanges.volumeRoot) == nil,
+			BackingPostgresRecoveredAdoptionReady: stoppedPostgresReady,
+			BackingPostgresOriginalRecoveryReady: stoppedPostgresReady &&
+				c.executionWorkers.backingChanges.volumeRoot != "",
 		},
 	}})
 }

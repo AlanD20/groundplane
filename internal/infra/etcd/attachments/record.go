@@ -52,22 +52,23 @@ type FactSetMetadata struct {
 // network binding, and listable fact schema. Rendered fact bytes live in the
 // separately encrypted envelope.
 type Record struct {
-	ID                   string            `json:"id"`
-	EnvironmentID        string            `json:"environment_id"`
-	Name                 string            `json:"name"`
-	BackingProjectID     string            `json:"backing_project_id"`
-	BackingEnvironmentID string            `json:"backing_environment_id"`
-	BackingServiceID     string            `json:"backing_service_id"`
-	BackingNetworkID     string            `json:"backing_network_id"`
-	ServiceID            string            `json:"service_id"`
-	CredentialAttachID   string            `json:"credential_attach_id"`
-	GrantAttachIDs       []string          `json:"grant_attach_ids,omitempty"`
-	FactSets             []FactSetMetadata `json:"fact_sets,omitempty"`
-	HookBundle           bool              `json:"hook_bundle,omitempty"`
-	Status               core.AttachStatus `json:"status"`
-	Operation            Operation         `json:"operation"`
-	TaskID               string            `json:"task_id"`
-	CreatedAt            time.Time         `json:"created_at"`
+	ID                        string                     `json:"id"`
+	EnvironmentID             string                     `json:"environment_id"`
+	Name                      string                     `json:"name"`
+	BackingProjectID          string                     `json:"backing_project_id"`
+	BackingEnvironmentID      string                     `json:"backing_environment_id"`
+	BackingServiceID          string                     `json:"backing_service_id"`
+	BackingNetworkID          string                     `json:"backing_network_id"`
+	ServiceID                 string                     `json:"service_id"`
+	CredentialAttachID        string                     `json:"credential_attach_id"`
+	GrantAttachIDs            []string                   `json:"grant_attach_ids,omitempty"`
+	FactSets                  []FactSetMetadata          `json:"fact_sets,omitempty"`
+	PostgresReplacementAccess *PostgresReplacementAccess `json:"postgres_replacement_access,omitempty"`
+	HookBundle                bool                       `json:"hook_bundle,omitempty"`
+	Status                    core.AttachStatus          `json:"status"`
+	Operation                 Operation                  `json:"operation"`
+	TaskID                    string                     `json:"task_id"`
+	CreatedAt                 time.Time                  `json:"created_at"`
 }
 
 // EncryptedFacts is an opaque Controller-key envelope. Plaintext shape
@@ -284,7 +285,11 @@ func ValidateAttachRecord(record Record) error {
 			return errs.New(errs.KindValidationFailed, "Attach cannot grant itself")
 		}
 	}
-	if record.OwnsCredential() {
+	if record.PostgresReplacementAccess != nil {
+		if err := validatePostgresReplacementAccess(record); err != nil {
+			return err
+		}
+	} else if record.OwnsCredential() {
 		if err := validateAttachFactSets(record.FactSets, record.GrantAttachIDs); err != nil {
 			return err
 		}
@@ -380,6 +385,13 @@ func validateAttachFactSets(factSets []FactSetMetadata, grantAttachIDs []string)
 		return errs.New(errs.KindValidationFailed, "Attach fact sets must contain the owning set and every grant set")
 	}
 	expected := append([]string{""}, grantAttachIDs...)
+	return validateAttachFactSetMetadata(factSets, expected)
+}
+
+func validateAttachFactSetMetadata(factSets []FactSetMetadata, expected []string) error {
+	if len(factSets) != len(expected) {
+		return errs.New(errs.KindValidationFailed, "Attach fact sets differ from the expected database access")
+	}
 	for index, factSet := range factSets {
 		if factSet.GrantAttachID != expected[index] {
 			return errs.New(errs.KindValidationFailed, "Attach fact sets are not in canonical grant order")

@@ -23,6 +23,9 @@ func (repository *Repository) LoadConfiguration(
 		return nil, err
 	}
 	defer clear(input.Wire)
+	if input.Managed != nil {
+		return repository.loadManagedPostgresConfiguration(ctx, input, view.ReadRevision)
+	}
 	procedure, err := input.Procedure()
 	if err != nil {
 		return nil, err
@@ -46,6 +49,32 @@ func (repository *Repository) LoadConfiguration(
 		return nil, err
 	}
 	return taskmaterialization.Clone(snapshot.Files), nil
+}
+
+func (repository *Repository) loadManagedPostgresConfiguration(
+	ctx context.Context,
+	input Input,
+	revision int64,
+) ([]taskmaterialization.Record, error) {
+	plan, _, err := input.ManagedPostgresProcedure()
+	if err != nil {
+		return nil, err
+	}
+	sources, err := runtimeconfiguration.New(repository.store)
+	if err != nil {
+		return nil, err
+	}
+	snapshot, err := sources.Load(ctx, input.Managed.Configuration, revision)
+	if err != nil {
+		return nil, err
+	}
+	if len(snapshot.Files) != 1 {
+		return nil, invalid("Managed PostgreSQL requires one captured bootstrap file")
+	}
+	if _, err := validateManagedPostgresConfigurationFile(plan, snapshot.Files[0]); err != nil {
+		return nil, err
+	}
+	return snapshot.Files, nil
 }
 
 func validateConfigurationSources(procedure *agentpb.BackingProvisionInput, files []taskmaterialization.Record) error {

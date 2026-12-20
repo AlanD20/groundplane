@@ -194,6 +194,14 @@ func Encrypt(recipient string, plaintext []byte) ([]byte, error) {
 	return encrypt(parsed, plaintext)
 }
 
+func ValidX25519Recipient(value string) bool {
+	if len(value) != 62 {
+		return false
+	}
+	recipient, err := age.ParseX25519Recipient(value)
+	return err == nil && recipient.String() == value
+}
+
 // StoredSizeUpperBound returns the exact binary age ciphertext size produced
 // for plaintext by Groundplane's one-X25519-recipient streaming path.
 func StoredSizeUpperBound(plaintext int64) (int64, error) {

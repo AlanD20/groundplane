@@ -26,6 +26,21 @@ func (repository *Repository) ReadRunningClaimGuards(
 	return repository.readResourceClaimGuards(ctx, item, view.Work.ReadRevision)
 }
 
+// ReadAssignedClaimGuards proves an unstarted assignment still owns each
+// resource it must retain through Start.
+func (repository *Repository) ReadAssignedClaimGuards(
+	ctx context.Context,
+	view ResumeView,
+) ([]keyvalue.Condition, error) {
+	item, attempt := view.Work.Item.Item, view.Attempt.Attempt
+	if view.Work.ReadRevision <= 0 || !view.ActiveAttempt || !view.CurrentExecutor ||
+		item.Phase != workexecution.Assigned || attempt.StartedAt != nil || attempt.FinishedAt != nil ||
+		view.Work.Task.Task.ID != item.TaskID || workexecution.ValidateDelivery(item, attempt) != nil {
+		return nil, errs.New(errs.KindStateConflict, "execution Start requires its current assigned owner")
+	}
+	return repository.readResourceClaimGuards(ctx, item, view.Work.ReadRevision)
+}
+
 func (repository *Repository) readResourceClaimGuards(
 	ctx context.Context,
 	item workexecution.Item,

@@ -84,10 +84,15 @@ type ExecutionPage[T any] struct {
 }
 
 type TaskDetails struct {
-	Preparation *TaskPreparation        `json:"preparation,omitempty"`
-	Task        TaskSummary             `json:"task"`
-	Work        ExecutionPage[TaskWork] `json:"work"`
+	Preparation  *TaskPreparation        `json:"preparation,omitempty"`
+	Task         TaskSummary             `json:"task"`
+	Work         ExecutionPage[TaskWork] `json:"work"`
+	RollbackKind TaskRollbackKind        `json:"rollback_kind,omitempty" enum:"postgres_runtime_change" doc:"Completed PostgreSQL runtime change that can be reviewed for rollback"`
 }
+
+type TaskRollbackKind string
+
+const TaskRollbackPostgresRuntimeChange TaskRollbackKind = "postgres_runtime_change"
 
 type TaskPreparation struct {
 	Reason     string                `json:"reason" enum:"planning_deadline_exceeded,planning_stopped,planning_invalid_input,planning_dependency_conflict,dependency.failed"`

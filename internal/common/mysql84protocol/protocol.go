@@ -41,6 +41,8 @@ const (
 	OperationRecoveryInventory
 	OperationRetire
 	OperationRestoreToolVersion
+	OperationInstanceUUID
+	OperationServingPrimary
 )
 
 type Request struct {
@@ -68,6 +70,7 @@ type StartEvidence struct {
 
 var (
 	generatedIdentity = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+	instanceUUID      = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 	serverVersion     = regexp.MustCompile(`^8\.4\.[0-9]+(?:[-+._a-zA-Z0-9]*)?$`)
 	toolVersion       = regexp.MustCompile(
 		`^(?:mysql|mysqldump) +Ver 8\.4\.[0-9]+(?:[-+._a-zA-Z0-9]*)?(?: +[^\r\n]+)?$`,
@@ -76,6 +79,10 @@ var (
 
 func ValidGeneratedIdentity(value string) bool {
 	return generatedIdentity.MatchString(value)
+}
+
+func ValidInstanceUUID(value string) bool {
+	return instanceUUID.MatchString(value)
 }
 
 func ValidateObservedServerVersion(value string) error {
@@ -103,6 +110,8 @@ func (request Request) Validate() error {
 		OperationProbeMySQLDump,
 		OperationToolVersion,
 		OperationRestoreToolVersion,
+		OperationInstanceUUID,
+		OperationServingPrimary,
 		OperationRecoveryInventory:
 		if request.Database != "" || request.Role != "" || request.MaximumBytes != 0 ||
 			request.SourceSize != 0 || request.SourceSHA256 != (Digest{}) {
@@ -175,6 +184,10 @@ func operationName(operation Operation) string {
 		return "tool-version"
 	case OperationRestoreToolVersion:
 		return "restore-tool-version"
+	case OperationInstanceUUID:
+		return "instance-uuid"
+	case OperationServingPrimary:
+		return "serving-primary"
 	case OperationAssertZeroConnections:
 		return "zero-connections"
 	case OperationDump:
@@ -205,6 +218,14 @@ func invalidRequest() error {
 // integers, or lowercase hexadecimal digests.
 const closedScript = `
 op="$1"; nonce="$2"; deadline="$3"; shift 3
+if test "$op" = instance-uuid; then
+  export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
+  exec mysql --no-defaults --protocol=socket --user=root --batch --skip-column-names --execute='SELECT @@server_uuid'
+fi
+if test "$op" = serving-primary; then
+  export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
+  exec mysql --no-defaults --protocol=socket --user=root --batch --skip-column-names --execute='SELECT VERSION(), @@server_uuid, @@GLOBAL.read_only, @@GLOBAL.super_read_only'
+fi
 root=/tmp/.groundplane-mysql84
 state="$root/$nonce"
 umask 077

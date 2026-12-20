@@ -3,6 +3,9 @@ package backuppolicymutations
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+
+	"github.com/AlanD20/groundplane/internal/core"
 	attachrecord "github.com/AlanD20/groundplane/internal/infra/etcd/attachments"
 	backuppolicy "github.com/AlanD20/groundplane/internal/infra/etcd/backuppolicy"
 	backupruntime "github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
@@ -13,7 +16,6 @@ import (
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
 	"github.com/AlanD20/groundplane/pkg/errs"
-	"net/http"
 )
 
 func ValidateBackupPolicyReplacement(
@@ -31,12 +33,20 @@ func validateBackupPolicyReplacementMarker(
 	candidate ReplacementCandidate,
 	marker idempotencyrecord.IdempotencyMarker,
 ) error {
+	scope := idempotencyrecord.IdempotencyScopeEnvironment
+	scopeID := candidate.Replacement.EnvironmentID
+	route := backupPolicyReplacementRoute
+	if candidate.backing != nil {
+		scope = idempotencyrecord.IdempotencyScopeProject
+		scopeID = candidate.Project.Record.ID
+		route = BackingBackupPolicyReplacementRoute
+	}
 	if marker.Kind != idempotencyrecord.IdempotencyMarkerDirect ||
 		marker.State != idempotencyrecord.IdempotencyMarkerCompleted ||
-		marker.Locator.ScopeKind != idempotencyrecord.IdempotencyScopeEnvironment ||
-		marker.Locator.ScopeID != candidate.Replacement.EnvironmentID ||
+		marker.Locator.ScopeKind != scope ||
+		marker.Locator.ScopeID != scopeID ||
 		marker.Locator.Method != http.MethodPut ||
-		marker.Locator.Route != backupPolicyReplacementRoute ||
+		marker.Locator.Route != route ||
 		marker.ReplayTarget != nil ||
 		marker.Response.Status != http.StatusOK ||
 		marker.Response.ContentKind != "application/json" ||
@@ -82,9 +92,12 @@ func ValidateReplacementCandidate(
 		candidate.MutationEpoch.Record.EnvironmentID != candidate.Environment.Record.ID ||
 		candidate.Coordination.Record.EnvironmentID != candidate.Environment.Record.ID ||
 		candidate.NextCoordination.EnvironmentID != candidate.Environment.Record.ID ||
-		candidate.Environment.Record.ProjectID != candidate.Project.Record.ID ||
-		candidate.Project.Record.Kind != hierarchyrecord.ProjectKindTenant || candidate.Project.Record.TenantID == "" {
+		candidate.Environment.Record.ProjectID != candidate.Project.Record.ID {
 		return errs.New(errs.KindValidationFailed, "backup policy hierarchy is invalid")
+	}
+	if candidate.backing == nil && (candidate.Project.Record.Kind != hierarchyrecord.ProjectKindTenant ||
+		candidate.Project.Record.TenantID == "") {
+		return errs.New(errs.KindValidationFailed, "consumer backup policy requires a tenant Project")
 	}
 	if candidate.Environment.Record.ProvisioningState != hierarchyrecord.EnvironmentProvisioningReady {
 		return errs.New(errs.KindStateConflict, "environment is not ready for backup policy replacement")
@@ -105,6 +118,48 @@ func ValidateReplacementCandidate(
 			candidate.Current.Record.EnvironmentID != candidate.Replacement.EnvironmentID {
 			return errs.New(errs.KindValidationFailed, "current backup policy evidence is invalid")
 		}
+	}
+	if err := validateReplacementSourceEvidence(candidate); err != nil {
+		return err
+	}
+	if requiresConnectorEvidence(candidate) {
+		if candidate.Connector == nil {
+			return errs.New(errs.KindValidationFailed, "backup policy requires connector evidence")
+		}
+		if err := connectorrecord.ValidateRecord(candidate.Connector.Record); err != nil {
+			return err
+		}
+		if !validReplacementRevision(candidate.Connector.Revision, candidate.Connector.ReadRevision) ||
+			candidate.Connector.Record.Connector.ID != candidate.Replacement.ConnectorID ||
+			candidate.Connector.Record.Connector.EnvironmentID != candidate.Replacement.EnvironmentID {
+			return errs.New(errs.KindValidationFailed, "backup policy connector evidence is invalid")
+		}
+		if !validBackupPolicyIndex(
+			candidate.ConnectorOwnerIndex,
+			connectorrecord.ConnectorEnvironmentKey(
+				candidate.Replacement.EnvironmentID,
+				candidate.Replacement.ConnectorID,
+			),
+			candidate.Replacement.ConnectorID,
+		) {
+			return recordcodec.CorruptRecord()
+		}
+	} else if candidate.Connector != nil || candidate.ConnectorOwnerIndex != nil {
+		return errs.New(errs.KindValidationFailed, "backup policy cannot carry unselected connector evidence")
+	}
+	if err := validateBackupPolicyKeyEvidence(candidate); err != nil {
+		return err
+	}
+	return validateBackupPolicyConnectorReferences(candidate)
+}
+
+func requiresConnectorEvidence(candidate ReplacementCandidate) bool {
+	return candidate.Replacement.Enabled || (candidate.backing != nil && candidate.Replacement.ConnectorID != "")
+}
+
+func validateReplacementSourceEvidence(candidate ReplacementCandidate) error {
+	if candidate.backing != nil {
+		return validateBackingReplacementSource(candidate)
 	}
 	if len(candidate.Sources) != len(candidate.Replacement.SourceIDs) {
 		return errs.New(errs.KindValidationFailed, "backup policy source evidence is incomplete")
@@ -139,35 +194,35 @@ func ValidateReplacementCandidate(
 			return err
 		}
 	}
-	if candidate.Replacement.Enabled {
-		if candidate.Connector == nil {
-			return errs.New(errs.KindValidationFailed, "enabled backup policy requires connector evidence")
-		}
-		if err := connectorrecord.ValidateRecord(candidate.Connector.Record); err != nil {
-			return err
-		}
-		if !validReplacementRevision(candidate.Connector.Revision, candidate.Connector.ReadRevision) ||
-			candidate.Connector.Record.Connector.ID != candidate.Replacement.ConnectorID ||
-			candidate.Connector.Record.Connector.EnvironmentID != candidate.Replacement.EnvironmentID {
-			return errs.New(errs.KindValidationFailed, "backup policy connector evidence is invalid")
-		}
-		if !validBackupPolicyIndex(
-			candidate.ConnectorOwnerIndex,
-			connectorrecord.ConnectorEnvironmentKey(
-				candidate.Replacement.EnvironmentID,
-				candidate.Replacement.ConnectorID,
-			),
-			candidate.Replacement.ConnectorID,
-		) {
-			return recordcodec.CorruptRecord()
-		}
-	} else if candidate.Connector != nil || candidate.ConnectorOwnerIndex != nil {
-		return errs.New(errs.KindValidationFailed, "disabled backup policy cannot carry connector evidence")
+	return nil
+}
+
+func validateBackingReplacementSource(candidate ReplacementCandidate) error {
+	backing := candidate.backing
+	owner := backing.owner
+	if owner.Project != candidate.Project.Record || owner.Environment != candidate.Environment.Record ||
+		owner.Project.Kind != hierarchyrecord.ProjectKindBacking || owner.Project.TenantID != "" ||
+		owner.Environment.Name != "main" || owner.ReadRevision != candidate.Project.ReadRevision ||
+		owner.ReadRevision != candidate.Environment.ReadRevision || owner.ReadRevision != candidate.MutationEpoch.ReadRevision ||
+		len(candidate.Sources) != 0 {
+		return errs.New(errs.KindValidationFailed, "backing service backup policy ownership is invalid")
 	}
-	if err := validateBackupPolicyKeyEvidence(candidate); err != nil {
-		return err
+	if candidate.Replacement.ConnectorID == "" {
+		if backing.instance != nil || len(candidate.Replacement.SourceIDs) != 0 {
+			return errs.New(errs.KindValidationFailed, "unconfigured backing service policy cannot select a source")
+		}
+		return nil
 	}
-	return validateBackupPolicyConnectorReferences(candidate)
+	if candidate.Replacement.Encryption != "age" || backing.instance == nil ||
+		len(candidate.Replacement.SourceIDs) != 1 {
+		return errs.New(errs.KindValidationFailed, "backing service policy must select one age-encrypted instance")
+	}
+	source := backing.instance.Source
+	if source.Kind != core.BackupSourceInstance || source.EnvironmentID != owner.EnvironmentID ||
+		source.TargetID != owner.ServiceID || source.ID != candidate.Replacement.SourceIDs[0] {
+		return errs.New(errs.KindValidationFailed, "backup instance does not belong to this Backing Service")
+	}
+	return backuppolicy.ValidateBackupSourceRecord(source)
 }
 
 func validReplacementRevision(revision int64, readRevision int64) bool {

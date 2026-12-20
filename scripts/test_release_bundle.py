@@ -30,6 +30,12 @@ class BundleTests(unittest.TestCase):
         self.runner = "ghcr.io/test/runner@sha256:" + "b" * 64
         self.postgres_catalog = postgres16_catalog()
         self.postgres = json.loads(self.postgres_catalog)
+        self.mysql = {"schema": 1, "image": "ghcr.io/test/mysql84-tools@sha256:" + "b" * 64, "images": [
+            {"architecture": arch, "variant": variant, "repository_digest": "ghcr.io/test/mysql84-tools@sha256:" + manifest * 64,
+             "config_digest": "sha256:" + config * 64}
+            for arch, variant, manifest, config in (("amd64", "", "d", "e"), ("arm64", "v8", "f", "a"))
+        ]}
+        self.mysql_catalog = json.dumps(self.mysql, separators=(",", ":")).encode()
         self.sources = self.root / "sources"
         self.sources.mkdir()
         binary = b"test controller bytes"
@@ -46,9 +52,10 @@ class BundleTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.files = release_bundle.payload(
-            "1.2.3", self.agent, self.runner, "amd64", self.postgres_catalog,
+            "1.2.3", self.agent, self.runner, "amd64", self.postgres_catalog, self.mysql_catalog,
         )
         (self.root / "postgres16-release.json").write_bytes(self.postgres_catalog)
+        (self.root / "mysql84-release.json").write_bytes(self.mysql_catalog)
         script = (release_bundle.ROOT / "install.sh").read_text()
         archive_section = script.split("# Validate the complete archive", 1)[1]
         self.extractor = archive_section.split("python3 -c '\n", 1)[1].split("\n' \"$deploy_dir\"", 1)[0]
@@ -118,7 +125,7 @@ class BundleTests(unittest.TestCase):
         (self.sources / "controller").write_bytes(b"wrong binary")
         with self.assertRaisesRegex(ValueError, "bytes differ"):
             release_bundle.payload(
-                "1.2.3", self.agent, self.runner, "amd64", self.postgres_catalog,
+                "1.2.3", self.agent, self.runner, "amd64", self.postgres_catalog, self.mysql_catalog,
             )
 
     def test_archive_is_repeatable_and_refuses_overwrite(self):
@@ -181,7 +188,8 @@ class BundleTests(unittest.TestCase):
             run.assert_any_call(["docker", "pull", self.postgres["image"]], check=True, timeout=600)
             run.assert_any_call(["docker", "pull", database_runtime_image(self.postgres["database_image"])],
                                 check=True, timeout=600)
-            self.assertEqual(run.call_count, 4)
+            run.assert_any_call(["docker", "pull", self.mysql["images"][0]["repository_digest"]], check=True, timeout=600)
+            self.assertEqual(run.call_count, 5)
             argv = run.call_args.args[0]
             self.assertEqual(argv[1], str(self.root / "install-runtime.sh"))
             self.assertEqual(argv[-2:], ["1" if stage else "0", "1"])
@@ -197,6 +205,7 @@ class BundleTests(unittest.TestCase):
             mock.call(["docker", "pull", database_runtime_image(self.postgres["database_image"])],
                       check=True, timeout=600)])
         run.assert_any_call(["docker", "pull", self.postgres["image"]], check=True, timeout=600)
+        run.assert_any_call(["docker", "pull", self.mysql["images"][0]["repository_digest"]], check=True, timeout=600)
         self.assertEqual(run.call_args.args[0][-2:], ["0", "0"])
 
     def test_controller_only_install_never_joins_an_agent(self):

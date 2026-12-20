@@ -14,7 +14,7 @@ and repeated dispatch. Replacing the old stored calendar grammar advances the
 storage epoch: an old Controller cannot safely read or roll back new policies.
 No dual parser or old-format alias is retained.
 
-Each Environment has at most one Backup Policy. A run freezes the policy,
+Each consumer Environment has at most one Backup Policy. A run freezes the policy,
 Connector, ordered source catalog, relevant desired revisions, prior Service
 intent, encryption era, deadlines, object targets, and restore dependencies
 before work is assigned. Retry resumes that snapshot; it does not rebuild a
@@ -110,13 +110,23 @@ tree atomically, then removes the replaced tree. After exchange, recovery is
 forward-only and Service recovery is resumed from its cursor.
 
 PostgreSQL capture is one continuous `pg_dump --format=custom --compress=0`
-stream. Restore validates a list pass before stopping consumers, terminating
-connections to the selected database, and applying one clean,
-single-transaction `pg_restore`. It does not capture a cluster, WAL, roles, or
-ACLs. Once restore-apply start is acknowledged, the attempt is spent: exact
-input, terminal, reap, Exec inspection, and post-restore proof are required;
-missing or contradictory proof is recovery-required and never authorizes a
-second apply.
+stream. The archive excludes cluster state, WAL, roles, and ACLs. Restore
+validates a list pass and loads the archive into a fresh database in the same
+PostgreSQL 16 instance. A clean apply against the live database would only
+remove objects named in the archive and leave newer objects behind. The fresh
+database gives the archive full control of the restored object set and requires
+temporary space for a second copy.
+
+GP prepares and verifies the replacement before interrupting consumers. It
+stops consumers of the selected database, fences connections to the original
+database, and renames both databases in a single transaction. Current authorized
+access follows the production name, with credentials and sibling databases
+remaining in the same instance. Recovery must establish the outcome of the
+original switch from durable evidence before retiring the fenced database or
+resuming consumers. Once restore-apply start is acknowledged, the attempt is
+spent. GP requires exact input, terminal, reap, Exec inspection, and post-restore
+proof. Missing or contradictory proof requires recovery and never authorizes a
+second apply or switch.
 
 MySQL uses the upstream container's fixed `mysqldump`/`mysql` protocol rather
 than a GP database image or operator-supplied shell command. Its schema changes
@@ -221,7 +231,8 @@ identity. Container and host root are trusted boundary actors; database uid 70
 is not trusted with supervisor state.
 
 The shared protocol permits only the fixed probe, dump, restore-list,
-connection-termination, restore-apply, verification, stop, execution-evidence,
+connection-termination, candidate preparation, import, grant reconciliation,
+transactional promotion, status, retirement, verification, stop, execution-evidence,
 recovery-inventory and evidence-retirement operations. It
 has no shell, arbitrary executable or argument vector, arbitrary SQL,
 password, TCP, filename, ambient environment, or diagnostic mode. A root
@@ -299,6 +310,35 @@ not missing source or changed files. After preparation, reuse the authenticated
 selected ciphertext; neither startup nor reconnect permits replacement bytes or
 a second upload. These obligations remain required even where qualification is
 incomplete; deleting an obsolete wire inventory does not qualify recovery.
+
+## Backing Service recovery and cutover
+
+**Accepted. The replacement and full-instance paths are pending implementation.**
+
+A Backing Service policy owns its recovery points independently of consumer
+policies. Scope, credential authority, the exact source runtime, database
+inventory, engine and tool identity must be bound to the capture. A collection
+of separately captured consumer points does not establish one instance
+consistency boundary. A candidate may start only after object authentication,
+format validation and independent storage allocation. Restore does not depend on
+the original runtime being present.
+
+Seal the approved runtime configuration, consumer and grant closure, recovery
+point, and expected endpoint generation. Keep desired input, candidate
+validation, route selection and serving acknowledgement separate. The Controller
+owns ordering, fences, replay and compare-and-publish. An Agent may report an
+effect only against its exact assignment and must prove predecessor fencing,
+candidate identity, storage isolation and the effective endpoint before that
+effect advances the Task. Keep a recoverable intermediate state when the effect
+cannot be proven. A restart cannot initiate a second independent switch.
+
+A managed endpoint and a database write fence solve separate problems. A route
+switch cannot stop writes through an already established database connection.
+Drain or terminate predecessor sessions and verify fencing at the database
+before opening the candidate for writes. During shared-database recovery, the
+other databases must include their final acknowledged writes on the candidate.
+Whole-instance recovery and explicitly approved single-database replacement use
+the selected recovery state. See the [operator recovery actions](../features/backups.md#backing-service-recovery).
 
 ## Consequences
 

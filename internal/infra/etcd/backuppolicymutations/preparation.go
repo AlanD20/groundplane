@@ -2,13 +2,14 @@ package backuppolicymutations
 
 import (
 	"context"
+	"time"
+
 	backuppolicy "github.com/AlanD20/groundplane/internal/infra/etcd/backuppolicy"
 	backupqueries "github.com/AlanD20/groundplane/internal/infra/etcd/backupqueries"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupsources"
 	hierarchyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/pkg/errs"
-	"time"
 )
 
 // BackupPolicyInitialKeyMaterial is cryptographic output supplied by the
@@ -33,6 +34,11 @@ func (prepared PreparedBackupPolicyReplacement) Projection() backupqueries.Backu
 
 func (prepared PreparedBackupPolicyReplacement) RequiresInitialKey() bool {
 	return prepared.requiresInitialKey
+}
+
+// IsBackingService distinguishes a resource-owned policy from authored Blueprint input.
+func (prepared PreparedBackupPolicyReplacement) IsBackingService() bool {
+	return prepared.candidate.backing != nil
 }
 
 // FinalizeSchedule chooses the replacement logical boundary after any initial
@@ -69,6 +75,9 @@ func (prepared *PreparedBackupPolicyReplacement) Destroy() {
 	}
 	if prepared.candidate.InitialKey != nil {
 		clear(prepared.candidate.InitialKey.Encrypted.Ciphertext)
+	}
+	if backing := prepared.candidate.backing; backing != nil && backing.instance != nil {
+		etcdstore.ClearMutationValues(backing.instance.Mutations)
 	}
 	*prepared = PreparedBackupPolicyReplacement{}
 }
@@ -131,9 +140,9 @@ func (repository *Repository) PrepareBackupPolicyReplacement(
 	candidate, keyFound, err := repository.loadBackupPolicyReplacementBase(
 		ctx,
 		input,
-		environment.Record.ProjectID,
-		project.Record.TenantID,
+		project.Record,
 		now,
+		0,
 	)
 	if err != nil {
 		return PreparedBackupPolicyReplacement{}, err
@@ -155,11 +164,26 @@ func (repository *Repository) PrepareBackupPolicyReplacement(
 			return PreparedBackupPolicyReplacement{}, err
 		}
 	}
-	if input.Enabled {
+	prepared, err := repository.finishBackupPolicyPreparation(ctx, candidate, now, keyFound)
+	if err != nil {
+		return PreparedBackupPolicyReplacement{}, err
+	}
+	keepCandidate = true
+	return prepared, nil
+}
+
+func (repository *Repository) finishBackupPolicyPreparation(
+	ctx context.Context,
+	candidate ReplacementCandidate,
+	now time.Time,
+	keyFound bool,
+) (PreparedBackupPolicyReplacement, error) {
+	var err error
+	if requiresConnectorEvidence(candidate) {
 		candidate.Connector, candidate.ConnectorOwnerIndex, err = repository.LoadBackupPolicyConnectorEvidence(
 			ctx,
-			input.EnvironmentID,
-			input.ConnectorID,
+			candidate.Replacement.EnvironmentID,
+			candidate.Replacement.ConnectorID,
 			candidate.MutationEpoch.ReadRevision,
 		)
 		if err != nil {
@@ -177,7 +201,7 @@ func (repository *Repository) PrepareBackupPolicyReplacement(
 	if err := SealBackupPolicyCandidateSchedule(&candidate, now); err != nil {
 		return PreparedBackupPolicyReplacement{}, err
 	}
-	requiresInitialKey := input.Enabled && input.Encryption == "age" && !keyFound
+	requiresInitialKey := candidate.Replacement.Enabled && candidate.Replacement.Encryption == "age" && !keyFound
 	projection := backupqueries.BackupPolicyProjection{}
 	if !requiresInitialKey {
 		if err := ValidateReplacementCandidate(ctx, candidate); err != nil {
@@ -185,7 +209,6 @@ func (repository *Repository) PrepareBackupPolicyReplacement(
 		}
 		projection = backupPolicyProjectionFromCandidate(candidate)
 	}
-	keepCandidate = true
 	return PreparedBackupPolicyReplacement{
 		candidate: candidate, projection: projection, requiresInitialKey: requiresInitialKey,
 	}, nil

@@ -18,6 +18,7 @@ func ChangedBackupSourceOrdinal(current BackupRunRecord, next BackupRunRecord) (
 				current.Sources[index].VolumeArchive == next.Sources[index].VolumeArchive &&
 				current.Sources[index].PostgresArchive == next.Sources[index].PostgresArchive &&
 				current.Sources[index].MySQLArchive == next.Sources[index].MySQLArchive &&
+				current.Sources[index].InstanceArchive == next.Sources[index].InstanceArchive &&
 				current.Sources[index].Upload == next.Sources[index].Upload &&
 				current.Sources[index].Object == next.Sources[index].Object &&
 				current.Sources[index].FailureCode == "" && next.Sources[index].FailureCode == "" {

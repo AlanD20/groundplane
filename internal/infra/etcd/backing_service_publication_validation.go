@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 
+	"github.com/AlanD20/groundplane/internal/common/backingprovision"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	backingpostgresrelease "github.com/AlanD20/groundplane/internal/infra/etcd/backingpostgresrelease"
 	entries "github.com/AlanD20/groundplane/internal/infra/etcd/entries"
@@ -87,12 +88,16 @@ func validateBackingServiceCreation(ctx context.Context, creation BackingService
 	if err := validateBackingServiceComponents(creation.Components); err != nil {
 		return err
 	}
-	if creation.PoolRegistry.Revision < 0 ||
-		creation.PoolRegistry.ReadRevision < creation.PoolRegistry.Revision ||
-		creation.PoolRegistry.Record.Reservations[creation.Environment.ID] != creation.Environment.NetworkPool {
-		return errs.New(errs.KindValidationFailed, "Backing-service Environment pool reservation is invalid")
-	}
-	if err := networkreservations.ValidateEnvironmentPoolRegistry(creation.PoolRegistry.Record); err != nil {
+	if creation.ManagedPlacement == nil {
+		if creation.PoolRegistry.Revision < 0 ||
+			creation.PoolRegistry.ReadRevision < creation.PoolRegistry.Revision ||
+			creation.PoolRegistry.Record.Reservations[creation.Environment.ID] != creation.Environment.NetworkPool {
+			return errs.New(errs.KindValidationFailed, "Backing-service Environment pool reservation is invalid")
+		}
+		if err := networkreservations.ValidateEnvironmentPoolRegistry(creation.PoolRegistry.Record); err != nil {
+			return err
+		}
+	} else if err := validateManagedBackingCreationNetworks(creation); err != nil {
 		return err
 	}
 	if err := zonerecord.ValidateRecord(creation.Zone); err != nil {
@@ -173,8 +178,7 @@ func validateBackingServiceCreation(ctx context.Context, creation BackingService
 	if err := validateBackingServiceProjection(creation); err != nil {
 		return err
 	}
-	procedure, err := creation.Work.Input.Procedure()
-	if err != nil {
+	if err := validateBackingCreationRuntime(creation); err != nil {
 		return err
 	}
 	task, item, err := creation.Work.Input.Work()
@@ -182,9 +186,6 @@ func validateBackingServiceCreation(ctx context.Context, creation BackingService
 		return err
 	}
 	if creation.Task.Validate() != nil || creation.Work.Input.Environment != creation.Environment ||
-		procedure.VolumeRoot != creation.VolumeRoot ||
-		procedure.ServiceId != creation.Service.Desired.ID ||
-		procedure.Runtime.Networks[0].NetworkId != creation.Zone.Desired.ID ||
 		creation.Task.ID != task.ID ||
 		creation.Task.Intent != task.Intent ||
 		creation.Task.Scope != task.Scope ||
@@ -200,13 +201,8 @@ func validateBackingServiceCreation(ctx context.Context, creation BackingService
 		creation.Task.Stop != nil ||
 		creation.Task.FinishedAt != nil ||
 		creation.Task.Progress.Total() != 0 ||
-		item.Operation != workexecution.BackingProvision ||
-		(procedure.AfterStart != nil) != (creation.Service.Desired.Hooks != nil && creation.Service.Desired.Hooks.AfterStart != nil) {
+		item.Operation != workexecution.BackingProvision {
 		return errs.New(errs.KindValidationFailed, "backing creation native work differs from its facade")
-	}
-	runtime, err := (proto.MarshalOptions{Deterministic: true}).Marshal(procedure.Runtime)
-	if err != nil || !bytes.Equal(runtime, creation.Projection.ComposeArtifact) {
-		return errs.New(errs.KindValidationFailed, "backing creation runtime differs from its desired projection")
 	}
 	if creation.Marker.Kind != idempotencyrecord.IdempotencyMarkerTask ||
 		creation.Marker.State != idempotencyrecord.IdempotencyMarkerPending ||
@@ -219,6 +215,53 @@ func validateBackingServiceCreation(ctx context.Context, creation BackingService
 	}
 	if err := idempotencyrecord.ValidateIdempotencyMarker(creation.Marker); err != nil {
 		return err
+	}
+	return nil
+}
+
+func validateBackingCreationRuntime(creation BackingServiceCreation) error {
+	input := creation.Work.Input
+	if input.Managed != nil || creation.ManagedPlacement != nil || creation.Projection.ManagedPostgresProvision != nil {
+		return validateManagedBackingCreationRuntime(creation)
+	}
+	procedure, err := input.Procedure()
+	if err != nil {
+		return err
+	}
+	if procedure.VolumeRoot != creation.VolumeRoot || procedure.ServiceId != creation.Service.Desired.ID ||
+		procedure.Runtime.Networks[0].NetworkId != creation.Zone.Desired.ID ||
+		(procedure.AfterStart != nil) != (creation.Service.Desired.Hooks != nil && creation.Service.Desired.Hooks.AfterStart != nil) {
+		return errs.New(errs.KindValidationFailed, "backing creation native work differs from its facade")
+	}
+	runtime, err := (proto.MarshalOptions{Deterministic: true}).Marshal(procedure.Runtime)
+	if err != nil || !bytes.Equal(runtime, creation.Projection.ComposeArtifact) {
+		return errs.New(errs.KindValidationFailed, "backing creation runtime differs from its desired projection")
+	}
+	return nil
+}
+
+func validateManagedBackingCreationRuntime(creation BackingServiceCreation) error {
+	if creation.ManagedPlacement == nil || creation.Projection.ManagedPostgresProvision == nil ||
+		creation.PostgresRelease == nil ||
+		creation.Service.Desired.Adapter != "postgres" ||
+		creation.Service.Desired.AdapterVersion != "16" ||
+		creation.Service.Desired.Hooks != nil {
+		return invalidManagedBackingCreation()
+	}
+	plan, reference, err := creation.Work.Input.ManagedPostgresProcedure()
+	if err != nil || creation.ManagedPlacement.VerifyProvision(plan) != nil || plan.VolumeRoot != creation.VolumeRoot ||
+		plan.ServiceID != creation.Service.Desired.ID || plan.ConsumerID != creation.Zone.Desired.ID ||
+		!bytes.Equal(creation.Projection.ComposeArtifact, plan.Compose) {
+		return invalidManagedBackingCreation()
+	}
+	selected := *creation.Projection.ManagedPostgresProvision
+	if len(selected.Compose) != 0 {
+		return invalidManagedBackingCreation()
+	}
+	selected.Compose = creation.Projection.ComposeArtifact
+	_, expected, err := backingprovision.CaptureManagedPostgresProvision(selected)
+	if err != nil || expected != reference {
+		return invalidManagedBackingCreation()
 	}
 	return nil
 }

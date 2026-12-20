@@ -109,6 +109,7 @@ func AttachImmutableEqual(left Record, right Record) bool {
 		left.BackingServiceID != right.BackingServiceID || left.BackingNetworkID != right.BackingNetworkID ||
 		left.ServiceID != right.ServiceID || left.CredentialAttachID != right.CredentialAttachID ||
 		left.HookBundle != right.HookBundle ||
+		!samePostgresReplacementAccess(left.PostgresReplacementAccess, right.PostgresReplacementAccess) ||
 		!left.CreatedAt.Equal(right.CreatedAt) ||
 		!slices.Equal(left.GrantAttachIDs, right.GrantAttachIDs) ||
 		len(left.FactSets) != len(right.FactSets) {

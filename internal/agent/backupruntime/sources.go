@@ -35,6 +35,7 @@ func (executor *Executor) requireSources(
 			step.GetRestore().GetConfig() == nil &&
 			step.GetCapture().GetPostgres() == nil &&
 			step.GetCapture().GetMysql() == nil &&
+			step.GetCapture().GetInstance() == nil &&
 			step.GetRestore().GetPostgres() == nil &&
 			step.GetRestore().GetMysql() == nil {
 			return errs.New(errs.KindStateConflict, "Backup source has no native execution procedure")
@@ -68,6 +69,10 @@ func (executor *Executor) runSources(ctx context.Context, assignment *agentpb.Ba
 			return err
 		}
 		switch {
+		case step.GetCapture().GetInstance() != nil:
+			if err := captureInstance(ctx, assignment, attempt.Executor, uint32(ordinal), staging, delivery, exchange); err != nil {
+				return err
+			}
 		case step.GetRestore().GetPostgres() != nil:
 			if _, err := restorePostgres(ctx, assignment, attempt.Executor, uint32(ordinal), staging, consumers, delivery, exchange); err != nil {
 				return err

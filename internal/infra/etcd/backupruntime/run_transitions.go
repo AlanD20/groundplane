@@ -103,6 +103,13 @@ func validBackupSourceTransition(
 			validateSelectedPostgresArchive(next.Kind, next.Format, next.PostgresArchive) == nil) {
 		return false
 	}
+	if current.InstanceArchive != next.InstanceArchive &&
+		!(current.Kind == BackupRuntimeSourceInstance && current.InstanceArchive == (BackupInstanceArchiveEvidence{}) &&
+			current.Phase == BackupSourcePhaseStaging && current.State == BackupSourceAttemptReady &&
+			next.State == BackupSourceAttemptStaged && next.Phase == BackupSourcePhaseUpload &&
+			validateSelectedInstanceArchive(next.Format, next.InstanceArchive, next.Evidence) == nil) {
+		return false
+	}
 	if current.Evidence != (BackupArtifactEvidence{}) && current.Evidence != next.Evidence {
 		return false
 	}
@@ -210,6 +217,7 @@ func backupRunImmutableEqual(current BackupRunRecord, next BackupRunRecord) bool
 		normalized.Sources[index].VolumeArchive = current.Sources[index].VolumeArchive
 		normalized.Sources[index].PostgresArchive = current.Sources[index].PostgresArchive
 		normalized.Sources[index].MySQLArchive = current.Sources[index].MySQLArchive
+		normalized.Sources[index].InstanceArchive = current.Sources[index].InstanceArchive
 		normalized.Sources[index].Upload = current.Sources[index].Upload
 		normalized.Sources[index].Object = current.Sources[index].Object
 		normalized.Sources[index].FailureCode = current.Sources[index].FailureCode
@@ -224,6 +232,7 @@ func backupRunSourceMutableEqual(
 	return left.State == right.State && left.Phase == right.Phase &&
 		left.ConfigArchive == right.ConfigArchive && left.VolumeArchive == right.VolumeArchive &&
 		left.PostgresArchive == right.PostgresArchive && left.MySQLArchive == right.MySQLArchive &&
+		left.InstanceArchive == right.InstanceArchive &&
 		left.Evidence == right.Evidence && left.Upload == right.Upload && left.Object == right.Object &&
 		left.FailureCode == right.FailureCode
 }

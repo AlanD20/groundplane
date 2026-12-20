@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/postgres16protocol"
 	"github.com/AlanD20/groundplane/internal/common/workloadimage"
@@ -25,6 +26,7 @@ type Selection struct {
 	Labels         map[string]string
 	VolumeName     string
 	VolumeLabels   map[string]string
+	Socket         *postgres16protocol.SocketVolume
 }
 
 // ResolveContainer requires one running container with all sealed labels and
@@ -39,6 +41,13 @@ func (executor *Executor) ResolveContainer(ctx context.Context, selection Select
 	}
 	if !workloadimage.LocalIDValid(selection.ImageID) || selection.ImageReference == "" {
 		return Container{}, errs.New(errs.KindValidationFailed, "PostgreSQL database image authority is missing")
+	}
+	var socket postgres16protocol.SocketVolume
+	if selection.Socket != nil {
+		socket = *selection.Socket
+		if !socketMatchesSelection(socket, selection.Labels, selection.VolumeName) {
+			return Container{}, errs.New(errs.KindValidationFailed, "PostgreSQL socket volume authority is invalid")
+		}
 	}
 	executor.databaseImageReference, executor.databaseImageID = selection.ImageReference, selection.ImageID
 	keys := make([]string, 0, len(selection.Labels))
@@ -70,48 +79,49 @@ func (executor *Executor) ResolveContainer(ctx context.Context, selection Select
 		return Container{}, errs.Wrap(errs.KindInternal, err)
 	}
 	observed := inspected.Container
+	wantedMounts := 2
+	if selection.Socket != nil {
+		wantedMounts++
+	}
 	if observed.ID != candidate.ID || observed.Image != candidate.ImageID ||
-		observed.HostConfig == nil || observed.Config == nil ||
-		len(observed.Mounts) != 2 {
+		observed.HostConfig == nil || observed.Config == nil || observed.State == nil ||
+		len(observed.Mounts) != wantedMounts {
 		return Container{}, errs.New(errs.KindStateConflict, "managed PostgreSQL container mounts changed")
 	}
-	// Docker does not promise mount ordering. Locate the data and toolbox claims
-	// before freezing their complete inspected attributes.
-	slices.SortFunc(observed.Mounts, func(a, b container.MountPoint) int {
-		if a.Destination == postgresDataPath {
-			return -1
+	var data, tools container.MountPoint
+	mounts := make([]Mount, 0, wantedMounts)
+	for _, item := range observed.Mounts {
+		switch item.Destination {
+		case postgresDataPath:
+			data = item
+		case postgres16protocol.HelperDirectoryPath:
+			tools = item
+		case postgres16protocol.SocketDirectory:
+			if selection.Socket == nil || item.Name != socket.DockerName() {
+				return Container{}, errs.New(errs.KindStateConflict, "managed PostgreSQL socket mount changed")
+			}
+		default:
+			return Container{}, errs.New(errs.KindStateConflict, "managed PostgreSQL container has an unexpected mount")
 		}
-		if b.Destination == postgresDataPath {
-			return 1
-		}
-		return 0
-	})
+		mounts = append(mounts, Mount{Type: item.Type, Name: item.Name, Source: item.Source,
+			Destination: item.Destination, Driver: item.Driver, Mode: item.Mode, RW: item.RW, Propagation: item.Propagation})
+	}
 	toolsDirectory, toolsErr := postgres16protocol.ToolsDirectory(executor.indexReference)
-	if toolsErr != nil || observed.Mounts[1].Type != mount.TypeBind ||
-		observed.Mounts[1].Source != toolsDirectory ||
-		observed.Mounts[1].Destination != postgres16protocol.HelperDirectoryPath || observed.Mounts[1].RW ||
-		observed.Mounts[0].Type != mount.TypeVolume ||
-		observed.Mounts[0].Name != selection.VolumeName ||
-		observed.Mounts[0].Source != volume.Volume.Mountpoint ||
-		observed.Mounts[0].Destination != postgresDataPath ||
-		!observed.Mounts[0].RW ||
-		mountShadowsProtected(observed.Mounts[0].Destination) {
+	if toolsErr != nil || tools.Type != mount.TypeBind || tools.Source != toolsDirectory || tools.RW ||
+		data.Type != mount.TypeVolume || data.Name != selection.VolumeName || data.Source != volume.Volume.Mountpoint || !data.RW {
 		return Container{}, errs.New(errs.KindStateConflict, "managed PostgreSQL container mounts changed")
 	}
-	data := observed.Mounts[0]
+	startedAt, _ := time.Parse(time.RFC3339Nano, observed.State.StartedAt)
 	expected := Container{
 		ID: observed.ID, ImageID: observed.Image, Name: observed.Name,
+		StartedAt:   startedAt.UTC(),
 		NetworkMode: string(observed.HostConfig.NetworkMode), Runtime: observed.HostConfig.Runtime,
 		AppArmorProfile: observed.AppArmorProfile,
 		UsernsMode:      string(observed.HostConfig.UsernsMode),
 		CgroupnsMode:    string(observed.HostConfig.CgroupnsMode),
 		Labels:          selection.Labels,
-		Mounts: []Mount{{Type: data.Type, Name: data.Name, Source: data.Source,
-			Destination: data.Destination, Driver: data.Driver, Mode: data.Mode,
-			RW: data.RW, Propagation: data.Propagation},
-			{Type: observed.Mounts[1].Type, Source: observed.Mounts[1].Source,
-				Destination: observed.Mounts[1].Destination, Driver: observed.Mounts[1].Driver,
-				Mode: observed.Mounts[1].Mode, RW: false, Propagation: observed.Mounts[1].Propagation}},
+		Mounts:          mounts,
+		Socket:          socket,
 	}
 	if err := executor.attest(ctx, expected); err != nil {
 		return Container{}, err

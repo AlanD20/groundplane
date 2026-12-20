@@ -6,6 +6,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/agent"
 	"github.com/AlanD20/groundplane/internal/agent/componentaction"
+	"github.com/AlanD20/groundplane/internal/common/runner"
 	"github.com/AlanD20/groundplane/internal/infra/docker/backingaccesscheck"
 	"github.com/AlanD20/groundplane/internal/infra/docker/executionquiescence"
 	"github.com/AlanD20/groundplane/internal/infra/docker/monitoringreader"
@@ -46,11 +47,14 @@ func ConfigureDockerReads(
 	if err := target.SetWorkloadImageResolver(resolver); err != nil {
 		return engine, err
 	}
-	observer, err := serviceobserver.NewWithEngine(engine)
+	observer, err := serviceobserver.NewWithPostgresAbsence(engine, volumeRoot)
 	if err != nil {
 		return engine, err
 	}
 	if err := target.SetServiceObserver(observer); err != nil {
+		return engine, err
+	}
+	if err := target.SetPostgresRecoveryCatalogObserver(nil, runner.New(nil)); err != nil {
 		return engine, err
 	}
 	monitoring, err := monitoringreader.New(engine, volumeRoot, time.Now)

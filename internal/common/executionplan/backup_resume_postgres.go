@@ -8,6 +8,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/postgres16protocol"
 	"github.com/AlanD20/groundplane/proto/agentpb"
+	"google.golang.org/protobuf/proto"
 )
 
 func postgresObservationMatches(
@@ -27,6 +28,11 @@ func postgresObservationMatches(
 		catalog, serviceID = restore.ManagedReleaseIndex, restore.DatabaseServiceId
 	}
 	if value.ServiceId != serviceID {
+		return false
+	}
+	if primary := BackupManagedPostgresPrimary(step); primary != nil &&
+		(value.ContainerId != primary.ContainerId || !proto.Equal(value.DatabaseStartedAt, primary.StartedAt) ||
+			"sha256:"+hex.EncodeToString(value.DatabaseImageIdSha256) != primary.ImageId) {
 		return false
 	}
 	release, err := postgres16protocol.DecodeManagedReleaseIndex(catalog)

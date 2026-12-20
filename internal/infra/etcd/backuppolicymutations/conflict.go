@@ -77,6 +77,10 @@ func ClassifyBackupPolicyReplacementConflict(
 			return recordcodec.StateConflict("backup key", comparison.ID)
 		case BackupPolicyComparePolicy:
 			return recordcodec.StateConflict("backup policy", comparison.ID)
+		case backupPolicyCompareBackingOwner:
+			return recordcodec.StateConflict("backup instance authority", comparison.ID)
+		case backupPolicyCompareMutationEpoch:
+			return recordcodec.StateConflict("environment mutation epoch", comparison.ID)
 		default:
 			return errs.New(errs.KindInternal, "backup policy replacement compare kind is invalid")
 		}

@@ -10,7 +10,6 @@ import (
 	hierarchyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/hierarchydeletion"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
-	"github.com/AlanD20/groundplane/internal/infra/etcd/networkreservations"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/scripts"
 	secretrecord "github.com/AlanD20/groundplane/internal/infra/etcd/secrets"
 	servicerecord "github.com/AlanD20/groundplane/internal/infra/etcd/services"
@@ -50,9 +49,7 @@ func backingServiceCreationConditions(creation BackingServiceCreation,
 			),
 		},
 		{Key: scripts.ScriptSetActiveKey(creation.Environment.ID)},
-		{Key: networkreservations.EnvironmentPoolRegistryKey, ModRevision: creation.PoolRegistry.Revision},
 		{Key: deletions.TombstoneKey("zone", creation.Zone.Desired.ID)},
-		{Key: networkreservations.ZonePoolRegistryKey(creation.Environment.ID)},
 		{Key: servicerecord.ServiceRuntimeKey(creation.Service.Desired.ID)},
 		{Key: deletions.TombstoneKey("service", creation.Service.Desired.ID)},
 	}

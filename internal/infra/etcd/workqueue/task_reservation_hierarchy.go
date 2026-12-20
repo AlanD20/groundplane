@@ -13,44 +13,46 @@ func AncestorReservationPrefix(ancestorID string) string {
 }
 
 func reservationAncestorKeys(task workexecution.Task) []string {
-	keys := []string{AncestorReservationPrefix(task.Scope.ProjectID) + task.ID}
-	if task.Scope.TenantID != "" {
-		keys = append(keys, AncestorReservationPrefix(task.Scope.TenantID)+task.ID)
+	return reservationScopeAncestorKeys(task.ID, task.Scope)
+}
+
+func reservationScopeAncestorKeys(taskID string, scope workexecution.Scope) []string {
+	keys := []string{AncestorReservationPrefix(scope.ProjectID) + taskID}
+	if scope.TenantID != "" {
+		keys = append(keys, AncestorReservationPrefix(scope.TenantID)+taskID)
 	}
 	return keys
 }
 
-func reserveHierarchy(change *Change, task workexecution.Task) {
-	change.Conditions = append(
-		change.Conditions,
-		keyvalue.Condition{
+func reservationTombstones(scope workexecution.Scope) []keyvalue.Condition {
+	conditions := []keyvalue.Condition{
+		{
 			Key: deletions.TombstoneKey(
 				string(deletions.DeletionTargetEnvironment),
-				task.Scope.EnvironmentID,
+				scope.EnvironmentID,
 			),
 		},
-		keyvalue.Condition{
+		{
 			Key: deletions.TombstoneKey(
 				string(deletions.DeletionTargetProject),
-				task.Scope.ProjectID,
+				scope.ProjectID,
 			),
 		},
-	)
-	if task.Scope.TenantID != "" {
-		change.Conditions = append(
-			change.Conditions,
-			keyvalue.Condition{
-				Key: deletions.TombstoneKey(
-					string(deletions.DeletionTargetTenant),
-					task.Scope.TenantID,
-				),
-			},
-		)
-	} else {
-		change.Conditions = append(change.Conditions,
-			keyvalue.Condition{Key: deletions.TombstoneKey(deletions.BackingServiceTombstoneKind, task.Scope.ProjectID)},
+	}
+	if scope.TenantID != "" {
+		return append(
+			conditions,
+			keyvalue.Condition{Key: deletions.TombstoneKey(string(deletions.DeletionTargetTenant), scope.TenantID)},
 		)
 	}
+	return append(
+		conditions,
+		keyvalue.Condition{Key: deletions.TombstoneKey(deletions.BackingServiceTombstoneKind, scope.ProjectID)},
+	)
+}
+
+func reserveHierarchy(change *Change, task workexecution.Task) {
+	change.Conditions = append(change.Conditions, reservationTombstones(task.Scope)...)
 	for _, key := range reservationAncestorKeys(task) {
 		change.Mutations = append(
 			change.Mutations,

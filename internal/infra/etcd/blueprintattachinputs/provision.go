@@ -1,26 +1,55 @@
 package blueprintattachinputs
 
 import (
+	"bytes"
 	"slices"
 	"time"
 
+	"github.com/AlanD20/groundplane/internal/common/adapterprocedure"
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/core"
 	attachrecord "github.com/AlanD20/groundplane/internal/infra/etcd/attachments"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/pkg/errs"
+	"github.com/AlanD20/groundplane/proto/agentpb"
+	"google.golang.org/protobuf/proto"
 )
 
 // Provision captures the declared binding and credential owner before any
 // provisioning begins. Ready references carry their exact admission revisions;
 // new references are dependencies on other units in the same Apply.
 type Provision struct {
-	HookOwnerOperationID string              `json:"hook_owner_operation_id,omitempty"`
-	RequiresProvisioning bool                `json:"requires_provisioning"`
-	Candidate            attachrecord.Record `json:"candidate"`
-	Credential           BindingRecord       `json:"credential"`
-	Grants               []BindingRecord     `json:"grants,omitempty"`
-	FactsRevision        int64               `json:"facts_revision"`
+	HookOwnerOperationID   string              `json:"hook_owner_operation_id,omitempty"`
+	RequiresProvisioning   bool                `json:"requires_provisioning"`
+	Candidate              attachrecord.Record `json:"candidate"`
+	Credential             BindingRecord       `json:"credential"`
+	Grants                 []BindingRecord     `json:"grants,omitempty"`
+	FactsRevision          int64               `json:"facts_revision"`
+	ManagedPrimary         []byte              `json:"managed_primary,omitempty"`
+	ManagedPrimaryRevision int64               `json:"managed_primary_revision,omitempty"`
+}
+
+func (generation Generation) ManagedCommandPrimary() (*agentpb.ManagedPostgresCommandPrimary, error) {
+	provision := generation.Provision
+	if provision == nil || len(provision.ManagedPrimary) == 0 && provision.ManagedPrimaryRevision == 0 {
+		return nil, nil
+	}
+	var primary agentpb.ManagedPostgresCommandPrimary
+	if generation.AdapterKey != "postgres" || !provision.RequiresProvisioning ||
+		provision.ManagedPrimaryRevision <= 0 ||
+		len(provision.ManagedPrimary) == 0 ||
+		len(provision.ManagedPrimary) > 1024 ||
+		proto.Unmarshal(provision.ManagedPrimary, &primary) != nil ||
+		!adapterprocedure.ValidManagedPostgresPrimary(&primary, generation.BackingServiceID) ||
+		primary.ProjectId != generation.BackingProjectID ||
+		primary.EnvironmentId != generation.BackingEnvironmentID {
+		return nil, errs.New(errs.KindValidationFailed, "Attach captured an invalid Managed PostgreSQL primary")
+	}
+	canonical, err := (proto.MarshalOptions{Deterministic: true}).Marshal(&primary)
+	if err != nil || !bytes.Equal(canonical, provision.ManagedPrimary) {
+		return nil, errs.New(errs.KindValidationFailed, "Attach Managed PostgreSQL primary capture is not canonical")
+	}
+	return &primary, nil
 }
 
 func (provision Provision) Conditions() []etcdstore.Condition {
@@ -129,6 +158,9 @@ func validateProvision(generation Generation) error {
 		len(generation.SecretSources) != 0 ||
 		generation.SecretPins != nil {
 		return errs.New(errs.KindValidationFailed, "Attach provisioning has conflicting hook or binding authority")
+	}
+	if _, err := generation.ManagedCommandPrimary(); err != nil {
+		return err
 	}
 	candidate, credential := provision.Candidate, provision.Credential.Record
 	if attachrecord.ValidateAttachRecord(candidate) != nil || candidate.Status != core.AttachPending ||

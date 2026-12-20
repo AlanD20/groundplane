@@ -156,6 +156,13 @@ func provisionBackingRuntime(
 	if stage == backingprovision.ReconcileRuntime {
 		// observeBackingProvision has checked every extant member against
 		// captured labels and exact image before Compose may change anything.
+		socket, err := capturedPostgresSocket(input.Assignment.Procedure.Runtime)
+		if err != nil {
+			return backingprovision.Observation{}, nil, err
+		}
+		if err := ensurePostgresSocketVolume(ctx, taskRunner, socket, true); err != nil {
+			return backingprovision.Observation{}, nil, err
+		}
 		if err := applySingletonArtifact(ctx, taskRunner, input.Assignment.Procedure.Runtime); err != nil {
 			return backingprovision.Observation{}, nil, err
 		}

@@ -11,9 +11,11 @@ import (
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
+// ReadCaptured freezes a terminal Attach and its credential execution
+// authority at one revision for both Detach and hierarchy removal.
 func ReadCaptured(
 	ctx context.Context,
-	store Reader,
+	store DetachReader,
 	snapshotRevision int64,
 	attachID string,
 ) (Input, error) {
@@ -119,6 +121,14 @@ func ReadCaptured(
 	}
 	input.ProjectID, input.TenantID = project.ID, project.TenantID
 	if err := Validate(input); err != nil {
+		Clear(&input)
+		return Input{}, err
+	}
+	if err := RequireTerminal(input); err != nil {
+		Clear(&input)
+		return Input{}, err
+	}
+	if err := captureManagedPostgresPrimary(ctx, store, &input); err != nil {
 		Clear(&input)
 		return Input{}, err
 	}

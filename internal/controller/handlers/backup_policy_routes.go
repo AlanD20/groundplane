@@ -33,6 +33,12 @@ type BackupRunMutator interface {
 		apiTypes.TaskRunAfterRequest,
 		...int64,
 	) (idempotencyrecord.IdempotencyResponse, error)
+	RunBackingBackup(
+		context.Context,
+		string,
+		string,
+		apiTypes.TaskRunAfterRequest,
+	) (idempotencyrecord.IdempotencyResponse, error)
 }
 
 type backupPolicyShowInput struct {
@@ -110,10 +116,13 @@ func (s *Server) setBackupPolicy(
 	if err != nil {
 		return nil, normalizeProjectError(err)
 	}
-	if !json.Valid(result.Representation) {
+	return s.backupPolicyResponse(result.Representation)
+}
+
+func (s *Server) backupPolicyResponse(body []byte) (*backupPolicySetOutput, error) {
+	if !json.Valid(body) {
 		return nil, errs.New(errs.KindInternal, "backup policy response representation is invalid")
 	}
-	body := result.Representation
 	return &backupPolicySetOutput{
 		ContentType: "application/json",
 		Body: func(ctx huma.Context) {

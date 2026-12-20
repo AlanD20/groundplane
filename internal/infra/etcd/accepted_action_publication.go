@@ -13,6 +13,15 @@ import (
 func (repository *IdempotencyRepository) PublishAcceptedAction(ctx context.Context,
 	marker idempotency.IdempotencyMarker, changes ...workqueue.Change,
 ) (IdempotencyTransactionResult, error) {
+	return repository.publishAcceptedAction(ctx, marker, repository.store.Transact, changes...)
+}
+
+func (repository *IdempotencyRepository) publishAcceptedAction(
+	ctx context.Context,
+	marker idempotency.IdempotencyMarker,
+	transact func(context.Context, []keyvalue.Condition, []keyvalue.Mutation) (keyvalue.TransactionResult, error),
+	changes ...workqueue.Change,
+) (IdempotencyTransactionResult, error) {
 	joined, err := workqueue.JoinChanges(changes...)
 	if err != nil {
 		return IdempotencyTransactionResult{}, err
@@ -23,5 +32,5 @@ func (repository *IdempotencyRepository) PublishAcceptedAction(ctx context.Conte
 	if err != nil {
 		return IdempotencyTransactionResult{}, err
 	}
-	return repository.Apply(ctx, marker, plan)
+	return repository.apply(ctx, marker, plan, transact)
 }

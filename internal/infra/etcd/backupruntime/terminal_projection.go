@@ -57,8 +57,9 @@ func BackupOrphanRecordFromRun(run BackupRunRecord, ordinal uint32) BackupOrphan
 	orphan := BackupOrphanRecord{
 		Target: backupSourceTarget(run, source), Evidence: source.Evidence, ConfigArchive: source.ConfigArchive,
 		VolumeArchive: source.VolumeArchive, PostgresArchive: source.PostgresArchive,
-		MySQLArchive: source.MySQLArchive,
-		Upload:       source.Upload, Object: source.Object, Phase: source.Phase, TaskID: run.TaskID,
+		MySQLArchive: source.MySQLArchive, InstanceArchive: source.InstanceArchive,
+		Instance: backupInstancePointIdentity(source.Snapshot.Instance),
+		Upload:   source.Upload, Object: source.Object, Phase: source.Phase, TaskID: run.TaskID,
 		Reconciliation: BackupOrphanReconciliationAuthority{
 			OperationID: run.OperationID, PolicyRevision: run.PolicyRevision, PolicySHA256: run.PolicySHA256, RetentionKeep: run.RetentionKeep,
 		},

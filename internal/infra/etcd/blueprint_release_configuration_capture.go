@@ -81,7 +81,7 @@ func (ledger *ReleaseLedger) PrepareBlueprintReleaseWorkConfiguration(ctx contex
 	if read.Values[0] != nil {
 		return decode(read.Values[0])
 	}
-	capture, err := ledger.PrepareReleaseWorkConfiguration(ctx, work, configurationID, generation, files)
+	capture, err := ledger.PrepareReleaseWorkConfiguration(ctx, work, configurationID, generation, files, nil)
 	if err != nil {
 		return empty, err
 	}

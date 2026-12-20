@@ -131,7 +131,7 @@ func inspectPostgresStaging(ctx context.Context, disposition *agentpb.BackupStag
 			resultErr = errs.WrapJoined(errs.KindInternal, resultErr, closeErr)
 		}
 	}()
-	container, err := executor.ResolveContainer(ctx, authority.selection)
+	container, err := authority.resolveContainer(ctx, executor)
 	if err != nil {
 		return err
 	}

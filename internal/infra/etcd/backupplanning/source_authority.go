@@ -132,19 +132,17 @@ func (repository *Planner) manualBackupSourceAuthority(
 			if err != nil {
 				return nil, err
 			}
-			var boundTools bool
-			for _, workload := range artifact.Services {
-				if workload.ServiceId == fact.GetServiceId() && workload.PostgresToolsImage == release.Image {
-					boundTools = true
-				}
+			primary, err := postgres.ManagedCommandPrimary()
+			if err != nil {
+				return nil, err
 			}
-			if !boundTools {
+			if !matchesAttachPostgresWorkload(artifact, fact, primary, release.Image) {
 				return nil, errs.New(errs.KindStateConflict, "PostgreSQL workload is not the managed backup release")
 			}
 			capture.Source = &agentpb.BackupCaptureAuthority_Postgres{Postgres: &agentpb.BackupPostgresCaptureAuthority{
 				AdapterContractVersion: postgres16protocol.AdapterContractVersion, DatabaseServiceId: postgres.BackingServiceID,
 				DatabaseName: postgres.Database, RoleName: postgres.Role, MaxPlaintextBytes: maximum,
-				ManagedReleaseIndex: []byte(postgres.ManagedReleaseIndex)}}
+				ManagedReleaseIndex: []byte(postgres.ManagedReleaseIndex), ManagedPrimary: primary}}
 		} else if mysql := attempt.Snapshot.MySQL; mysql != nil {
 			var selected *agentpb.ComposeService
 			for _, workload := range artifact.Services {

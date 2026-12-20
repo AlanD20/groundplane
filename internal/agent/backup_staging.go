@@ -79,6 +79,7 @@ func openBackupStaging(ctx context.Context, journal *agentstagingjournal.Journal
 					Role:      role,
 					SizeBytes: file.Size,
 					Sha256:    append([]byte(nil), file.SHA256[:]...),
+					Partial:   proto.Bool(backupRecoveredFilePartial(file.Name)),
 				},
 			)
 		}
@@ -135,7 +136,11 @@ func validateRetainedStagingInventory(physical, retained *agentpb.BackupStagingI
 		for _, file := range actual.Files {
 			matched := false
 			for _, original := range expected.Files {
-				if proto.Equal(file, original) {
+				// Plans recorded before filename evidence still bind the exact
+				// original role, length and contents across an Agent restart.
+				if file.Role == original.Role && file.SizeBytes == original.SizeBytes &&
+					bytes.Equal(file.Sha256, original.Sha256) &&
+					(original.Partial == nil || file.Partial != nil && file.GetPartial() == original.GetPartial()) {
 					matched = true
 					break
 				}
@@ -250,6 +255,7 @@ func (state *backupStagingState) applyPlan(
 			matched := false
 			for _, expected := range resume.ExpectedFiles {
 				if expected.Role == role && expected.SizeBytes == file.Size &&
+					(expected.Partial == nil || expected.GetPartial() == backupRecoveredFilePartial(file.Name)) &&
 					bytes.Equal(expected.Sha256, file.SHA256[:]) {
 					matched = true
 					break

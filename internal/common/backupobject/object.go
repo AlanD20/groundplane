@@ -43,6 +43,8 @@ const (
 	SourceFormatVolumeTar         SourceFormat = "volume-tar-v1"
 	SourceFormatPostgresCustom    SourceFormat = "postgres-custom-v1"
 	SourceFormatMySQLLogical      SourceFormat = "mysql-logical-v1"
+	SourceFormatPostgresInstance  SourceFormat = "postgres-base-backup-v1"
+	SourceFormatMySQLInstance     SourceFormat = "mysql-shell-dump-v1"
 )
 
 type Encryption string
@@ -76,6 +78,7 @@ type Artifact struct {
 	// metadata set. They are required for database formats and absent otherwise.
 	SourceServerVersion string
 	BackupToolVersion   string
+	Instance            InstanceArchiveEvidence
 }
 
 func (artifact Artifact) Validate() error {
@@ -95,12 +98,30 @@ func (artifact Artifact) Validate() error {
 		if artifact.SourceServerVersion != "" || artifact.BackupToolVersion != "" {
 			return errs.New(errs.KindValidationFailed, "backup object carries unexpected database version metadata")
 		}
-	case SourceFormatPostgresCustom, SourceFormatMySQLLogical:
+	case SourceFormatPostgresCustom, SourceFormatMySQLLogical, SourceFormatPostgresInstance, SourceFormatMySQLInstance:
 		if !validMetadataVersion(artifact.SourceServerVersion) || !validMetadataVersion(artifact.BackupToolVersion) {
 			return errs.New(errs.KindValidationFailed, "database backup object version metadata is invalid")
 		}
 	default:
 		return errs.New(errs.KindValidationFailed, "backup object source format is invalid")
+	}
+	if artifact.SourceFormat.IsInstance() {
+		if artifact.Encryption != EncryptionAge {
+			return errs.New(errs.KindValidationFailed, "instance backup object requires age encryption")
+		}
+		storedSize, err := backupformat.AgeStoredSize(artifact.Evidence.SourceSizeBytes)
+		if err != nil || storedSize != artifact.Evidence.StoredSizeBytes {
+			return errs.New(errs.KindValidationFailed, "instance backup object age size evidence is invalid")
+		}
+		if err := artifact.Instance.Validate(artifact.SourceFormat, artifact.Evidence.SourceSizeBytes); err != nil {
+			return err
+		}
+		if artifact.SourceServerVersion != artifact.Instance.SourceServerVersion ||
+			artifact.BackupToolVersion != artifact.Instance.BackupToolVersion {
+			return errs.New(errs.KindValidationFailed, "instance backup object versions differ from archive evidence")
+		}
+	} else if artifact.Instance != (InstanceArchiveEvidence{}) {
+		return errs.New(errs.KindValidationFailed, "backup object carries unexpected instance evidence")
 	}
 	switch artifact.Encryption {
 	case EncryptionAge:
@@ -156,10 +177,10 @@ func (artifact Artifact) ExpectedKey(prefix string) string {
 		artifact.RecoveryPointID + "/" + artifactFilename
 }
 
-// ValidMetadataCount admits the base set, optional encryption era and the
-// paired database server/tool versions. Exact values remain hash-bound.
+// ValidMetadataCount admits the existing metadata set and the exact size of
+// the encrypted instance set. Exact values remain hash-bound.
 func ValidMetadataCount(count uint32) bool {
-	return count >= 10 && count <= 13
+	return count >= 10 && count <= 13 || count == instanceMetadataCount
 }
 
 // Metadata returns a fresh map containing the complete version-1 S3 user
@@ -183,6 +204,9 @@ func (artifact Artifact) Metadata() map[string]string {
 	if artifact.SourceServerVersion != "" {
 		metadata[metadataServerVersion] = artifact.SourceServerVersion
 		metadata[metadataBackupTool] = artifact.BackupToolVersion
+	}
+	if artifact.SourceFormat.IsInstance() {
+		artifact.Instance.addMetadata(metadata)
 	}
 	return metadata
 }

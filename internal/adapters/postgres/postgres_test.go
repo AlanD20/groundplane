@@ -108,8 +108,8 @@ func TestBackupStrategyMatchesPostgres16ArtifactContract(t *testing.T) {
 	strategy := (&adapter{}).BackupStrategy()
 	wantDump := "pg_dump --format=custom --compress=0 --no-owner --no-acl " +
 		"--host=/var/run/postgresql --username=postgres --no-password --role=<role> --dbname=<db>"
-	wantRestore := "pg_restore --clean --if-exists --no-owner --no-acl --exit-on-error --single-transaction " +
-		"--host=/var/run/postgresql --username=postgres --no-password --role=<role> --dbname=<db>"
+	wantRestore := "pg_restore --no-owner --no-acl --exit-on-error --single-transaction " +
+		"--host=/var/run/postgresql --username=postgres --no-password --role=<role> --dbname=<candidate>"
 	if strategy.Dump != wantDump || strategy.Restore != wantRestore {
 		t.Fatalf("BackupStrategy() = %#v, want dump %q restore %q", strategy, wantDump, wantRestore)
 	}

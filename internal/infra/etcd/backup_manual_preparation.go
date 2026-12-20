@@ -2,9 +2,12 @@ package etcd
 
 import (
 	"context"
+
+	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupplanning"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/hostbindings"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/taskjournal"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -26,6 +29,15 @@ func (repository *BackupRuntimeRepository) PrepareManualBackupRun(
 	if err != nil {
 		return PreparedManualBackupRun{}, err
 	}
+	for _, step := range sources.Authority {
+		if primary := executionplan.BackupManagedPostgresPrimary(step); primary != nil &&
+			primary.HostId != host.Binding.HostID {
+			return PreparedManualBackupRun{}, errs.New(
+				errs.KindStateConflict,
+				"Backup Host differs from the captured Managed PostgreSQL primary",
+			)
+		}
+	}
 	plan, err := repository.prepareBackupRunPublication(ctx, sources.Run, sources.Lock, sources.ReadRevision)
 	if err != nil {
 		return PreparedManualBackupRun{}, err
@@ -41,6 +53,11 @@ func (repository *BackupRuntimeRepository) PrepareManualBackupRun(
 	}
 	plan.hostID, plan.initiation = host.Binding.HostID, initiation
 	plan.conditions = append(plan.conditions, host.Conditions...)
+	plan.conditions, err = keyvalue.MergeExactGuards(plan.conditions, sources.InstanceToolGuards)
+	if err != nil {
+		plan.clear()
+		return PreparedManualBackupRun{}, err
+	}
 	publication := &PreparedBackupRunPublication{
 		state: prepareBackupRunPublicationState(repository, plan, sources.Scope, sources.Authority, sources.Artifacts),
 	}

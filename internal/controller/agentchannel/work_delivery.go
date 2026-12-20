@@ -1,10 +1,12 @@
 package agentchannel
 
 import (
+	"context"
 	"log/slog"
 
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/workdispatch"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/agentregistration"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/grpc/codes"
@@ -37,8 +39,50 @@ func (server *Server) dispatchWork(
 	if err != nil {
 		return err
 	}
+	var recoverySendError error
+	remaining := capacity
 	if server.maintenance {
 		readiness = workdispatch.AgentReadiness{}
+	} else {
+		readiness.RefreshWorkAuthorization = func(ctx context.Context) (agentregistration.WorkAuthorization, error) {
+			refreshed, err := server.authenticatedWorkIdentity(ctx, session, generation)
+			if err == nil {
+				authorization = refreshed
+			}
+			return refreshed, err
+		}
+		readiness.CanSendMySQLRecovery = func() bool { return remaining > 0 }
+		readiness.CanSendLogicalPostgresRecovery = func() bool { return remaining > 0 }
+		readiness.CanSendPostgresReplicationRecovery = func() bool { return remaining > 0 }
+		readiness.SendInterruptedBackingRecovery = func(delivery *agentpb.ControllerMessage) error {
+			if recoverySendError != nil {
+				return recoverySendError
+			}
+			reserveCapacity := delivery.GetBackingChangePostgresReplicationBridgeRetirementDelivery() != nil ||
+				delivery.GetBackingChangePostgresLogicalInterruptionDelivery() != nil ||
+				delivery.GetBackingChangePostgresInterruptedCandidateCleanupDelivery() != nil ||
+				delivery.GetBackingChangeDirectPostgresInterruptedDelivery() != nil ||
+				delivery.GetBackingChangeManagedPostgresStartInterruptedDelivery() != nil ||
+				delivery.GetBackingChangePostgresInterruptedAdoptedCleanupDelivery() != nil ||
+				delivery.GetBackingChangeMysqlFenceReadbackDelivery() != nil ||
+				delivery.GetBackingChangeMysqlStartReadbackDelivery() != nil ||
+				delivery.GetBackingChangeMysqlEndpointReadbackDelivery() != nil ||
+				delivery.GetBackingChangeMysqlVerifyServingReadbackDelivery() != nil ||
+				delivery.GetBackingChangeMysqlServingReadbackDelivery() != nil
+			if reserveCapacity && remaining == 0 {
+				return nil
+			}
+			sent, err := session.sendAssignment(func() error { return stream.Send(delivery) })
+			if !sent && err == nil {
+				err = status.Error(codes.Unavailable, "Agent recovery delivery lost its session admission")
+			}
+			if sent && err == nil && reserveCapacity {
+				remaining--
+				session.recordDispatchCapacity(remaining)
+			}
+			recoverySendError = err
+			return err
+		}
 	}
 	readinessIssues, err := server.workDispatch.Ready(
 		stream.Context(),
@@ -58,6 +102,9 @@ func (server *Server) dispatchWork(
 			issue.Err,
 		)
 	}
+	if recoverySendError != nil {
+		return recoverySendError
+	}
 	if err != nil {
 		if kind, _ := errs.KindOf(err); kind == errs.KindAgentReadinessChanged {
 			// Lifecycle readiness can advance the same record after authentication.
@@ -68,11 +115,10 @@ func (server *Server) dispatchWork(
 		}
 		return err
 	}
-	remaining := capacity
 	issues, err := server.workDispatch.Dispatch(
 		stream.Context(),
 		authorization,
-		capacity,
+		remaining,
 		delivered,
 		func(message *agentpb.ControllerMessage) (bool, error) {
 			if server.maintenance && message.GetEnvironmentProvisionAssignment().GetAttempt().GetDirection() !=

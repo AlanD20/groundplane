@@ -37,6 +37,7 @@ func ValidOperation(operation Operation) bool {
 		Backup,
 		BackupPrune,
 		Restore,
+		BackingChange,
 		Image,
 		Runner,
 		ControllerSoftware,

@@ -2,41 +2,44 @@ package backuppolicymutations
 
 import (
 	"context"
+	"time"
+
 	backuppolicy "github.com/AlanD20/groundplane/internal/infra/etcd/backuppolicy"
 	backupruntime "github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
-	deletionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
 	coordinationrecord "github.com/AlanD20/groundplane/internal/infra/etcd/environmentcoordination"
 	hierarchyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
 	"github.com/AlanD20/groundplane/pkg/errs"
-	"time"
 )
 
 func (repository *Repository) loadBackupPolicyReplacementBase(
 	ctx context.Context,
 	input backuppolicy.BackupPolicyReplacementInput,
-	projectID string,
-	tenantID string,
+	owner hierarchyrecord.ProjectRecord,
 	now time.Time,
+	revision int64,
 ) (ReplacementCandidate, bool, error) {
-	result, err := repository.store.GetMany(ctx, etcdstore.GetManyRequest{Keys: []string{
+	keys := []string{
 		hierarchyrecord.EnvironmentKey(input.EnvironmentID),
-		hierarchyrecord.ProjectKey(projectID),
+		hierarchyrecord.ProjectKey(owner.ID),
 		backuppolicy.BackupPolicyKey(input.EnvironmentID),
 		hierarchyrecord.EnvironmentMutationEpochKey(input.EnvironmentID),
 		hierarchyrecord.EnvironmentOperationLockKey(input.EnvironmentID),
 		backuppolicy.BackupKeyKey(input.EnvironmentID),
 		backuppolicy.BackupKeyValueKey(input.EnvironmentID),
-		deletionrecord.TombstoneKey(string(deletionrecord.DeletionTargetEnvironment), input.EnvironmentID),
-		deletionrecord.TombstoneKey(string(deletionrecord.DeletionTargetProject), projectID),
-		deletionrecord.TombstoneKey(string(deletionrecord.DeletionTargetTenant), tenantID),
 		coordinationrecord.Key(input.EnvironmentID),
-	}})
+	}
+	const firstTombstone = 8
+	for _, condition := range policyHierarchyDeletionConditions(input.EnvironmentID, owner) {
+		keys = append(keys, condition.Key)
+	}
+	result, err := repository.store.GetMany(ctx, etcdstore.GetManyRequest{Keys: keys, Revision: revision})
 	if err != nil {
 		return ReplacementCandidate{}, false, err
 	}
-	if result == nil || result.ReadRevision <= 0 || len(result.Values) != 11 {
+	if result == nil || result.ReadRevision <= 0 || len(result.Values) != len(keys) ||
+		revision > 0 && result.ReadRevision != revision {
 		return ReplacementCandidate{}, false, errs.New(
 			errs.KindInternal,
 			"backup policy replacement base read is incomplete",
@@ -50,7 +53,7 @@ func (repository *Repository) loadBackupPolicyReplacementBase(
 		)
 	}
 	environment, err := hierarchyrecord.DecodeEnvironment(result.Values[0].Value)
-	if err != nil || environment.ID != input.EnvironmentID || environment.ProjectID != projectID {
+	if err != nil || environment.ID != input.EnvironmentID || environment.ProjectID != owner.ID {
 		return ReplacementCandidate{}, false, recordcodec.CorruptRecord()
 	}
 	if environment.ProvisioningState != hierarchyrecord.EnvironmentProvisioningReady {
@@ -63,12 +66,11 @@ func (repository *Repository) loadBackupPolicyReplacementBase(
 		return ReplacementCandidate{}, false, errs.New(errs.KindProjectNotFound, "project was not found")
 	}
 	project, err := hierarchyrecord.DecodeProject(result.Values[1].Value)
-	if err != nil || project.ID != projectID || project.TenantID != tenantID ||
-		project.Kind != hierarchyrecord.ProjectKindTenant {
+	if err != nil || project.ID != owner.ID || project.TenantID != owner.TenantID || project.Kind != owner.Kind {
 		return ReplacementCandidate{}, false, recordcodec.CorruptRecord()
 	}
-	for _, index := range []int{7, 8, 9} {
-		if result.Values[index] != nil {
+	for _, tombstone := range result.Values[firstTombstone:] {
+		if tombstone != nil {
 			return ReplacementCandidate{}, false, errs.New(
 				errs.KindResourceInUse,
 				"backup policy hierarchy deletion is in progress",
@@ -129,13 +131,13 @@ func (repository *Repository) loadBackupPolicyReplacementBase(
 		EnvironmentID: input.EnvironmentID, ScheduleClockFloor: now,
 	}
 	coordinationRevision := int64(0)
-	if result.Values[10] != nil {
-		decoded, coordinationErr := coordinationrecord.Decode(result.Values[10].Value)
+	if result.Values[7] != nil {
+		decoded, coordinationErr := coordinationrecord.Decode(result.Values[7].Value)
 		if coordinationErr != nil || decoded.EnvironmentID != input.EnvironmentID {
 			return ReplacementCandidate{}, false, coordinationrecord.CorruptRecord()
 		}
 		coordination = decoded
-		coordinationRevision = result.Values[10].ModRevision
+		coordinationRevision = result.Values[7].ModRevision
 	} else if candidate.Current != nil {
 		return ReplacementCandidate{}, false, coordinationrecord.CorruptRecord()
 	}

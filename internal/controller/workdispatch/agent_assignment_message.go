@@ -28,6 +28,8 @@ func (delivery *AgentDeliveries) message(
 		return delivery.remoteImageAssignment(ctx, view)
 	case workexecution.PrivateOrigin:
 		return delivery.privateOriginAssignment(ctx, view)
+	case workexecution.BackingChange:
+		return delivery.backingChangeAssignment(ctx, view)
 	case workexecution.Resolver:
 		assignment, err := delivery.resolvers.LoadWorkAssignment(ctx, view)
 		if err != nil {
@@ -50,8 +52,9 @@ func (delivery *AgentDeliveries) message(
 		if err != nil {
 			return nil, err
 		}
-		input, err := backingprovision.DecodeAssignment(assignment, view.Attempt.Attempt.Executor)
-		if err != nil || !workexecution.SameAssignment(input.Attempt, view.Attempt.Attempt) {
+		expected := view.Attempt.Attempt
+		assigned, err := decodeBackingProvisionAttempt(assignment, expected)
+		if err != nil || !workexecution.SameAssignment(assigned, expected) {
 			return nil, errs.New(
 				errs.KindStateConflict,
 				"backing creation delivery differs from its captured assignment",
@@ -416,4 +419,20 @@ func (delivery *AgentDeliveries) message(
 	default:
 		return nil, errs.New(errs.KindStateConflict, "Agent operation has no native delivery owner")
 	}
+}
+
+func decodeBackingProvisionAttempt(
+	message *agentpb.BackingProvisionAssignment,
+	expected workexecution.Attempt,
+) (workexecution.Attempt, error) {
+	if message.GetManagedPostgres() == nil {
+		assignment, err := backingprovision.DecodeAssignment(message, expected.Executor)
+		return assignment.Attempt, err
+	}
+	if expected.Direction == workexecution.Recovery {
+		attempt, _, _, err := backingprovision.DecodeManagedPostgresRecoveryAssignment(message, expected.Executor)
+		return attempt, err
+	}
+	attempt, _, err := backingprovision.DecodeManagedPostgresAssignment(message, expected.Executor)
+	return attempt, err
 }

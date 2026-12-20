@@ -12,18 +12,50 @@ before relying on a particular recovery path.
 ## Scope
 
 One tenant Environment owns one Backup Policy and selects an S3-compatible
-[Connector](secrets-and-connectors.md) from that same Environment. Backing
-Environments cannot own a policy or backup key.
+[Connector](secrets-and-connectors.md) from that same Environment.
 
 The accepted source kinds are a credential-owning PostgreSQL 16 or MySQL 8.4 Attach, the
 Environment's complete Entry configuration and selected values, or one owned
 Volume. A policy holds at most 12 sources in explicit order. A run is fail-fast,
-with a separate consistency boundary per source—not a cross-source snapshot.
+with a separate consistency boundary per source.
 
 Valkey lacks an accepted isolated artifact and restore contract. Valkey, Custom
 Attach and undefined source kinds are rejected with `strategy.not_implemented`;
-a live data-directory archive does not fill this gap. Restoring to another
-Environment or recreating a missing target is outside the contract.
+a live data-directory archive does not fill this gap. The available Environment
+Restore actions require the original surviving target.
+
+## Backing Service recovery
+
+PostgreSQL 16 whole-instance capture and Direct restore have passed earlier
+isolated QA. Qualification of the current PostgreSQL cutover and recovery paths
+is pending. MySQL 8.4 whole-instance recovery remains deferred.
+
+In **Backing Service → Backups & restore**, configure a Backup Policy using an
+S3-compatible Connector owned by that Backing Service. The policy automatically
+selects the instance as its source. Instance archives include database roles and
+grants, so configured policies require age encryption. The CLI exposes the
+same policy through `groundplane backing-service backup policy show` and `set`.
+
+- **Restore database** remains an Environment action for one PostgreSQL 16 or
+  MySQL 8.4 database. The selected database returns to its recovery point and
+  retains current authorized access, including credentials rotated since capture.
+  Other databases retain their acknowledged writes through cutover.
+- **Replace instance with this database** uses one Environment recovery point to
+  build a replacement primary. The Backing Service scope authorizes the operation.
+  The plan requires explicit confirmation of which databases and consumer access
+  will be excluded from the replacement.
+- **Back up instance** lives on the Backing Service. Its recovery history covers
+  all user databases and instance metadata
+  needed for recovery, including roles and grants. **Restore instance** can
+  recreate a missing primary under the same Backing Service identity. The review
+  identifies affected consumers and any change to their access.
+
+Each restore uses a [reviewed database change plan](backing-services.md#reviewed-database-changes).
+For a shared MySQL single-database restore that uses a replacement, prepare the
+selected database from the recovery point, carry the other databases forward to
+the last committed writes, and move the affected endpoints together. The plan
+checks cross-database dependencies. If Groundplane cannot establish a safe short
+cutover, the operator reviews and approves a maintenance window before applying.
 
 ## Configure and run
 
@@ -199,16 +231,23 @@ tag is not version evidence.
 
 ## Restore and downtime
 
-Restore overwrites the point's original surviving target. Omission selects the
+The available Environment Restore overwrites the point's original surviving target. Omission selects the
 latest verified point once; Retry cannot silently select another. Removing a
 source from the current policy does not invalidate its surviving target's points.
 
 The complete object must be downloaded, authenticated, decrypted when required
 and fully format-validated before live mutation.
 
-- PostgreSQL restore stops consumers, restores the selected database within its
-  destructive transaction boundary, verifies it and restarts previously running
-  consumers. It does not mutate other databases.
+- PostgreSQL 16 Restore builds and verifies a fresh copy of the selected
+  database in the same instance. Allow temporary disk space for both copies.
+  At cutover, GP briefly stops consumers of that database, switches the names
+  in one transaction, verifies the replacement and restarts previously running
+  consumers. Tables created after the Recovery Point and later changes to the
+  selected database are lost. Other databases stay current, and the selected
+  database retains current authorized access, including rotated credentials.
+  If a role has database connection access but lacks Groundplane’s default
+  table or sequence privileges, Restore stops before cutover. Review the
+  backing connection and correct the grant before retrying.
 - MySQL restore stops consumers, restores only the selected database, verifies
   it and resumes previously running consumers. It does not recreate credentials
   or overwrite another consumer's database.

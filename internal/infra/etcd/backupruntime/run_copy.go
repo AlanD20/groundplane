@@ -38,5 +38,9 @@ func CloneBackupRunSourceSnapshot(snapshot BackupRunSourceSnapshot) BackupRunSou
 		config := *snapshot.Config
 		clone.Config = &config
 	}
+	if snapshot.Instance != nil {
+		instance := *snapshot.Instance
+		clone.Instance = &instance
+	}
 	return clone
 }

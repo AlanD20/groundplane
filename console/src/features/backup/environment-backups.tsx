@@ -11,7 +11,7 @@ import { AdvancedDetails } from "@/components/common/resource-panel";
 import { Badge } from "@/components/ui/badge";
 import { EnvironmentConnectorManager } from "@/features/connectors/environment-connector-manager";
 import { cn } from "@/lib/utils";
-import type { Environment } from "@/lib/types";
+import type { Attach, Environment } from "@/lib/types";
 import {
   backupPolicyConfigured,
   deriveStrategy,
@@ -29,16 +29,28 @@ import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 import { useBackupRefresh } from "./use-backup-refresh";
 import { backupScheduleDescription } from "./backup-schedule";
 import { RecoveryGroupsTable } from "./recovery-groups-table";
+import type { DatabaseReplacementEndpoints } from "./database-replacement";
+import { DatabaseReplacementDialog } from "./database-replacement-dialog";
 
 // ---- Backups ----
 
-export function BackupsCard({ env }: { env: Environment }) {
+export function BackupsCard({
+  env,
+  databaseReplacement,
+}: {
+  env: Environment;
+  databaseReplacement?: DatabaseReplacementEndpoints;
+}) {
   const store = useStore();
   const policyState = store.getBackupPolicyState(env.id);
   const backup = policyState.policy;
   const points = policyState.recoveryPoints;
   const [policyOpen, setPolicyOpen] = useState(false);
   const [restorePoint, setRestorePoint] = useState<RecoveryPoint | null>(null);
+  const [replacement, setReplacement] = useState<{
+    point: RecoveryPoint;
+    target: Attach;
+  } | null>(null);
   const [deletePoint, setDeletePoint] = useState<RecoveryPoint | null>(null);
   const [runTaskId, setRunTaskId] = useState<string | null>(null);
   const [runOpen, setRunOpen] = useState(false);
@@ -298,6 +310,11 @@ export function BackupsCard({ env }: { env: Environment }) {
               env={env}
               points={points}
               onRestore={setRestorePoint}
+              onReplaceInstance={
+                databaseReplacement
+                  ? (point, target) => setReplacement({ point, target })
+                  : undefined
+              }
               onDelete={setDeletePoint}
             />
           )}
@@ -393,6 +410,17 @@ export function BackupsCard({ env }: { env: Environment }) {
           env={env}
           point={restorePoint}
           onClose={() => setRestorePoint(null)}
+          onTask={setRunTaskId}
+        />
+      )}
+      {replacement && databaseReplacement && (
+        <DatabaseReplacementDialog
+          key={`${env.id}/${replacement.point.id}`}
+          env={env}
+          point={replacement.point}
+          target={replacement.target}
+          endpoints={databaseReplacement}
+          onClose={() => setReplacement(null)}
           onTask={setRunTaskId}
         />
       )}

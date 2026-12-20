@@ -1,5 +1,7 @@
 package backupruntime
 
+import "github.com/AlanD20/groundplane/internal/common/backupobject"
+
 const (
 	maximumBackupRuntimeRecordBytes = 256 * 1024
 	maximumBackupObjectKeyBytes     = 1024
@@ -12,18 +14,25 @@ const (
 type BackupRuntimeSourceKind string
 
 const (
-	BackupRuntimeSourceAttach BackupRuntimeSourceKind = "attach"
-	BackupRuntimeSourceConfig BackupRuntimeSourceKind = "config"
-	BackupRuntimeSourceVolume BackupRuntimeSourceKind = "volume"
+	BackupRuntimeSourceAttach   BackupRuntimeSourceKind = "attach"
+	BackupRuntimeSourceConfig   BackupRuntimeSourceKind = "config"
+	BackupRuntimeSourceVolume   BackupRuntimeSourceKind = "volume"
+	BackupRuntimeSourceInstance BackupRuntimeSourceKind = "instance"
 )
 
 type BackupRuntimeFormat string
 
 const (
-	BackupRuntimeFormatPostgres BackupRuntimeFormat = "postgres-custom-v1"
-	BackupRuntimeFormatMySQL    BackupRuntimeFormat = "mysql-logical-v1"
-	BackupRuntimeFormatConfig   BackupRuntimeFormat = "environment-config-v1"
-	BackupRuntimeFormatVolume   BackupRuntimeFormat = "volume-tar-v1"
+	BackupRuntimeFormatPostgres         BackupRuntimeFormat = "postgres-custom-v1"
+	BackupRuntimeFormatMySQL            BackupRuntimeFormat = "mysql-logical-v1"
+	BackupRuntimeFormatConfig           BackupRuntimeFormat = "environment-config-v1"
+	BackupRuntimeFormatVolume           BackupRuntimeFormat = "volume-tar-v1"
+	BackupRuntimeFormatPostgresInstance BackupRuntimeFormat = BackupRuntimeFormat(
+		backupobject.SourceFormatPostgresInstance,
+	)
+	BackupRuntimeFormatMySQLInstance BackupRuntimeFormat = BackupRuntimeFormat(
+		backupobject.SourceFormatMySQLInstance,
+	)
 )
 
 type BackupRuntimeEncryption string
@@ -43,11 +52,12 @@ const (
 type BackupOperationKind string
 
 const (
-	BackupOperationBackup   BackupOperationKind = "backup"
-	BackupOperationRestore  BackupOperationKind = "restore"
-	BackupOperationRotation BackupOperationKind = "rotation"
-	BackupOperationPrune    BackupOperationKind = "recovery_point_prune"
-	BackupOperationDeletion BackupOperationKind = "environment_deletion"
+	BackupOperationBackup        BackupOperationKind = "backup"
+	BackupOperationRestore       BackupOperationKind = "restore"
+	BackupOperationBackingChange BackupOperationKind = "backing_change"
+	BackupOperationRotation      BackupOperationKind = "rotation"
+	BackupOperationPrune         BackupOperationKind = "recovery_point_prune"
+	BackupOperationDeletion      BackupOperationKind = "environment_deletion"
 )
 
 type BackupSourceTargetKind string

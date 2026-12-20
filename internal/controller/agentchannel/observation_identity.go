@@ -49,6 +49,7 @@ func (r *Registry) observationSessionCurrentLocked(agentID string, state *sessio
 func (r *Registry) observationCurrentLocked(agentID string, state *sessionState, command *observationCommand) bool {
 	return command != nil && r.observationSessionCurrentLocked(agentID, state) &&
 		state.activeObservation == command && command.ctx.Err() == nil &&
+		(command.hostID == "" || command.hostID == state.workExecutor.HostID) &&
 		state.matchesObservation(
 			agentID,
 			command.executorGeneration,

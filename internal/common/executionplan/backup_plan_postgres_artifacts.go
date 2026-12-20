@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 
+	"github.com/AlanD20/groundplane/internal/common/backingcatalog"
 	"github.com/AlanD20/groundplane/internal/common/backingruntimefact"
 	"github.com/AlanD20/groundplane/internal/common/backupservicefact"
 	"github.com/AlanD20/groundplane/internal/common/postgres16protocol"
@@ -32,10 +33,18 @@ func markBackupPostgresArtifacts(
 	if err != nil {
 		return err
 	}
-	return markBackupDatabaseArtifacts(environmentID, scope, step, artifacts, used, databaseID,
+	return markBackupDatabaseArtifacts(
+		environmentID,
+		scope,
+		step,
+		artifacts,
+		used,
+		databaseID,
+		BackupManagedPostgresPrimary(step),
 		func(service *agentpb.ComposeService, fact *agentpb.BackupServiceFact) bool {
-			return backupPostgresArtifactImage(service, fact, release, true)
-		})
+			return backupPostgresArtifactImage(service, fact, release)
+		},
+	)
 }
 
 func markBackupMySQLArtifacts(environmentID string, scope *agentpb.BackupPlanScope, step *agentpb.BackupStepAuthority,
@@ -49,10 +58,11 @@ func markBackupMySQLArtifacts(environmentID string, scope *agentpb.BackupPlanSco
 	if mysql == nil {
 		return nil
 	}
-	return markBackupDatabaseArtifacts(environmentID, scope, step, artifacts, used, mysql.DatabaseServiceId,
+	return markBackupDatabaseArtifacts(environmentID, scope, step, artifacts, used, mysql.DatabaseServiceId, nil,
 		func(service *agentpb.ComposeService, fact *agentpb.BackupServiceFact) bool {
 			digest := sha256.Sum256([]byte(service.ImageReference))
-			return service.PostgresToolsImage == "" && bytes.Equal(digest[:], mysql.DatabaseImageReferenceSha256)
+			return backupMySQLArtifactImage(service, fact) &&
+				bytes.Equal(digest[:], mysql.DatabaseImageReferenceSha256)
 		})
 }
 
@@ -63,10 +73,15 @@ func markBackupDatabaseArtifacts(
 	artifacts map[string]*agentpb.ComposeArtifact,
 	used map[string]bool,
 	databaseID string,
+	primary *agentpb.ManagedPostgresCommandPrimary,
 	databaseImage func(*agentpb.ComposeService, *agentpb.BackupServiceFact) bool,
 ) error {
 	serviceIDs := append([]string{databaseID}, step.ConsumerServiceIds...)
 	for _, serviceID := range serviceIDs {
+		selectedWorkloadID := serviceID
+		if serviceID == databaseID && primary != nil {
+			selectedWorkloadID = primary.ServiceId
+		}
 		fact := backupScopeServiceFact(scope, serviceID)
 		if fact == nil || len(fact.LocalImageIdSha256) != sha256.Size {
 			return invalidBackupDatabaseArtifact()
@@ -78,12 +93,17 @@ func markBackupDatabaseArtifacts(
 			}
 			matches := 0
 			for _, candidate := range artifact.Services {
-				if candidate == nil || candidate.ServiceId != serviceID || candidate.ComposeName != fact.CurrentName {
+				if candidate == nil || candidate.ServiceId != selectedWorkloadID ||
+					candidate.ComposeName != fact.CurrentName {
 					continue
 				}
 				if serviceID == databaseID {
-					if candidate.Role == agentpb.ComposeServiceRole_COMPOSE_SERVICE_ROLE_UNSPECIFIED {
-						if _, err := backingruntimefact.SelectWorkload(artifact, serviceID); err != nil {
+					if primary != nil {
+						if !backupManagedPostgresWorkload(artifact, candidate, fact, primary) {
+							return invalidBackupDatabaseArtifact()
+						}
+					} else if candidate.Role == agentpb.ComposeServiceRole_COMPOSE_SERVICE_ROLE_UNSPECIFIED {
+						if _, err := backingruntimefact.SelectWorkload(artifact, selectedWorkloadID); err != nil {
 							return invalidBackupDatabaseArtifact()
 						}
 					} else if candidate.Role != agentpb.ComposeServiceRole_COMPOSE_SERVICE_ROLE_RECREATE_SINGLETON {
@@ -96,7 +116,7 @@ func markBackupDatabaseArtifacts(
 				digest, err := backupservicefact.LabelsDigest(candidate.ExpectedLabels)
 				imageMatches := backupDatabaseArtifactImage(candidate, fact)
 				if serviceID == databaseID {
-					imageMatches = imageMatches && databaseImage(candidate, fact)
+					imageMatches = databaseImage(candidate, fact)
 				}
 				if err == nil && imageMatches &&
 					uint32(
@@ -126,20 +146,53 @@ func backupDatabaseArtifactImage(service *agentpb.ComposeService, fact *agentpb.
 		bytes.Equal(service.ImageConfigDigest, fact.LocalImageIdSha256))
 }
 
-func backupPostgresArtifactImage(service *agentpb.ComposeService, fact *agentpb.BackupServiceFact,
-	release postgres16protocol.ManagedReleaseIndex, database bool,
-) bool {
-	if !backupDatabaseArtifactImage(service, fact) {
+func backupMySQLArtifactImage(service *agentpb.ComposeService, fact *agentpb.BackupServiceFact) bool {
+	if service.PostgresToolsImage != "" {
 		return false
 	}
-	if !database {
-		// The acknowledged artifact pins the authored reference; execution also
-		// proves the actual container's local image ID against this sealed fact.
+	if backupDatabaseArtifactImage(service, fact) {
 		return true
 	}
+	return backupRestoredMySQLArtifactImage(service, fact)
+}
+
+func backupRestoredMySQLArtifactImage(service *agentpb.ComposeService, fact *agentpb.BackupServiceFact) bool {
+	return backupRestoredDatabaseArtifactImage(service, fact, func(reference string) bool {
+		return backingcatalog.ValidImage("mysql", "8.4", reference)
+	})
+}
+
+func backupPostgresArtifactImage(service *agentpb.ComposeService, fact *agentpb.BackupServiceFact,
+	release postgres16protocol.ManagedReleaseIndex,
+) bool {
+	if service.PostgresToolsImage != release.Image {
+		return false
+	}
 	imageID := "sha256:" + hex.EncodeToString(fact.LocalImageIdSha256)
-	return service.PostgresToolsImage == release.Image &&
-		(postgres16protocol.ValidDatabaseImage(service.ImageReference) || service.ImageReference == imageID)
+	if backupDatabaseArtifactImage(service, fact) &&
+		(postgres16protocol.ValidDatabaseImage(service.ImageReference) || service.ImageReference == imageID) {
+		return true
+	}
+	return backupRestoredDatabaseArtifactImage(service, fact, postgres16protocol.ValidDatabaseImage)
+}
+
+func backupRestoredDatabaseArtifactImage(
+	service *agentpb.ComposeService,
+	fact *agentpb.BackupServiceFact,
+	validImage func(string) bool,
+) bool {
+	// Restore publishes a digest-only Compose reference and retains the catalog
+	// tag separately. Docker may report either the selected config or child
+	// manifest as the local image ID, as it does at restore admission.
+	if service.Role != agentpb.ComposeServiceRole_COMPOSE_SERVICE_ROLE_UNSPECIFIED ||
+		!validManagedComposeImage(service) {
+		return false
+	}
+	selected := service.GetImageRepository() + ":" + service.GetImageSelectedTag() + "@sha256:" + hex.EncodeToString(
+		service.GetImageChildDigest(),
+	)
+	return validImage(selected) &&
+		(bytes.Equal(fact.LocalImageIdSha256, service.GetImageConfigDigest()) || bytes.Equal(fact.LocalImageIdSha256, service.GetImageChildDigest()))
 }
 
 func invalidBackupDatabaseArtifact() error {

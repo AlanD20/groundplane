@@ -13,7 +13,6 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/acceptedaction"
 	"github.com/AlanD20/groundplane/internal/controller/composerender"
 	controllerrevision "github.com/AlanD20/groundplane/internal/controller/desiredrevision"
-	fileplanning "github.com/AlanD20/groundplane/internal/controller/taskmaterialization"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprints"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/entrywork"
 	projectionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
@@ -140,7 +139,7 @@ func (runtime EntryMutationRuntime) PrepareConfigurationWork(
 		}
 	}
 	for _, file := range request.Files {
-		descriptor, err := fileplanning.BuildFileDescriptor(file, artifact.ArtifactId)
+		descriptor, err := taskmaterialization.BuildFileDescriptor(file, artifact.ArtifactId)
 		if err != nil {
 			return nil, entrywork.Capture{}, err
 		}

@@ -180,7 +180,8 @@ func (service *FactService) ResolveReadyDatabase(
 	if ctx == nil || consume == nil {
 		return errs.New(errs.KindValidationFailed, "Attach database identity context and consumer are required")
 	}
-	if current.Record.Status != core.AttachReady || !current.Record.OwnsCredential() {
+	if current.Record.Status != core.AttachReady || !current.Record.OwnsCredential() ||
+		!hasOwnAttachDatabase(current.Record) {
 		return errs.New(errs.KindStateConflict, "Attach database identity is available only while ready")
 	}
 	return service.openBundle(ctx, current, func(bundle *attachFactBundle) error {
@@ -191,8 +192,9 @@ func (service *FactService) ResolveReadyDatabase(
 	})
 }
 
-// ResolveBackupIdentity opens only repository-supplied fixed-revision facts
-// and exposes the exact ready Attach database/role pair during consume.
+// ResolveBackupIdentity opens only repository-supplied fixed-revision facts.
+// A retained grant-only role exposes its exact selected entitlement to catalog
+// review without authorizing the removed database as a backup target.
 func (service *FactService) ResolveBackupIdentity(
 	ctx context.Context,
 	current etcdstore.Versioned[attachrecord.Record],
@@ -207,6 +209,22 @@ func (service *FactService) ResolveBackupIdentity(
 	return service.openStoredBundle(ctx, current.Record, stored, func(bundle *attachFactBundle) error {
 		if bundle.Identity.Database == "" || bundle.Identity.Role == "" {
 			return errs.New(errs.KindInternal, "backup Attach identity is incomplete")
+		}
+		if access := current.Record.PostgresReplacementAccess; access != nil &&
+			access.Disposition == attachrecord.PostgresReplacementGrantOnly {
+			grants := bundle.Identity.Grants
+			if len(grants) != 1 || grants[0].AttachID != access.SelectedDatabaseID ||
+				grants[0].Database == bundle.Identity.Database {
+				return errs.New(
+					errs.KindStateConflict,
+					"backup Attach retained grant differs from its applied database access",
+				)
+			}
+			return consume(backupplanning.BackupDatabaseIdentity{Role: bundle.Identity.Role,
+				GrantAttachID: grants[0].AttachID, GrantDatabase: grants[0].Database})
+		}
+		if !hasOwnAttachDatabase(current.Record) {
+			return errs.New(errs.KindStateConflict, "backup Attach identity has no active database")
 		}
 		return consume(backupplanning.BackupDatabaseIdentity{
 			Database: bundle.Identity.Database,
@@ -226,7 +244,7 @@ func (service *FactService) ResolveRemovalDatabase(
 	if ctx == nil || consume == nil {
 		return errs.New(errs.KindValidationFailed, "Attach removal database context and consumer are required")
 	}
-	if !current.Record.OwnsCredential() || len(current.Record.FactSets) == 0 {
+	if !current.Record.OwnsCredential() || !hasOwnAttachDatabase(current.Record) || len(current.Record.FactSets) == 0 {
 		return consume("")
 	}
 	if current.Record.Status != core.AttachReady && current.Record.Status != core.AttachFailed {
@@ -235,6 +253,11 @@ func (service *FactService) ResolveRemovalDatabase(
 	return service.openBundle(ctx, current, func(bundle *attachFactBundle) error {
 		return consume(bundle.Identity.Database)
 	})
+}
+
+func hasOwnAttachDatabase(record attachrecord.Record) bool {
+	access := record.PostgresReplacementAccess
+	return access == nil || access.Disposition == attachrecord.PostgresReplacementSelectedDatabase
 }
 
 // ResolveFact resolves mutable labels on every call and exposes one verified

@@ -4,6 +4,9 @@
 package workreceipt
 
 import (
+	"encoding/hex"
+
+	"github.com/AlanD20/groundplane/internal/common/backingprovision"
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -12,6 +15,13 @@ import (
 )
 
 const MaximumBytes = 36 * 1024
+
+func TerminalRequestLimit(message *agentpb.AgentMessage) int {
+	if message.GetBackingProvisionCompletionRequest().GetManagedPostgres() != nil {
+		return backingprovision.ManagedPostgresCompletionEnvelopeBytes
+	}
+	return MaximumBytes
+}
 
 // Describe returns false for ordinary execution messages. Only these compiled
 // final reports may be retained and replayed before an executor becomes Ready.
@@ -102,6 +112,14 @@ func Describe(message *agentpb.AgentMessage) (*agentpb.WorkAttemptIdentity, stri
 		identity, kind = payload.BackingProvisionFailureRequest.GetAttempt(), "backing_failure"
 	case *agentpb.AgentMessage_BackingProvisionRecoveryRequest:
 		identity, kind = payload.BackingProvisionRecoveryRequest.GetAttempt(), "backing_recovery"
+	case *agentpb.AgentMessage_BackingChangeCompletionRequest:
+		report := payload.BackingChangeCompletionRequest
+		evidence := report.GetEvidence()
+		input := workexecution.Input{ID: evidence.GetInputId(), SHA256: hex.EncodeToString(evidence.GetSha256())}
+		if input.Validate() != nil {
+			return nil, "", true, invalid()
+		}
+		identity, kind = report.GetAttempt(), "backing_change_completion"
 	case *agentpb.AgentMessage_ResolverWorkCompletionRequest:
 		identity, kind = payload.ResolverWorkCompletionRequest.GetAttempt(), "resolver_completion"
 	case *agentpb.AgentMessage_ResolverWorkFailureRequest:
@@ -111,7 +129,8 @@ func Describe(message *agentpb.AgentMessage) (*agentpb.WorkAttemptIdentity, stri
 	default:
 		return nil, "", false, nil
 	}
-	if identity == nil || executionplan.RejectUnknown(message) != nil || proto.Size(message) > MaximumBytes {
+	if identity == nil || executionplan.RejectUnknown(message) != nil ||
+		proto.Size(message) > TerminalRequestLimit(message) {
 		return nil, "", true, invalid()
 	}
 	executor := workexecution.Identity{
@@ -213,11 +232,34 @@ func Match(request *agentpb.AgentMessage, reply *agentpb.ControllerMessage) erro
 	case "private_origin_result":
 		acknowledged = reply.GetPrivateOriginResultAck().GetAttempt()
 	case "backing_completion":
-		acknowledged = reply.GetBackingProvisionCompletionAck().GetAttempt()
+		result := request.GetBackingProvisionCompletionRequest()
+		ack := reply.GetBackingProvisionCompletionAck()
+		if result.GetManagedPostgres() != nil {
+			started, finished := ack.GetStartedAt(), ack.GetFinishedAt()
+			if !proto.Equal(result.GetEvidence(), ack.GetEvidence()) ||
+				ack.GetOutcome() != string(workexecution.Succeeded) ||
+				started == nil ||
+				started.CheckValid() != nil ||
+				finished == nil ||
+				finished.CheckValid() != nil ||
+				finished.AsTime().Before(started.AsTime()) {
+				return invalid()
+			}
+		}
+		acknowledged = ack.GetAttempt()
 	case "backing_failure":
 		acknowledged = reply.GetBackingProvisionFailureAck().GetAttempt()
 	case "backing_recovery":
 		acknowledged = reply.GetBackingProvisionRecoveryAck().GetAttempt()
+	case "backing_change_completion":
+		ack := reply.GetBackingChangeCompletionAck()
+		started, finished := ack.GetStartedAt(), ack.GetFinishedAt()
+		if !proto.Equal(request.GetBackingChangeCompletionRequest(), ack.GetAccepted()) ||
+			ack.GetOutcome() != string(workexecution.Succeeded) || started == nil || started.CheckValid() != nil ||
+			finished == nil || finished.CheckValid() != nil || finished.AsTime().Before(started.AsTime()) {
+			return invalid()
+		}
+		acknowledged = ack.GetAccepted().GetAttempt()
 	case "resolver_completion":
 		acknowledged = reply.GetResolverWorkResultAck().GetAttempt()
 		if reply.GetResolverWorkResultAck().GetKind() != "completion" {

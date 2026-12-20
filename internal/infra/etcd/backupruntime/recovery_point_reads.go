@@ -103,6 +103,15 @@ func (repository *Reader) ListBackupRecoveryPointsByEnvironment(
 	environmentID string,
 	request BackupRuntimeListRequest,
 ) (BackupRuntimePage[BackupRecoveryPointRecord], error) {
+	return repository.listBackupRecoveryPointsByEnvironment(ctx, environmentID, request, nil)
+}
+
+func (repository *Reader) listBackupRecoveryPointsByEnvironment(
+	ctx context.Context,
+	environmentID string,
+	request BackupRuntimeListRequest,
+	accept func(BackupRecoveryPointRecord) bool,
+) (BackupRuntimePage[BackupRecoveryPointRecord], error) {
 	if err := recordcodec.ValidateID(ids.KindEnvironment, environmentID); err != nil {
 		return BackupRuntimePage[BackupRecoveryPointRecord]{}, err
 	}
@@ -110,7 +119,9 @@ func (repository *Reader) ListBackupRecoveryPointsByEnvironment(
 		ctx,
 		BackupRecoveryPointEnvironmentPrefix+environmentID+"/",
 		request,
-		func(point BackupRecoveryPointRecord) bool { return point.EnvironmentID == environmentID },
+		func(point BackupRecoveryPointRecord) bool {
+			return point.EnvironmentID == environmentID && (accept == nil || accept(point))
+		},
 		func(point BackupRecoveryPointRecord) (string, error) {
 			return BackupRecoveryPointEnvironmentIndexKey(environmentID, point.ID)
 		},
@@ -134,7 +145,63 @@ func (repository *Reader) ListVerifiedRecoveryPointsByEnvironment(
 		ctx,
 		environmentID,
 		request,
-		repository.ListBackupRecoveryPointsByEnvironment,
+		func(ctx context.Context, id string, request BackupRuntimeListRequest) (BackupRuntimePage[BackupRecoveryPointRecord], error) {
+			return repository.listBackupRecoveryPointsByEnvironment(
+				ctx,
+				id,
+				request,
+				func(point BackupRecoveryPointRecord) bool {
+					return point.SourceKind != BackupRuntimeSourceInstance
+				},
+			)
+		},
+	)
+}
+
+// BackingRecoveryPointScope is resolved from the Backing owner and source
+// catalog at the same fixed revision as the page. A scope without a source
+// admits an empty collection only.
+type BackingRecoveryPointScope struct {
+	ProjectID     string
+	EnvironmentID string
+	ServiceID     string
+	SourceID      string
+	Format        BackupRuntimeFormat
+}
+
+func (repository *Reader) ListVerifiedRecoveryPointsForBackingService(
+	ctx context.Context,
+	scope BackingRecoveryPointScope,
+	request BackupRecoveryPointPageRequest,
+) (BackupRecoveryPointPage, error) {
+	if request.Revision <= 0 || recordcodec.ValidateID(ids.KindProject, scope.ProjectID) != nil ||
+		recordcodec.ValidateID(ids.KindEnvironment, scope.EnvironmentID) != nil ||
+		recordcodec.ValidateID(ids.KindService, scope.ServiceID) != nil ||
+		(scope.SourceID != "" && recordcodec.ValidateID(ids.KindBackupSource, scope.SourceID) != nil) ||
+		(scope.Format != BackupRuntimeFormatPostgresInstance && scope.Format != BackupRuntimeFormatMySQLInstance) {
+		return BackupRecoveryPointPage{}, errs.New(
+			errs.KindValidationFailed,
+			"Backing Service recovery point scope is invalid",
+		)
+	}
+	return collectVerifiedRecoveryPointPage(
+		ctx,
+		scope.EnvironmentID,
+		request,
+		func(ctx context.Context, id string, request BackupRuntimeListRequest) (BackupRuntimePage[BackupRecoveryPointRecord], error) {
+			return repository.listBackupRecoveryPointsByEnvironment(
+				ctx,
+				id,
+				request,
+				func(point BackupRecoveryPointRecord) bool {
+					return point.SourceKind == BackupRuntimeSourceInstance &&
+						point.Instance.BackingProjectID == scope.ProjectID &&
+						point.TargetID == scope.ServiceID &&
+						point.SourceID == scope.SourceID &&
+						point.SourceFormat == scope.Format
+				},
+			)
+		},
 	)
 }
 
@@ -160,7 +227,7 @@ func collectVerifiedRecoveryPointPage(
 		if err != nil {
 			return BackupRecoveryPointPage{}, err
 		}
-		if page.Revision <= 0 {
+		if page.Revision <= 0 || (request.Revision > 0 && page.Revision != request.Revision) {
 			return BackupRecoveryPointPage{}, errs.New(
 				errs.KindInternal,
 				"recovery point list returned no fixed revision",

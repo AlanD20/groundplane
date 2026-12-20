@@ -17,6 +17,13 @@ func (service *FactService) ResolveCapturedProvisionIdentity(
 		generation.Provision == nil || generation.CredentialOwnerID != generation.AttachID {
 		return errs.New(errs.KindValidationFailed, "Captured Attach provisioning identity is invalid")
 	}
+	if generation.Provision.Candidate.PostgresReplacementAccess != nil ||
+		generation.Provision.Credential.Record.PostgresReplacementAccess != nil {
+		return errs.New(
+			errs.KindStateConflict,
+			"PostgreSQL replacement access cannot authorize ordinary database provisioning",
+		)
+	}
 	return service.openStoredBundle(ctx, generation.Provision.Credential.Record, generation.GeneratedInputs,
 		func(bundle *attachFactBundle) error { return consumeAttachTaskIdentity(bundle, consume) })
 }

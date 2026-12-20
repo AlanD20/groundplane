@@ -5,10 +5,12 @@ import (
 	"strconv"
 
 	"github.com/AlanD20/groundplane/internal/common/databaseversion"
+	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/controller/backup"
 	"github.com/AlanD20/groundplane/internal/controller/serviceobservation"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/agentregistration"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupplanning"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/hostbindings"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 )
@@ -16,6 +18,7 @@ import (
 func NewDatabaseVersionObserver(
 	agents *agentregistration.Repository,
 	channel serviceobservation.Channel,
+	hosts hostbindings.Reader,
 ) backup.DatabaseVersionObserver {
 	return func(ctx context.Context, selected backupplanning.DatabaseRestoreSelection) (databaseversion.Target, error) {
 		probe, err := backupplanning.BuildDatabaseVersionProbe(selected)
@@ -26,10 +29,14 @@ func NewDatabaseVersionObserver(
 		if mysql := probe.Authority.GetRestore().GetMysql(); mysql != nil {
 			serviceID = mysql.DatabaseServiceId
 		}
+		primary := executionplan.BackupManagedPostgresPrimary(probe.Authority)
+		if primary != nil {
+			serviceID = primary.ServiceId
+		}
 		var target *agentpb.ServiceObservationTarget
 		for _, artifact := range selected.Artifacts {
 			for _, service := range artifact.Services {
-				if service.ServiceId != serviceID {
+				if service.ServiceId != serviceID || primary != nil && artifact.OwnerId != primary.EnvironmentId {
 					continue
 				}
 				if target != nil {
@@ -66,6 +73,18 @@ func NewDatabaseVersionObserver(
 		if err != nil {
 			return databaseversion.Target{}, err
 		}
+		if primary != nil {
+			host, err := hostbindings.Read(ctx, hosts, agent.Record.ID, 0)
+			if err != nil {
+				return databaseversion.Target{}, err
+			}
+			if host.Binding.HostID != primary.HostId {
+				return databaseversion.Target{}, errs.New(
+					errs.KindStateConflict,
+					"Restore preflight Host differs from the captured Managed PostgreSQL primary",
+				)
+			}
+		}
 		result, err := channel.ObserveServices(ctx, agent.Record.ID, []*agentpb.ServiceObservationTarget{target})
 		if err != nil {
 			return databaseversion.Target{}, err
@@ -76,6 +95,14 @@ func NewDatabaseVersionObserver(
 				"Restore database version observation is unavailable",
 			)
 		}
-		return databaseversion.FromWire(result.Observations[0].DatabaseVersions)
+		versions, err := databaseversion.FromWire(result.Observations[0].GetDatabaseVersions())
+		if err == nil && primary != nil &&
+			(versions.ContainerID != primary.ContainerId || versions.ImageID != primary.ImageId) {
+			return databaseversion.Target{}, errs.New(
+				errs.KindStateConflict,
+				"Restore preflight differs from the captured Managed PostgreSQL primary",
+			)
+		}
+		return versions, err
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync"
 
+	"github.com/AlanD20/groundplane/internal/common/executionplan"
+	backingrecords "github.com/AlanD20/groundplane/internal/infra/etcd/backingservices"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupplanning"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentfence"
@@ -75,6 +77,24 @@ func (repository *BackupRuntimeRepository) PrepareDatabaseRestore(ctx context.Co
 		return zero, err
 	}
 	conditions = append(conditions, host.Conditions...)
+	if primary := executionplan.BackupManagedPostgresPrimary(authority); primary != nil &&
+		primary.HostId != host.Binding.HostID {
+		return zero, errs.New(
+			errs.KindStateConflict,
+			"Restore Host differs from the captured Managed PostgreSQL primary",
+		)
+	}
+	if target := restore.CurrentTarget.Postgres; target != nil {
+		conditions, err = etcdstore.MergeExactGuards(conditions, []etcdstore.Condition{
+			{
+				Key:         backingrecords.ManagedPostgresInstallationKey(target.Source.BackingProjectID),
+				ModRevision: target.Source.ManagedPrimaryRevision,
+			},
+		})
+		if err != nil {
+			return zero, err
+		}
+	}
 	backingEnvironmentID, found, err := backupruntime.DatabaseRestoreBackingEnvironmentID(restore)
 	if err != nil || !found {
 		if err != nil {

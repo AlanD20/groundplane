@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/AlanD20/groundplane/internal/common/backingprovision"
+	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/docker/materializerrunner"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
@@ -66,4 +67,23 @@ func (runtime *Runtime) StopBackingRecoveryFiles(ctx context.Context, input back
 		}
 	}
 	return nil
+}
+
+func (runtime *Runtime) StopManagedPostgresProvisionFiles(ctx context.Context, attempt workexecution.Attempt,
+	plan backingprovision.ManagedPostgresProvision, recovery backingprovision.ManagedPostgresRecovery,
+) error {
+	if runtime == nil || runtime.helper == nil || ctx == nil || attempt.StartedAt == nil ||
+		recovery.ValidateFor(attempt, plan) != nil {
+		return errs.New(errs.KindStateConflict, "Managed PostgreSQL file cleanup has no captured failed installation")
+	}
+	stage := backingprovision.ManagedWriteConfiguration
+	_, written := recovery.Boundary.Receipt(stage)
+	if !written && (recovery.Boundary.Pending == nil || recovery.Boundary.Pending.Stage != stage) {
+		return nil
+	}
+	header, _, err := backingprovision.ManagedPostgresBootstrapFile(recovery.Forward, plan)
+	if err != nil {
+		return err
+	}
+	return runtime.helper.StopCaptured(ctx, materializerrunner.OwnershipFromHeader(header))
 }

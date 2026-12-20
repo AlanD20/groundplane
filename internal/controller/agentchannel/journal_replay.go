@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/AlanD20/groundplane/internal/common/backingprovision"
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/common/workreceipt"
@@ -23,7 +24,12 @@ func (server *Server) replayWorkJournal(
 	generation uint64,
 	request *agentpb.WorkJournalReplayRequest,
 ) (*agentpb.WorkJournalReplayAck, error) {
-	if request == nil || executionplan.RejectUnknown(request) != nil || proto.Size(request) > workreceipt.MaximumBytes {
+	if request == nil || executionplan.RejectUnknown(request) != nil {
+		return nil, errs.New(errs.KindValidationFailed, "startup result replay is malformed or oversized")
+	}
+	size := proto.Size(request)
+	if size > workreceipt.MaximumBytes &&
+		(len(request.Report) == 0 || size > backingprovision.ManagedPostgresCompletionEnvelopeBytes+1024) {
 		return nil, errs.New(errs.KindValidationFailed, "startup result replay is malformed or oversized")
 	}
 	forms := 0
@@ -60,6 +66,10 @@ func (server *Server) replayWorkJournal(
 	message := new(agentpb.AgentMessage)
 	if err := proto.Unmarshal(request.Report, message); err != nil {
 		return nil, errs.New(errs.KindValidationFailed, "startup result report cannot be decoded")
+	}
+	if limit := workreceipt.TerminalRequestLimit(message); len(request.Report) > limit ||
+		size > workreceipt.MaximumBytes && limit == workreceipt.MaximumBytes {
+		return nil, errs.New(errs.KindValidationFailed, "startup result replay is malformed or oversized")
 	}
 	if server.maintenance && (message.GetEnvironmentProvisionResultRequest() == nil ||
 		executionplan.RejectUnknown(message) != nil) {

@@ -25,7 +25,7 @@ func (s *store) TransactBackingService(
 			return empty, errs.New(errs.KindInternal, "Backing-service compare must use exact keys")
 		}
 	}
-	return s.transactWithFailureReads(ctx, conditions, mutations, true)
+	return s.transactWithFailureReads(ctx, conditions, mutations, deferredExactFailureReads)
 }
 
 type backingServiceTransactionStore interface {

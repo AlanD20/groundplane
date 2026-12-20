@@ -9,14 +9,34 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/errs"
+	"github.com/AlanD20/groundplane/proto/agentpb"
 )
 
 type AgentReadiness struct {
-	Staging        bool
-	PublicIngress  bool
-	RemoteImage    bool
-	RemoteGitImage bool
-	PrivateOrigin  bool
+	Staging                              bool
+	PublicIngress                        bool
+	RemoteImage                          bool
+	RemoteGitImage                       bool
+	PrivateOrigin                        bool
+	BackingChange                        bool
+	BackingPostgresConnected             bool
+	BackingPostgresLogicalInterruption   bool
+	BackingPostgresManaged               bool
+	BackingPostgresManagedFenceRecovery  bool
+	BackingPostgresManagedPrivateCleanup bool
+	BackingPostgresManagedRollback       bool
+	ManagedPostgresAdoption              bool
+	BackingPostgresRuntimeChange         bool
+	BackingPostgresBridgeRetirement      bool
+	BackingMySQLDirect                   bool
+	BackingPostgresStoppedCleanup        bool
+	BackingPostgresRecoveredAdoption     bool
+	BackingPostgresOriginalRecovery      bool
+	SendInterruptedBackingRecovery       func(*agentpb.ControllerMessage) error
+	RefreshWorkAuthorization             func(context.Context) (agentregistration.WorkAuthorization, error)
+	CanSendMySQLRecovery                 func() bool
+	CanSendLogicalPostgresRecovery       func() bool
+	CanSendPostgresReplicationRecovery   func() bool
 }
 
 // Ready enables only the current authenticated process. It inventories durable
@@ -61,6 +81,10 @@ func (delivery *AgentDeliveries) Ready(
 			if !readiness.PublicIngress || delivery.publicIngress == nil {
 				unavailable = append(unavailable, operation)
 			}
+		case workexecution.BackingChange:
+			if !readiness.Staging || !readiness.BackingChange || delivery.backingChange == nil {
+				unavailable = append(unavailable, operation)
+			}
 		case workexecution.RemoteImage:
 			if !readiness.RemoteImage || delivery.remoteImage == nil {
 				unavailable = append(unavailable, operation)
@@ -71,17 +95,70 @@ func (delivery *AgentDeliveries) Ready(
 			}
 		}
 	}
+	backingChangeAvailable := slices.Contains(current.Record.Operations, workexecution.BackingChange) &&
+		!slices.Contains(unavailable, workexecution.BackingChange)
+	connectedPostgres := readiness.BackingPostgresConnected && backingChangeAvailable
+	logicalPostgres := readiness.BackingPostgresLogicalInterruption && connectedPostgres
+	managedPostgres := readiness.BackingPostgresManaged && connectedPostgres
+	managedPostgresRollback := readiness.BackingPostgresManagedRollback && managedPostgres
+	managedPostgresAdoption := readiness.ManagedPostgresAdoption && managedPostgres
+	postgresRuntimeChange := readiness.BackingPostgresRuntimeChange && connectedPostgres
+	directMySQL := readiness.BackingMySQLDirect && backingChangeAvailable
+	mySQLRecovery := directMySQL && readiness.SendInterruptedBackingRecovery != nil
+	logicalRecovery := logicalPostgres && readiness.SendInterruptedBackingRecovery != nil
+	replicationRecovery := postgresRuntimeChange && readiness.BackingPostgresBridgeRetirement &&
+		readiness.SendInterruptedBackingRecovery != nil
 	if current.Record.Ready && current.Record.Capacity == limits.Capacity() &&
 		current.Record.MaxConcurrentTasks == limits.Tasks &&
 		current.Record.MaxParallelOperationsPerTask == limits.OperationsPerTask &&
+		current.Record.BackingPostgresConnected == connectedPostgres &&
+		current.Record.BackingPostgresLogicalInterruption == logicalPostgres &&
+		current.Record.BackingPostgresManaged == managedPostgres &&
+		current.Record.BackingPostgresManagedRollback == managedPostgresRollback &&
+		current.Record.ManagedPostgresAdoption == managedPostgresAdoption &&
+		current.Record.BackingPostgresRuntimeChange == postgresRuntimeChange &&
+		current.Record.BackingMySQLDirect == directMySQL &&
 		slices.Equal(current.Record.UnavailableOperations, unavailable) {
+		if logicalRecovery || mySQLRecovery || replicationRecovery {
+			return delivery.retryInterruptedReadbacks(
+				ctx,
+				authorization,
+				readiness,
+				logicalRecovery,
+				mySQLRecovery,
+				replicationRecovery,
+			)
+		}
 		return nil, nil
 	}
-	// Registration and reconnect disable admission. A capacity change on an
-	// already-ready process preserves the existing reservations without adopting
-	// or resuming older work.
 	var issues []Issue
-	if !current.Record.Ready {
+	var deferredBackingChanges []workqueue.Delivery
+	deferBackingRecovery := (mySQLRecovery || logicalPostgres || readiness.BackingPostgresBridgeRetirement) &&
+		readiness.RefreshWorkAuthorization != nil
+	if current.Record.Ready {
+		// The initial Ready can precede the staging inventory. Reconcile only
+		// older Backing Changes as staging becomes available, while their
+		// durable admission fence still permits unrelated work to proceed.
+		if slices.Contains(current.Record.UnavailableOperations, workexecution.BackingChange) &&
+			!slices.Contains(
+				unavailable,
+				workexecution.BackingChange,
+			) && readiness.SendInterruptedBackingRecovery != nil {
+			interrupted, err := delivery.queue.InterruptedBackingChangeDeliveries(ctx, identity)
+			if err != nil {
+				return nil, err
+			}
+			for _, prior := range interrupted {
+				if deferBackingRecovery {
+					deferredBackingChanges = append(deferredBackingChanges, prior)
+					continue
+				}
+				if err := delivery.reconcileBackingChange(ctx, prior.Attempt.Attempt, authorization, readiness); err != nil {
+					issues = append(issues, Issue{TaskID: prior.Item.Item.TaskID, WorkID: prior.Item.Item.ID, Err: err})
+				}
+			}
+		}
+	} else {
 		interrupted, err := delivery.queue.InterruptedDeliveries(ctx, identity)
 		if err != nil {
 			return nil, err
@@ -150,6 +227,16 @@ func (delivery *AgentDeliveries) Ready(
 
 			if prior.Item.Item.Operation == workexecution.PublicIngress {
 				if err := delivery.reconcilePublicIngress(ctx, attempt, authorization); err != nil {
+					issues = append(issues, Issue{TaskID: attempt.TaskID, WorkID: attempt.WorkItemID, Err: err})
+				}
+				continue
+			}
+			if prior.Item.Item.Operation == workexecution.BackingChange {
+				if deferBackingRecovery {
+					deferredBackingChanges = append(deferredBackingChanges, prior)
+					continue
+				}
+				if err := delivery.reconcileBackingChange(ctx, attempt, authorization, readiness); err != nil {
 					issues = append(issues, Issue{TaskID: attempt.TaskID, WorkID: attempt.WorkItemID, Err: err})
 				}
 				continue
@@ -450,6 +537,13 @@ func (delivery *AgentDeliveries) Ready(
 	}
 	current.Record.MaxConcurrentTasks = limits.Tasks
 	current.Record.MaxParallelOperationsPerTask = limits.OperationsPerTask
+	current.Record.BackingPostgresConnected = connectedPostgres
+	current.Record.BackingPostgresLogicalInterruption = logicalPostgres
+	current.Record.BackingPostgresManaged = managedPostgres
+	current.Record.BackingPostgresManagedRollback = managedPostgresRollback
+	current.Record.ManagedPostgresAdoption = managedPostgresAdoption
+	current.Record.BackingPostgresRuntimeChange = postgresRuntimeChange
+	current.Record.BackingMySQLDirect = directMySQL
 	change, err := workqueue.PrepareAvailability(current, identity, true, limits.Capacity(), unavailable)
 	if err != nil {
 		return issues, err
@@ -463,6 +557,36 @@ func (delivery *AgentDeliveries) Ready(
 	if !result.Succeeded {
 		return issues, errs.New(errs.KindAgentReadinessChanged,
 			"Agent readiness changed during publication; recheck current ownership before dispatch")
+	}
+	if deferBackingRecovery &&
+		(len(deferredBackingChanges) != 0 || logicalRecovery && canSendLogicalPostgresRecovery(readiness) ||
+			mySQLRecovery && canSendMySQLRecovery(readiness) ||
+			replicationRecovery && canSendPostgresReplicationRecovery(readiness)) {
+		// Readiness changes the executor's revision, which is part of the
+		// authenticated session fence used to prepare a readback lease.
+		current, err := readiness.RefreshWorkAuthorization(ctx)
+		if err != nil {
+			return issues, err
+		}
+		if current.Identity() != identity {
+			return issues, errs.New(errs.KindAgentReadinessChanged, "Agent process changed during readiness")
+		}
+		if len(deferredBackingChanges) == 0 {
+			retries, err := delivery.retryInterruptedReadbacks(
+				ctx,
+				current,
+				readiness,
+				logicalRecovery,
+				mySQLRecovery,
+				replicationRecovery,
+			)
+			return append(issues, retries...), err
+		}
+		for _, prior := range deferredBackingChanges {
+			if err := delivery.reconcileBackingChange(ctx, prior.Attempt.Attempt, current, readiness); err != nil {
+				issues = append(issues, Issue{TaskID: prior.Item.Item.TaskID, WorkID: prior.Item.Item.ID, Err: err})
+			}
+		}
 	}
 	return issues, nil
 }

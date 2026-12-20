@@ -18,7 +18,8 @@ func BackupPointMatchesRunSource(
 	return point.BackupRecoveryPointTargetSnapshot == backupSourceTarget(run, source) &&
 		point.Evidence == source.Evidence && point.ConfigArchive == source.ConfigArchive &&
 		point.VolumeArchive == source.VolumeArchive && point.PostgresArchive == source.PostgresArchive &&
-		point.MySQLArchive == source.MySQLArchive &&
+		point.MySQLArchive == source.MySQLArchive && point.InstanceArchive == source.InstanceArchive &&
+		point.Instance == backupInstancePointIdentity(source.Snapshot.Instance) &&
 		point.Object == source.Object
 }
 
@@ -44,7 +45,8 @@ func BackupOrphanMatchesRecoveryPoint(orphan BackupOrphanRecord, point BackupRec
 	if orphan.Postgres != point.Postgres {
 		return false
 	}
-	if orphan.MySQL != point.MySQL || orphan.MySQLArchive != point.MySQLArchive {
+	if orphan.MySQL != point.MySQL || orphan.MySQLArchive != point.MySQLArchive ||
+		orphan.Instance != point.Instance || orphan.InstanceArchive != point.InstanceArchive {
 		return false
 	}
 	if orphan.Object != (BackupObjectIdentity{}) {
@@ -75,6 +77,7 @@ func BackupOrphanMatchesRunSource(
 		orphan.Target == backupSourceTarget(run, source) && orphan.Evidence == source.Evidence &&
 		orphan.ConfigArchive == source.ConfigArchive && orphan.VolumeArchive == source.VolumeArchive &&
 		orphan.PostgresArchive == source.PostgresArchive && orphan.MySQLArchive == source.MySQLArchive &&
+		orphan.InstanceArchive == source.InstanceArchive && orphan.Instance == backupInstancePointIdentity(source.Snapshot.Instance) &&
 		orphan.Upload == source.Upload && orphan.Object == source.Object && orphan.Phase == source.Phase &&
 		backupOrphanPostgresMatchesSource(orphan.Postgres, source.Snapshot.Postgres) &&
 		backupOrphanMySQLMatchesSource(orphan.MySQL, source.Snapshot.MySQL)

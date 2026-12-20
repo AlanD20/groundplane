@@ -95,7 +95,7 @@ func (ledger *ReleaseLedger) settleProvenBlueprintRelease(
 	if err != nil {
 		return err
 	}
-	runtime, err := prepareBlueprintReleaseRuntime(input, completed, at)
+	runtime, err := ledger.prepareBlueprintReleaseRuntime(ctx, input, completed, view.Work.ReadRevision, at)
 	if err != nil {
 		return err
 	}

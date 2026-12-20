@@ -27,6 +27,12 @@ func OpenBackupWorkAssignment(assignment *agentpb.BackupWorkAssignment, authenti
 		return nil, workexecution.Attempt{}, err
 	}
 	for ordinal, source := range assignment.Sources {
+		if observed := source.GetCapture().GetInstanceObserved(); observed != nil &&
+			!backupInstanceObservationMatchesService(observed, &agentpb.BackupPlanScope{Services: input.Services}) {
+			return nil, workexecution.Attempt{}, invalidBackupCheckpoint(
+				"instance observation differs from the sealed Service fact",
+			)
+		}
 		if err := validateDatabaseWorkProgress(source.GetRestore(), input.Steps[ordinal], input.Services); err != nil {
 			return nil, workexecution.Attempt{}, err
 		}

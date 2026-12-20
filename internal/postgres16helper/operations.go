@@ -42,14 +42,18 @@ func clientArguments(request postgres16protocol.Request) ([][]byte, error) {
 				"AND a.pid <> pg_catalog.pg_backend_pid();")
 	case postgres16protocol.OperationRestoreApply:
 		arguments = []string{
-			"pg_restore", "--clean", "--if-exists", "--no-owner", "--no-acl",
+			"pg_restore", "--no-owner", "--no-acl",
 			"--exit-on-error", "--single-transaction", "--host=/var/run/postgresql",
 			"--username=postgres", "--no-password",
-			"--role=" + request.Role, "--dbname=" + request.Database,
+			"--role=" + request.Role, "--dbname=" + postgres16protocol.RestoreCandidateName(request.Nonce),
 		}
 	case postgres16protocol.OperationPostRestoreVerify:
 		arguments = append(psqlArguments(request.Database),
 			"--command=SELECT pg_catalog.current_database();")
+	case postgres16protocol.OperationRestorePrepare, postgres16protocol.OperationRestoreGrants,
+		postgres16protocol.OperationRestorePromote, postgres16protocol.OperationRestoreCleanup,
+		postgres16protocol.OperationRestoreStatus:
+		arguments = postgres16protocol.RestoreSwapArguments(request)
 	default:
 		return nil, grounderrs.New(grounderrs.KindValidationFailed, "postgres helper client operation is invalid")
 	}

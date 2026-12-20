@@ -47,6 +47,9 @@ func ValidateBackupArtifacts(environmentID string, scope *agentpb.BackupPlanScop
 		if err := markBackupMySQLArtifacts(environmentID, scope, step, artifacts, used); err != nil {
 			return err
 		}
+		if err := markBackupInstanceArtifact(environmentID, scope, step, artifacts, used); err != nil {
+			return err
+		}
 		var volume *agentpb.BackupVolumeProjectionAuthority
 		var volumeID string
 		if capture := step.GetCapture().GetVolume(); capture != nil {

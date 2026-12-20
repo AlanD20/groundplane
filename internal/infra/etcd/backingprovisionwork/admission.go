@@ -32,23 +32,28 @@ func (repository *Repository) ReadAdmission(
 			clear(input.Wire)
 		}
 	}()
-	procedure, err := input.Procedure()
-	if err != nil {
-		return Input{}, workqueue.Change{}, false, err
+	var projectID, environmentID, serviceID, taskID, networkID, upstreamID string
+	if input.Managed != nil {
+		plan, _, err := input.ManagedPostgresProcedure()
+		if err != nil {
+			return Input{}, workqueue.Change{}, false, err
+		}
+		projectID, environmentID, serviceID, taskID, networkID, upstreamID = plan.ProjectID, plan.EnvironmentID, plan.ServiceID, plan.TaskID, plan.ConsumerID, plan.UpstreamID
+	} else {
+		procedure, err := input.Procedure()
+		if err != nil {
+			return Input{}, workqueue.Change{}, false, err
+		}
+		projectID, environmentID, serviceID, taskID, networkID = procedure.ProjectId, procedure.EnvironmentId, procedure.ServiceId, procedure.TaskId, procedure.Runtime.Networks[0].NetworkId
 	}
-	keys := []string{hierarchy.ProjectKey(procedure.ProjectId), hierarchy.EnvironmentKey(procedure.EnvironmentId),
-		services.ServiceRuntimeKey(procedure.ServiceId), hierarchy.EnvironmentMutationEpochKey(procedure.EnvironmentId),
-		blueprints.EnvironmentBlueprintHeadKey(
-			procedure.EnvironmentId,
-		), hierarchy.EnvironmentOperationLockKey(procedure.EnvironmentId),
-		deletions.TombstoneKey(
-			"project",
-			procedure.ProjectId,
-		), deletions.TombstoneKey("environment", procedure.EnvironmentId),
-		deletions.TombstoneKey(
-			"service",
-			procedure.ServiceId,
-		), deletions.TombstoneKey("zone", procedure.Runtime.Networks[0].NetworkId)}
+	keys := []string{hierarchy.ProjectKey(projectID), hierarchy.EnvironmentKey(environmentID),
+		services.ServiceRuntimeKey(serviceID), hierarchy.EnvironmentMutationEpochKey(environmentID),
+		blueprints.EnvironmentBlueprintHeadKey(environmentID), hierarchy.EnvironmentOperationLockKey(environmentID),
+		deletions.TombstoneKey("project", projectID), deletions.TombstoneKey("environment", environmentID),
+		deletions.TombstoneKey("service", serviceID), deletions.TombstoneKey("zone", networkID)}
+	if upstreamID != "" {
+		keys = append(keys, deletions.TombstoneKey("zone", upstreamID))
+	}
 	read, err := repository.store.GetMany(ctx, keyvalue.GetManyRequest{Keys: keys, Revision: view.ReadRevision})
 	if err != nil {
 		return Input{}, workqueue.Change{}, false, err
@@ -106,22 +111,30 @@ func (repository *Repository) ReadAdmission(
 	if err != nil {
 		return Input{}, workqueue.Change{}, false, err
 	}
-	if project.ID != procedure.ProjectId || project.Kind != hierarchy.ProjectKindBacking || project.TenantID != "" ||
+	if project.ID != projectID || project.Kind != hierarchy.ProjectKindBacking || project.TenantID != "" ||
 		project.DeletionTaskID != "" ||
-		environment.ID != procedure.EnvironmentId ||
+		environment.ID != environmentID ||
 		environment.ProjectID != project.ID ||
-		environment.CreateTaskID != procedure.TaskId ||
-		environment.VolumeDir != procedure.VolumeDirectory ||
+		environment.CreateTaskID != taskID ||
+		environment.VolumeDir != input.Environment.VolumeDir ||
 		environment.NetworkPool != input.Environment.NetworkPool ||
 		environment.DeletionTaskID != "" ||
-		service.ServiceID != procedure.ServiceId ||
-		service.EnvironmentID != procedure.EnvironmentId ||
-		service.BackingNetworkID != procedure.Runtime.Networks[0].NetworkId ||
-		epoch.EnvironmentID != procedure.EnvironmentId ||
+		service.ServiceID != serviceID ||
+		service.EnvironmentID != environmentID ||
+		service.BackingNetworkID != networkID ||
+		epoch.EnvironmentID != environmentID ||
 		read.Values[3].ModRevision != guard.ModRevision ||
-		head != procedure.TaskId {
+		head != taskID {
 		keep = true
 		return input, change, false, nil
+	}
+	if input.Managed != nil {
+		publication := Publication{Input: input, store: repository.store}
+		guards, err := publication.ConfigurationConditions(ctx, view.ReadRevision)
+		if err != nil {
+			return Input{}, workqueue.Change{}, false, err
+		}
+		change.Conditions = append(change.Conditions, guards...)
 	}
 	keep = true
 	return input, change, true, nil

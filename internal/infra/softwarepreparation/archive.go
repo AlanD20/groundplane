@@ -19,6 +19,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/controllerupgrade"
 	"github.com/AlanD20/groundplane/internal/common/imageref"
+	"github.com/AlanD20/groundplane/internal/common/mysql84protocol"
 	buildversion "github.com/AlanD20/groundplane/internal/common/version"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -26,10 +27,11 @@ import (
 const MaxOpenAPIBytes = 16 << 20
 
 type controllerDigests struct {
-	binary   string
-	metadata string
-	cli      string
-	api      string
+	binary    string
+	metadata  string
+	cli       string
+	api       string
+	mysqlTool *mysql84protocol.ReleaseImage
 }
 
 func (preparer *Preparer) downloadSource(ctx context.Context, source ResolvedSource, destination string) error {
@@ -233,7 +235,7 @@ func extractControllerBundle(
 	defer compressed.Close()
 	reader := tar.NewReader(compressed)
 	seen := make(map[string]string, 24)
-	var manifestBytes []byte
+	var manifestBytes, mysqlCatalog []byte
 	var total int64
 	for {
 		header, err := reader.Next()
@@ -273,7 +275,10 @@ func extractControllerBundle(
 			}
 			writer = io.MultiWriter(hasher, output)
 		}
-		if header.Name == "bundle.json" {
+		if header.Name == "bundle.json" || header.Name == "mysql84-release.json" {
+			if header.Name == "mysql84-release.json" && header.Size > mysql84protocol.MaximumReleaseIndexBytes {
+				return controllerDigests{}, errs.New(errs.KindStateConflict, "MySQL Shell catalog exceeds its bound")
+			}
 			buffer := bytes.NewBuffer(make([]byte, 0, header.Size))
 			writer = io.MultiWriter(hasher, buffer)
 			written, copyErr := io.Copy(writer, io.LimitReader(reader, header.Size+1))
@@ -283,7 +288,11 @@ func extractControllerBundle(
 					"controller release bundle member is truncated",
 				)
 			}
-			manifestBytes = buffer.Bytes()
+			if header.Name == "bundle.json" {
+				manifestBytes = buffer.Bytes()
+			} else {
+				mysqlCatalog = buffer.Bytes()
+			}
 			seen[header.Name] = hex.EncodeToString(hasher.Sum(nil))
 			continue
 		}
@@ -328,6 +337,10 @@ func extractControllerBundle(
 		}
 	}
 	digests, err := validateControllerPayload(destination, "controller/v"+version, source)
+	if err != nil {
+		return controllerDigests{}, err
+	}
+	digests.mysqlTool, err = selectMySQLShell(mysqlCatalog, platform)
 	if err != nil {
 		return controllerDigests{}, err
 	}

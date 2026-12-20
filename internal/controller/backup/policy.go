@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"filippo.io/age"
+	"github.com/AlanD20/groundplane/internal/common/ids"
 	requestidempotency "github.com/AlanD20/groundplane/internal/controller/idempotency"
 	"github.com/AlanD20/groundplane/internal/controller/secretvalue"
 	"github.com/AlanD20/groundplane/internal/core"
@@ -20,12 +21,21 @@ import (
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
-const backupPolicyReplacementRoute = "/environments/{id}/backup-policy"
+const (
+	backupPolicyReplacementRoute        = "/environments/{id}/backup-policy"
+	backingBackupPolicyReplacementRoute = "/backing-services/{project_id}/backup-policy"
+)
 
 type backupPolicyRepository interface {
 	GetBackupPolicyProjection(context.Context, string) (backupqueries.BackupPolicyProjection, error)
+	GetBackingBackupPolicyProjection(context.Context, string) (backupqueries.BackupPolicyProjection, error)
 	PrepareBackupPolicyReplacement(
 		context.Context,
+		backuppolicy.BackupPolicyReplacementInput,
+	) (backuppolicymutations.PreparedBackupPolicyReplacement, bool, error)
+	PrepareBackingBackupPolicyReplacement(
+		context.Context,
+		string,
 		backuppolicy.BackupPolicyReplacementInput,
 	) (backuppolicymutations.PreparedBackupPolicyReplacement, bool, error)
 	SupplyBackupPolicyInitialKey(
@@ -49,7 +59,7 @@ type backupPolicyEvidence struct {
 }
 
 type backupPolicyIdempotency interface {
-	Prepare(context.Context, string, apiTypes.BackupPolicyReplacementRequest) (backupPolicyEvidence, error)
+	Prepare(context.Context, requestidempotency.CanonicalIntentV1) (backupPolicyEvidence, error)
 	ResolveExisting(
 		context.Context, idempotencyrecord.IdempotencyLocator, backupPolicyEvidence,
 	) (requestidempotency.Resolution, bool, error)
@@ -81,10 +91,9 @@ func NewDurableBackupPolicyIdempotency(
 
 func (service *durableBackupPolicyIdempotency) Prepare(
 	ctx context.Context,
-	environmentID string,
-	input apiTypes.BackupPolicyReplacementRequest,
+	intent requestidempotency.CanonicalIntentV1,
 ) (backupPolicyEvidence, error) {
-	version, digest, err := requestidempotency.Canonicalize(ctx, backupPolicyIntent(environmentID, input))
+	version, digest, err := requestidempotency.Canonicalize(ctx, intent)
 	if err != nil {
 		return backupPolicyEvidence{}, err
 	}
@@ -200,6 +209,17 @@ func (service *PolicyService) GetBackupPolicy(
 	return backupPolicyAPI(projection), nil
 }
 
+func (service *PolicyService) GetBackingBackupPolicy(
+	ctx context.Context,
+	projectID string,
+) (apiTypes.BackingBackupPolicy, error) {
+	projection, err := service.repository.GetBackingBackupPolicyProjection(ctx, projectID)
+	if err != nil {
+		return apiTypes.BackingBackupPolicy{}, err
+	}
+	return backingBackupPolicyAPI(projection)
+}
+
 func (service *PolicyService) SetBackupPolicy(
 	ctx context.Context,
 	environmentID string,
@@ -223,47 +243,121 @@ func (service *PolicyService) SetBackupPolicy(
 			"backup policy may select at most 12 sources",
 		)
 	}
-	evidence, err := service.idempotency.Prepare(ctx, environmentID, input)
-	if err != nil {
-		return apiTypes.BackupPolicyMutationResult{}, err
-	}
-	locator := backupPolicyLocator(environmentID, idempotencyKey)
-	resolution, existing, err := service.idempotency.ResolveExisting(ctx, locator, evidence)
-	if err != nil {
-		return apiTypes.BackupPolicyMutationResult{}, err
-	}
-	if existing {
-		return decodeBackupPolicyResponse(resolution.Response)
-	}
-	prepared, needsInitialKey, err := service.repository.PrepareBackupPolicyReplacement(
-		ctx,
-		backupPolicyReplacementInput(environmentID, input),
+	response, err := service.replaceBackupPolicy(
+		ctx, backupPolicyLocator(environmentID, idempotencyKey), backupPolicyIntent(environmentID, input),
+		func() (backuppolicymutations.PreparedBackupPolicyReplacement, bool, error) {
+			return service.repository.PrepareBackupPolicyReplacement(
+				ctx,
+				backupPolicyReplacementInput(environmentID, input),
+			)
+		},
+		func(projection backupqueries.BackupPolicyProjection) ([]byte, error) {
+			return json.Marshal(backupPolicyAPI(projection))
+		},
 	)
 	if err != nil {
 		return apiTypes.BackupPolicyMutationResult{}, err
+	}
+	return decodeBackupPolicyResponse(response)
+}
+
+func (service *PolicyService) SetBackingBackupPolicy(
+	ctx context.Context,
+	projectID string,
+	input apiTypes.BackingBackupPolicyReplacementRequest,
+	idempotencyKey string,
+) (apiTypes.BackingBackupPolicyMutationResult, error) {
+	if ctx == nil {
+		return apiTypes.BackingBackupPolicyMutationResult{}, errs.New(
+			errs.KindInternal,
+			"backup policy context is required",
+		)
+	}
+	if err := ids.Validate(ids.KindProject, projectID); err != nil {
+		return apiTypes.BackingBackupPolicyMutationResult{}, errs.Wrap(errs.KindValidationFailed, err)
+	}
+	configured := input.Enabled || input.Frequency != "" || input.Keep != 0 || input.Encryption != "" ||
+		input.ConnectorID != ""
+	if configured && input.Encryption != apiTypes.BackupEncryptionAge {
+		return apiTypes.BackingBackupPolicyMutationResult{}, errs.New(
+			errs.KindValidationFailed, "Backing Service instance backup requires age encryption",
+		)
+	}
+	if configured && (!apiTypes.ValidBackupPolicyKeep(input.Keep) || input.Frequency == "" || input.ConnectorID == "") {
+		return apiTypes.BackingBackupPolicyMutationResult{}, errs.New(
+			errs.KindValidationFailed, "Backing Service backup policy requires a schedule, retention, and Connector",
+		)
+	}
+	locator := idempotencyrecord.IdempotencyLocator{
+		ScopeKind: idempotencyrecord.IdempotencyScopeProject, ScopeID: projectID,
+		Method: http.MethodPut, Route: backingBackupPolicyReplacementRoute, Key: idempotencyKey,
+	}
+	response, err := service.replaceBackupPolicy(
+		ctx, locator, backingBackupPolicyIntent(projectID, input),
+		func() (backuppolicymutations.PreparedBackupPolicyReplacement, bool, error) {
+			return service.repository.PrepareBackingBackupPolicyReplacement(
+				ctx,
+				projectID,
+				backuppolicy.BackupPolicyReplacementInput{
+					Enabled: input.Enabled, Frequency: input.Frequency, Keep: input.Keep,
+					Encryption: string(input.Encryption), ConnectorID: input.ConnectorID,
+				},
+			)
+		},
+		func(projection backupqueries.BackupPolicyProjection) ([]byte, error) {
+			policy, err := backingBackupPolicyAPI(projection)
+			if err != nil {
+				return nil, err
+			}
+			return json.Marshal(policy)
+		},
+	)
+	if err != nil {
+		return apiTypes.BackingBackupPolicyMutationResult{}, err
+	}
+	return decodeBackingBackupPolicyResponse(response)
+}
+
+func (service *PolicyService) replaceBackupPolicy(
+	ctx context.Context,
+	locator idempotencyrecord.IdempotencyLocator,
+	intent requestidempotency.CanonicalIntentV1,
+	prepare func() (backuppolicymutations.PreparedBackupPolicyReplacement, bool, error),
+	encode func(backupqueries.BackupPolicyProjection) ([]byte, error),
+) (idempotencyrecord.IdempotencyResponse, error) {
+	evidence, err := service.idempotency.Prepare(ctx, intent)
+	if err != nil {
+		return idempotencyrecord.IdempotencyResponse{}, err
+	}
+	resolution, existing, err := service.idempotency.ResolveExisting(ctx, locator, evidence)
+	if err != nil || existing {
+		return resolution.Response, err
+	}
+	prepared, needsInitialKey, err := prepare()
+	if err != nil {
+		return idempotencyrecord.IdempotencyResponse{}, err
 	}
 	defer prepared.Destroy()
 	if needsInitialKey {
 		material, createErr := service.keys.Create(ctx)
 		if createErr != nil {
-			return apiTypes.BackupPolicyMutationResult{}, createErr
+			return idempotencyrecord.IdempotencyResponse{}, createErr
 		}
 		defer clear(material.Ciphertext)
 		prepared, err = service.repository.SupplyBackupPolicyInitialKey(ctx, prepared, material)
 		if err != nil {
-			return apiTypes.BackupPolicyMutationResult{}, err
+			return idempotencyrecord.IdempotencyResponse{}, err
 		}
 	}
 	transitionAt := service.now().UTC().Truncate(time.Second)
 	var projection backupqueries.BackupPolicyProjection
 	prepared, projection, err = service.repository.FinalizeBackupPolicySchedule(prepared, transitionAt)
 	if err != nil {
-		return apiTypes.BackupPolicyMutationResult{}, err
+		return idempotencyrecord.IdempotencyResponse{}, err
 	}
-	policy := backupPolicyAPI(projection)
-	responseBody, err := json.Marshal(policy)
+	responseBody, err := encode(projection)
 	if err != nil {
-		return apiTypes.BackupPolicyMutationResult{}, errs.Wrap(errs.KindInternal, err)
+		return idempotencyrecord.IdempotencyResponse{}, errs.Wrap(errs.KindInternal, err)
 	}
 	defer clear(responseBody)
 	response := idempotencyrecord.IdempotencyResponse{
@@ -272,7 +366,7 @@ func (service *PolicyService) SetBackupPolicy(
 	defer clear(response.Body)
 	marker, err := service.idempotency.NewMarker(evidence, locator, response, transitionAt)
 	if err != nil {
-		return apiTypes.BackupPolicyMutationResult{}, err
+		return idempotencyrecord.IdempotencyResponse{}, err
 	}
 	defer clear(marker.Intent.Ciphertext)
 	defer clear(marker.Response.Body)
@@ -280,16 +374,13 @@ func (service *PolicyService) SetBackupPolicy(
 	if replaceErr != nil {
 		if isUnknownBackupPolicyOutcome(replaceErr) {
 			resolution, err = service.idempotency.ResolveUnknown(ctx, locator, evidence, replaceErr)
-			if err != nil {
-				return apiTypes.BackupPolicyMutationResult{}, err
-			}
-			return decodeBackupPolicyResponse(resolution.Response)
+			return resolution.Response, err
 		}
-		return apiTypes.BackupPolicyMutationResult{}, replaceErr
+		return idempotencyrecord.IdempotencyResponse{}, replaceErr
 	}
 	resolution, err = service.idempotency.ResolveKnown(ctx, evidence, result)
 	if err != nil {
-		return apiTypes.BackupPolicyMutationResult{}, err
+		return idempotencyrecord.IdempotencyResponse{}, err
 	}
 	if resolution.Kind == requestidempotency.ResolutionApplied {
 		resolution.Response = idempotencyrecord.IdempotencyResponse{
@@ -297,7 +388,7 @@ func (service *PolicyService) SetBackupPolicy(
 			Body: append([]byte(nil), response.Body...),
 		}
 	}
-	return decodeBackupPolicyResponse(resolution.Response)
+	return resolution.Response, nil
 }
 
 func backupPolicyReplacementInput(
@@ -339,6 +430,29 @@ func backupPolicyAPI(projection backupqueries.BackupPolicyProjection) apiTypes.B
 		KeyRotatedAt: backupPolicyTimestamp(projection.KeyRotatedAt),
 		NextRunAt:    backupPolicyTimestampPointer(projection.NextRunAt),
 	}
+}
+
+func backingBackupPolicyAPI(projection backupqueries.BackupPolicyProjection) (apiTypes.BackingBackupPolicy, error) {
+	policy := apiTypes.BackingBackupPolicy{
+		Enabled:      projection.Enabled,
+		Frequency:    projection.Frequency,
+		Keep:         projection.Keep,
+		Encryption:   apiTypes.BackupEncryption(projection.Encryption),
+		ConnectorID:  projection.ConnectorID,
+		AgeRecipient: projection.AgeRecipient,
+		KeyEra:       projection.KeyEra,
+		KeyCreatedAt: backupPolicyTimestamp(projection.KeyCreatedAt),
+		KeyRotatedAt: backupPolicyTimestamp(projection.KeyRotatedAt),
+		NextRunAt:    backupPolicyTimestampPointer(projection.NextRunAt),
+	}
+	if len(projection.Sources) > 1 ||
+		len(projection.Sources) == 1 && projection.Sources[0].Kind != core.BackupSourceInstance {
+		return apiTypes.BackingBackupPolicy{}, invalidBackingBackupPolicyResponse()
+	}
+	if len(projection.Sources) == 1 {
+		policy.SourceID = projection.Sources[0].ID
+	}
+	return policy, validateBackingBackupPolicyResponse(policy)
 }
 
 func backupPolicyTimestampPointer(value *time.Time) *string {
@@ -390,6 +504,25 @@ func backupPolicyIntent(
 	}
 }
 
+func backingBackupPolicyIntent(
+	projectID string,
+	input apiTypes.BackingBackupPolicyReplacementRequest,
+) requestidempotency.CanonicalIntentV1 {
+	return requestidempotency.CanonicalIntentV1{
+		Method: http.MethodPut, Route: backingBackupPolicyReplacementRoute,
+		Scope: requestidempotency.Scope{Kind: requestidempotency.ScopeProject, ID: projectID},
+		Path:  []requestidempotency.PathBinding{{Name: "project_id", Value: projectID}},
+		Query: requestidempotency.Object(),
+		Body: requestidempotency.JSONBody(requestidempotency.Object(
+			requestidempotency.Field{Name: "enabled", Value: requestidempotency.Bool(input.Enabled)},
+			requestidempotency.Field{Name: "frequency", Value: requestidempotency.String(input.Frequency)},
+			requestidempotency.Field{Name: "keep", Value: requestidempotency.Integer(input.Keep)},
+			requestidempotency.Field{Name: "encryption", Value: requestidempotency.String(string(input.Encryption))},
+			requestidempotency.Field{Name: "connector_id", Value: requestidempotency.String(input.ConnectorID)},
+		)),
+	}
+}
+
 func decodeBackupPolicyResponse(
 	response idempotencyrecord.IdempotencyResponse,
 ) (apiTypes.BackupPolicyMutationResult, error) {
@@ -407,6 +540,44 @@ func decodeBackupPolicyResponse(
 	return apiTypes.BackupPolicyMutationResult{
 		Policy: policy, Representation: append([]byte(nil), response.Body...),
 	}, nil
+}
+
+func decodeBackingBackupPolicyResponse(
+	response idempotencyrecord.IdempotencyResponse,
+) (apiTypes.BackingBackupPolicyMutationResult, error) {
+	if response.Status != http.StatusOK || response.ContentKind != "application/json" {
+		return apiTypes.BackingBackupPolicyMutationResult{}, invalidBackingBackupPolicyResponse()
+	}
+	var policy apiTypes.BackingBackupPolicy
+	wire := struct {
+		*apiTypes.BackingBackupPolicy
+		Enabled *bool `json:"enabled"`
+	}{BackingBackupPolicy: &policy}
+	if err := json.Unmarshal(response.Body, &wire); err != nil || wire.Enabled == nil {
+		return apiTypes.BackingBackupPolicyMutationResult{}, invalidBackingBackupPolicyResponse()
+	}
+	policy.Enabled = *wire.Enabled
+	if err := validateBackingBackupPolicyResponse(policy); err != nil {
+		return apiTypes.BackingBackupPolicyMutationResult{}, err
+	}
+	return apiTypes.BackingBackupPolicyMutationResult{
+		Policy: policy, Representation: append([]byte(nil), response.Body...),
+	}, nil
+}
+
+func validateBackingBackupPolicyResponse(policy apiTypes.BackingBackupPolicy) error {
+	configured := policy.Enabled || policy.Frequency != "" || policy.Keep != 0 || policy.Encryption != "" ||
+		policy.ConnectorID != "" || policy.SourceID != ""
+	if configured && (policy.Encryption != apiTypes.BackupEncryptionAge ||
+		!apiTypes.ValidBackupPolicyKeep(policy.Keep) || policy.Frequency == "" ||
+		ids.Validate(ids.KindConnector, policy.ConnectorID) != nil || ids.Validate(ids.KindBackupSource, policy.SourceID) != nil) {
+		return invalidBackingBackupPolicyResponse()
+	}
+	return nil
+}
+
+func invalidBackingBackupPolicyResponse() error {
+	return errs.New(errs.KindInternal, "Backing Service backup policy response is invalid")
 }
 
 func isUnknownBackupPolicyOutcome(err error) bool {

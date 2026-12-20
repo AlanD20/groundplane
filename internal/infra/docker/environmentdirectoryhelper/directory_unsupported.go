@@ -39,3 +39,7 @@ func (Creator) RemoveManagedVolume(
 func (Creator) Remove(context.Context, string, string) error {
 	return errs.New(errs.KindNotImplemented, "Environment directory removal requires Linux")
 }
+
+func InspectRetainedPostgresData(context.Context, string, string) (uint64, uint64, error) {
+	return 0, 0, errs.New(errs.KindNotImplemented, "PostgreSQL Volume directory inspection requires Linux")
+}

@@ -27,6 +27,10 @@ func policyFor(request mysql84protocol.Request) streamPolicy {
 		return streamPolicy{output: true, limit: request.MaximumBytes}
 	case mysql84protocol.OperationRestoreApply:
 		return streamPolicy{input: true, limit: mysql84protocol.DiagnosticLimitBytes}
+	case mysql84protocol.OperationInstanceUUID:
+		return streamPolicy{proof: true, limit: 64}
+	case mysql84protocol.OperationServingPrimary:
+		return streamPolicy{proof: true, limit: mysql84protocol.MaximumVersionBytes + 42}
 	case mysql84protocol.OperationServerVersion,
 		mysql84protocol.OperationToolVersion,
 		mysql84protocol.OperationRestoreToolVersion,

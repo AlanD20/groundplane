@@ -110,10 +110,12 @@ func NewAgent(ctx context.Context, configPath string) (result *Agent, resultErr 
 	}
 	defer clear(token)
 	image := os.Getenv(agentprotocol.AgentImageEnv)
+	var composeExecutor *composehelpercontainer.Executor
 	resources, err := newAgentComposeResources(
 		image,
 		func(image string) (ownedComposeHelper, error) {
-			return composehelpercontainer.New(image)
+			composeExecutor, err = composehelpercontainer.New(image)
+			return composeExecutor, err
 		},
 		func() (ownedComposeObserver, error) {
 			return composeobserver.New()
@@ -249,6 +251,9 @@ func NewAgent(ctx context.Context, configPath string) (result *Agent, resultErr 
 	}
 	runtimeResources.workJournal = workJournal
 	if err := client.SetWorkJournal(workJournal); err != nil {
+		return nil, preferAgentComposeCleanup(err, runtimeResources.Close())
+	}
+	if err := client.SetBackingChangeExecutors(composeExecutor, materializer); err != nil {
 		return nil, preferAgentComposeCleanup(err, runtimeResources.Close())
 	}
 	if remoteConnection != nil {

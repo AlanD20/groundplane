@@ -27,7 +27,8 @@ func validPostgresRestoreResume(state *agentpb.BackupRestoreResume, step *agentp
 		return state.PrecedingCheckpoint == nil && state.Checkpoint == nil && state.Cursor.ServiceCursor == 0 &&
 			state.Phase == agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_ARTIFACT_VALIDATION
 	}
-	if !backupCheckpointFence(state.PrecedingCheckpoint, step.StepDigest) {
+	progress := state.DatabaseProgress
+	if progress == nil || !backupCheckpointFence(state.PrecedingCheckpoint, step.StepDigest) {
 		return false
 	}
 	restore := step.GetRestore()
@@ -37,25 +38,23 @@ func validPostgresRestoreResume(state *agentpb.BackupRestoreResume, step *agentp
 			state.Phase == agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_TARGET_PREPARATION
 	case state.GetPostgresContainerObserved() != nil:
 		return postgresObservationMatches(state.GetPostgresContainerObserved(), step) &&
+			proto.Equal(state.GetPostgresContainerObserved(), progress.PostgresObserved) &&
 			state.Phase == agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_TARGET_PREPARATION
 	case state.GetPostgresRestoreApplyStart() != nil:
 		value := state.GetPostgresRestoreApplyStart()
-		return validBackupPostgresApply(value) && value.PointId == restore.PointId &&
-			proto.Equal(value, state.ApplyStart) &&
-			value.SourceSizeBytes == restore.ExpectedEvidence.SourceSizeBytes &&
-			bytes.Equal(value.SourceSha256, restore.ExpectedEvidence.SourceSha256) &&
+		return proto.Equal(value, state.ApplyStart) && state.Cursor.ServiceCursor == 0 &&
+			progress.StoppedConsumers == 0 && progress.ConsumerPhase == 0 &&
 			state.Phase == agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_TARGET_MUTATION
 	case state.GetPostgresRestoreVerified() != nil:
 		value := state.GetPostgresRestoreVerified()
+		allStopped := int(progress.StoppedConsumers) == len(step.ConsumerServiceIds)
 		return value.PointId == restore.PointId && backupCheckpointHexID(value.ContainerId) &&
 			backupCheckpointDigest(value.VerificationSha256) && proto.Equal(value.Evidence, restore.ExpectedEvidence) &&
+			proto.Equal(value, progress.PostgresVerified) && allStopped &&
+			progress.RecoveredConsumers == 0 && progress.ConsumerPhase == 0 &&
 			state.Phase == agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_SERVICE_RECOVERY
 	case state.GetPostgresServiceProgress() != nil:
-		value := state.GetPostgresServiceProgress()
-		return validBackupPostgresService(value) && int(value.ServiceCursor) < len(step.ConsumerServiceIds) &&
-			value.ServiceId == step.ConsumerServiceIds[value.ServiceCursor] && state.Cursor.ServiceCursor == value.ServiceCursor &&
-			(state.Phase == agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_TARGET_PREPARATION ||
-				state.Phase == agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_SERVICE_RECOVERY)
+		return validPostgresRestoreServiceProgress(state, step)
 	case state.GetSourceCleanupCompleted() != nil:
 		value := state.GetSourceCleanupCompleted()
 		return value.PointId == restore.PointId && proto.Equal(value.Evidence, restore.ExpectedEvidence) &&
@@ -63,4 +62,38 @@ func validPostgresRestoreResume(state *agentpb.BackupRestoreResume, step *agentp
 	default:
 		return false
 	}
+}
+
+func validPostgresRestoreServiceProgress(state *agentpb.BackupRestoreResume, step *agentpb.BackupStepAuthority) bool {
+	value, progress := state.GetPostgresServiceProgress(), state.DatabaseProgress
+	count := len(step.ConsumerServiceIds)
+	if !validBackupPostgresService(value) || int(value.ServiceCursor) >= count ||
+		value.ServiceId != step.ConsumerServiceIds[value.ServiceCursor] || state.Cursor.ServiceCursor != value.ServiceCursor {
+		return false
+	}
+	switch state.Phase {
+	case agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_TARGET_MUTATION:
+		switch value.Phase {
+		case agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_STOP_INTENT:
+			return progress.ConsumerPhase == value.Phase && progress.StoppedConsumers == value.ServiceCursor
+		case agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_NOT_RUNNING,
+			agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_STOPPED:
+			return progress.ConsumerPhase == 0 && progress.StoppedConsumers == value.ServiceCursor+1
+		}
+	case agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_SERVICE_RECOVERY:
+		if progress.PostgresVerified == nil || int(progress.StoppedConsumers) != count {
+			return false
+		}
+		remaining := count - int(value.ServiceCursor)
+		switch value.Phase {
+		case agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_RESTART_INTENT,
+			agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_RESTARTED,
+			agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_HEALTH_WAIT:
+			return progress.ConsumerPhase == value.Phase && int(progress.RecoveredConsumers) == remaining-1
+		case agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_NOT_RUNNING,
+			agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_HEALTHY:
+			return progress.ConsumerPhase == 0 && int(progress.RecoveredConsumers) == remaining
+		}
+	}
+	return false
 }

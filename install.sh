@@ -367,8 +367,8 @@ allowed = {"controller", "groundplane", "controller-release.json", "openapi.json
            "controller_bootstrap.py", "controller_update.py", "groundplane-controller.service",
            "groundplane.conf", "controller.yaml.example", "install_bundle.py",
            "install-runtime.sh", "setup-host.sh", "bundle.json", "install_agent.py", "release_selection.py",
-           "postgres16-release.json", "postgres16_tools.py"}
-optional = {"openapi.json"}
+           "postgres16-release.json", "postgres16_tools.py", "mysql84-release.json", "mysql84_tools.py"}
+optional = {"openapi.json", "mysql84-release.json", "mysql84_tools.py"}
 if sys.argv[4] == "agent":
     optional = set()
     allowed = {"install_agent.py", "controller_update.py", "controller_release.py", "bundle.json"}
@@ -388,6 +388,9 @@ with tarfile.open(sys.argv[5], "r:gz") as archive:
         members.append(item)
     if names - optional != allowed - optional:
         raise SystemExit("Incomplete release archive")
+    mysql_members = {"mysql84-release.json", "mysql84_tools.py"}
+    if names & mysql_members and not mysql_members <= names:
+        raise SystemExit("Incomplete MySQL Shell release catalog")
     manifest = json.load(archive.extractfile("bundle.json"))
     if manifest.get("version") != sys.argv[2] or manifest.get("arch") != sys.argv[3] or manifest.get("os") != "linux":
         raise SystemExit("Wrong release version/platform")

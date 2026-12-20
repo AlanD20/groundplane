@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 import subprocess
 
+from mysql84_tools import NATIVE_ARCHITECTURES, load_catalog as load_mysql84_catalog
+
 
 def checked_index(index: dict, children: dict[str, str]) -> None:
     manifests = index.get("manifests", [])
@@ -24,6 +26,35 @@ def checked_index(index: dict, children: dict[str, str]) -> None:
 
 def output(*args: str) -> str:
     return subprocess.check_output(args, text=True, timeout=120).strip()
+
+
+def publish_mysql84_catalog(image_root: str, version: str) -> None:
+    directory = Path(".tmp/release-images")
+    repository = f"{image_root}-mysql84-tools"
+    images = []
+    for arch in NATIVE_ARCHITECTURES:
+        image = json.loads((directory / f"mysql84-{arch}.json").read_bytes())
+        reference = image["repository_digest"]
+        if (image["architecture"] != arch
+                or not re.fullmatch(re.escape(repository) + r"@sha256:[0-9a-f]{64}", reference)):
+            raise ValueError("native MySQL Shell publication identity changed")
+        observed = json.loads(output("docker", "manifest", "inspect", reference))
+        if (observed.get("schemaVersion") != 2 or "manifests" in observed
+                or observed.get("config", {}).get("digest") != image["config_digest"]):
+            raise ValueError("native MySQL Shell configuration digest changed")
+        images.append(image)
+    children = {image["architecture"]: image["repository_digest"] for image in images}
+    tag = f"{repository}:v{version}"
+    subprocess.run(["docker", "manifest", "create", tag, *children.values()], check=True, timeout=120)
+    digest = output("docker", "manifest", "push", tag).splitlines()[-1]
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        raise ValueError("registry did not return a MySQL Shell index digest")
+    reference = f"{repository}@{digest}"
+    checked_index(json.loads(output("docker", "manifest", "inspect", reference)), children)
+    path = directory / "mysql84-release.json"
+    with path.open("x") as catalog_file:
+        catalog_file.write(json.dumps({"schema": 1, "image": reference, "images": images}, separators=(",", ":")) + "\n")
+    load_mysql84_catalog(path)
 
 
 def main() -> None:
@@ -72,6 +103,8 @@ def main() -> None:
                 catalog_file.write(json.dumps(catalog, separators=(",", ":")) + "\n")
         with open(os.environ["GITHUB_OUTPUT"], "a") as result:
             result.write(f"{kind}={ref}\n")
+    if scope != "agent":
+        publish_mysql84_catalog(root, version)
 
 
 if __name__ == "__main__":

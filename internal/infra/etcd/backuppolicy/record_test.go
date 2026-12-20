@@ -254,6 +254,33 @@ func TestBackupSourceRecordEnforcesKindSpecificStableTarget(t *testing.T) {
 	}
 }
 
+// BAK-02: the source lineage follows the desired Service across container and
+// Volume replacements, and cannot be persisted with a runtime storage ID.
+func TestInstanceBackupSourceRetainsStableServiceIdentity(t *testing.T) {
+	t.Parallel()
+	source := testbackuppolicy.BackupSourceRecord{
+		ID:            "spt_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+		EnvironmentID: "env_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+		Kind:          core.BackupSourceInstance,
+		TargetID:      "svc_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+		CreatedAt:     time.Date(2026, 8, 23, 12, 0, 0, 0, time.UTC),
+	}
+	encoded, err := testbackuppolicy.EncodeBackupSourceRecord(source)
+	if err != nil {
+		t.Fatalf("encode instance source: %v", err)
+	}
+	decoded, err := testbackuppolicy.DecodeBackupSourceRecord(encoded)
+	if err != nil || decoded != source {
+		t.Fatalf("decode instance source = %#v, %v; want %#v", decoded, err, source)
+	}
+	source.TargetID = "vol_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	if _, err := testbackuppolicy.EncodeBackupSourceRecord(source); !errors.Is(
+		err, errs.New(errs.KindValidationFailed, ""),
+	) {
+		t.Fatalf("encode instance source with volume target: %v", err)
+	}
+}
+
 // Rationale: public key metadata and encrypted private material must remain
 // separate records with lossless ciphertext encoding.
 func TestBackupKeyRecordsSeparatePublicMetadataFromCiphertext(t *testing.T) {

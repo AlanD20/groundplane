@@ -60,11 +60,14 @@ func (repository *InputRepository) PrepareCaptureProgress(ctx context.Context, v
 		return workqueue.Change{}, err
 	}
 	var effectGuards []keyvalue.Condition
-	if admitted.Request.GetPostgresDumpStart() != nil || admitted.Request.GetMysqlDumpStart() != nil {
-		effectGuards, err = repository.captureDatabaseGuards(ctx, *source, view.Work.ReadRevision)
-		if err != nil {
-			return workqueue.Change{}, err
-		}
+	switch {
+	case admitted.Request.GetInstanceCaptureStart() != nil:
+		effectGuards, err = repository.captureInstanceGuards(ctx, *source, scope, capture, view.Work.ReadRevision)
+	case admitted.Request.GetPostgresDumpStart() != nil || admitted.Request.GetMysqlDumpStart() != nil:
+		effectGuards, err = repository.captureDatabaseGuards(ctx, *source, scope, view.Work.ReadRevision)
+	}
+	if err != nil {
+		return workqueue.Change{}, err
 	}
 	if admitted.Request.GetSourceCleanupCompleted() != nil {
 		verified := admitted.Assignment.Sources[ordinal].GetCapture().GetUploadVerified()
@@ -113,8 +116,11 @@ func projectCaptureProgress(source *backupruntime.BackupRunSourceAttemptRecord,
 			return conflict("Backup source cleanup differs from its verified upload")
 		}
 		source.State, source.Phase = backupruntime.BackupSourceAttemptPointCommitted, backupruntime.BackupSourcePhaseRetention
-	case cursor.GetPostgresContainerObserved() != nil, cursor.GetMysqlContainerObserved() != nil:
+	case cursor.GetPostgresContainerObserved() != nil, cursor.GetMysqlContainerObserved() != nil,
+		cursor.GetInstanceContainerObservedCheckpoint() != nil:
 		source.State = backupruntime.BackupSourceAttemptCapturing
+	case cursor.GetInstanceCaptureStartCheckpoint() != nil:
+		source.State, source.Phase = backupruntime.BackupSourceAttemptReady, backupruntime.BackupSourcePhaseStaging
 	case cursor.GetPostgresDumpStart() != nil:
 		archive, err := backupruntime.PostgresArchiveEvidenceFromWire(cursor.GetPostgresDumpStart().Archive)
 		if err != nil {
@@ -156,6 +162,20 @@ func projectCaptureProgress(source *backupruntime.BackupRunSourceAttemptRecord,
 			archive.Manifest = evidence.VolumeReference
 			source.VolumeArchive = archive
 		}
+		if source.Kind == backupruntime.BackupRuntimeSourceInstance {
+			if source.InstanceArchive != (backupruntime.BackupInstanceArchiveEvidence{}) {
+				return conflict("instance archive evidence is already frozen")
+			}
+			archive, err := backupruntime.InstanceArchiveEvidenceFromWire(
+				prepared.GetInstance(),
+				source.Format,
+				prepared.GetEvidence().GetSourceSizeBytes(),
+			)
+			if err != nil {
+				return err
+			}
+			source.InstanceArchive = archive
+		}
 		source.Evidence = backupruntime.BackupArtifactEvidence{
 			SourceSizeBytes: prepared.Evidence.SourceSizeBytes, SourceSHA256: hex.EncodeToString(prepared.Evidence.SourceSha256),
 			StoredSizeBytes: prepared.Evidence.StoredSizeBytes, StoredSHA256: hex.EncodeToString(prepared.Evidence.StoredSha256)}
@@ -165,6 +185,11 @@ func projectCaptureProgress(source *backupruntime.BackupRunSourceAttemptRecord,
 				ConnectorRegion: run.ConnectorRegion, ConnectorPathStyle: run.ConnectorPathStyle, ObjectKey: source.ObjectKey}}
 		source.State, source.Phase = backupruntime.BackupSourceAttemptStaged, backupruntime.BackupSourcePhaseUpload
 	default:
+		if source.Kind == backupruntime.BackupRuntimeSourceInstance {
+			if err := validateInstanceUploadMetadata(run, *source, cursor); err != nil {
+				return err
+			}
+		}
 		return projectCaptureUpload(source, cursor)
 	}
 	return nil

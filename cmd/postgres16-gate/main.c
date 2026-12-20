@@ -32,6 +32,9 @@
 
 enum { FD_INTENT = 3, FD_STATUS = 4, FD_RELEASE = 5, FD_CLIENT = 6 };
 enum { STATUS_READY = 1, STATUS_PROFILE = 2, STATUS_FATAL = 3 };
+/* Run operations in postgres16protocol. IDs 11 through 14 have no client. */
+enum { OP_PROBE_PG_DUMP = 1, OP_POST_RESTORE_VERIFY = 10,
+       OP_RESTORE_PREPARE = 15, OP_RESTORE_STATUS = 19 };
 enum { STAGE_SET_PROCESS_GROUP = 1, STAGE_SET_LIMIT = 2,
        STAGE_INITIAL_PARENT_DEATH = 3, STAGE_INITIAL_PARENT_IDENTITY = 4,
        STAGE_INTENT_REBUILD = 5, STAGE_READY_FRAME = 6,
@@ -151,8 +154,10 @@ static int read_capsule(struct capsule *c) {
     memcpy(c->client_sha, p + 152, 32);
     c->operation = p[184];
     c->argc = p[185];
+    int run_operation = (c->operation >= OP_PROBE_PG_DUMP && c->operation <= OP_POST_RESTORE_VERIFY) ||
+                        (c->operation >= OP_RESTORE_PREPARE && c->operation <= OP_RESTORE_STATUS);
     if (c->parent_pid == 0 || c->parent_start == 0 || c->deadline_ns == 0 ||
-        c->operation < 1 || c->operation > 10 || c->argc == 0 || c->argc > 32) return -1;
+        !run_operation || c->argc == 0 || c->argc > 32) return -1;
     offset = 186;
     size_t stored = 0;
     for (unsigned int i = 0; i < c->argc; i++) {

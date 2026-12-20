@@ -13,6 +13,7 @@ import (
 
 type BackupConsumerHelperInput struct {
 	Consumer      BackupConsumerInput
+	Deadline      time.Time
 	Inspection    bool
 	Operation     agentpb.BackupConsumerOperation
 	SourceOrdinal uint32
@@ -55,14 +56,19 @@ func OpenBackupConsumerHelper(
 	if err != nil {
 		return BackupConsumerHelperInput{}, err
 	}
+	deadline := consumer.Attempt.Deadline
+	if source := time.Unix(0, int64(consumer.Source.StepDeadlineUnixNano)); request.Recovery == nil &&
+		source.Before(deadline) {
+		deadline = source
+	}
 	now := time.Now().UTC()
-	if started.After(now) || !now.Before(consumer.Attempt.Deadline) ||
-		(request.Recovery == nil && !now.Before(time.Unix(0, int64(consumer.Source.StepDeadlineUnixNano)))) {
+	if started.After(now) || !now.Before(deadline) {
 		return BackupConsumerHelperInput{}, invalidBackupConsumerHelper()
 	}
 	consumer.Attempt.StartedAt = &started
 	result := BackupConsumerHelperInput{
 		Consumer:      consumer,
+		Deadline:      deadline,
 		Inspection:    request.InspectOnly,
 		Operation:     request.Operation,
 		SourceOrdinal: request.SourceOrdinal,

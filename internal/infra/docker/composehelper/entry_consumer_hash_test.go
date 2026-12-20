@@ -14,7 +14,12 @@ import (
 // A hash that excludes env_file values falsely rejects healthy consumers and
 // can leave both Entry recovery and software activation permanently blocked.
 func TestEntryHashResolvesFileValuesAndClearsCredentialBuffers(t *testing.T) {
-	resolved := []byte(`{"name":"test","services":{"app":{"image":"busybox","environment":{"TOKEN":"literal$VALUE"}}}}`)
+	// Compose 2.40.3 emits a replayable model with dollars already escaped,
+	// including values from env_file and the PostgreSQL health command.
+	const replayable = `{"name":"test","services":{"app":{"image":"postgres:16-alpine",` +
+		`"environment":{"POSTGRES_PASSWORD":"literal$$VALUE"},` +
+		`"healthcheck":{"test":["CMD-SHELL","pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]}}}}`
+	resolved := []byte(replayable)
 	expected := strings.Repeat("a", 64)
 	fake := runner.NewFake()
 	count := 0
@@ -22,20 +27,25 @@ func TestEntryHashResolvesFileValuesAndClearsCredentialBuffers(t *testing.T) {
 	fake.RunFunc = func(_ context.Context, command runner.RunCmdOpts) (runner.Result, error) {
 		count++
 		if count == 1 {
-			if !slices.Equal(command.Args[len(command.Args)-3:], []string{"config", "--format", "json"}) {
-				t.Fatal("configuration was not resolved before hash verification")
+			if !slices.Equal(command.Args[len(command.Args)-3:], []string{"config", "--format", "json"}) ||
+				!bytes.Contains(
+					command.Stdin,
+					[]byte("$$POSTGRES_USER"),
+				) || !bytes.Contains(command.Stdin, []byte("env_file")) {
+				t.Fatal("sealed configuration was not escaped and resolved before hash verification")
 			}
 			return runner.Result{Stdout: resolved}, nil
 		}
-		if count != 2 || !bytes.Contains(command.Stdin, []byte("literal$$VALUE")) ||
-			bytes.Contains(command.Stdin, []byte("env_file")) {
-			t.Fatal("hash did not receive the resolved literal credential value")
+		if count != 2 || !slices.Equal(command.Args[len(command.Args)-3:], []string{"config", "--hash", "app"}) ||
+			string(command.Stdin) != replayable {
+			t.Fatal("hash did not receive the exact resolved Compose model")
 		}
 		hashInput = command.Stdin
 		return runner.Result{Stdout: []byte("app " + expected + "\n")}, nil
 	}
 	result, err := entryConsumerHash(t.Context(), fake, &agentpb.ComposeArtifact{
-		ProjectName: "test", CanonicalYaml: []byte("services:\n  app:\n    image: busybox\n    env_file: secret.env\n"),
+		ProjectName: "test", CanonicalYaml: []byte("services:\n  app:\n    image: postgres:16-alpine\n    env_file: secret.env\n" +
+			"    healthcheck:\n      test: ['CMD-SHELL', 'pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\"']\n"),
 	}, "app")
 	if err != nil || string(result.Stdout) != "app "+expected+"\n" || count != 2 {
 		t.Fatalf("hash failed: count=%d error=%v", count, err)

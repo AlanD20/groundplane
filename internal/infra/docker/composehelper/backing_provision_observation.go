@@ -8,6 +8,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/backingprovision"
 	"github.com/AlanD20/groundplane/internal/common/backingruntimefact"
+	"github.com/AlanD20/groundplane/internal/common/postgres16protocol"
 	"github.com/AlanD20/groundplane/internal/common/runner"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
@@ -30,6 +31,12 @@ type backingContainerInspection struct {
 			Status string `json:"Status"`
 		} `json:"Health,omitempty"`
 	} `json:"State"`
+	Mounts []struct {
+		Type        string `json:"Type"`
+		Name        string `json:"Name"`
+		Destination string `json:"Destination"`
+		Writable    bool   `json:"RW"`
+	} `json:"Mounts"`
 }
 
 func observeBackingProvision(
@@ -88,6 +95,9 @@ func observeBackingProvision(
 				"backing creation found a container owned by a different runtime operation",
 			)
 		}
+	}
+	if err := proveBackingSocketMount(ctx, taskRunner, procedure.Runtime, inspected); err != nil {
+		return observation, nil, err
 	}
 	observation.At = time.Now().UTC()
 	if input.Progress.Last != nil && input.Progress.Last.ContainerID != "" &&
@@ -150,4 +160,30 @@ func observeBackingProvision(
 		ContainerID: inspected.ID, ServiceID: procedure.ServiceId, ImageReference: inspected.Config.Image, LocalImageID: inspected.Image,
 		State: agentpb.ObservedContainerState_OBSERVED_CONTAINER_STATE_RUNNING, Health: health, Labels: labels}
 	return observation, runtime, nil
+}
+
+func proveBackingSocketMount(ctx context.Context, taskRunner runner.Runner, artifact *agentpb.ComposeArtifact,
+	inspected backingContainerInspection,
+) error {
+	socket, err := capturedPostgresSocket(artifact)
+	if err != nil || socket == nil {
+		return err
+	}
+	matches := 0
+	for _, item := range inspected.Mounts {
+		if item.Destination != postgres16protocol.SocketDirectory {
+			continue
+		}
+		if item.Type != "volume" || item.Name != socket.DockerName() || !item.Writable {
+			return errs.New(
+				errs.KindStateConflict,
+				"backing runtime does not mount its captured PostgreSQL socket volume",
+			)
+		}
+		matches++
+	}
+	if matches != 1 {
+		return errs.New(errs.KindStateConflict, "backing runtime is missing its captured PostgreSQL socket mount")
+	}
+	return ensurePostgresSocketVolume(ctx, taskRunner, socket, false)
 }

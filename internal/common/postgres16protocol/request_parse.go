@@ -62,6 +62,13 @@ func parseRunArguments(arguments []string) (Request, error) {
 			request.SourceSHA256, err = ParseDigest(suffix[1])
 		}
 		request.Database, request.Role = suffix[2], suffix[3]
+	case OperationRestorePrepare, OperationRestoreGrants, OperationRestorePromote,
+		OperationRestoreCleanup, OperationRestoreStatus:
+		if len(suffix) != 3 {
+			return Request{}, invalid("postgres helper restore swap suffix is invalid")
+		}
+		request.Database, request.Role = suffix[0], suffix[1]
+		request.RestoreNonce, err = ParseNonce(suffix[2])
 	default:
 		return Request{}, invalid("postgres helper run operation is invalid")
 	}
@@ -107,8 +114,8 @@ func parseRecoveryInventoryArguments(arguments []string) (Request, error) {
 }
 
 func parseRunOperation(value string) (Operation, error) {
-	for operation := OperationProbePGDump; operation <= OperationPostRestoreVerify; operation++ {
-		if operation.String() == value {
+	for operation := OperationProbePGDump; operation <= OperationRestoreStatus; operation++ {
+		if operation.ValidRun() && operation.String() == value {
 			return operation, nil
 		}
 	}

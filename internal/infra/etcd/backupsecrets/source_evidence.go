@@ -1,13 +1,16 @@
 package backupsecrets
 
 import (
+	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	attachrecord "github.com/AlanD20/groundplane/internal/infra/etcd/attachments"
+	backingrecords "github.com/AlanD20/groundplane/internal/infra/etcd/backingservices"
 	backupplanning "github.com/AlanD20/groundplane/internal/infra/etcd/backupplanning"
 	backuppolicy "github.com/AlanD20/groundplane/internal/infra/etcd/backuppolicy"
 	backupruntime "github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
 	blueprints "github.com/AlanD20/groundplane/internal/infra/etcd/blueprints"
 	hierarchyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/servicefactauthority"
 	servicerecord "github.com/AlanD20/groundplane/internal/infra/etcd/services"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
@@ -22,6 +25,11 @@ func (reader *Reader) decodeSourceDynamicEvidence(
 	sourceIDs map[string]int,
 ) error {
 	if evidence.Restore != nil {
+		if postgres := evidence.Restore.CurrentTarget.Postgres; postgres != nil {
+			if err := validatePostgresDatabaseSecretEvidence(result, dynamic, &postgres.Source, executionplan.BackupManagedPostgresPrimary(authority)); err != nil {
+				return err
+			}
+		}
 		return decodeConfigRestoreSourceEvidence(result, dynamic, evidence)
 	}
 	if evidence.Run == nil {
@@ -98,6 +106,11 @@ func (reader *Reader) validateCaptureTargetEvidence(
 		if !backupSecretRecordMatches(keys[0], step.GetResource().GetResource()) {
 			return errs.New(errs.KindStateConflict, "postgres backup sealed resource changed")
 		}
+		if postgres := source.Snapshot.Postgres; postgres != nil {
+			if err := validatePostgresDatabaseSecretEvidence(result, dynamic, postgres, step.GetPostgres().GetManagedPrimary()); err != nil {
+				return err
+			}
+		}
 		return backupplanning.ValidateBackupDatabasePublicationEvidence(keys, source, snapshot)
 	case backupruntime.BackupRuntimeSourceVolume:
 		snapshot := source.Snapshot.Volume
@@ -131,7 +144,49 @@ func (reader *Reader) validateCaptureTargetEvidence(
 			return errs.New(errs.KindStateConflict, "backup config target evidence changed")
 		}
 		return nil
+	case backupruntime.BackupRuntimeSourceInstance:
+		return validateInstanceCaptureEvidence(result, dynamic, source, step)
 	default:
 		return errs.New(errs.KindInternal, "backup source kind is corrupt")
 	}
+}
+
+func validatePostgresDatabaseSecretEvidence(result *etcdstore.GetManyResult, dynamic *backupSecretDynamicRead,
+	postgres *backupruntime.BackupPostgresSourceSnapshot, primary *agentpb.ManagedPostgresCommandPrimary,
+) error {
+	key := backingrecords.ManagedPostgresInstallationKey(postgres.BackingProjectID)
+	index, found := dynamic.index[key]
+	if !found || etcdstore.RevisionOf(result.Values[index]) != postgres.ManagedPrimaryRevision ||
+		!postgres.MatchesManagedPostgresPrimary(primary) {
+		return errs.New(
+			errs.KindStateConflict,
+			"PostgreSQL backup or restore installation changed before credential delivery",
+		)
+	}
+	if primary != nil {
+		var database *agentpb.BackupServiceFact
+		for _, fact := range dynamic.scope.GetServices() {
+			if fact.GetServiceId() == postgres.BackingServiceID {
+				database = fact
+				break
+			}
+		}
+		runtime := servicefactauthority.Key(
+			servicefactauthority.BackingRuntime,
+			postgres.BackingEnvironmentID,
+			postgres.BackingServiceID,
+		)
+		intent := servicerecord.ServiceRuntimeKey(postgres.BackingServiceID)
+		runtimeIndex, runtimeFound := dynamic.index[runtime]
+		intentIndex, intentFound := dynamic.index[intent]
+		if !runtimeFound || !intentFound ||
+			!backupSecretRecordMatches(result.Values[runtimeIndex], database.GetCompose()) ||
+			!backupSecretRecordMatches(result.Values[intentIndex], database.GetPriorRuntimeIntent().GetIntent()) {
+			return errs.New(
+				errs.KindStateConflict,
+				"Managed PostgreSQL applied runtime or intent changed before credential delivery",
+			)
+		}
+	}
+	return nil
 }

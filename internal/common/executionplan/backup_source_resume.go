@@ -62,6 +62,9 @@ func validBackupCaptureResume(state *agentpb.BackupCaptureResume, step *agentpb.
 	if state == nil || step.GetCapture() == nil || state.Cursor == nil || state.Cursor.ObjectAttempt != 1 {
 		return false
 	}
+	if !validBackupInstanceCaptureHistory(state, step) {
+		return false
+	}
 	prepared := state.PreparedArtifact
 	if step.GetCapture().GetPostgres() == nil {
 		if state.DumpStart != nil {
@@ -127,6 +130,14 @@ func validBackupCaptureResume(state *agentpb.BackupCaptureResume, step *agentpb.
 	case *agentpb.BackupCaptureResume_MysqlDumpStartCheckpoint:
 		return checkpoint != nil && mysqlDumpMatches(checkpoint.MysqlDumpStartCheckpoint, step) &&
 			proto.Equal(checkpoint.MysqlDumpStartCheckpoint, state.MysqlDumpStart) &&
+			state.CheckpointSequence == 2 && state.Phase == agentpb.BackupCapturePhase_BACKUP_CAPTURE_PHASE_CAPTURING
+	case *agentpb.BackupCaptureResume_InstanceContainerObservedCheckpoint:
+		return checkpoint != nil && step.GetCapture().GetInstance() != nil && state.InstanceObserved != nil &&
+			proto.Equal(checkpoint.InstanceContainerObservedCheckpoint, state.InstanceObserved) &&
+			state.CheckpointSequence == 1 && state.Phase == agentpb.BackupCapturePhase_BACKUP_CAPTURE_PHASE_CAPTURING
+	case *agentpb.BackupCaptureResume_InstanceCaptureStartCheckpoint:
+		return checkpoint != nil && step.GetCapture().GetInstance() != nil && state.InstanceStart != nil &&
+			proto.Equal(checkpoint.InstanceCaptureStartCheckpoint, state.InstanceStart) &&
 			state.CheckpointSequence == 2 && state.Phase == agentpb.BackupCapturePhase_BACKUP_CAPTURE_PHASE_CAPTURING
 	case *agentpb.BackupCaptureResume_ConfigProgress:
 		return checkpoint != nil && step.GetCapture().GetConfig() != nil && state.Phase == agentpb.BackupCapturePhase_BACKUP_CAPTURE_PHASE_CAPTURING &&

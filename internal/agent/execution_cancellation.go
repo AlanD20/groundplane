@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 
+	"github.com/AlanD20/groundplane/internal/common/attachexecution"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
@@ -65,4 +66,19 @@ func (workers *executionWorkers) retireLocalExecution(workID string) {
 		active.cancel()
 	}
 	delete(workers.active, workID)
+}
+
+func (workers *executionWorkers) close() {
+	workers.mu.Lock()
+	workers.closed = true
+	workers.cancel()
+	workers.mu.Unlock()
+	workers.wait.Wait()
+	workers.mu.Lock()
+	defer workers.mu.Unlock()
+	for _, active := range workers.active {
+		attachexecution.ClearRemoval(active.attach.GetRemoval())
+		attachexecution.ClearProvision(active.provision.GetProvision())
+		attachexecution.ClearRecoveryAssignment(active.attachRecovery)
+	}
 }

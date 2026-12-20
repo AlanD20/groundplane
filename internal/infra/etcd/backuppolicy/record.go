@@ -1,7 +1,6 @@
 package backuppolicy
 
 import (
-	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/core"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
@@ -164,6 +164,10 @@ func ValidateBackupSourceRecord(record BackupSourceRecord) error {
 	case core.BackupSourceConfig:
 		if record.TargetID != record.EnvironmentID {
 			return errs.New(errs.KindValidationFailed, "config Backup source must target its Environment")
+		}
+	case core.BackupSourceInstance:
+		if err := recordcodec.ValidateID(ids.KindService, record.TargetID); err != nil {
+			return err
 		}
 	default:
 		return errs.New(errs.KindValidationFailed, "backup source kind is invalid")

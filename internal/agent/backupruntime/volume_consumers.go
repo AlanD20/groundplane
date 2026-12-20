@@ -248,10 +248,6 @@ func writeVolumeServiceDigest(hasher hash.Hash, digest [sha256.Size]byte) {
 	_, _ = hasher.Write(digest[:])
 }
 
-func volumeServiceFact(assignment *agentpb.BackupWorkAssignment, serviceID string) *agentpb.BackupServiceFact {
-	return backupServiceFact(assignment.GetInput(), serviceID)
-}
-
 func backupServiceFact(input *agentpb.BackupWorkInput, serviceID string) *agentpb.BackupServiceFact {
 	for _, fact := range input.GetServices() {
 		if fact.ServiceId == serviceID {

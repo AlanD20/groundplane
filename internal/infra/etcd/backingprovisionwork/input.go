@@ -33,15 +33,19 @@ type Input struct {
 	Wire        []byte                      `json:"wire"`
 	Environment hierarchy.EnvironmentRecord `json:"environment"`
 	Hook        *HookSources                `json:"hook,omitempty"`
+	Managed     *ManagedPostgresInput       `json:"managed_postgres,omitempty"`
 }
 
 func InputKey(workID string) string { return "/v1/execution/backing-provision/inputs/" + workID }
 
 func (input Input) Procedure() (*agentpb.BackingProvisionInput, error) {
-	if len(input.Wire) == 0 || len(input.Wire) > backingprovision.MaximumInputBytes || input.TargetName == "" ||
+	if input.Managed != nil || len(input.Wire) == 0 || len(input.Wire) > backingprovision.MaximumInputBytes ||
+		input.TargetName == "" ||
 		len(
 			input.TargetName,
-		) > 256 || !utf8.ValidString(input.TargetName) || hierarchy.ValidateEnvironment(input.Environment) != nil {
+		) > 256 ||
+		!utf8.ValidString(input.TargetName) ||
+		hierarchy.ValidateEnvironment(input.Environment) != nil {
 		return nil, invalid("backing creation capture is missing or invalid")
 	}
 	var procedure agentpb.BackingProvisionInput
@@ -87,6 +91,9 @@ func (input Input) Procedure() (*agentpb.BackingProvisionInput, error) {
 }
 
 func (input Input) Work() (workexecution.Task, workexecution.Item, error) {
+	if input.Managed != nil {
+		return input.managedPostgresWork()
+	}
 	procedure, err := input.Procedure()
 	if err != nil {
 		return workexecution.Task{}, workexecution.Item{}, err

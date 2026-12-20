@@ -6,7 +6,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// backing-service (bs): list | show | create | start | stop | destroy | delete.
+// Backing Service lifecycle includes reviewed PostgreSQL runtime changes.
 // Create accepts only operator decisions. Managed adapters own their runtime
 // defaults; custom requires an image and adds no managed runtime defaults.
 func newBackingServiceCmd() *cobra.Command {
@@ -16,6 +16,7 @@ func newBackingServiceCmd() *cobra.Command {
 		Short:   "Backing services — shared datastores/caches/queues",
 	}
 	cmd.AddCommand(newContainerTerminalCmd(resolveBackingAdapterServiceTarget))
+	cmd.AddCommand(newBackingServiceBackupCmd(), newBackingRuntimeChangeCmd(), newBackingAdoptManagedCmd())
 	cmd.AddCommand(
 		&cobra.Command{
 			Use:   "adapters",
@@ -78,7 +79,8 @@ func newBackingServiceCmd() *cobra.Command {
 		},
 	})
 
-	var adapter, adapterVersion, image, authentication, name, description, networkPool, zoneName, zoneSubnet, hooksFile string
+	var adapter, adapterVersion, connectionMode, image, authentication string
+	var name, description, networkPool, zoneName, zoneSubnet, hooksFile string
 	var zoneInternal bool
 	var memory, volumeSlug, mountPath string
 	var cpus float64
@@ -100,6 +102,12 @@ func newBackingServiceCmd() *cobra.Command {
 			}
 			if adapter == "valkey" && authentication == "" {
 				return errs.New(errs.KindValidationFailed, "--authentication is required for valkey")
+			}
+			if cmd.Flags().Changed("connection-mode") && connectionMode != "direct" && connectionMode != "managed" {
+				return errs.New(errs.KindValidationFailed, "--connection-mode must be direct or managed")
+			}
+			if connectionMode == "managed" && (adapter != "postgres" || adapterVersion != "16") {
+				return errs.New(errs.KindValidationFailed, "managed connection mode requires PostgreSQL 16")
 			}
 			var hooks *apiTypes.BackingHookConfiguration
 			var resources *apiTypes.ServiceResources
@@ -123,6 +131,7 @@ func newBackingServiceCmd() *cobra.Command {
 			created, err := fromContext(cmd).Client.CreateBackingService(cmd.Context(), apiTypes.BackingServiceCreate{
 				After: after, Slug: args[0], Name: name, Description: description, Adapter: adapter, Image: image,
 				AdapterVersion: adapterVersion,
+				ConnectionMode: connectionMode,
 				Authentication: authentication,
 				Hooks:          hooks,
 				Resources:      resources, CustomVolume: customVolume,
@@ -143,6 +152,10 @@ func newBackingServiceCmd() *cobra.Command {
 		StringVar(&adapter, "adapter", "", "adapter family: postgres, valkey, mysql, or custom")
 	create.Flags().
 		StringVar(&adapterVersion, "adapter-version", "", "supported server version (required for managed databases)")
+	create.Flags().StringVar(
+		&connectionMode, "connection-mode", "",
+		"direct (default) or managed (stable private endpoint for PostgreSQL 16)",
+	)
 	create.Flags().
 		StringVar(&image, "image", "", "container image; required for Custom, or an upstream image matching the selected database version")
 	create.Flags().StringVar(&hooksFile, "hooks-file", "", "custom hook configuration JSON file; - reads stdin")
@@ -298,9 +311,13 @@ func renderBackingService(cmd *cobra.Command, backing apiTypes.BackingService) e
 }
 
 func backingServiceFields(backing apiTypes.BackingService) map[string]any {
-	return map[string]any{
+	fields := map[string]any{
 		"project_id": backing.ProjectID, "environment_id": backing.EnvironmentID, "service_id": backing.ServiceID,
 		"authentication":     backing.Authentication,
 		"backing_network_id": backing.BackingNetworkID,
 	}
+	if backing.ConnectionMode != "" {
+		fields["connection_mode"] = backing.ConnectionMode
+	}
+	return fields
 }

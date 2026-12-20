@@ -49,7 +49,8 @@ func (authority ConfinementReleaseAuthority) clientSHA256(operation Operation) (
 	case OperationProbePGRestore, OperationRestoreList, OperationRestoreApply:
 		return authority.PGRestoreSHA256, nil
 	case OperationProbePSQL, OperationServerVersion, OperationTerminateDBConnections,
-		OperationAssertZeroDBConnections, OperationPostRestoreVerify:
+		OperationAssertZeroDBConnections, OperationPostRestoreVerify, OperationRestorePrepare,
+		OperationRestoreGrants, OperationRestorePromote, OperationRestoreCleanup, OperationRestoreStatus:
 		return authority.PSQLSHA256, nil
 	default:
 		return Digest{}, invalidConfinement("postgres helper release client is invalid")

@@ -43,6 +43,8 @@ type BackupRecoveryPointSnapshot struct {
 	MySQLArchive    BackupMySQLArchiveEvidence    `json:"mysql_archive"`
 	ConfigArchive   BackupConfigArchiveEvidence   `json:"config_archive"`
 	VolumeArchive   BackupVolumeArchiveEvidence   `json:"volume_archive"`
+	Instance        BackupInstancePointIdentity   `json:"instance,omitzero"`
+	InstanceArchive BackupInstanceArchiveEvidence `json:"instance_archive,omitzero"`
 }
 
 // The Point keeps the captured database identity. A later Attach revision may
@@ -109,6 +111,9 @@ func ValidateBackupRecoveryPointTargetSnapshot(record BackupRecoveryPointTargetS
 		(record.TargetID != record.EnvironmentID || record.Encryption != BackupRuntimeEncryptionAge) {
 		return invalidBackupRuntimeRecord("config recovery point target or encryption is invalid")
 	}
+	if record.SourceKind == BackupRuntimeSourceInstance && record.Encryption != BackupRuntimeEncryptionAge {
+		return invalidBackupRuntimeRecord("instance recovery point requires age encryption")
+	}
 	switch record.Encryption {
 	case BackupRuntimeEncryptionAge:
 		return validateBackupRuntimeEncryption(record.Encryption, 1, 1, record.KeyEra, record.Recipient)
@@ -124,7 +129,7 @@ func ValidateBackupRecoveryPointSnapshot(record BackupRecoveryPointSnapshot) err
 		return err
 	}
 	if !validBackupArtifactForTarget(record.Evidence, record.BackupRecoveryPointTargetSnapshot,
-		record.PostgresArchive, record.MySQLArchive) ||
+		record.PostgresArchive, record.MySQLArchive, record.InstanceArchive) ||
 		!validBackupObjectIdentity(record.Object) || record.Object.Target != record.ObjectTarget() {
 		return invalidBackupRuntimeRecord("recovery point requires complete evidence and an immutable selected object")
 	}
@@ -138,6 +143,9 @@ func ValidateBackupRecoveryPointSnapshot(record BackupRecoveryPointSnapshot) err
 		return err
 	}
 	if err := validateSelectedPostgresArchive(record.SourceKind, record.SourceFormat, record.PostgresArchive); err != nil {
+		return err
+	}
+	if err := validateInstancePointIdentity(record.SourceKind, record.Instance); err != nil {
 		return err
 	}
 	if record.SourceKind == BackupRuntimeSourceAttach {

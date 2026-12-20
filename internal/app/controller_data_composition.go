@@ -43,6 +43,7 @@ type controllerDataComposition struct {
 	resolverBaselines             *resolverbaseline.Repository
 	resolutionProjections         *resolutionrecord.Repository
 	backingServiceReads           *backingservices.ReadService
+	backingServiceRecords         *backingrecords.Repository
 	secretRecords                 *etcd.SecretRepository
 	secretReadRepository          *secrets.Repository
 	secretReads                   handlers.SecretReader
@@ -231,6 +232,7 @@ func newControllerDataComposition(
 		resolverBaselines:             resolverBaselines,
 		resolutionProjections:         resolutionProjections,
 		backingServiceReads:           backingServiceReads,
+		backingServiceRecords:         backingServiceRecords,
 		secretRecords:                 secretRecords,
 		secretReadRepository:          secretReadRepository,
 		secretReads:                   secretReads,

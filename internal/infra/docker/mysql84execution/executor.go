@@ -81,6 +81,7 @@ type Container struct {
 	ID              string
 	ImageID         string
 	Name            string
+	StartedAt       time.Time
 	NetworkMode     string
 	Runtime         string
 	AppArmorProfile string
@@ -182,7 +183,9 @@ func (executor *Executor) ResolveContainer(ctx context.Context) (Container, erro
 	}
 	observed := inspected.Container
 	if observed.ID != candidate.ID || observed.Image != candidate.ImageID || observed.HostConfig == nil ||
-		observed.Config == nil || len(observed.Mounts) != 1 {
+		observed.State == nil ||
+		observed.Config == nil ||
+		len(observed.Mounts) != 1 {
 		return Container{}, invalidExecution("managed MySQL container mounts changed")
 	}
 	data := observed.Mounts[0]
@@ -190,7 +193,8 @@ func (executor *Executor) ResolveContainer(ctx context.Context) (Container, erro
 		data.Source != volume.Volume.Mountpoint || data.Destination != mysqlDataPath || !data.RW {
 		return Container{}, invalidExecution("managed MySQL container mounts changed")
 	}
-	expected := Container{ID: observed.ID, ImageID: observed.Image, Name: observed.Name,
+	startedAt, _ := time.Parse(time.RFC3339Nano, observed.State.StartedAt)
+	expected := Container{ID: observed.ID, ImageID: observed.Image, Name: observed.Name, StartedAt: startedAt.UTC(),
 		NetworkMode: string(observed.HostConfig.NetworkMode), Runtime: observed.HostConfig.Runtime,
 		AppArmorProfile: observed.AppArmorProfile, UsernsMode: string(observed.HostConfig.UsernsMode),
 		CgroupnsMode: string(observed.HostConfig.CgroupnsMode), Labels: executor.selection.Labels,
@@ -200,6 +204,33 @@ func (executor *Executor) ResolveContainer(ctx context.Context) (Container, erro
 		return Container{}, err
 	}
 	return expected, nil
+}
+
+// ObserveInstanceUUID reads the sealed server's UUID over its local socket.
+// This read-only query is attested on both sides of the Exec.
+func (executor *Executor) ObserveInstanceUUID(ctx context.Context, expected Container) (string, error) {
+	if ctx == nil || expected.StartedAt.IsZero() {
+		return "", invalidExecution("managed MySQL container start is unavailable")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	request := mysql84protocol.Request{
+		Operation:        mysql84protocol.OperationInstanceUUID,
+		DeadlineUnixNano: uint64(deadline.UnixNano()),
+	}
+	if _, err := rand.Read(request.Nonce[:]); err != nil {
+		return "", errs.Wrap(errs.KindInternal, err)
+	}
+	result, err := executor.Execute(ctx, expected, request, nil, nil)
+	if err != nil {
+		return "", err
+	}
+	uuid := strings.TrimSuffix(string(result.Proof), "\n")
+	if !mysql84protocol.ValidInstanceUUID(uuid) {
+		return "", invalidExecution("managed MySQL server UUID is unavailable")
+	}
+	return uuid, nil
 }
 
 func (executor *Executor) attest(ctx context.Context, expected Container) error {
@@ -228,6 +259,12 @@ func (executor *Executor) attest(ctx context.Context, expected Container) error 
 		observed.AppArmorProfile != expected.AppArmorProfile || !validHostProfile(observed.HostConfig, expected) ||
 		!sameMounts(observed.Mounts, expected.Mounts) {
 		return invalidExecution("managed MySQL container identity changed")
+	}
+	if !expected.StartedAt.IsZero() {
+		startedAt, err := time.Parse(time.RFC3339Nano, observed.State.StartedAt)
+		if err != nil || !startedAt.Equal(expected.StartedAt) {
+			return invalidExecution("managed MySQL container start changed")
+		}
 	}
 	return nil
 }

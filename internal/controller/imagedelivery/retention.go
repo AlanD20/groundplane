@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/AlanD20/groundplane/internal/common/mysql84protocol"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releasegroups"
@@ -33,6 +34,14 @@ type imageRetention struct {
 // Completed Tasks do not imply that their Release rollback material expired.
 func (service *Service) retainedImages(ctx context.Context, operationID string) (imageRetention, error) {
 	result := imageRetention{references: make(map[string]string)}
+	catalog, err := mysql84protocol.CompiledRelease()
+	if err == nil {
+		for _, image := range catalog.Images {
+			result.retainMySQLShell(image, "MySQL instance tools selected by the installed Controller")
+		}
+	} else if kind, _ := errs.KindOf(err); kind != errs.KindStrategyNotImplemented {
+		return imageRetention{}, err
+	}
 	var revision int64
 	read := func(prefix string, visit func(keyvalue.KeyValue) error) error {
 		start := ""

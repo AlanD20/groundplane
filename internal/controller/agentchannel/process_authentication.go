@@ -5,6 +5,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/agentprotocol"
 
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
+	backupage "github.com/AlanD20/groundplane/internal/infra/age"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 )
@@ -18,6 +19,7 @@ type ProcessAuthentication struct {
 	ProcessGeneration               [16]byte
 	Postgres16ManagedReleaseSHA256  [sha256.Size]byte
 	Postgres16ManagedReleasePresent bool
+	PostgresCatalogRecipient        string
 }
 
 func processAuthenticationFromWire(authenticate *agentpb.Authenticate) (ProcessAuthentication, error) {
@@ -49,10 +51,18 @@ func processAuthenticationFromWire(authenticate *agentpb.Authenticate) (ProcessA
 			"Agent PostgreSQL release digest must contain 32 bytes",
 		)
 	}
+	if authenticate.PostgresCatalogRecipient != "" &&
+		!backupage.ValidX25519Recipient(authenticate.PostgresCatalogRecipient) {
+		return ProcessAuthentication{}, errs.New(
+			errs.KindValidationFailed,
+			"Agent PostgreSQL catalog recipient is invalid",
+		)
+	}
 	tuple := ProcessAuthentication{
 		ExecutionPlanSchema:             authenticate.ExecutionPlanSchema,
 		ChannelSchema:                   authenticate.ChannelSchema,
 		Postgres16ManagedReleasePresent: len(authenticate.Postgres16ManagedReleaseSha256) != 0,
+		PostgresCatalogRecipient:        authenticate.PostgresCatalogRecipient,
 	}
 	copy(tuple.ProcessGeneration[:], authenticate.ProcessGeneration)
 	if tuple.ProcessGeneration == ([16]byte{}) {

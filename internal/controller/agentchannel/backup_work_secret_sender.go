@@ -31,6 +31,17 @@ func sendBackupWorkSecrets(
 	if err != nil {
 		return err
 	}
+	return sendValidatedBackupSecretSlots(ctx, stream, attempt, ordinal, purposes, slots,
+		func(header *agentpb.BackupWorkSecretTransfer) error {
+			_, err := executionplan.NewBackupWorkSecretValidator(header, input, identity)
+			return err
+		})
+}
+
+func sendValidatedBackupSecretSlots(ctx context.Context, stream agentpb.AgentChannel_ConnectServer,
+	attempt *agentpb.WorkAttemptIdentity, ordinal uint32, purposes []agentpb.BackupSecretSlotPurpose,
+	slots map[agentpb.BackupSecretSlotPurpose][]byte, validate func(*agentpb.BackupWorkSecretTransfer) error,
+) error {
 	if len(slots) != len(purposes) {
 		return errs.New(errs.KindInternal, "Backup credential resolver returned the wrong slot set")
 	}
@@ -38,7 +49,7 @@ func sendBackupWorkSecrets(
 	// cannot leave the receiver waiting after a partial set was sent.
 	for _, purpose := range purposes {
 		header := backupWorkSecretHeader(attempt, ordinal, purpose, len(slots[purpose]))
-		if _, err := executionplan.NewBackupWorkSecretValidator(header, input, identity); err != nil {
+		if err := validate(header); err != nil {
 			return err
 		}
 	}

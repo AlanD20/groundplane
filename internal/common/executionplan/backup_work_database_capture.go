@@ -27,23 +27,40 @@ func AdvanceBackupDatabaseCapture(assignment *agentpb.BackupWorkAssignment,
 	}
 	step := owned.Input.Steps[report.SourceOrdinal]
 	current := owned.Sources[report.SourceOrdinal].GetCapture()
-	if current == nil || (step.GetCapture().GetPostgres() == nil && step.GetCapture().GetMysql() == nil) ||
-		current.CheckpointSequence == ^uint64(0) || report.CheckpointSequence != current.CheckpointSequence+1 ||
+	if current == nil ||
+		(step.GetCapture().GetPostgres() == nil && step.GetCapture().GetMysql() == nil && step.GetCapture().GetInstance() == nil) ||
+		current.CheckpointSequence == ^uint64(0) ||
+		report.CheckpointSequence != current.CheckpointSequence+1 ||
 		!proto.Equal(report.PrecedingCheckpoint, current.PrecedingCheckpoint) {
 		return nil, invalidBackupCheckpoint("database capture report does not follow saved progress")
 	}
 	next := proto.CloneOf(current)
+	if step.GetCapture().GetInstance() != nil {
+		if err := advanceBackupInstanceCapture(next, current, step, report, owned.Input.Services); err != nil {
+			return nil, err
+		}
+	} else if err := advanceBackupAttachCapture(next, current, step, report, owned.Input.Services); err != nil {
+		return nil, err
+	}
+	next.CheckpointSequence, next.PrecedingCheckpoint = report.CheckpointSequence, nil
+	return &agentpb.BackupStepResume{StepId: step.StepId, ExecutionId: step.ExecutionId,
+		Operation: &agentpb.BackupStepResume_Capture{Capture: next}}, nil
+}
+
+func advanceBackupAttachCapture(next, current *agentpb.BackupCaptureResume, step *agentpb.BackupStepAuthority,
+	report *agentpb.BackupWorkCheckpointRequest, services []*agentpb.BackupServiceFact,
+) error {
 	switch {
 	case report.GetPostgresContainerObserved() != nil:
 		value := report.GetPostgresContainerObserved()
-		if current.CheckpointSequence != 0 || !postgresObservationMatchesService(value, step, owned.Input.Services) {
-			return nil, backupResumeHistoryInvalid()
+		if current.CheckpointSequence != 0 || !postgresObservationMatchesService(value, step, services) {
+			return backupResumeHistoryInvalid()
 		}
 		next.Checkpoint = &agentpb.BackupCaptureResume_PostgresContainerObserved{PostgresContainerObserved: value}
 	case report.GetMysqlContainerObserved() != nil:
 		value := report.GetMysqlContainerObserved()
-		if current.CheckpointSequence != 0 || !mysqlObservationMatchesService(value, step, owned.Input.Services) {
-			return nil, backupResumeHistoryInvalid()
+		if current.CheckpointSequence != 0 || !mysqlObservationMatchesService(value, step, services) {
+			return backupResumeHistoryInvalid()
 		}
 		next.Checkpoint = &agentpb.BackupCaptureResume_MysqlContainerObserved{MysqlContainerObserved: value}
 	case report.GetPostgresDumpStart() != nil:
@@ -51,7 +68,7 @@ func AdvanceBackupDatabaseCapture(assignment *agentpb.BackupWorkAssignment,
 		if current.CheckpointSequence != 1 || observed == nil || !postgresDumpMatches(value, step) ||
 			value.ContainerId != observed.ContainerId || !bytes.Equal(value.RepositoryDigest, observed.RepositoryDigest) ||
 			!bytes.Equal(value.ExpectedLabelsSha256, observed.ObservedLabelsSha256) {
-			return nil, backupResumeHistoryInvalid()
+			return backupResumeHistoryInvalid()
 		}
 		next.DumpStart = proto.CloneOf(value)
 		next.Checkpoint = &agentpb.BackupCaptureResume_PostgresDumpStart{PostgresDumpStart: value}
@@ -60,7 +77,7 @@ func AdvanceBackupDatabaseCapture(assignment *agentpb.BackupWorkAssignment,
 		if current.CheckpointSequence != 1 || observed == nil || !mysqlDumpMatches(value, step) ||
 			value.ContainerId != observed.ContainerId || !bytes.Equal(value.ImageReferenceSha256, observed.ImageReferenceSha256) ||
 			!bytes.Equal(value.ExpectedLabelsSha256, observed.ObservedLabelsSha256) {
-			return nil, backupResumeHistoryInvalid()
+			return backupResumeHistoryInvalid()
 		}
 		next.MysqlDumpStart = proto.CloneOf(value)
 		next.Checkpoint = &agentpb.BackupCaptureResume_MysqlDumpStartCheckpoint{MysqlDumpStartCheckpoint: value}
@@ -68,28 +85,24 @@ func AdvanceBackupDatabaseCapture(assignment *agentpb.BackupWorkAssignment,
 		value := report.GetArtifactPrepared()
 		if current.CheckpointSequence != 2 || current.PreparedArtifact != nil ||
 			value.PointId != step.GetCapture().PointId || !backupResumePreparedSourceMatches(value, step.GetCapture()) {
-			return nil, backupResumeHistoryInvalid()
+			return backupResumeHistoryInvalid()
 		}
 		if step.GetCapture().GetPostgres() != nil {
 			if current.DumpStart == nil || value.Evidence.SourceSizeBytes > current.DumpStart.MaxPlaintextBytes ||
 				!proto.Equal(value.GetPostgres(), current.DumpStart.Archive) {
-				return nil, backupResumeHistoryInvalid()
+				return backupResumeHistoryInvalid()
 			}
 		} else if current.MysqlDumpStart == nil || value.Evidence.SourceSizeBytes > current.MysqlDumpStart.MaxPlaintextBytes ||
 			!proto.Equal(value.GetMysql(), current.MysqlDumpStart.Archive) {
-			return nil, backupResumeHistoryInvalid()
+			return backupResumeHistoryInvalid()
 		}
 		next.PreparedArtifact = proto.CloneOf(value)
 		next.Phase = agentpb.BackupCapturePhase_BACKUP_CAPTURE_PHASE_ARTIFACT_PREPARED
 		next.Checkpoint = &agentpb.BackupCaptureResume_ArtifactPrepared{ArtifactPrepared: value}
 	default:
-		if err := advanceBackupCapturedObject(next, current, step, report); err != nil {
-			return nil, err
-		}
+		return advanceBackupCapturedObject(next, current, step, report)
 	}
-	next.CheckpointSequence, next.PrecedingCheckpoint = report.CheckpointSequence, nil
-	return &agentpb.BackupStepResume{StepId: step.StepId, ExecutionId: step.ExecutionId,
-		Operation: &agentpb.BackupStepResume_Capture{Capture: next}}, nil
+	return nil
 }
 
 func advanceBackupCapturedObject(next, current *agentpb.BackupCaptureResume, step *agentpb.BackupStepAuthority,

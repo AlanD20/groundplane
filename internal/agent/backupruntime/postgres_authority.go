@@ -18,6 +18,7 @@ import (
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"gopkg.in/yaml.v3"
 )
 
@@ -33,6 +34,7 @@ type postgresStepAuthority struct {
 	maxPlaintext  uint64
 	database      string
 	role          string
+	managed       *agentpb.ManagedPostgresCommandPrimary
 }
 
 func postgresAuthority(
@@ -56,12 +58,15 @@ func postgresSourceAuthority(step *agentpb.BackupStepAuthority, services []*agen
 	var serviceID, database, role string
 	var catalog []byte
 	var maxPlaintext uint64
+	var primary *agentpb.ManagedPostgresCommandPrimary
 	if capture := step.GetCapture().GetPostgres(); capture != nil {
 		serviceID, database, role = capture.DatabaseServiceId, capture.DatabaseName, capture.RoleName
 		catalog, maxPlaintext = capture.ManagedReleaseIndex, capture.MaxPlaintextBytes
+		primary = capture.GetManagedPrimary()
 	} else if restore := step.GetRestore().GetPostgres(); restore != nil {
 		serviceID, database, role = restore.DatabaseServiceId, restore.DatabaseName, restore.RoleName
 		catalog = restore.ManagedReleaseIndex
+		primary = restore.GetManagedPrimary()
 	} else {
 		return postgresStepAuthority{}, invalidDatabaseStaging()
 	}
@@ -93,9 +98,13 @@ func postgresSourceAuthority(step *agentpb.BackupStepAuthority, services []*agen
 	}
 	var selected *agentpb.ComposeService
 	var selectedArtifact *agentpb.ComposeArtifact
+	workloadID := serviceID
+	if primary != nil {
+		workloadID = primary.GetServiceId()
+	}
 	for _, artifact := range artifacts {
-		for _, candidate := range artifact.Services {
-			if candidate.ServiceId == serviceID && candidate.ComposeName == fact.CurrentName {
+		for _, candidate := range artifact.GetServices() {
+			if candidate.GetServiceId() == workloadID && candidate.GetComposeName() == fact.CurrentName {
 				if selected != nil {
 					return postgresStepAuthority{}, invalidDatabaseStaging()
 				}
@@ -109,12 +118,23 @@ func postgresSourceAuthority(step *agentpb.BackupStepAuthority, services []*agen
 		uint32(len(selected.ExpectedLabels)) != fact.RequiredLabelCount {
 		return postgresStepAuthority{}, invalidDatabaseStaging()
 	}
+	imageID := "sha256:" + hex.EncodeToString(fact.LocalImageIdSha256)
+	if primary != nil {
+		exact, err := selectInstanceCaptureWorkload(fact, selectedArtifact, primary, primary.GetProjectId(),
+			selectedArtifact.GetOwnerId(), imageID)
+		if err != nil || exact != selected {
+			return postgresStepAuthority{}, invalidDatabaseStaging()
+		}
+	}
 	labelsSHA, err := backupservicefact.LabelsDigest(selected.ExpectedLabels)
 	if err != nil || !bytes.Equal(labelsSHA, fact.RequiredLabelsSha256) {
 		return postgresStepAuthority{}, invalidDatabaseStaging()
 	}
 	labels, err := postgresLabelMap(selected.ExpectedLabels)
 	if err != nil || selectedArtifact.ProjectName == "" || selected.ComposeName == "" {
+		return postgresStepAuthority{}, invalidDatabaseStaging()
+	}
+	if primary != nil && labels["com.groundplane.project-id"] != primary.GetProjectId() {
 		return postgresStepAuthority{}, invalidDatabaseStaging()
 	}
 	if value, present := labels["com.docker.compose.project"]; present && value != selectedArtifact.ProjectName {
@@ -126,7 +146,11 @@ func postgresSourceAuthority(step *agentpb.BackupStepAuthority, services []*agen
 	// Compose adds these runtime labels; the sealed GP label digest excludes them.
 	labels["com.docker.compose.project"] = selectedArtifact.ProjectName
 	labels["com.docker.compose.service"] = selected.ComposeName
-	volume, err := postgresDataVolume(selectedArtifact, selected)
+	socket, err := postgres16protocol.SelectSocketVolume(selectedArtifact, selected)
+	if err != nil || primary != nil && socket == nil {
+		return postgresStepAuthority{}, invalidDatabaseStaging()
+	}
+	volume, err := postgresDataVolume(selectedArtifact, selected, socket)
 	if err != nil {
 		return postgresStepAuthority{}, invalidDatabaseStaging()
 	}
@@ -144,18 +168,38 @@ func postgresSourceAuthority(step *agentpb.BackupStepAuthority, services []*agen
 	volumeLabels["com.docker.compose.volume"] = volume.ComposeName
 	return postgresStepAuthority{
 		index: index, selection: postgres16execution.Selection{Labels: labels,
-			ImageReference: selected.ImageReference, ImageID: "sha256:" + hex.EncodeToString(fact.LocalImageIdSha256),
-			VolumeName: volume.DockerName, VolumeLabels: volumeLabels},
+			ImageReference: selected.ImageReference, ImageID: imageID,
+			VolumeName: volume.DockerName, VolumeLabels: volumeLabels, Socket: socket},
 		serviceID: serviceID, artifactID: selectedArtifact.ArtifactId, labelsSHA256: labelsSHA,
 		labelCount:    fact.RequiredLabelCount,
-		repositorySHA: repositorySHA, imageID: "sha256:" + hex.EncodeToString(fact.LocalImageIdSha256),
+		repositorySHA: repositorySHA, imageID: imageID,
 		maxPlaintext: maxPlaintext,
 		database:     database, role: role,
+		managed: primary,
 	}, nil
 }
 
+func (authority postgresStepAuthority) resolveContainer(ctx context.Context,
+	executor *postgres16execution.Executor,
+) (postgres16execution.Container, error) {
+	container, err := executor.ResolveContainer(ctx, authority.selection)
+	if err != nil {
+		return postgres16execution.Container{}, err
+	}
+	if !authority.matchesManagedContainer(container) {
+		return postgres16execution.Container{}, invalidDatabaseStaging()
+	}
+	return container, nil
+}
+
+func (authority postgresStepAuthority) matchesManagedContainer(container postgres16execution.Container) bool {
+	primary := authority.managed
+	return primary == nil || container.ID == primary.GetContainerId() && container.ImageID == primary.GetImageId() &&
+		container.StartedAt.Equal(primary.GetStartedAt().AsTime())
+}
+
 func postgresDataVolume(artifact *agentpb.ComposeArtifact,
-	service *agentpb.ComposeService,
+	service *agentpb.ComposeService, socket *postgres16protocol.SocketVolume,
 ) (*agentpb.ComposeVolume, error) {
 	if artifact == nil || service == nil || !bytes.Equal(artifact.YamlSha256, sha256Digest(artifact.CanonicalYaml)) {
 		return nil, invalidDatabaseStaging()
@@ -174,7 +218,11 @@ func postgresDataVolume(artifact *agentpb.ComposeArtifact,
 		return nil, invalidDatabaseStaging()
 	}
 	config, exists := document.Services[service.ComposeName]
-	if !exists || len(config.Volumes) != 2 {
+	wantedMounts := 2
+	if socket != nil {
+		wantedMounts++
+	}
+	if !exists || len(config.Volumes) != wantedMounts {
 		return nil, invalidDatabaseStaging()
 	}
 	var dataSource string
@@ -191,6 +239,10 @@ func postgresDataVolume(artifact *agentpb.ComposeArtifact,
 			dataSource = item.Source
 		case postgres16protocol.HelperDirectoryPath:
 			if item.Type != "bind" || item.Source != toolsSource || !item.ReadOnly {
+				return nil, invalidDatabaseStaging()
+			}
+		case postgres16protocol.SocketDirectory:
+			if socket == nil {
 				return nil, invalidDatabaseStaging()
 			}
 		default:
@@ -248,6 +300,9 @@ func newPostgresNonce() (postgres16protocol.Nonce, error) {
 func postgresContainerCheckpoint(authority postgresStepAuthority,
 	container postgres16execution.Container,
 ) (*agentpb.BackupPostgresContainerObserved, error) {
+	if !authority.matchesManagedContainer(container) {
+		return nil, invalidDatabaseStaging()
+	}
 	value := &agentpb.BackupPostgresContainerObserved{
 		ServiceId: authority.serviceID, ContainerId: container.ID,
 		RepositoryDigest:     append([]byte(nil), authority.repositorySHA...),
@@ -259,6 +314,9 @@ func postgresContainerCheckpoint(authority postgresStepAuthority,
 		return nil, invalidDatabaseStaging()
 	}
 	value.DatabaseImageIdSha256 = imageDigest
+	if authority.managed != nil {
+		value.DatabaseStartedAt = timestamppb.New(container.StartedAt)
+	}
 	encoded, err := (proto.MarshalOptions{Deterministic: true}).Marshal(value)
 	if err != nil {
 		return nil, errs.Wrap(errs.KindInternal, err)

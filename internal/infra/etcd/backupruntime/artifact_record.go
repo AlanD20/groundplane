@@ -84,10 +84,40 @@ func validBackupUploadOutcome(value BackupUploadOutcome) bool {
 }
 
 func validBackupArtifactForTarget(value BackupArtifactEvidence, target BackupRecoveryPointTargetSnapshot,
-	postgres BackupPostgresArchiveEvidence, mysql BackupMySQLArchiveEvidence,
+	postgres BackupPostgresArchiveEvidence, mysql BackupMySQLArchiveEvidence, instance BackupInstanceArchiveEvidence,
 ) bool {
+	_, err := backupArtifactForTarget(value, target, postgres, mysql, instance)
+	return err == nil
+}
+
+// BackupRunSourceObjectArtifact reconstructs the exact object metadata from
+// the sealed source and prepared archive before an object has been selected.
+func BackupRunSourceObjectArtifact(
+	run BackupRunRecord,
+	source BackupRunSourceAttemptRecord,
+) (backupobject.Artifact, error) {
+	return backupArtifactForTarget(source.Evidence, backupSourceTarget(run, source),
+		source.PostgresArchive, source.MySQLArchive, source.InstanceArchive)
+}
+
+// BackupObjectArtifact preserves the same metadata for verified points and
+// orphaned uploads. It does not select or substitute a provider object.
+func BackupObjectArtifact(point BackupRecoveryPointSnapshot) (backupobject.Artifact, error) {
+	if err := ValidateBackupRecoveryPointTargetSnapshot(point.BackupRecoveryPointTargetSnapshot); err != nil {
+		return backupobject.Artifact{}, err
+	}
+	if err := validateInstancePointIdentity(point.SourceKind, point.Instance); err != nil {
+		return backupobject.Artifact{}, err
+	}
+	return backupArtifactForTarget(point.Evidence, point.BackupRecoveryPointTargetSnapshot,
+		point.PostgresArchive, point.MySQLArchive, point.InstanceArchive)
+}
+
+func backupArtifactForTarget(value BackupArtifactEvidence, target BackupRecoveryPointTargetSnapshot,
+	postgres BackupPostgresArchiveEvidence, mysql BackupMySQLArchiveEvidence, instance BackupInstanceArchiveEvidence,
+) (backupobject.Artifact, error) {
 	if !validBackupArtifact(value) {
-		return false
+		return backupobject.Artifact{}, invalidBackupRuntimeRecord("backup artifact byte evidence is invalid")
 	}
 	artifact := backupobject.Artifact{
 		Key: target.ObjectKey, EnvironmentID: target.EnvironmentID, SourceID: target.SourceID, RecoveryPointID: target.ID,
@@ -95,45 +125,58 @@ func validBackupArtifactForTarget(value BackupArtifactEvidence, target BackupRec
 			target.SourceFormat,
 		), Encryption: backupobject.Encryption(target.Encryption),
 		Evidence: backupobject.Evidence{SourceSizeBytes: value.SourceSizeBytes, StoredSizeBytes: value.StoredSizeBytes},
+		Instance: instance,
 	}
 	switch target.SourceFormat {
 	case BackupRuntimeFormatPostgres:
 		if postgres.Validate() != nil || mysql != (BackupMySQLArchiveEvidence{}) {
-			return false
+			return backupobject.Artifact{}, invalidBackupRuntimeRecord(
+				"PostgreSQL backup artifact archive evidence is invalid",
+			)
 		}
 		artifact.SourceServerVersion, artifact.BackupToolVersion = postgres.SourceServerVersion, postgres.BackupToolVersion
 	case BackupRuntimeFormatMySQL:
 		if mysql.Validate() != nil || postgres != (BackupPostgresArchiveEvidence{}) {
-			return false
+			return backupobject.Artifact{}, invalidBackupRuntimeRecord(
+				"MySQL backup artifact archive evidence is invalid",
+			)
 		}
 		artifact.SourceServerVersion, artifact.BackupToolVersion = mysql.SourceServerVersion, mysql.BackupToolVersion
+	case BackupRuntimeFormatPostgresInstance, BackupRuntimeFormatMySQLInstance:
+		if postgres != (BackupPostgresArchiveEvidence{}) || mysql != (BackupMySQLArchiveEvidence{}) {
+			return backupobject.Artifact{}, invalidBackupRuntimeRecord(
+				"instance backup artifact archive evidence is invalid",
+			)
+		}
+		artifact.SourceServerVersion, artifact.BackupToolVersion = instance.SourceServerVersion, instance.BackupToolVersion
 	default:
 		if postgres != (BackupPostgresArchiveEvidence{}) || mysql != (BackupMySQLArchiveEvidence{}) {
-			return false
+			return backupobject.Artifact{}, invalidBackupRuntimeRecord(
+				"backup artifact carries unexpected database archive evidence",
+			)
 		}
 	}
 	if target.Encryption == BackupRuntimeEncryptionAge {
 		if target.KeyEra <= 0 {
-			return false
+			return backupobject.Artifact{}, invalidBackupRuntimeRecord("backup artifact key era is invalid")
 		}
 		era := uint64(target.KeyEra)
 		artifact.KeyEra = &era
 		stored, err := backupformat.AgeStoredSize(value.SourceSizeBytes)
 		if err != nil || stored != value.StoredSizeBytes {
-			return false
+			return backupobject.Artifact{}, invalidBackupRuntimeRecord("backup artifact age size evidence is invalid")
 		}
 	}
-	sourceDigest, err := hex.DecodeString(value.SourceSHA256)
-	if err != nil {
-		return false
+	if _, err := hex.Decode(artifact.Evidence.SourceSHA256[:], []byte(value.SourceSHA256)); err != nil {
+		return backupobject.Artifact{}, invalidBackupRuntimeRecord("backup artifact plaintext digest is invalid")
 	}
-	storedDigest, err := hex.DecodeString(value.StoredSHA256)
-	if err != nil {
-		return false
+	if _, err := hex.Decode(artifact.Evidence.StoredSHA256[:], []byte(value.StoredSHA256)); err != nil {
+		return backupobject.Artifact{}, invalidBackupRuntimeRecord("backup artifact stored digest is invalid")
 	}
-	copy(artifact.Evidence.SourceSHA256[:], sourceDigest)
-	copy(artifact.Evidence.StoredSHA256[:], storedDigest)
-	return artifact.Validate() == nil
+	if err := artifact.Validate(); err != nil {
+		return backupobject.Artifact{}, err
+	}
+	return artifact, nil
 }
 
 func backupSourceTarget(run BackupRunRecord, source BackupRunSourceAttemptRecord) BackupRecoveryPointTargetSnapshot {

@@ -16,7 +16,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/AlanD20/groundplane/internal/common/environmentpath"
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -35,54 +34,6 @@ func (Creator) RemoveManagedVolume(
 	return removeManagedVolume(ctx, request, 0)
 }
 
-// openEnvironmentDirectory returns both the stable Project directory and its
-// Environment child. Callers own and must close both descriptors.
-func openEnvironmentDirectory(volumeRoot, volumeDirectory string, expectedUID uint32) (int, int, error) {
-	scope, err := environmentpath.Parse(volumeRoot, volumeDirectory)
-	if err != nil {
-		return -1, -1, err
-	}
-	rootFD, err := unix.Open(volumeRoot, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
-	if err != nil {
-		return -1, -1, errs.Wrap(errs.KindInternal, fmt.Errorf("open Environment volume root: %w", err))
-	}
-	if err := validateDirectory(rootFD, expectedUID); err != nil {
-		_ = unix.Close(rootFD)
-		return -1, -1, err
-	}
-	components := []string{scope.TenantID, scope.ProjectID}
-	if scope.ProjectKind == environmentpath.ProjectKindBacking {
-		components[0] = "platform"
-	}
-	parentFD := rootFD
-	for _, component := range components {
-		nextFD, openErr := openDirectoryAt(parentFD, component)
-		closeErr := unix.Close(parentFD)
-		if openErr != nil {
-			return -1, -1, errs.Wrap(errs.KindInternal, fmt.Errorf("open Environment directory ancestor: %w", openErr))
-		}
-		if closeErr != nil {
-			_ = unix.Close(nextFD)
-			return -1, -1, errs.Wrap(errs.KindInternal, closeErr)
-		}
-		if err := validateDirectory(nextFD, expectedUID); err != nil {
-			_ = unix.Close(nextFD)
-			return -1, -1, err
-		}
-		parentFD = nextFD
-	}
-	environmentFD, err := openDirectoryAt(parentFD, scope.EnvironmentID)
-	if err != nil {
-		_ = unix.Close(parentFD)
-		return -1, -1, errs.Wrap(errs.KindInternal, fmt.Errorf("open Environment directory: %w", err))
-	}
-	if err := validateDirectory(environmentFD, expectedUID); err != nil {
-		_ = unix.Close(environmentFD)
-		_ = unix.Close(parentFD)
-		return -1, -1, err
-	}
-	return parentFD, environmentFD, nil
-}
 func ensureManagedVolumeDirectories(
 	ctx context.Context,
 	request ManagedVolumeEnsureRequest,
@@ -153,6 +104,15 @@ func removeManagedVolume(
 	request ManagedVolumeDirectoryRemoveRequest,
 	expectedUID uint32,
 ) (ManagedVolumeDirectoryRemoveResult, error) {
+	return removeManagedVolumeWithIdentity(ctx, request, expectedUID, nil)
+}
+
+func removeManagedVolumeWithIdentity(
+	ctx context.Context,
+	request ManagedVolumeDirectoryRemoveRequest,
+	expectedUID uint32,
+	adopted *AdoptedManagedVolumeIdentity,
+) (ManagedVolumeDirectoryRemoveResult, error) {
 	if ctx == nil {
 		return ManagedVolumeDirectoryRemoveResult{}, errs.New(
 			errs.KindInternal,
@@ -173,12 +133,18 @@ func removeManagedVolume(
 			"managed volume removal identity is invalid",
 		)
 	}
-	parentFD, environmentFD, err := openEnvironmentDirectory(request.VolumeRoot, request.VolumeDir, expectedUID)
+	parentFD, environmentFD, err := openManagedVolumeEnvironmentDirectory(request.VolumeRoot, request.VolumeDir,
+		expectedUID, adopted != nil)
 	if err != nil {
 		return ManagedVolumeDirectoryRemoveResult{}, err
 	}
 	defer unix.Close(parentFD)
 	defer unix.Close(environmentFD)
+	if adopted != nil {
+		if err := proveAdoptedDistinctFromPrior(environmentFD, request.ComposeKey, *adopted); err != nil {
+			return ManagedVolumeDirectoryRemoveResult{}, err
+		}
+	}
 	leafFD, err := openDirectoryAt(environmentFD, request.ComposeKey)
 	if errors.Is(err, syscall.ENOENT) {
 		if err := unix.Fsync(environmentFD); err != nil {
@@ -197,6 +163,9 @@ func removeManagedVolume(
 	if err := unix.Fstat(leafFD, &leafStat); err != nil {
 		return ManagedVolumeDirectoryRemoveResult{}, errs.Wrap(errs.KindInternal, err)
 	}
+	if adopted != nil && !matchesAdoptedManagedVolume(leafStat, *adopted) {
+		return ManagedVolumeDirectoryRemoveResult{}, invalidAdoptedManagedVolume()
+	}
 	cursor, err := decodeRemovalCursor(request.Cursor, request.VolumeID, request.ComposeKey, request.IntentSHA256)
 	if err != nil {
 		return ManagedVolumeDirectoryRemoveResult{}, err
@@ -205,6 +174,9 @@ func removeManagedVolume(
 	for cursor.Frames != nil {
 		if err := ctx.Err(); err != nil {
 			return ManagedVolumeDirectoryRemoveResult{}, err
+		}
+		if adopted != nil && !matchesAdoptedManagedVolumeAt(environmentFD, request.ComposeKey, *adopted) {
+			return ManagedVolumeDirectoryRemoveResult{}, invalidAdoptedManagedVolume()
 		}
 		current := &cursor.Frames[len(cursor.Frames)-1]
 		currentFD, openErr := openRelativeDirectory(leafFD, current.Path)
@@ -248,6 +220,11 @@ func removeManagedVolume(
 		}
 		if nextName == "" {
 			if len(cursor.Frames) == 1 {
+				if adopted != nil {
+					if !matchesAdoptedManagedVolumeAt(environmentFD, request.ComposeKey, *adopted) {
+						return ManagedVolumeDirectoryRemoveResult{}, invalidAdoptedManagedVolume()
+					}
+				}
 				if err := unix.Unlinkat(environmentFD, request.ComposeKey, unix.AT_REMOVEDIR); err != nil &&
 					!errors.Is(err, syscall.ENOENT) {
 					return ManagedVolumeDirectoryRemoveResult{}, errs.Wrap(

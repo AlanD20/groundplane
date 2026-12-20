@@ -8,6 +8,7 @@ type BackingServiceCreate struct {
 	Description    string                    `json:"description,omitempty"`
 	Adapter        string                    `json:"adapter"`
 	AdapterVersion string                    `json:"adapter_version,omitempty" doc:"Required supported server version for a managed database adapter; omitted for Custom."`
+	ConnectionMode string                    `json:"connection_mode,omitempty" enum:"direct,managed" doc:"Direct is the default. Managed selects a stable proxy endpoint and is available for PostgreSQL 16."`
 	Image          string                    `json:"image,omitempty" doc:"Required for Custom; optional upstream image matching the selected managed family/version. Omission selects its catalog family tag. Creation pins the selected content without pulling it."`
 	Authentication string                    `json:"authentication,omitempty" enum:"username_password,password,none" doc:"Required explicit choice for Valkey: username_password, password, or none. No default. Immutable after creation; omitted for other adapters."`
 	NetworkPool    string                    `json:"network_pool"`

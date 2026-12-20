@@ -93,7 +93,7 @@ func restorePostgres(ctx context.Context, assignment *agentpb.BackupWorkAssignme
 			resultErr = errs.WrapJoined(errs.KindInternal, resultErr, closeErr)
 		}
 	}()
-	container, err := executor.ResolveContainer(ctx, authority.selection)
+	container, err := authority.resolveContainer(ctx, executor)
 	if err != nil {
 		return mutationAttempted, err
 	}
@@ -158,30 +158,21 @@ func restorePostgres(ctx context.Context, assignment *agentpb.BackupWorkAssignme
 			return mutationAttempted, err
 		}
 	}
-	if err := databaseStopConsumers(ctx, consumers, assignment, ordinal, resume, publisher, &mutationAttempted); err != nil {
-		return mutationAttempted, err
-	}
-	for _, operation := range []postgres16protocol.Operation{
-		postgres16protocol.OperationTerminateDBConnections,
-		postgres16protocol.OperationAssertZeroDBConnections,
-	} {
-		request, err := newPostgresRequest(operation, step, authority.database, "", 0, postgres16protocol.Digest{})
-		if err != nil {
-			return mutationAttempted, err
-		}
-		if _, err := executor.Execute(ctx, container, request, nil, nil); err != nil {
-			return mutationAttempted, err
-		}
-	}
-	reader, err := artifact.source.OpenPrefix(ctx)
-	if err != nil {
-		return mutationAttempted, err
-	}
 	request, err := newPostgresRequest(postgres16protocol.OperationRestoreApply, step,
 		authority.database, authority.role, artifact.evidence.Size,
 		postgres16protocol.Digest(artifact.evidence.SHA256))
 	if err != nil {
-		_ = reader.Close()
+		return mutationAttempted, err
+	}
+	swap := postgresSwap{executor: executor, container: container, apply: request, deadline: step.StepDeadlineUnixNano}
+	if err := swap.expect(ctx, postgres16protocol.OperationRestoreStatus, "absent"); err != nil {
+		return mutationAttempted, errs.Wrap(errs.KindStateConflict, err)
+	}
+	recorder.prepare = func(ctx context.Context) error {
+		return swap.expect(ctx, postgres16protocol.OperationRestorePrepare, "ok")
+	}
+	reader, err := artifact.source.OpenPrefix(ctx)
+	if err != nil {
 		return mutationAttempted, err
 	}
 	result, err := executor.Execute(ctx, container, request, reader, nil)
@@ -209,8 +200,26 @@ func finishPostgresRestore(
 	start *agentpb.BackupPostgresRestoreApplyStartCheckpoint,
 ) (bool, error) {
 	step := assignment.Input.Steps[ordinal]
+	original, containerID, _, err := postgresOriginalRequest(step, nil, start)
+	if err != nil || containerID != container.ID {
+		return true, invalidDatabaseStaging()
+	}
+	swap := postgresSwap{executor: executor, container: container, apply: original, deadline: step.StepDeadlineUnixNano}
+	if err := swap.finish(ctx, func() error {
+		current, err := publisher.Current(ctx)
+		if err != nil {
+			return err
+		}
+		attempted := true
+		return databaseStopConsumers(ctx, consumers, assignment, ordinal, current.GetRestore(), publisher, &attempted)
+	}); err != nil {
+		return true, err
+	}
 	verificationSHA, err := postgresVerifyRestore(ctx, executor, container, step, authority)
 	if err != nil {
+		return true, err
+	}
+	if err := swap.retire(ctx); err != nil {
 		return true, err
 	}
 	if err := publisher.PostgresRestoreVerified(ctx, &agentpb.BackupPostgresRestoreVerified{

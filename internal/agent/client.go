@@ -43,6 +43,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/agentownership"
 	"github.com/AlanD20/groundplane/internal/infra/agentstagingjournal"
 	"github.com/AlanD20/groundplane/internal/infra/agentworkjournal"
+	"github.com/AlanD20/groundplane/internal/infra/docker/composehelpercontainer"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/grpc"
@@ -72,6 +73,9 @@ type reconnectWaiter func(context.Context, uint) error
 // Client owns one authenticated, single-use Controller stream. Identity and
 // credential material are deliberately private and are never logged.
 type Client struct {
+	backingChangeCompose      *composehelpercontainer.Executor
+	backingChangeMaterializer backingChangeMaterializer
+
 	publicIngress       *ingressruntime.Executor
 	remoteImage         *remotefetchruntime.Executor
 	managedGitProof     managedGitProof
@@ -116,6 +120,7 @@ type Client struct {
 	executionWorkers        *executionWorkers
 	images                  WorkloadImageResolver
 	observer                ServiceObserver
+	postgresCatalog         postgresCatalogObserver
 	monitoring              MonitoringReader
 	backingAccess           BackingAccessChecker
 	dnsChecks               DNSConnectionChecker
@@ -313,6 +318,8 @@ func receiveNext(ctx context.Context, stream agentStream, result chan<- receiveR
 		select {
 		case result <- receiveResult{message: message, err: err}:
 		case <-ctx.Done():
+			clearMySQLPrivateDelivery(message)
+			clearInterruptedPostgresDeliveries(message)
 		}
 	}()
 	return done

@@ -210,7 +210,18 @@ func newBackupCmd() *cobra.Command {
 	restore := &cobra.Command{
 		Use:   "restore <source>",
 		Short: "Restore a source from a recovery point (defaults to the latest)",
-		Args:  cobra.ExactArgs(1),
+		Long: `Restore a source from a recovery point (defaults to the latest).
+
+PostgreSQL 16 Restore replaces the selected database. Tables created after the
+recovery point and later changes to its data will be lost. Other databases stay
+current, and current authorized access, including rotated credentials, is preserved.
+Allow temporary space for a second copy in the same instance and a brief
+interruption for Services using the selected database during the switch.
+
+For database Restore, review the target with backup preview-restore and supply
+its digest with --version-review. Use --acknowledge-version-difference only
+after reviewing a reported difference.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			after, err := validatedTaskAfter(restoreAfter)
 			if err != nil {

@@ -1,4 +1,4 @@
-// Package serviceobservation owns the closed, workload-only Agent read exchange.
+// Package serviceobservation owns the closed, read-only Agent observation exchange.
 package serviceobservation
 
 import (
@@ -8,7 +8,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/AlanD20/groundplane/internal/common/adapterprocedure"
 	"github.com/AlanD20/groundplane/internal/common/databaseversion"
+	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/rollingrelease"
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -32,8 +34,20 @@ func ValidateRequest(request *agentpb.ObserveServices) error {
 	envelope := &agentpb.ControllerMessage{
 		Payload: &agentpb.ControllerMessage_ObserveServices{ObserveServices: request},
 	}
-	if proto.Size(envelope) > MaximumEnvelopeBytes {
+	if proto.Size(envelope) > RequestEnvelopeLimit(request) {
 		return invalid()
+	}
+	if request.ManagedPostgresRestorePredecessor != nil {
+		if len(request.Targets) != 0 || request.PostgresRecoveryCatalog != nil || request.PublicIngress != nil {
+			return invalid()
+		}
+		return executionplan.ValidateManagedPostgresRestorePredecessorRequest(request.ManagedPostgresRestorePredecessor)
+	}
+	if request.PostgresRecoveryCatalog != nil {
+		if len(request.Targets) != 0 || request.PublicIngress != nil {
+			return invalid()
+		}
+		return executionplan.ValidatePostgresRecoveryCatalogRequest(request.PostgresRecoveryCatalog)
 	}
 	if request.PublicIngress != nil {
 		if len(request.Targets) != 0 {
@@ -48,8 +62,13 @@ func ValidateRequest(request *agentpb.ObserveServices) error {
 	seen := make(map[string]bool, len(request.Targets))
 	seenNames := make(map[string]bool, len(request.Targets))
 	for _, target := range request.Targets {
-		if ValidateTarget(target) != nil || target.EnvironmentId != request.Targets[0].EnvironmentId ||
+		if validateTarget(target) != nil || target.EnvironmentId != request.Targets[0].EnvironmentId ||
 			seen[target.ServiceId] {
+			return invalid()
+		}
+		if target.GetPostgresGenerationProbe() != nil && target.GetMysqlGenerationProbe() != nil ||
+			BackingGenerationProbe(target) != nil &&
+				(len(request.Targets) != 1 || !validBackingGenerationProbe(target)) {
 			return invalid()
 		}
 		seen[target.ServiceId] = true
@@ -65,6 +84,13 @@ func ValidateRequest(request *agentpb.ObserveServices) error {
 
 // ValidateTarget is shared by observation and fixed-source log requests.
 func ValidateTarget(target *agentpb.ServiceObservationTarget) error {
+	if BackingGenerationProbe(target) != nil {
+		return invalid()
+	}
+	return validateTarget(target)
+}
+
+func validateTarget(target *agentpb.ServiceObservationTarget) error {
 	if target == nil || len(target.ProtoReflect().GetUnknown()) != 0 ||
 		ids.Validate(ids.KindEnvironment, target.EnvironmentId) != nil ||
 		ids.Validate(ids.KindService, target.ServiceId) != nil || len(target.Workloads) == 0 ||
@@ -103,6 +129,14 @@ func ValidateTarget(target *agentpb.ServiceObservationTarget) error {
 		serviceID := probe.Authority.GetRestore().GetPostgres().GetDatabaseServiceId()
 		if mysql := probe.Authority.GetRestore().GetMysql(); mysql != nil {
 			serviceID = mysql.DatabaseServiceId
+		}
+		if primary := executionplan.BackupManagedPostgresPrimary(probe.Authority); primary != nil {
+			if !adapterprocedure.ValidManagedPostgresPrimary(primary, serviceID) ||
+				primary.GetEnvironmentId() != target.GetEnvironmentId() || len(target.Workloads) != 1 ||
+				target.Workloads[0].GetPlanId() != primary.PlanId || target.Workloads[0].GetRenderGeneration() != primary.RenderGeneration {
+				return invalid()
+			}
+			serviceID = primary.ServiceId
 		}
 		if serviceID != target.ServiceId {
 			return invalid()
@@ -158,14 +192,27 @@ func ValidateResult(request *agentpb.ObserveServices, result *agentpb.ServiceObs
 			result.Observations,
 		) != len(
 			request.Targets,
-		) || (result.PublicIngress != nil) != (request.PublicIngress != nil) {
+		) || (result.PublicIngress != nil) != (request.PublicIngress != nil) ||
+		(result.PostgresRecoveryCatalog != nil) != (request.PostgresRecoveryCatalog != nil) ||
+		(result.ManagedPostgresRestorePredecessor != nil) != (request.ManagedPostgresRestorePredecessor != nil) {
 		return invalid()
 	}
 	envelope := &agentpb.AgentMessage{
 		Payload: &agentpb.AgentMessage_ServiceObservationResult{ServiceObservationResult: result},
 	}
-	if proto.Size(envelope) > MaximumEnvelopeBytes {
+	if proto.Size(envelope) > ResultEnvelopeLimit(request) {
 		return invalid()
+	}
+	if request.PostgresRecoveryCatalog != nil {
+		return executionplan.ValidatePostgresRecoveryCatalogResult(
+			request.RequestId,
+			request.PostgresRecoveryCatalog,
+			result.PostgresRecoveryCatalog,
+		)
+	}
+	if request.ManagedPostgresRestorePredecessor != nil {
+		return executionplan.ValidateManagedPostgresRestorePredecessorResult(request.RequestId,
+			request.ManagedPostgresRestorePredecessor, result.ManagedPostgresRestorePredecessor)
 	}
 	if request.PublicIngress != nil {
 		_, err := decodePublicIngressResult(request.PublicIngress, result.PublicIngress)
@@ -202,11 +249,20 @@ func ValidateResult(request *agentpb.ObserveServices, result *agentpb.ServiceObs
 				if err != nil || len(row.Containers) != 1 || versions.ContainerID != row.Containers[0].Id {
 					return invalid()
 				}
+				if primary := executionplan.BackupManagedPostgresPrimary(target.DatabaseProbe.Authority); primary != nil &&
+					(versions.ContainerID != primary.ContainerId || versions.ImageID != primary.ImageId) {
+					return invalid()
+				}
 			} else if row.DatabaseVersions != nil {
 				return invalid()
 			}
+			if !validBackingGenerationResult(target, row) {
+				return invalid()
+			}
 		case *agentpb.ServiceObservationRow_Unavailable:
-			if outcome == nil || !outcome.Unavailable || len(row.Containers) != 0 || row.DatabaseVersions != nil || !validProxyState(target, row.ProxyState, true) {
+			if outcome == nil || !outcome.Unavailable || len(row.Containers) != 0 || row.DatabaseVersions != nil ||
+				row.PostgresGeneration != nil || row.PostgresAbsence != nil || row.MysqlGeneration != nil ||
+				row.MysqlAbsence != nil || !validProxyState(target, row.ProxyState, true) {
 				return invalid()
 			}
 		default:

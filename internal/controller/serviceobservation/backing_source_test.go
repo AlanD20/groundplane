@@ -4,7 +4,9 @@ import (
 	"context"
 	"testing"
 
+	"github.com/AlanD20/groundplane/internal/common/ids"
 	domain "github.com/AlanD20/groundplane/internal/core/release"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/backingpostgresruntime"
 	testprojection "github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 	testkeyvalue "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/proto/agentpb"
@@ -58,5 +60,36 @@ func TestCaptureBackingUsesAcknowledgedOwnership(t *testing.T) {
 	releases.applied = nil
 	if _, ok := capture(context.Background(), releases, fixture.service); ok {
 		t.Fatal("invented runtime from desired backing state")
+	}
+}
+
+func TestPostgresObservationKeepsRetainedRuntimeLabels(t *testing.T) {
+	record := backingpostgresruntime.Record{
+		EnvironmentID: ids.New(ids.KindEnvironment),
+		ServiceID:     ids.New(ids.KindService),
+		Rollback:      &testprojection.BackingRuntimeReceipt{RenderGeneration: 7},
+	}
+	planID := ids.New(ids.KindPlan)
+	workload := &agentpb.ComposeService{ServiceId: record.ServiceID, ComposeName: "postgres",
+		ExpectedLabels: []*agentpb.LabelPair{{Key: "com.groundplane.plan-id", Value: planID},
+			{Key: "com.groundplane.render-generation", Value: "7"}}}
+	before, ok := postgresObservationTarget(record, workload)
+	if !ok || before.RuntimeRole != "backing" || before.ReleaseId != "" ||
+		before.Workloads[0].PlanId != planID || before.Workloads[0].RenderGeneration != 7 {
+		t.Fatal("rolled back native workload lost its retained render labels")
+	}
+	releaseID := ids.New(ids.KindDeployment)
+	workload.Role = agentpb.ComposeServiceRole_COMPOSE_SERVICE_ROLE_RECREATE_SINGLETON
+	workload.ExpectedLabels = append(workload.ExpectedLabels,
+		&agentpb.LabelPair{Key: "com.groundplane.runtime-role", Value: "singleton"},
+		&agentpb.LabelPair{Key: "com.groundplane.release-id", Value: releaseID})
+	after, ok := postgresObservationTarget(record, workload)
+	if !ok || after.RuntimeRole != "singleton" || after.ReleaseId != releaseID ||
+		after.Workloads[0].RenderGeneration != 7 {
+		t.Fatal("rolled back patched workload lost its original Release")
+	}
+	workload.ExpectedLabels = append(workload.ExpectedLabels, workload.ExpectedLabels[0])
+	if _, ok := postgresObservationTarget(record, workload); ok {
+		t.Fatal("ambiguous retained plan label was accepted")
 	}
 }

@@ -93,6 +93,17 @@ func (planner *ProvisionPlanner) BuildCaptured(ctx context.Context, generation b
 		}
 	}()
 	if generation.Provision != nil && generation.Provision.RequiresProvisioning {
+		if generation.Provision.Candidate.PostgresReplacementAccess != nil ||
+			generation.Provision.Credential.Record.PostgresReplacementAccess != nil {
+			return nil, errs.New(
+				errs.KindStateConflict,
+				"PostgreSQL replacement access cannot authorize ordinary database provisioning",
+			)
+		}
+		primary, primaryErr := generation.ManagedCommandPrimary()
+		if primaryErr != nil {
+			return nil, primaryErr
+		}
 		authentication, authErr := credentialWireAuthentication(generation.AdapterKey, generation.Authentication)
 		if authErr != nil {
 			return nil, authErr
@@ -108,6 +119,7 @@ func (planner *ProvisionPlanner) BuildCaptured(ctx context.Context, generation b
 				Role:           identity.Role,
 				Database:       identity.Database,
 				Password:       append([]byte(nil), identity.Password...),
+				ManagedPrimary: primary,
 			}
 			input.Provision = &agentpb.AttachProvisionInput_Credential{Credential: credential}
 			for index, grant := range identity.Grants {

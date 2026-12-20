@@ -85,11 +85,11 @@ func (host *BackingHost) ExecuteRemovalCommand(ctx context.Context, input attach
 	if err != nil {
 		return attachexecution.RemovalCommandResult{}, err
 	}
-	containerID, err := host.adapter.BackingContainer(ctx, input.Removal.BackingServiceId)
-	if err != nil {
-		return attachexecution.RemovalCommandResult{}, err
-	}
 	if hook := input.Removal.GetCustomDetach(); hook != nil {
+		containerID, err := host.adapter.BackingContainer(ctx, input.Removal.BackingServiceId)
+		if err != nil {
+			return attachexecution.RemovalCommandResult{}, err
+		}
 		if err := host.adapter.VerifyBackingContainer(ctx, containerID, input.Removal.BackingServiceId); err != nil {
 			return attachexecution.RemovalCommandResult{}, err
 		}
@@ -106,8 +106,14 @@ func (host *BackingHost) ExecuteRemovalCommand(ctx context.Context, input attach
 		if err != nil {
 			return attachexecution.RemovalCommandResult{}, err
 		}
+		procedure := procedures[ordinal]
+		hostID := input.Attempt.Executor.HostID
+		containerID, err := host.adapter.CapturedProcedureContainer(ctx, procedure, hostID)
+		if err != nil {
+			return attachexecution.RemovalCommandResult{}, err
+		}
 		recorder := attachCommandRecorder{journal: host.journal, input: input, ownership: host.ownership}
-		if err := host.adapter.ExecuteCapturedProcedure(ctx, procedures[ordinal], containerID, host.commands, recorder); err != nil {
+		if err := host.adapter.ExecuteCapturedProcedure(ctx, procedure, containerID, hostID, host.commands, recorder); err != nil {
 			return attachexecution.RemovalCommandResult{}, err
 		}
 	}

@@ -95,6 +95,7 @@ func (platform *Platform) NewWorkExecution(dependencies ExecutionDependencies) (
 			operationretention.WorkRegistration{Operation: workexecution.BackupPrune, Owner: owners.backupReports},
 			operationretention.WorkRegistration{Operation: workexecution.Backup, Owner: owners.backupReports},
 			operationretention.WorkRegistration{Operation: workexecution.Restore, Owner: owners.backupReports},
+			operationretention.WorkRegistration{Operation: workexecution.BackingChange, Owner: owners.instanceRestore},
 			operationretention.WorkRegistration{
 				Operation: workexecution.ServiceRemoval,
 				Owner:     owners.serviceRemovalAgent,
@@ -226,6 +227,21 @@ func (platform *Platform) NewWorkExecution(dependencies ExecutionDependencies) (
 				{Action: workexecution.ActionBackup, Operation: workexecution.Backup, Owner: owners.backupReports},
 				{Action: workexecution.ActionRestore, Operation: workexecution.Restore, Owner: owners.backupReports},
 				{
+					Action:    workexecution.ActionRestore,
+					Operation: workexecution.BackingChange,
+					Owner:     owners.instanceRestore,
+				},
+				{
+					Action:    workexecution.ActionUpdate,
+					Operation: workexecution.BackingChange,
+					Owner:     owners.instanceRestore,
+				},
+				{
+					Action:    workexecution.ActionRollback,
+					Operation: workexecution.BackingChange,
+					Owner:     owners.instanceRestore,
+				},
+				{
 					Action:    workexecution.ActionBackupPrune,
 					Operation: workexecution.BackupPrune,
 					Owner:     owners.backupReports,
@@ -325,6 +341,11 @@ func (platform *Platform) NewWorkExecution(dependencies ExecutionDependencies) (
 		return nil, err
 	}
 	acceptedPreparations.ConfigureBackingCreation(backingPublication)
+	backingRecovery, err := workqueue.NewBackingRecoveryPublisher(platform.dependencies.Store)
+	if err != nil {
+		return nil, err
+	}
+	acceptedPreparations.ConfigureBackingRecovery(backingRecovery)
 	publications.ConfigureAcceptedPreparations(acceptedPreparations)
 	retention.ConfigureAcceptedPreparations(acceptedPreparations)
 	backingDrafts, err := etcd.NewHierarchyRepository(platform.dependencies.Store)
@@ -452,6 +473,7 @@ func (platform *Platform) NewWorkExecution(dependencies ExecutionDependencies) (
 				{Operation: workexecution.Backup, Owner: owners.backupReports},
 				{Operation: workexecution.Restore, Owner: owners.backupReports},
 				{Operation: workexecution.BackupPrune, Owner: owners.backupReports},
+				{Operation: workexecution.BackingChange, Owner: owners.instanceRestore},
 				{Operation: workexecution.ServiceRemoval, Owner: owners.serviceRemovalAgent},
 				{Operation: workexecution.ServiceLifecycle, Owner: owners.lifecycleAgent},
 				{Operation: workexecution.Attach, Owner: owners.attachInputs},
@@ -494,6 +516,9 @@ func (platform *Platform) NewWorkExecution(dependencies ExecutionDependencies) (
 		owners.resolver.owner,
 	)
 	if err != nil {
+		return nil, err
+	}
+	if err := deliveries.ConfigureBackingChange(owners.instanceRestore); err != nil {
 		return nil, err
 	}
 	removalReports, err := hierarchydeletion.NewReports(queue, owners.hierarchyAgent)

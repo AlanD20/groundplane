@@ -69,5 +69,9 @@ func (reader *Reader) resolveCapturedEvidence(ctx context.Context, evidence Evid
 		evidence.Clear()
 		return Evidence{}, err
 	}
+	if err := reader.resolveInstancePassword(ctx, &evidence, sources[stepIndex], stepIndex); err != nil {
+		evidence.Clear()
+		return Evidence{}, err
+	}
 	return evidence, nil
 }

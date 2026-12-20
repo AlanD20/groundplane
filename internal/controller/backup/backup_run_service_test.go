@@ -111,6 +111,9 @@ type backupRunServiceRepository struct {
 	t           *testing.T
 	publication *backupRunServicePublication
 	prepares    int
+	lastInput   BackupRunPrepareInput
+	prepareErr  error
+	tenantID    string
 }
 
 func (repository *backupRunServiceRepository) PrepareBackupRun(
@@ -118,9 +121,14 @@ func (repository *backupRunServiceRepository) PrepareBackupRun(
 	input BackupRunPrepareInput,
 ) (BackupRunPrepared, error) {
 	repository.prepares++
+	repository.lastInput = input
+	if repository.prepareErr != nil {
+		return BackupRunPrepared{}, repository.prepareErr
+	}
 	prepared := backupRunWorkFixture(repository.t, input)
 	prepared.Publication = repository.publication
 	prepared.Run.Initiator = input.Initiator
+	prepared.Owner.TenantID = repository.tenantID
 	return prepared, nil
 }
 
@@ -240,7 +248,7 @@ func TestDurableBackupRunNewMarkerHasNoPendingRetention(t *testing.T) {
 // after one publication attempt has been classified as applied.
 func TestBackupRunServiceCapturesOnlyWhenAcceptedCompilerRuns(t *testing.T) {
 	publication := &backupRunServicePublication{}
-	repository := &backupRunServiceRepository{t: t, publication: publication}
+	repository := &backupRunServiceRepository{t: t, publication: publication, tenantID: ids.New(ids.KindTenant)}
 	service := newBackupRunFixtureService(t, repository, backupRunServiceIdempotency{})
 	at := time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC)
 	task := workexecution.Task{
@@ -263,7 +271,7 @@ func TestBackupRunServiceCapturesOnlyWhenAcceptedCompilerRuns(t *testing.T) {
 		},
 	)
 	task.Scope = workexecution.Scope{
-		TenantID:      fixture.Owner.TenantID,
+		TenantID:      repository.tenantID,
 		ProjectID:     fixture.Owner.ProjectID,
 		EnvironmentID: task.TargetID,
 	}
@@ -365,13 +373,63 @@ func (capture *backupRunLocatorCapture) ResolveExisting(
 	_ backupRunEvidence,
 ) (idempotentintent.Resolution, bool, error) {
 	capture.locators = append(capture.locators, locator)
-	if locator.Route == backupRunRoute {
+	if locator.Route == backupRunRoute || locator.Route == BackingBackupRunRoute {
 		return idempotentintent.Resolution{
 			Kind:     idempotentintent.ResolutionReplay,
 			Response: testidempotency.IdempotencyResponse{Status: 202, Body: []byte(`{"task_id":"replay"}`)},
 		}, true, nil
 	}
 	return idempotentintent.Resolution{}, false, nil
+}
+
+func TestBackingBackupManualReplayIsBoundToProjectScope(t *testing.T) {
+	projectID, environmentID := ids.New(ids.KindProject), ids.New(ids.KindEnvironment)
+	repository := &backupRunReplayRepository{}
+	capture := &backupRunLocatorCapture{}
+	service := newBackupRunFixtureService(t, repository, capture)
+	key := "backing-capture-replay-1"
+	for _, target := range []string{projectID, environmentID} {
+		var response testidempotency.IdempotencyResponse
+		var err error
+		if target == projectID {
+			response, err = service.RunBackingBackup(t.Context(), target, key, api.TaskRunAfterRequest{})
+		} else {
+			response, err = service.RunBackup(t.Context(), target, key, api.TaskRunAfterRequest{})
+		}
+		if err != nil || response.Status != 202 {
+			t.Fatalf("replay %s: %#v, %v", target, response, err)
+		}
+	}
+	if len(capture.locators) != 2 || capture.locators[0].ScopeKind != testidempotency.IdempotencyScopeProject ||
+		capture.locators[0].ScopeID != projectID || capture.locators[0].Route != BackingBackupRunRoute ||
+		capture.locators[1].ScopeKind != testidempotency.IdempotencyScopeEnvironment ||
+		capture.locators[1].ScopeID != environmentID || capture.locators[1].Route != backupRunRoute || repository.prepares != 0 {
+		t.Fatalf("replay was not isolated by accepted owners: %#v", capture.locators)
+	}
+}
+
+func TestBackingBackupCompilerRetainsExactAcceptedOwner(t *testing.T) {
+	prepareErr := errs.New(errs.KindResourceInUse, "probe captured input before effects")
+	repository := &backupRunServiceRepository{t: t, prepareErr: prepareErr}
+	service := newBackupRunFixtureService(t, repository, backupRunServiceIdempotency{})
+	projectID, environmentID := ids.New(ids.KindProject), ids.New(ids.KindEnvironment)
+	at := time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC)
+	task := workexecution.Task{
+		ID: ids.New(ids.KindTask), CreatedAt: at, TargetID: environmentID,
+		Scope: workexecution.Scope{ProjectID: projectID, EnvironmentID: environmentID},
+	}
+	for _, invalid := range []acceptedBackupRun{{}, {BackingProjectID: ids.New(ids.KindProject)}} {
+		_, err := service.prepareAcceptedRun(t.Context(), workqueue.TaskSnapshot{Task: task}, 1, at, invalid)
+		if kind, _ := errs.KindOf(err); kind != errs.KindStateConflict || repository.prepares != 0 {
+			t.Fatalf("wrong scope reached preparation: %v", err)
+		}
+	}
+	_, err := service.prepareAcceptedRun(t.Context(), workqueue.TaskSnapshot{Task: task}, 1, at,
+		acceptedBackupRun{BackingProjectID: projectID})
+	if err != prepareErr || repository.prepares != 1 || repository.lastInput.BackingProjectID != projectID ||
+		repository.lastInput.EnvironmentID != environmentID {
+		t.Fatalf("lost exact Backing scope: %#v (%v)", repository.lastInput, err)
+	}
 }
 
 // Rationale: an operator may deliberately submit the system key bytes, but
@@ -426,11 +484,25 @@ func (*backupRunReplayRepository) ReadBackupTaskAcceptance(context.Context, stri
 	panic("replay must not read acceptance metadata")
 }
 
+func (*backupRunReplayRepository) ReadBackingBackupTaskAcceptance(
+	context.Context,
+	string,
+) (etcd.BackupTaskAcceptance, error) {
+	panic("replay must not read Backing acceptance metadata")
+}
+
 func (*backupRunServiceRepository) ReadBackupTaskAcceptance(
 	context.Context,
 	string,
 ) (etcd.BackupTaskAcceptance, error) {
 	return etcd.BackupTaskAcceptance{}, nil
+}
+
+func (*backupRunServiceRepository) ReadBackingBackupTaskAcceptance(
+	context.Context,
+	string,
+) (etcd.BackupTaskAcceptance, error) {
+	panic("Backing compiler tests do not read admission metadata")
 }
 
 func (publication *backupRunServicePublication) PrepareWorkAuthority(

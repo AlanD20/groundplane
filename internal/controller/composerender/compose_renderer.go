@@ -49,6 +49,7 @@ type ComposeRenderInput struct {
 	AuthorizedVolumeDir      string
 	Identities               composeidentity.Snapshot
 	ExternalNetworks         []composeidentity.Resource
+	BackingRuntimeImage      *BackingRuntimeImage
 	Releases                 map[string]ComposeReleaseIdentity
 	RetainedComponentRuntime []byte
 }
@@ -122,10 +123,6 @@ func RenderCompose(input ComposeRenderInput) (*agentpb.ComposeArtifact, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := projectPostgresBackupTools(&rendered, services, input.Identities.Services); err != nil {
-		return nil, err
-	}
-
 	networks := make([]*agentpb.ComposeNetwork, 0, len(ownedNetworkNames))
 	for _, name := range ownedNetworkNames {
 		network := input.Project.Networks[name]
@@ -199,6 +196,9 @@ func RenderCompose(input ComposeRenderInput) (*agentpb.ComposeArtifact, error) {
 		})
 	}
 	sort.Slice(volumes, func(i, j int) bool { return volumes[i].VolumeId < volumes[j].VolumeId })
+	if err := projectPostgresBackupTools(&rendered, services, input.Identities.Services, input.EnvironmentID); err != nil {
+		return nil, err
+	}
 
 	canonicalYAML, err := rendered.MarshalYAML()
 	if err != nil {
@@ -256,6 +256,9 @@ func validateComposeRenderInput(input ComposeRenderInput) error {
 		}
 	default:
 		return errs.New(errs.KindInternal, "Compose render Project owner kind is invalid")
+	}
+	if err := validateBackingRuntimeImage(input); err != nil {
+		return err
 	}
 	if !filepath.IsAbs(input.AuthorizedVolumeDir) ||
 		filepath.Clean(input.AuthorizedVolumeDir) != input.AuthorizedVolumeDir {

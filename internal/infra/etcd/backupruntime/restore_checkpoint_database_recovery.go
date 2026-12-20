@@ -35,29 +35,25 @@ func PrepareDatabaseRestoreRecoveryCheckpoint(current BackupRestoreRecord,
 	default:
 		return BackupRestoreRecord{}, invalidBackupRuntimeRecord("database recovery cannot start another apply")
 	}
-	// The source fold separately requires byte-identical restart evidence. The
+	// The source fold separately requires byte-identical intent evidence. The
 	// resource record retains its cursor while the new attempt obtains its own
-	// durable acknowledgement for that already-authorized restart.
-	var restart *databaseServiceCheckpoint
+	// durable acknowledgement for that already-authorized consumer operation.
+	var consumer *databaseServiceCheckpoint
 	if value := request.GetPostgresServiceProgress(); value != nil && current.CurrentTarget.Postgres != nil {
-		restart = &databaseServiceCheckpoint{
+		consumer = &databaseServiceCheckpoint{
 			cursor:    value.ServiceCursor,
 			serviceID: value.ServiceId,
 			phase:     value.Phase,
 		}
 	}
 	if value := request.GetMysqlServiceProgress(); value != nil && current.CurrentTarget.MySQL != nil {
-		restart = &databaseServiceCheckpoint{
+		consumer = &databaseServiceCheckpoint{
 			cursor:    value.ServiceCursor,
 			serviceID: value.ServiceId,
 			phase:     value.Phase,
 		}
 	}
-	progress := current.DatabaseProgress
-	if restart != nil && restart.phase == agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_RESTART_INTENT &&
-		progress.RecoveryPhase == restart.phase && progress.RecoveryServiceID == restart.serviceID &&
-		progress.RestoreVerificationSHA256 != "" && progress.RecoveryCursor < current.ServiceCount &&
-		restart.cursor == current.ServiceCount-progress.RecoveryCursor-1 {
+	if consumer != nil && repeatsDatabaseConsumerRecoveryIntent(current, *consumer) {
 		if request.GetAttempt().GetTaskId() != current.TaskID || ValidateRestoreWorkInput(current, input) != nil ||
 			!ValidBackupRuntimeInstant(at) || !at.After(current.UpdatedAt) {
 			return BackupRestoreRecord{}, invalidBackupRuntimeRecord("consumer recovery intent identity changed")
@@ -83,4 +79,20 @@ func PrepareDatabaseRestoreRecoveryCheckpoint(current BackupRestoreRecord,
 		return BackupRestoreRecord{}, err
 	}
 	return next, nil
+}
+
+func repeatsDatabaseConsumerRecoveryIntent(current BackupRestoreRecord, consumer databaseServiceCheckpoint) bool {
+	progress := current.DatabaseProgress
+	switch consumer.phase {
+	case agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_STOP_INTENT:
+		return current.CurrentTarget.Postgres != nil && progress.RestoreVerificationSHA256 == "" &&
+			progress.StopCursor < current.ServiceCount && consumer.cursor == progress.StopCursor &&
+			progress.StopPhase == consumer.phase && progress.StopServiceID == consumer.serviceID
+	case agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_RESTART_INTENT:
+		return progress.RestoreVerificationSHA256 != "" && progress.RecoveryCursor < current.ServiceCount &&
+			consumer.cursor == current.ServiceCount-progress.RecoveryCursor-1 &&
+			progress.RecoveryPhase == consumer.phase && progress.RecoveryServiceID == consumer.serviceID
+	default:
+		return false
+	}
 }

@@ -6,6 +6,7 @@ import { Inspector } from "@/components/common/inspector";
 import { CompactReference } from "@/components/common/compact-reference";
 import { StatusBadge } from "@/components/common/status-badge";
 import { Button } from "@/components/ui/button";
+import { BackingPostgresRollback } from "@/features/backing-service/backing-postgres-rollback";
 import { useTaskChatHandoff } from "@/features/operator-chat/task-chat-handoff";
 import { requestTask, abortTask, type TaskResponse } from "@/features/task/api";
 import { TaskExecution } from "@/features/task/task-execution";
@@ -92,6 +93,22 @@ export function TaskDetailDrawer({
   }, [id, page, reload, watchTaskEvents]);
   const task = detail?.task.id === id ? detail.task : null;
   const presentation = task ? taskPresentation(taskFromAPI(task), store) : null;
+  const rollbackProject = task?.scope.project_id
+    ? store.getBackingProject(task.scope.project_id)
+    : undefined;
+  const rollbackEngine = rollbackProject?.environments
+    ?.find((env) => env.id === task?.scope.environment_id)
+    ?.services.find((service) => service.adapter)?.adapter;
+  const rollbackEnvironmentId = task?.scope.environment_id;
+  const runtimeRollback = detail?.rollback_kind === "postgres_runtime_change";
+  const reviewRollback =
+    (task?.action === "restore" || runtimeRollback) &&
+    task?.status === "succeeded" &&
+    !task.history_expired &&
+    !task.scope.tenant_id &&
+    task.target_id === task.scope.project_id &&
+    (!rollbackEngine || rollbackEngine === "postgres") &&
+    detail?.work.items.some((item) => item.operation === "backing_change");
   async function cancel() {
     setPending(true);
     setError(null);
@@ -296,6 +313,24 @@ export function TaskDetailDrawer({
               </div>
             </Disclosure>
           </section>
+          {reviewRollback && (
+            <BackingPostgresRollback
+              key={task.id}
+              projectId={task.target_id}
+              sourceTaskId={task.id}
+              sourceKind={runtimeRollback ? "runtime" : "restore"}
+              name={rollbackProject?.name ?? task.target_name}
+              onSettled={
+                rollbackEnvironmentId
+                  ? () =>
+                      store.refreshBackingService(
+                        task.target_id,
+                        rollbackEnvironmentId,
+                      )
+                  : undefined
+              }
+            />
+          )}
           {task.history_expired ? (
             <p className="text-sm text-muted-foreground">
               Execution details are no longer retained.

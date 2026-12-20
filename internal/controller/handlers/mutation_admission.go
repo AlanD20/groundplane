@@ -57,12 +57,6 @@ func storageAdmissionExempt(request *http.Request) bool {
 	if isReadOnlyPostPath(request.URL.Path) {
 		return true
 	}
-	if remainder, found := strings.CutPrefix(request.URL.Path, "/api/v1/environments/"); found {
-		environmentID, action, found := strings.Cut(remainder, "/")
-		if found && environmentID != "" && action == "restore/preview" {
-			return true
-		}
-	}
 	remainder, found := strings.CutPrefix(request.URL.Path, "/api/v1/tasks/")
 	if !found {
 		return false

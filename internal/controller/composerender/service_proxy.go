@@ -87,6 +87,9 @@ func renderServiceProxyTopology(
 			if err := bindEnvironmentComponentImage(input.Identities.Services, authored, service); err != nil {
 				return nil, err
 			}
+			if err := bindBackingRuntimeImage(input.BackingRuntimeImage, authored, service); err != nil {
+				return nil, err
+			}
 			result = append(result, service)
 			continue
 		}

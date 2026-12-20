@@ -2,12 +2,14 @@ package backingservices
 
 import (
 	"context"
+	"encoding/hex"
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/backingprovision"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/workdispatch"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backingprovisionwork"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprints"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -110,6 +112,51 @@ func (owner *Work) LoadWorkAssignment(
 		return nil, err
 	}
 	defer clear(input.Wire)
+	if input.Managed != nil {
+		if view.Attempt.Attempt.Direction == workexecution.Recovery {
+			recovery, err := owner.records.LoadRecoveryForAttempt(ctx, view.Work, view.Attempt.Attempt)
+			if err != nil {
+				return nil, err
+			}
+			if recovery.Managed == nil {
+				return nil, errs.New(errs.KindStateConflict, "Managed PostgreSQL cleanup lost its captured failure")
+			}
+			return backingprovision.EncodeManagedPostgresRecoveryAssignment(
+				view.Attempt.Attempt,
+				input.Wire,
+				*recovery.Managed,
+			)
+		}
+		captured, admission, current, err := owner.records.ReadAdmission(ctx, view.Work)
+		clear(captured.Wire)
+		if err != nil {
+			return nil, err
+		}
+		if !current {
+			return nil, errs.New(errs.KindStateConflict, "Managed PostgreSQL creation lost its approved Blueprint")
+		}
+		configuration := input.Managed.Configuration
+		headKey := blueprints.EnvironmentBlueprintHeadKey(configuration.EnvironmentID)
+		var headRevision int64
+		for _, condition := range admission.Conditions {
+			if condition.Key == headKey {
+				headRevision = condition.ModRevision
+				break
+			}
+		}
+		digest, err := hex.DecodeString(configuration.SHA256)
+		if err != nil {
+			return nil, err
+		}
+		return backingprovision.EncodeManagedPostgresAssignment(
+			view.Attempt.Attempt,
+			input.Wire,
+			&agentpb.WorkConfigurationReference{
+				ConfigurationId: configuration.ID, EnvironmentId: configuration.EnvironmentID, Generation: configuration.Generation, Sha256: digest,
+			},
+			headRevision,
+		)
+	}
 	procedure, err := input.Procedure()
 	if err != nil {
 		return nil, err
@@ -161,11 +208,11 @@ func (owner *Work) PrepareWorkRetry(ctx context.Context, task workqueue.TaskSnap
 		return workqueue.Change{}, err
 	}
 	defer clear(input.Wire)
-	procedure, err := input.Procedure()
+	initialTask, _, err := input.Work()
 	if err != nil {
 		return workqueue.Change{}, err
 	}
-	deadline := at.Add(procedure.Deadline.AsTime().Sub(procedure.CreatedAt.AsTime()))
+	deadline := at.Add(initialTask.Deadline.Sub(initialTask.CreatedAt))
 	if item.Item.AttemptNumber != 0 && (previous.Attempt.Result == nil || previous.Attempt.FinishedAt == nil ||
 		previous.Attempt.Number != item.Item.AttemptNumber || previous.Attempt.TaskID != task.Task.ID || previous.Attempt.WorkItemID != item.Item.ID) {
 		return workqueue.Change{}, errs.New(

@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"fmt"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/AlanD20/groundplane/internal/common/backingchange"
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	projectionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 	idempotencyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
 	"github.com/AlanD20/groundplane/pkg/errs"
-	"strings"
-	"time"
-	"unicode/utf8"
 )
 
 func ValidateEnvironmentBlueprintStageClaim(claim EnvironmentBlueprintStageClaim) error {
@@ -25,8 +28,21 @@ func ValidateEnvironmentBlueprintStageClaim(claim EnvironmentBlueprintStageClaim
 	if claim.SourceKind != EnvironmentBlueprintSourceApply && claim.SourceKind != EnvironmentBlueprintSourceMutation {
 		return errs.New(errs.KindValidationFailed, "Blueprint staging source kind is invalid")
 	}
-	if claim.Locator.ScopeKind != idempotencyrecord.IdempotencyScopeEnvironment ||
-		claim.Locator.ScopeID != claim.EnvironmentID {
+	backingChangeRoute := claim.Locator.Route == backingchange.RestoreInstanceRoute ||
+		claim.Locator.Route == backingchange.PostgresRollbackApplyRoute ||
+		claim.Locator.Route == backingchange.PostgresRuntimeChangeApplyRoute ||
+		claim.Locator.Route == backingchange.ManagedPostgresAdoptionApplyRoute ||
+		claim.Locator.Route == backingchange.DatabaseReplacementApplyRoute
+	environmentLocator := claim.Locator.ScopeKind == idempotencyrecord.IdempotencyScopeEnvironment &&
+		claim.Locator.ScopeID == claim.EnvironmentID && !backingChangeRoute
+	backingChangeLocator := claim.SourceKind == EnvironmentBlueprintSourceMutation &&
+		claim.TaskID == claim.RevisionID &&
+		claim.TaskLocator == nil &&
+		claim.Locator.ScopeKind == idempotencyrecord.IdempotencyScopeProject &&
+		ids.Validate(ids.KindProject, claim.Locator.ScopeID) == nil &&
+		claim.Locator.Method == http.MethodPost &&
+		backingChangeRoute
+	if !environmentLocator && !backingChangeLocator {
 		return errs.New(errs.KindValidationFailed, "Blueprint staging locator must belong to its Environment")
 	}
 	if _, _, err := EnvironmentBlueprintLocatorKey(claim.Locator); err != nil {

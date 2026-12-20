@@ -36,15 +36,24 @@ func (s *store) transact(
 	conditions []etcdstore.Condition,
 	mutations []etcdstore.Mutation,
 ) (etcdstore.TransactionResult, error) {
-	return s.transactWithFailureReads(ctx, conditions, mutations, false)
+	return s.transactWithFailureReads(ctx, conditions, mutations, inlineFailureReads)
 }
+
+type transactionFailureReadMode uint8
+
+const (
+	inlineFailureReads transactionFailureReadMode = iota
+	deferredExactFailureReads
+	imageFenceFailureRead
+)
 
 func (s *store) transactWithFailureReads(
 	ctx context.Context,
 	conditions []etcdstore.Condition,
 	mutations []etcdstore.Mutation,
-	deferred bool,
+	failureMode transactionFailureReadMode,
 ) (etcdstore.TransactionResult, error) {
+	callerCompareCount := len(conditions)
 	conditions = etcdstore.ImageSelectionConditions(ctx, conditions)
 	s.historyGate.RLock()
 	defer s.historyGate.RUnlock()
@@ -65,8 +74,12 @@ func (s *store) transactWithFailureReads(
 		transaction = transaction.If(prepared.comparisons...)
 	}
 	transaction = transaction.Then(prepared.operations...)
-	if !deferred && len(prepared.failureReads) > 0 {
-		transaction = transaction.Else(prepared.failureReads...)
+	failureReads := prepared.failureReads
+	if failureMode == imageFenceFailureRead {
+		failureReads = failureReads[callerCompareCount:]
+	}
+	if failureMode != deferredExactFailureReads && len(failureReads) > 0 {
+		transaction = transaction.Else(failureReads...)
 	}
 	response, err := transaction.Commit()
 	if err != nil {
@@ -80,7 +93,7 @@ func (s *store) transactWithFailureReads(
 	}
 	result := etcdstore.TransactionResult{Succeeded: response.Succeeded, Revision: response.Header.Revision}
 	if !response.Succeeded {
-		if deferred {
+		if failureMode == deferredExactFailureReads {
 			keys := make([]string, len(conditions))
 			for index, condition := range conditions {
 				keys[index] = condition.Key
@@ -92,7 +105,13 @@ func (s *store) transactWithFailureReads(
 			result.FailureReads = read.Values
 			return etcdstore.ImageSelectionResult(ctx, result)
 		}
-		reads, err := transactionFailureReads(response, conditions, prepared.physicalConditions, s.root)
+		firstRead := len(conditions) - len(failureReads)
+		reads, err := transactionFailureReads(
+			response,
+			conditions[firstRead:],
+			prepared.physicalConditions[firstRead:],
+			s.root,
+		)
 		if err != nil {
 			return etcdstore.TransactionResult{}, err
 		}

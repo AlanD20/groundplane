@@ -38,6 +38,9 @@ func OpenBackupRecoveryAssignment(assignment *agentpb.BackupRecoveryAssignment, 
 			"Backup recovery input differs from its failed operation",
 		)
 	}
+	if err := verifyBackupPrimaryHost(input, attempt.Executor.HostID); err != nil {
+		return nil, workexecution.Attempt{}, BackupWorkRecovery{}, err
+	}
 	if input.Operation == agentpb.BackupWorkOperation_BACKUP_WORK_OPERATION_RESTORE {
 		if assignment.RestoreMode != agentpb.BackupRestoreRecoveryMode_BACKUP_RESTORE_RECOVERY_MODE_NO_LIVE_MUTATION &&
 			assignment.RestoreMode != agentpb.BackupRestoreRecoveryMode_BACKUP_RESTORE_RECOVERY_MODE_LIVE_MUTATION {

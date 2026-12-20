@@ -43,7 +43,7 @@ type controllerBootstrapComposition struct {
 
 type controllerStore interface {
 	etcd.EnvironmentBlueprintStore
-	workqueue.BackingCreationStore
+	workqueue.BackingPublicationStore
 }
 
 // newControllerBootstrapComposition owns the native resources needed before

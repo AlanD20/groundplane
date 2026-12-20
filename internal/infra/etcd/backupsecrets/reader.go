@@ -35,27 +35,28 @@ type EntryValueEvidence struct {
 // Evidence contains the durable proof and stored values required by the
 // Controller resolver. Encrypted values remain Controller-key-wrapped.
 type Evidence struct {
-	ReadRevision        int64
-	Environment         hierarchyrecord.EnvironmentRecord
-	EnvironmentRevision int64
-	Project             hierarchyrecord.ProjectRecord
-	ProjectRevision     int64
-	Connector           connectorrecord.Record
-	ConnectorRevision   int64
-	ConnectorAuthority  *agentpb.BackupConnectorAuthority
-	Run                 *backupruntime.BackupRunRecord
-	Restore             *backupruntime.BackupRestoreRecord
-	Dispatch            *backupruntime.BackupRecoveryPointPruneDispatchRecord
-	DispatchRevision    int64
-	Point               *backupruntime.BackupRecoveryPointRecord
-	Prune               *backupruntime.BackupRecoveryPointPruneRecord
-	Source              backuppolicy.BackupSourceRecord
-	SourceRevision      int64
-	Credentials         connectorrecord.EncryptedCredentials
-	HasCredentials      bool
-	SecretValues        []SecretValueEvidence
-	EntryValues         []EntryValueEvidence
-	CurrentAgeIdentity  *CurrentAgeIdentityEvidence
+	ReadRevision          int64
+	Environment           hierarchyrecord.EnvironmentRecord
+	EnvironmentRevision   int64
+	Project               hierarchyrecord.ProjectRecord
+	ProjectRevision       int64
+	Connector             connectorrecord.Record
+	ConnectorRevision     int64
+	ConnectorAuthority    *agentpb.BackupConnectorAuthority
+	Run                   *backupruntime.BackupRunRecord
+	Restore               *backupruntime.BackupRestoreRecord
+	Dispatch              *backupruntime.BackupRecoveryPointPruneDispatchRecord
+	DispatchRevision      int64
+	Point                 *backupruntime.BackupRecoveryPointRecord
+	Prune                 *backupruntime.BackupRecoveryPointPruneRecord
+	Source                backuppolicy.BackupSourceRecord
+	SourceRevision        int64
+	Credentials           connectorrecord.EncryptedCredentials
+	HasCredentials        bool
+	SecretValues          []SecretValueEvidence
+	EntryValues           []EntryValueEvidence
+	CurrentAgeIdentity    *CurrentAgeIdentityEvidence
+	MySQLInstancePassword *MySQLInstancePasswordEvidence
 }
 
 // Clear releases every encrypted buffer returned by the reader. It is safe
@@ -77,6 +78,8 @@ func (e *Evidence) Clear() {
 		e.EntryValues[index].Encoded = nil
 	}
 	e.EntryValues = nil
+	e.MySQLInstancePassword.Clear()
+	e.MySQLInstancePassword = nil
 	if e.CurrentAgeIdentity != nil {
 		clear(e.CurrentAgeIdentity.Encrypted.Ciphertext)
 		e.CurrentAgeIdentity.Encrypted.Ciphertext = nil

@@ -85,20 +85,19 @@ func PrepareBackupPolicyReplacement(
 		hierarchyrecord.EnvironmentOperationLockKey(candidate.Replacement.EnvironmentID),
 		0,
 	)
-	for _, fence := range []struct {
-		kind deletionrecord.DeletionTargetKind
-		id   string
-	}{
-		{kind: deletionrecord.DeletionTargetEnvironment, id: candidate.Environment.Record.ID},
-		{kind: deletionrecord.DeletionTargetProject, id: candidate.Project.Record.ID},
-		{kind: deletionrecord.DeletionTargetTenant, id: candidate.Project.Record.TenantID},
-	} {
+	for _, condition := range policyHierarchyDeletionConditions(candidate.Environment.Record.ID, candidate.Project.Record) {
 		plan.compare(
 			backupPolicyCompareHierarchyTombstone,
-			fence.id,
-			deletionrecord.TombstoneKey(string(fence.kind), fence.id),
+			candidate.Environment.Record.ID,
+			condition.Key,
 			0,
 		)
+	}
+	if candidate.backing != nil {
+		if err := plan.appendBackingAuthority(candidate); err != nil {
+			plan.Clear()
+			return backupPolicyReplacementPlan{}, err
+		}
 	}
 	var volumeProjection *environmentqueries.BackupVolumeProjectionEvidence
 	for _, source := range candidate.Sources {

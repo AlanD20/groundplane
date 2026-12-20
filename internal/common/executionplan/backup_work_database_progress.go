@@ -33,12 +33,17 @@ func validateDatabaseWorkProgress(state *agentpb.BackupRestoreResume, step *agen
 		return invalid()
 	}
 	observed, applied, verified := false, false, false
-	if restore.GetPostgres() != nil {
-		if progress.MysqlObserved != nil || progress.MysqlVerified != nil || state.MysqlApplyStart != nil {
+	postgres := restore.GetPostgres() != nil
+	if postgres {
+		if progress.MysqlObserved != nil || progress.MysqlVerified != nil || state.MysqlApplyStart != nil ||
+			progress.ConsumersOnly {
 			return invalid()
 		}
 		observation, apply, verification := progress.PostgresObserved, state.ApplyStart, progress.PostgresVerified
 		observed, applied, verified = observation != nil, apply != nil, verification != nil
+		if !applied && (progress.StoppedConsumers != 0 || progress.ConsumerPhase != 0) {
+			return invalid()
+		}
 		if observed && !postgresObservationMatchesService(observation, step, services) {
 			return invalid()
 		}
@@ -66,8 +71,9 @@ func validateDatabaseWorkProgress(state *agentpb.BackupRestoreResume, step *agen
 			!bytes.Equal(apply.ExpectedLabelsSha256, observation.ObservedLabelsSha256)) {
 			return invalid()
 		}
-		if verified && (!applied || verification.ContainerId != apply.ContainerId || verification.PointId != restore.PointId ||
-			!proto.Equal(verification.Evidence, restore.ExpectedEvidence) || !backupCheckpointDigest(verification.VerificationSha256)) {
+		if verified &&
+			(!applied || verification.ContainerId != apply.ContainerId || verification.PointId != restore.PointId ||
+				!proto.Equal(verification.Evidence, restore.ExpectedEvidence) || !backupCheckpointDigest(verification.VerificationSha256)) {
 			return invalid()
 		}
 	}
@@ -76,7 +82,7 @@ func validateDatabaseWorkProgress(state *agentpb.BackupRestoreResume, step *agen
 	}
 	recovering := verified || progress.ConsumersOnly
 	if !observed && (progress.StoppedConsumers != 0 || progress.ConsumerPhase != 0) ||
-		applied && int(progress.StoppedConsumers) != len(step.ConsumerServiceIds) ||
+		(applied && !postgres || verified) && int(progress.StoppedConsumers) != len(step.ConsumerServiceIds) ||
 		!recovering && progress.RecoveredConsumers != 0 ||
 		recovering != (state.Phase >= agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_SERVICE_RECOVERY) {
 		return invalid()

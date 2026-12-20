@@ -33,6 +33,7 @@ import (
 type executionOutput struct {
 	resolver             *workexecution.Attempt
 	backing              *workexecution.Attempt
+	backingChange        *workexecution.Attempt
 	environmentProvision *workexecution.Attempt
 	backup               *workexecution.Attempt
 	removalRecovery      *workexecution.Attempt
@@ -78,33 +79,53 @@ type executionExchange interface {
 }
 
 type activeExecution struct {
-	publicIngress        *agentpb.PublicIngressAssignment
-	remoteImage          *agentpb.RemoteImageAssignment
-	privateOrigin        *agentpb.PrivateOriginAssignment
-	resolver             *agentpb.ResolverWorkAssignment
-	backing              *agentpb.BackingProvisionAssignment
-	environmentProvision *agentpb.EnvironmentProvisionAssignment
-	ctx                  context.Context
-	cancel               context.CancelFunc
-	cancelRequested      bool
-	backup               *agentpb.BackupWorkAssignment
-	backupRecovery       *agentpb.BackupRecoveryAssignment
-	removalRecovery      *agentpb.ServiceRemovalRecoveryAssignment
-	lifecycle            *agentpb.ServiceLifecycleAssignment
-	provisionRecovery    *agentpb.AttachProvisionRecoveryAssignment
-	provision            *agentpb.AttachProvisionAssignment
-	entry                *agentpb.EntryConfigurationWorkAssignment
-	component            *agentpb.ComponentWorkAssignment
-	network              *agentpb.NetworkWorkAssignment
-	volume               *agentpb.VolumeWorkAssignment
-	attachRecovery       *agentpb.AttachRecoveryAssignment
-	attach               *agentpb.AttachRemovalAssignment
-	environment          *agentpb.EnvironmentRemovalAssignment
-	scriptRecovery       *agentpb.ScriptRecoveryAssignment
-	attempt              workexecution.Attempt
-	forward              *agentpb.ReleaseWorkAssignment
-	recovery             *agentpb.ReleaseRecoveryAssignment
-	script               bool
+	publicIngress                 *agentpb.PublicIngressAssignment
+	remoteImage                   *agentpb.RemoteImageAssignment
+	privateOrigin                 *agentpb.PrivateOriginAssignment
+	resolver                      *agentpb.ResolverWorkAssignment
+	backing                       *agentpb.BackingProvisionAssignment
+	backingChange                 *agentpb.BackingChangeAssignment
+	managedPostgresAdoption       *[32]byte
+	interruptedPostgresCleanup    *interruptedPostgresCleanupExecution
+	interruptedLogicalPostgres    *interruptedLogicalPostgresExecution
+	interruptedPostgresBridge     *agentpb.BackingChangePostgresReplicationBridgeRetirementDelivery
+	interruptedPostgresServing    *interruptedPostgresServingExecution
+	interruptedMySQLServing       *interruptedMySQLServingExecution
+	interruptedMySQLStart         *interruptedMySQLStartExecution
+	interruptedMySQLEndpoint      *interruptedMySQLEndpointExecution
+	interruptedMySQLVerifyServing *interruptedMySQLVerifyServingExecution
+	interruptedMySQLFence         *interruptedMySQLFenceExecution
+	interruptedMySQLFinalData     *interruptedMySQLFinalDataExecution
+	rollbackServingRecovery       *managedPostgresRollbackServingRecoveryExecution
+	interruptedManagedStart       *interruptedManagedPostgresStartExecution
+	interruptedDirectPostgres     *interruptedDirectPostgresExecution
+	interruptedManagedFence       *interruptedManagedPostgresFenceExecution
+	interruptedManagedEndpoint    *interruptedManagedEndpointExecution
+	interruptedManagedRestart     *agentpb.BackingChangeManagedPostgresRestartScope
+	managedPostgresOriginal       *managedPostgresOriginalExecution
+	originalRecovery              *interruptedPostgresOriginalRecoveryExecution
+	environmentProvision          *agentpb.EnvironmentProvisionAssignment
+	ctx                           context.Context
+	cancel                        context.CancelFunc
+	cancelRequested               bool
+	backup                        *agentpb.BackupWorkAssignment
+	backupRecovery                *agentpb.BackupRecoveryAssignment
+	removalRecovery               *agentpb.ServiceRemovalRecoveryAssignment
+	lifecycle                     *agentpb.ServiceLifecycleAssignment
+	provisionRecovery             *agentpb.AttachProvisionRecoveryAssignment
+	provision                     *agentpb.AttachProvisionAssignment
+	entry                         *agentpb.EntryConfigurationWorkAssignment
+	component                     *agentpb.ComponentWorkAssignment
+	network                       *agentpb.NetworkWorkAssignment
+	volume                        *agentpb.VolumeWorkAssignment
+	attachRecovery                *agentpb.AttachRecoveryAssignment
+	attach                        *agentpb.AttachRemovalAssignment
+	environment                   *agentpb.EnvironmentRemovalAssignment
+	scriptRecovery                *agentpb.ScriptRecoveryAssignment
+	attempt                       workexecution.Attempt
+	forward                       *agentpb.ReleaseWorkAssignment
+	recovery                      *agentpb.ReleaseRecoveryAssignment
+	script                        bool
 }
 
 // executionWorkers owns shared in-process exclusivity and capacity. The Controller
@@ -117,6 +138,7 @@ type executionWorkers struct {
 	privateOrigin   *ingressruntime.PrivateOriginExecutor
 	resolvers       *resolverruntime.Executor
 	backings        *backingruntime.Executor
+	backingChanges  *backingChangeSession
 	environments    *environmentruntime.Executor
 	backups         *backupruntime.Executor
 	removalRecovery *removalruntime.Runtime
@@ -272,7 +294,14 @@ func (workers *executionWorkers) consume(output executionOutput) error {
 	if !workexecution.SameAssignment(active.attempt, output.attempt) {
 		return errs.New(errs.KindStateConflict, "operation result differs from its local execution slot")
 	}
-	if active.publicIngress != nil || active.remoteImage != nil || active.privateOrigin != nil {
+	if active.interruptedPostgresCleanup != nil || active.interruptedPostgresBridge != nil ||
+		active.interruptedPostgresServing != nil || active.interruptedManagedEndpoint != nil ||
+		active.interruptedManagedStart != nil || active.interruptedManagedFence != nil || active.interruptedDirectPostgres != nil ||
+		active.interruptedManagedRestart != nil || active.originalRecovery != nil || active.managedPostgresOriginal != nil ||
+		active.rollbackServingRecovery != nil || active.interruptedMySQLServing != nil ||
+		active.interruptedMySQLFence != nil || active.interruptedMySQLFinalData != nil || active.interruptedMySQLStart != nil ||
+		active.interruptedMySQLEndpoint != nil || active.interruptedMySQLVerifyServing != nil ||
+		active.publicIngress != nil || active.remoteImage != nil || active.privateOrigin != nil {
 		workers.retireLocalExecution(output.attempt.WorkItemID)
 		return nil
 	}
@@ -355,6 +384,9 @@ func (workers *executionWorkers) consume(output executionOutput) error {
 		return err
 	}
 	if handled, err := workers.finishBacking(output, active); handled {
+		return err
+	}
+	if handled, err := workers.finishBackingChange(output, active); handled {
 		return err
 	}
 	if active.component != nil {
@@ -564,19 +596,4 @@ func (workers *executionWorkers) consume(output executionOutput) error {
 	}
 	workers.retireLocalExecution(output.attempt.WorkItemID)
 	return nil
-}
-
-func (workers *executionWorkers) close() {
-	workers.mu.Lock()
-	workers.closed = true
-	workers.cancel()
-	workers.mu.Unlock()
-	workers.wait.Wait()
-	workers.mu.Lock()
-	defer workers.mu.Unlock()
-	for _, active := range workers.active {
-		attachexecution.ClearRemoval(active.attach.GetRemoval())
-		attachexecution.ClearProvision(active.provision.GetProvision())
-		attachexecution.ClearRecoveryAssignment(active.attachRecovery)
-	}
 }

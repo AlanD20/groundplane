@@ -158,7 +158,17 @@ func (repository *EnvironmentBlueprintRepository) prepareBlueprintAttachInputGen
 		}
 		workID := ids.DeriveAt(ids.KindWorkItem, parent.CreatedAt, parent.ID,
 			"blueprint-resource/"+string(ids.KindAttach)+"/"+generation.AttachID)
-		capture, err := inputOwner.PrepareInput(ctx, parent, workID, generation, []etcdstore.Condition{taskGuard})
+		primaryGuards, err := captureManagedPostgresAttachPrimary(
+			ctx,
+			repository.store,
+			&generation,
+			candidate.BackingService.ReadRevision,
+			"",
+		)
+		if err != nil {
+			return fail(err)
+		}
+		capture, err := inputOwner.PrepareInput(ctx, parent, workID, generation, append(primaryGuards, taskGuard))
 		if err != nil {
 			return fail(err)
 		}

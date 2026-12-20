@@ -58,6 +58,12 @@ func backupPolicyProjectionFromCandidate(candidate ReplacementCandidate) backupq
 			TargetID: source.Source.Record.TargetID,
 		}
 	}
+	if candidate.backing != nil && candidate.backing.instance != nil {
+		source := candidate.backing.instance.Source
+		projection.Sources = append(projection.Sources, backupqueries.BackupPolicySourceProjection{
+			ID: source.ID, Kind: source.Kind, TargetID: source.TargetID,
+		})
+	}
 	if candidate.ExistingKey != nil {
 		projection.AgeRecipient = candidate.ExistingKey.Record.Recipient
 		projection.KeyEra = candidate.ExistingKey.Record.KeyEra

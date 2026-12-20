@@ -137,11 +137,20 @@ func (repository *HierarchyDeletionRepository) PrepareHierarchyAttachCapture(ctx
 	if (capture.Pins == nil) != prepared.IsZero() {
 		return workqueue.Change{}, hierarchydeletion.CorruptHierarchyDeletion()
 	}
+	primary, err := attachremoval.ManagedPostgresPrimaryConditions(
+		ctx,
+		repository.store,
+		current.Source.Input,
+		view.ReadRevision,
+	)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
 	envelope, err := repository.hierarchyPreparedCaptureGuard(ctx, view, capture)
 	if err != nil {
 		return workqueue.Change{}, err
 	}
-	change := workqueue.Change{Conditions: append(current.Conditions,
+	change := workqueue.Change{Conditions: append(append(current.Conditions, primary...),
 		envelope,
 		keyvalue.Condition{Key: workqueue.TaskKey(task.ID), ModRevision: view.Task.Revision},
 		keyvalue.Condition{Key: workqueue.ItemKey(item.ID), ModRevision: view.Item.Revision})}

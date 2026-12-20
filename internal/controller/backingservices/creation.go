@@ -92,6 +92,7 @@ type CreationService struct {
 	images           workloadseal.Resolver
 	imageRegistry    creationImageRegistry
 	hookInputs       backingServiceHookInputs
+	managedPostgres  ManagedPostgresCreationSources
 	componentCatalog []componentrender.EnvironmentComponentRegistration
 	now              func() time.Time
 }
@@ -109,6 +110,7 @@ func NewCreationService(
 	images workloadseal.Resolver,
 	imageRegistry creationImageRegistry,
 	accepted *acceptedaction.Submitter,
+	managedPostgres ManagedPostgresCreationSources,
 ) (*CreationService, error) {
 	if volumeRoot == "" || !environmentPool.IsValid() || repository == nil || idempotency == nil || protector == nil ||
 		workInputs == nil || accepted == nil {
@@ -122,6 +124,7 @@ func NewCreationService(
 		repository: repository, idempotency: idempotency, protector: protector,
 		workInputs: workInputs, hookInputs: hookInputs,
 		agents: agents, images: images, imageRegistry: imageRegistry,
+		managedPostgres:  managedPostgres,
 		componentCatalog: componentrender.CloneEnvironmentComponentCatalog(componentCatalog),
 		now:              time.Now,
 	}, nil
@@ -144,6 +147,12 @@ func (service *CreationService) CreateBackingService(
 		return idempotencyrecord.IdempotencyResponse{}, errs.Newf(
 			errs.KindValidationFailed, "unsupported backing-service adapter %q", input.Adapter,
 		)
+	}
+	if err := validateBackingConnectionMode(input); err != nil {
+		return idempotencyrecord.IdempotencyResponse{}, err
+	}
+	if input.ConnectionMode == "direct" {
+		input.ConnectionMode = ""
 	}
 	hooks := taskplanning.BackingHookConfigurationFromAPI(input.Hooks)
 	if hooks != nil && !adapter.Custom() {
@@ -276,7 +285,6 @@ func (service *CreationService) createBackingServiceFromStage(
 	serviceID string,
 	capturedAt time.Time,
 ) (prepared taskdependencies.Prepared, resultErr error) {
-	authentication := core.BackingAuthentication(input.Authentication)
 	blueprintLocator := stage.Record.Locator
 	blueprintLocator.ScopeKind = idempotencyrecord.IdempotencyScopeEnvironment
 	blueprintLocator.ScopeID = stage.Record.EnvironmentID
@@ -326,12 +334,15 @@ func (service *CreationService) createBackingServiceFromStage(
 		return taskdependencies.Prepared{}, err
 	}
 
-	zone, err := zonerecord.NewRecord(environment.ID, core.Zone{
-		ID: allocator.New(ids.KindNetwork), Name: input.Zone.Name, Subnet: input.Zone.Subnet,
-		Internal: input.Zone.Internal, OwnerKind: core.ZoneOwnerBackingProject, OwnerID: project.ID,
-	})
-	if err != nil {
-		return taskdependencies.Prepared{}, err
+	var zone zonerecord.Record
+	if input.ConnectionMode != "managed" {
+		zone, err = zonerecord.NewRecord(environment.ID, core.Zone{
+			ID: allocator.New(ids.KindNetwork), Name: input.Zone.Name, Subnet: input.Zone.Subnet,
+			Internal: input.Zone.Internal, OwnerKind: core.ZoneOwnerBackingProject, OwnerID: project.ID,
+		})
+		if err != nil {
+			return taskdependencies.Prepared{}, err
+		}
 	}
 	seed, err := service.openCreationSeed(ctx, stage.Record)
 	if err != nil {
@@ -346,6 +357,25 @@ func (service *CreationService) createBackingServiceFromStage(
 	}
 	for key := range resolved {
 		defer func(key string) { resolved[key] = "" }(key)
+	}
+	if input.ConnectionMode == "managed" {
+		selection := etcd.BackingServiceCreation{
+			VolumeRoot: service.volumeRoot, Stage: stage, PoolRegistry: poolRegistry,
+			Project: project, Environment: environment, Secrets: secrets, SecretValues: secretValues,
+			Entries: entries, EntryValues: generations, Claim: claim,
+		}
+		return service.createManagedPostgres(
+			ctx,
+			input,
+			adapter,
+			spec,
+			bundle,
+			snapshot,
+			serviceID,
+			capturedAt,
+			selection,
+			resolved,
+		)
 	}
 
 	var volume *core.Volume
@@ -377,24 +407,7 @@ func (service *CreationService) createBackingServiceFromStage(
 		}
 		postgresRelease = &selected
 	}
-	mounts := []core.Mount(nil)
-	if volume != nil {
-		mounts = []core.Mount{{Volume: volumeID, Mount: spec.MountPath}}
-	}
-	desiredService := core.Service{
-		ID: serviceID, Name: spec.ServiceName, Image: spec.Image,
-		Zones: []string{
-			zone.Desired.Name,
-		}, Healthcheck: core.Healthcheck{Test: append([]string(nil), spec.HealthCommand...)},
-		Strategy: core.StrategyRecreate, OnFailure: core.OnFailureLeaveActive, Replicas: 1,
-		Command: append([]string(nil), spec.Command...),
-		Mounts:  mounts,
-		Expose:  append([]string(nil), spec.Expose...), Restart: "unless-stopped",
-		Adapter: input.Adapter, AdapterVersion: input.AdapterVersion, Authentication: authentication,
-		FactsPrefix: adapter.FactsPrefix(), Label: input.Name,
-		Resources: spec.Resources,
-		Hooks:     taskplanning.BackingHookConfigurationFromAPI(input.Hooks),
-	}
+	desiredService := backingCreationDesiredService(input, adapter, spec, serviceID, zone.Desired.Name, volume)
 	serviceRecord, err := servicerecord.NewServiceRecord(environment.ID, desiredService, zone.Desired.ID)
 	if err != nil {
 		return taskdependencies.Prepared{}, err
@@ -436,6 +449,7 @@ func (service *CreationService) createBackingServiceFromStage(
 	}
 	if postgresRelease != nil {
 		identities.Services[0].PostgresToolsImage = postgresRelease.Release.Image
+		identities.Services[0].PostgresSocket = true
 	}
 	if volume != nil {
 		identities.Volumes = []composeidentity.Resource{{ID: volumeID, Name: volume.Key}}
@@ -479,12 +493,6 @@ func (service *CreationService) createBackingServiceFromStage(
 			}
 		}
 	}()
-	capturedTask, item, err := captured.Input.Work()
-	if err != nil {
-		return taskdependencies.Prepared{}, err
-	}
-	task := snapshot.Task
-	task.Intent, task.ExpectedItems, task.UpdatedAt = capturedTask.Intent, 1, capturedAt
 	volumeSlugs := map[string]string(nil)
 	volumeMounts := []projectionrecord.EnvironmentServiceVolumeMount(nil)
 	if volume != nil {
@@ -510,57 +518,21 @@ func (service *CreationService) createBackingServiceFromStage(
 		return taskdependencies.Prepared{}, err
 	}
 	projection := buildBackingServiceCreationProjection(
-		environment.ID, task.ID, identities, volumeSlugs, volumeMounts,
+		environment.ID, snapshot.Task.ID, identities, volumeSlugs, volumeMounts,
 		artifactValue, normalizedCompose, zone, serviceRecord, entries,
 	)
-	projectionEvidence, err := desiredrevision.PreflightProjection(projection)
-	if err != nil {
-		return taskdependencies.Prepared{}, err
-	}
-	revision := desiredrevision.BlueprintRevision(environment.ID, task.ID, stage.Record.CreatedAt, bundle)
-	if _, err := service.repository.StageEnvironmentBlueprintRevision(ctx, blueprints.EnvironmentBlueprintStageRequest{
-		Claim: claim, Blueprint: &revision, DesiredInput: desiredInput,
-		DependencyDigest: projectionEvidence.DependencyDigest,
-	}); err != nil {
-		return taskdependencies.Prepared{}, err
-	}
-	responseBody, err := json.Marshal(apiTypes.TaskAccepted{TaskID: task.ID})
-	if err != nil {
-		return taskdependencies.Prepared{}, errs.Wrap(errs.KindInternal, err)
-	}
-	response := idempotencyrecord.IdempotencyResponse{
-		Status:      http.StatusAccepted,
-		ContentKind: "application/json",
-		Body:        responseBody,
-	}
-	marker := idempotencyrecord.IdempotencyMarker{
-		Kind: idempotencyrecord.IdempotencyMarkerTask, State: idempotencyrecord.IdempotencyMarkerPending,
-		Locator: stage.Record.Locator, Intent: claim.Intent, Response: response,
-		TaskID: task.ID, CreatedAt: task.CreatedAt, UpdatedAt: task.CreatedAt,
-	}
-	authority, err := service.repository.PrepareBackingServiceCreation(ctx, etcd.BackingServiceCreation{
-		VolumeRoot: service.volumeRoot, Stage: stage, PoolRegistry: poolRegistry,
-		Project: project, Environment: environment, Components: nil,
-		Zone: zone, Service: serviceRecord, Secrets: secrets, SecretValues: secretValues,
-		Entries: entries, EntryValues: generations, Claim: claim,
-		Revision:   blueprints.EnvironmentDesiredRevisionIdentity{EnvironmentID: environment.ID, RevisionID: task.ID},
-		Projection: projection, Task: task, Work: captured, Marker: marker,
-		PostgresRelease: postgresRelease,
-	})
-	if err != nil {
-		return taskdependencies.Prepared{}, err
-	}
-	returned = true
-	return taskdependencies.Prepared{
-		BackingCreation: true,
-		Task:            task,
-		Graph:           []workexecution.Item{item},
-		Authority:       authority,
-		Finalize: func(ctx context.Context, applied bool) error {
-			if applied {
-				return nil
-			}
-			return captured.AbandonUnpublished(ctx)
+	result, err := service.publishBackingServiceCreation(
+		ctx,
+		snapshot,
+		capturedAt,
+		bundle,
+		desiredInput,
+		etcd.BackingServiceCreation{
+			VolumeRoot: service.volumeRoot, Stage: stage, PoolRegistry: poolRegistry,
+			Project: project, Environment: environment, Zone: zone, Service: serviceRecord, Secrets: secrets, SecretValues: secretValues,
+			Entries: entries, EntryValues: generations, Claim: claim, Projection: projection, Work: captured, PostgresRelease: postgresRelease,
 		},
-	}, nil
+	)
+	returned = err == nil
+	return result, err
 }

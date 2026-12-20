@@ -59,6 +59,16 @@ func (reader *Reader) resolveEncryptedCredentialValues(
 		}
 		value := second.Values[position]
 		expectedRevision := evidence.ConnectorRevision
+		if evidence.Run == nil && evidence.Restore == nil && evidence.Dispatch == nil {
+			// A sealed instance restore artifact names each opaque direct slot.
+			// Verify the shared encrypted record against both below.
+			for _, name := range []backupsecret.CredentialName{backupsecret.CredentialAccessKey, backupsecret.CredentialSecretKey} {
+				if connector.Credentials[name].Kind == backupsecret.CredentialSourceDirect {
+					expectedRevision = backupCredentialSlot(evidence.ConnectorAuthority, name).GetModRevision()
+					break
+				}
+			}
+		}
 		if evidence.Run != nil {
 			if evidence.Run.ConnectorCredentialsRevision <= 0 {
 				return errs.New(errs.KindStateConflict, "backup connector credential snapshot is missing")

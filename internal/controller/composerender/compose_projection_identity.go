@@ -2,6 +2,7 @@ package composerender
 
 import (
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/common/postgres16protocol"
 	composeidentity "github.com/AlanD20/groundplane/internal/controller/composeidentity"
 	projectionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 
@@ -16,6 +17,7 @@ func ComposeIdentitySnapshotFromProjection(
 ) (composeidentity.Snapshot, error) {
 	componentOwners := make(map[string]string)
 	toolImages := make(map[string]string)
+	sockets := make(map[string]postgres16protocol.SocketVolume)
 	artifactMetadata := &agentpb.ComposeArtifact{}
 	if proto.Unmarshal(projection.ComposeArtifact, artifactMetadata) != nil {
 		return composeidentity.Snapshot{}, errs.New(errs.KindInternal, "Service render metadata is corrupt")
@@ -23,6 +25,13 @@ func ComposeIdentitySnapshotFromProjection(
 	for _, workload := range artifactMetadata.Services {
 		if workload.PostgresToolsImage != "" {
 			toolImages[workload.ServiceId] = workload.PostgresToolsImage
+			socket, err := postgres16protocol.SelectSocketVolume(artifactMetadata, workload)
+			if err != nil {
+				return composeidentity.Snapshot{}, err
+			}
+			if socket != nil {
+				sockets[workload.ServiceId] = *socket
+			}
 		}
 	}
 	for _, component := range projection.Components {
@@ -61,12 +70,21 @@ func ComposeIdentitySnapshotFromProjection(
 		}
 		usedServiceIDs[service.ID] = struct{}{}
 		usedServiceNames[service.Name] = struct{}{}
-		services = append(services, composeidentity.Resource{ID: service.ID, Name: service.Name,
-			PostgresToolsImage: toolImages[service.ID]})
+		socket, hasSocket := sockets[service.ID]
+		services = append(services, composeidentity.Resource{
+			ID:                         service.ID,
+			Name:                       service.Name,
+			PostgresToolsImage:         toolImages[service.ID],
+			PostgresSocket:             hasSocket,
+			PostgresSocketDataVolumeID: socket.DataVolumeID,
+		})
 	}
 	if len(componentOwners) != 0 {
 		artifact := &agentpb.ComposeArtifact{}
-		if err := (proto.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(projection.ComposeArtifact, artifact); err != nil {
+		if err := (proto.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(
+			projection.ComposeArtifact,
+			artifact,
+		); err != nil {
 			return composeidentity.Snapshot{}, errs.New(
 				errs.KindInternal,
 				"Component generated Service render metadata is corrupt",

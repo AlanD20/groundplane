@@ -51,6 +51,9 @@ func (binding AppliedBinding) Validate() error {
 			return errs.New(errs.KindValidationFailed, "applied Attach grant ownership is invalid")
 		}
 	}
+	if err := validateAppliedPostgresReplacementAccess(binding); err != nil {
+		return err
+	}
 	if len(credential.FactSets) != 0 || credential.HookBundle {
 		if binding.Facts == nil || ValidateAttachEncryptedFacts(*binding.Facts) != nil ||
 			binding.Facts.AttachID != credential.ID {

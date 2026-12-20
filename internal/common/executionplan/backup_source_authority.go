@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"path/filepath"
 
+	"github.com/AlanD20/groundplane/internal/common/adapterprocedure"
 	"github.com/AlanD20/groundplane/internal/common/backupconfig"
 	"github.com/AlanD20/groundplane/internal/common/backupconfigmaterialization"
 	"github.com/AlanD20/groundplane/internal/common/backupformat"
@@ -30,6 +31,8 @@ func validBackupResourceAuthority(value *agentpb.BackupResourceIdentity) bool {
 		return ids.Validate(ids.KindEnvironment, value.ResourceId) == nil
 	case agentpb.BackupResourceKind_BACKUP_RESOURCE_KIND_VOLUME:
 		return ids.Validate(ids.KindVolume, value.ResourceId) == nil
+	case agentpb.BackupResourceKind_BACKUP_RESOURCE_KIND_BACKING_INSTANCE:
+		return ids.Validate(ids.KindService, value.ResourceId) == nil
 	default:
 		return false
 	}
@@ -82,7 +85,8 @@ func validBackupCaptureAuthority(value *agentpb.BackupCaptureAuthority) bool {
 		_, releaseErr := postgres16protocol.DecodeManagedReleaseIndex(postgres.ManagedReleaseIndex)
 		return releaseErr == nil && postgres.AdapterContractVersion == postgres16protocol.AdapterContractVersion &&
 			backupCheckpointServiceID(postgres.DatabaseServiceId) && postgresidentity.ValidGenerated(postgres.DatabaseName) &&
-			postgresidentity.ValidGenerated(postgres.RoleName) && postgres.MaxPlaintextBytes == maximum
+			postgresidentity.ValidGenerated(postgres.RoleName) && postgres.MaxPlaintextBytes == maximum &&
+			(postgres.ManagedPrimary == nil || adapterprocedure.ValidManagedPostgresPrimary(postgres.ManagedPrimary, postgres.DatabaseServiceId))
 	case *agentpb.BackupCaptureAuthority_Mysql:
 		if source == nil || source.Mysql == nil || value.Resource.Kind != agentpb.BackupResourceKind_BACKUP_RESOURCE_KIND_ATTACH {
 			return false
@@ -113,6 +117,12 @@ func validBackupCaptureAuthority(value *agentpb.BackupCaptureAuthority) bool {
 		volume := source.Volume
 		return volume.VolumeId == value.Resource.ResourceId && proto.Equal(volume.Volume, value.Resource.Resource) &&
 			volume.SourceSizeUpperBound > 0 && volume.SourceSizeUpperBound <= backupformat.MaxStoredBytes && validBackupVolumeProjection(volume.Projection)
+	case *agentpb.BackupCaptureAuthority_Instance:
+		return source != nil && value.Resource.Kind == agentpb.BackupResourceKind_BACKUP_RESOURCE_KIND_BACKING_INSTANCE &&
+			value.Encryption.Kind == agentpb.BackupEncryption_BACKUP_ENCRYPTION_AGE &&
+			value.Target.Connector.AccessKeySlotId == backupsecret.AccessKeySlotID &&
+			value.Target.Connector.SecretKeySlotId == backupsecret.SecretKeySlotID &&
+			validBackupInstanceCaptureAuthority(source.Instance, value.Resource.ResourceId)
 	default:
 		return false
 	}
@@ -177,7 +187,9 @@ func validBackupRestoreAuthority(value *agentpb.BackupRestoreAuthority) bool {
 		versions, versionErr := databaseversion.FromWire(postgres.ExpectedTargetVersions)
 		return releaseErr == nil && archiveErr == nil && versionErr == nil && versions.Family == "postgres" &&
 			postgres.AdapterContractVersion == postgres16protocol.AdapterContractVersion &&
-			backupCheckpointServiceID(postgres.DatabaseServiceId) && postgresidentity.ValidGenerated(postgres.DatabaseName) && postgresidentity.ValidGenerated(postgres.RoleName)
+			backupCheckpointServiceID(postgres.DatabaseServiceId) && postgresidentity.ValidGenerated(postgres.DatabaseName) &&
+			postgresidentity.ValidGenerated(postgres.RoleName) &&
+			(postgres.ManagedPrimary == nil || adapterprocedure.ValidManagedPostgresPrimary(postgres.ManagedPrimary, postgres.DatabaseServiceId))
 	case *agentpb.BackupRestoreAuthority_Mysql:
 		if source == nil || source.Mysql == nil || value.Destination.Kind != agentpb.BackupResourceKind_BACKUP_RESOURCE_KIND_ATTACH {
 			return false

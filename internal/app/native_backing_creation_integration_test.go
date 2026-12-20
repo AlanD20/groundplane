@@ -8,11 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AlanD20/groundplane/internal/common/imagefence"
 	"github.com/AlanD20/groundplane/internal/common/imagefetch"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/backingservices"
 	"github.com/AlanD20/groundplane/internal/controller/composerender"
 	"github.com/AlanD20/groundplane/internal/controller/workdispatch"
+	releasedomain "github.com/AlanD20/groundplane/internal/core/release"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	idempotencyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
@@ -210,6 +212,7 @@ type nativeBackingCreationImages struct {
 	t                         *testing.T
 	agentID                   string
 	plan                      imagefetch.Plan
+	proxy                     releasedomain.ProxyImage
 	registryCalls, agentCalls int
 }
 
@@ -228,19 +231,35 @@ func (images *nativeBackingCreationImages) Resolve(_ context.Context, reference 
 }
 
 func (images *nativeBackingCreationImages) ResolveWorkloadImages(
-	_ context.Context,
+	ctx context.Context,
 	agentID string,
 	selectors []*agentpb.WorkloadImageSelector,
 ) (*agentpb.WorkloadImageResolutionResult, error) {
-	if agentID != images.agentID || len(selectors) != 1 ||
+	expectedCount := 1
+	if images.proxy.Repository != "" {
+		expectedCount = 2
+	}
+	if agentID != images.agentID || len(selectors) != expectedCount ||
 		selectors[0].GetRequestedReference() != images.plan.Reference() {
 		images.t.Fatal("creation did not inspect the selected manifest on its enrolled Agent")
+	}
+	resolutions := []*agentpb.WorkloadImageResolution{
+		{Selector: proto.CloneOf(selectors[0]), LocalImageId: images.plan.ConfigDigest},
+	}
+	if expectedCount == 2 {
+		if selectors[1].GetRequestedReference() != images.proxy.Reference() {
+			images.t.Fatal("Managed creation did not inspect the compiled proxy")
+		}
+		if err := imagefence.Capture(ctx, 0); err != nil {
+			images.t.Fatal(err)
+		}
+		resolutions = append(resolutions, &agentpb.WorkloadImageResolution{
+			Selector: proto.CloneOf(selectors[1]), LocalImageId: "sha256:" + images.proxy.Platform.ConfigDigest,
+		})
 	}
 	images.agentCalls++
 	return &agentpb.WorkloadImageResolutionResult{RequestId: strings.Repeat("1", 32),
 		Outcome: &agentpb.WorkloadImageResolutionResult_Success{Success: &agentpb.WorkloadImageResolutions{
-			Resolutions: []*agentpb.WorkloadImageResolution{
-				{Selector: proto.CloneOf(selectors[0]), LocalImageId: images.plan.ConfigDigest},
-			},
+			Resolutions: resolutions,
 		}}}, nil
 }

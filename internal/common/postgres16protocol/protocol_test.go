@@ -73,6 +73,10 @@ func TestRequestDockerExecRoundTrip(t *testing.T) {
 			Operation: OperationPostRestoreVerify, Nonce: nonce, DeadlineUnixNano: 1,
 			Database: "app_012345",
 		},
+		{
+			Operation: OperationRestorePromote, Nonce: nonce, DeadlineUnixNano: 1,
+			Database: "app_012345", Role: "role_012345", RestoreNonce: Nonce{255},
+		},
 		{Operation: OperationStop, Nonce: nonce, DeadlineUnixNano: 1},
 	}
 	for _, request := range tests {
@@ -148,6 +152,7 @@ func TestParseArgumentsRejectsNoncanonicalIdentity(t *testing.T) {
 		{"stop", "2", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "1"},
 		{"stop", "2", nonce, "1", "extra"},
 		{"run", "2", nonce, "1", "probe-pg-dump", "016"},
+		{"run", "2", nonce, "1", "restore-apply", "7", testDigest(t).String(), "app_012345", "role_012345"},
 	}
 	for index, arguments := range tests {
 		if _, err := ParseArguments(arguments); err == nil {
@@ -272,7 +277,7 @@ func TestOperationPoliciesAreClosed(t *testing.T) {
 			t.Fatalf("operation %d: PolicyFor() = %#v, %v; want %#v", operation, policy, err, test.policy)
 		}
 	}
-	for _, operation := range []Operation{0, OperationStop, 15, 255} {
+	for _, operation := range []Operation{0, OperationStop, 20, 255} {
 		if _, err := ClientPath(operation); err == nil {
 			t.Fatalf("operation %d: client path accepted", operation)
 		}

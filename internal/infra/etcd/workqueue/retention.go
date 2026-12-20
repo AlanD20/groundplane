@@ -27,6 +27,20 @@ func PrepareCollection(task TaskSnapshot, at time.Time) (Change, error) {
 	if task.Task.Action == workexecution.ActionDeploy && ids.Validate(ids.KindReleaseGroup, task.Task.TargetID) == nil {
 		change.Conditions = append(change.Conditions, keyvalue.Condition{Key: gitGroupTaskRetentionKey(task.Task.ID)})
 	}
+	if backingRollbackRetentionScope(task.Task) {
+		switch task.Task.Action {
+		case workexecution.ActionRestore:
+			change.Conditions = append(
+				change.Conditions,
+				keyvalue.Condition{Key: backingRollbackSourceRetentionKey(task.Task.ID)},
+			)
+		case workexecution.ActionRollback:
+			change.Conditions = append(
+				change.Conditions,
+				keyvalue.Condition{Key: backingRollbackOwnerRetentionKey(task.Task.ID)},
+			)
+		}
+	}
 	// Collection makes a captured Fetch unusable before any input or receipt
 	// deletion. Repeated collection of the same Task must not advance the epoch.
 	if _, eligible := groupFetchRun(task.Task); eligible && task.Task.CollectionStartedAt == nil {

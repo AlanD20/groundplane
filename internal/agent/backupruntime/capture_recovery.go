@@ -8,6 +8,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/agentownership"
 	"github.com/AlanD20/groundplane/internal/infra/backupstage"
+	"github.com/AlanD20/groundplane/internal/infra/docker/instancestage"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 )
@@ -18,7 +19,7 @@ func recoverCapture(ctx context.Context, assignment *agentpb.BackupRecoveryAssig
 ) (executionplan.BackupRecoveryReport, error) {
 	var zero executionplan.BackupRecoveryReport
 	if staging == nil || ownership == nil || attempt.StartedAt == nil ||
-		assignment.Input.Operation != agentpb.BackupWorkOperation_BACKUP_WORK_OPERATION_CAPTURE {
+		assignment.GetInput().GetOperation() != agentpb.BackupWorkOperation_BACKUP_WORK_OPERATION_CAPTURE {
 		return zero, errs.New(errs.KindStateConflict, "Backup cleanup requires captured sources and staging ownership")
 	}
 	if err := ownership.CheckRecovery(source.Forward, attempt); err != nil {
@@ -30,8 +31,14 @@ func recoverCapture(ctx context.Context, assignment *agentpb.BackupRecoveryAssig
 		if err := ctx.Err(); err != nil {
 			return zero, err
 		}
-		if err := retireSettledSourceHelpers(ctx, assignment.Input, step, false); err != nil {
-			return zero, err
+		if step.GetCapture().GetInstance() != nil {
+			if err := recoverInstanceCapture(ctx, assignment, ordinal, source.Forward); err != nil {
+				return zero, err
+			}
+		} else {
+			if err := retireSettledSourceHelpers(ctx, assignment.Input, step, false); err != nil {
+				return zero, err
+			}
 		}
 		ids := backupstage.IDs{Task: attempt.TaskID, Step: step.ExecutionId, Point: step.GetCapture().GetPointId()}
 		if err := staging.cleanupCapturedSource(ctx, ids); err != nil {
@@ -51,6 +58,64 @@ func recoverCapture(ctx context.Context, assignment *agentpb.BackupRecoveryAssig
 	return report, report.Validate(attempt, source)
 }
 
+func recoverInstanceCapture(ctx context.Context, assignment *agentpb.BackupRecoveryAssignment,
+	ordinal int, forward workexecution.Attempt,
+) error {
+	authority, spec, resume, err := instanceCaptureRecoverySource(assignment, ordinal, forward)
+	if err != nil {
+		return err
+	}
+	manager, err := instancestage.New()
+	if err != nil {
+		return err
+	}
+	// The failed forward executor is excluded. Without an acknowledged launch,
+	// only an attested deterministic helper that never started may be retired.
+	retireErr := retireInstanceCapture(ctx, manager, spec, authority, resume)
+	if closeErr := manager.Close(); closeErr != nil {
+		return errs.WrapJoined(errs.KindStorageUnavailable, retireErr, closeErr)
+	}
+	return retireErr
+}
+
+func instanceCaptureRecoverySource(
+	assignment *agentpb.BackupRecoveryAssignment,
+	ordinal int,
+	forward workexecution.Attempt,
+) (instanceCaptureAuthority, instancestage.Spec, *agentpb.BackupCaptureResume, error) {
+	input := assignment.GetInput()
+	if ordinal != 0 || len(input.GetSteps()) != 1 || len(input.GetServices()) != 1 || len(input.GetArtifacts()) != 1 ||
+		len(assignment.GetSources()) != 1 {
+		return instanceCaptureAuthority{}, instancestage.Spec{}, nil, invalidDatabaseStaging()
+	}
+	step, source := input.Steps[0], assignment.Sources[0]
+	resume := source.GetCapture()
+	if resume == nil || source.GetStepId() != step.GetStepId() || source.GetExecutionId() != step.GetExecutionId() {
+		return instanceCaptureAuthority{}, instancestage.Spec{}, nil, invalidDatabaseStaging()
+	}
+	authority, err := selectInstanceCaptureAuthority(step.GetCapture(), input.Services[0], input.Artifacts[0],
+		input.GetProjectId(), input.GetEnvironmentId())
+	if err != nil {
+		return instanceCaptureAuthority{}, instancestage.Spec{}, nil, err
+	}
+	spec := instanceStageSpec(forward.TaskID, forward.ID, authority)
+	if err := spec.Validate(); err != nil {
+		return instanceCaptureAuthority{}, instancestage.Spec{}, nil, err
+	}
+	observed := resume.GetInstanceObserved()
+	if observed != nil {
+		if err := validateRetainedInstanceRuntime(authority, observed); err != nil {
+			return instanceCaptureAuthority{}, instancestage.Spec{}, nil, err
+		}
+	}
+	if start := resume.GetInstanceStart(); start != nil &&
+		(observed == nil || start.GetPointId() != authority.capture.GetPointId() ||
+			start.GetDockerStagingVolumeName() != spec.VolumeName()) {
+		return instanceCaptureAuthority{}, instancestage.Spec{}, nil, invalidDatabaseStaging()
+	}
+	return authority, spec, resume, nil
+}
+
 // Restore apply evidence may be retired only after acknowledged completion.
 // Capture and pre-mutation Restore cleanup must reject any apply in the namespace.
 func retireSettledSourceHelpers(
@@ -62,6 +127,9 @@ func retireSettledSourceHelpers(
 	capture := step.GetCapture()
 	restore := step.GetRestore()
 	if capture == nil && restore == nil {
+		return invalidDatabaseStaging()
+	}
+	if capture.GetInstance() != nil {
 		return invalidDatabaseStaging()
 	}
 	serviceID := capture.GetPostgres().GetDatabaseServiceId()
@@ -89,9 +157,13 @@ func retireSettledSourceHelpers(
 	if guard.DatabaseService == nil {
 		return invalidDatabaseStaging()
 	}
+	workloadID := serviceID
+	if primary := executionplan.BackupManagedPostgresPrimary(step); primary != nil {
+		workloadID = primary.ServiceId
+	}
 	for _, artifact := range input.Artifacts {
 		for _, candidate := range artifact.GetServices() {
-			if candidate.GetServiceId() != serviceID ||
+			if candidate.GetServiceId() != workloadID ||
 				candidate.GetComposeName() != guard.DatabaseService.CurrentName {
 				continue
 			}

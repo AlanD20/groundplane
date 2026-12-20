@@ -11,11 +11,34 @@ import (
 )
 
 func (workers *executionWorkers) submitBacking(delivery *agentpb.BackingProvisionAssignment, available int) error {
-	input, err := backingprovision.DecodeAssignment(delivery, workers.identity)
+	var input backingprovision.Assignment
+	var plan backingprovision.ManagedPostgresProvision
+	var recovery backingprovision.ManagedPostgresRecovery
+	var attempt workexecution.Attempt
+	var err error
+	if delivery.GetManagedPostgres() != nil {
+		session := workers.backingChanges
+		if session == nil || session.native == nil || session.rollback == nil || session.materializer == nil {
+			return errs.New(
+				errs.KindStateConflict,
+				"Managed PostgreSQL provisioning requires the local Docker executor and materializer",
+			)
+		}
+		if len(delivery.RecoverySource) != 0 {
+			attempt, plan, recovery, err = backingprovision.DecodeManagedPostgresRecoveryAssignment(
+				delivery,
+				workers.identity,
+			)
+		} else {
+			attempt, plan, err = backingprovision.DecodeManagedPostgresAssignment(delivery, workers.identity)
+		}
+	} else {
+		input, err = backingprovision.DecodeAssignment(delivery, workers.identity)
+		attempt = input.Attempt
+	}
 	if err != nil {
 		return err
 	}
-	attempt := input.Attempt
 	workers.mu.Lock()
 	defer workers.mu.Unlock()
 	if workers.closed || workers.ctx.Err() != nil {
@@ -34,11 +57,27 @@ func (workers *executionWorkers) submitBacking(delivery *agentpb.BackingProvisio
 	if err != nil {
 		return err
 	}
-	workers.active[attempt.WorkItemID] = activeExecution{attempt: attempt, backing: proto.CloneOf(delivery)}
+	owned := proto.CloneOf(delivery)
+	workers.active[attempt.WorkItemID] = activeExecution{attempt: attempt, backing: owned}
 	workers.wait.Add(1)
 	go func() {
 		defer workers.wait.Done()
-		terminal, err := workers.backings.Run(workers.executionContext(attempt), input, workers.exchange)
+		ctx := workers.executionContext(attempt)
+		var terminal workexecution.Attempt
+		var err error
+		if owned.ManagedPostgres != nil && attempt.Direction == workexecution.Recovery {
+			terminal, err = workers.backingChanges.runManagedPostgresProvisionRecovery(
+				ctx,
+				attempt,
+				plan,
+				owned.ManagedPostgres.Plan,
+				recovery,
+			)
+		} else if owned.ManagedPostgres != nil {
+			terminal, err = workers.backingChanges.runManagedPostgresProvision(ctx, attempt, plan, owned.ManagedPostgres)
+		} else {
+			terminal, err = workers.backings.Run(ctx, input, workers.exchange)
+		}
 		err = errors.Join(err, execution.Close())
 		select {
 		case workers.outputs <- executionOutput{attempt: attempt, backing: &terminal, err: err}:
@@ -63,7 +102,13 @@ func (workers *executionWorkers) finishBacking(output executionOutput, active ac
 				"backing creation requires its saved terminal acknowledgement",
 			)
 		}
-		if err := workers.backings.Retire(workers.ctx, *output.backing); err != nil {
+		var err error
+		if active.backing.GetManagedPostgres() != nil {
+			err = workers.backingChanges.native.journal.SettleTerminalDelivery(workers.ctx, output.backing.ID)
+		} else {
+			err = workers.backings.Retire(workers.ctx, *output.backing)
+		}
+		if err != nil {
 			return true, err
 		}
 	}

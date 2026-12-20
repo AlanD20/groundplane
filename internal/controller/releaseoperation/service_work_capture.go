@@ -261,7 +261,9 @@ func (service *Service) captureReleaseMember(
 			}
 		}
 		configuration, err = service.ledger.PrepareReleaseWorkConfiguration(ctx, work, ids.New(ids.KindConfig),
-			projection.RenderGeneration, files)
+			projection.RenderGeneration, files, func(previous runtimeconfiguration.Snapshot) ([]taskmaterialization.Record, error) {
+				return service.requiredReleaseEntryFiles(ctx, work, projection, artifact, files, previous.Files)
+			})
 	}
 	if err != nil {
 		return task, item, request, capture, err

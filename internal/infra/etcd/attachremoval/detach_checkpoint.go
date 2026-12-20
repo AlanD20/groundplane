@@ -208,6 +208,17 @@ func (repository *InputRepository) prepareConsumerAcknowledgement(ctx context.Co
 			"Detach consumer runtime changed before its network result could be saved",
 		)
 	}
+	conditions, err := detachEnvironmentConditions(
+		ctx,
+		repository.store,
+		captured.Snapshot.Source.Attach,
+		view.Work.ReadRevision,
+		[]keyvalue.Condition{{Key: key}, {Key: runtimeKey, ModRevision: current.ModRevision}},
+		true,
+	)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
 	raw, err := releases.EncodeReleaseRecord("service-acknowledged-runtime", next)
 	if err != nil {
 		return workqueue.Change{}, err
@@ -229,8 +240,5 @@ func (repository *InputRepository) prepareConsumerAcknowledgement(ctx context.Co
 		keyvalue.ClearMutationValues(mutations)
 		return workqueue.Change{}, err
 	}
-	return workqueue.Change{
-		Conditions: []keyvalue.Condition{{Key: key}, {Key: runtimeKey, ModRevision: current.ModRevision}},
-		Mutations:  marked,
-	}, nil
+	return workqueue.Change{Conditions: conditions, Mutations: marked}, nil
 }

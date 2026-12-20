@@ -149,6 +149,13 @@ func (journal *Journal) Retire(ctx context.Context, terminal workexecution.Attem
 				return nil
 			}
 		}
+		if change := record.BackingChangePostgres; change != nil && !sameBackingReceipt(change.Receipt, terminal) {
+			return conflict()
+		}
+		if provision := record.ManagedPostgresProvision; provision != nil &&
+			!sameBackingReceipt(provision.Receipt, terminal) {
+			return conflict()
+		}
 		if recovery := record.BackingRecovery; recovery != nil {
 			if !sameBackingReceipt(recovery.Receipt, terminal) {
 				return conflict()

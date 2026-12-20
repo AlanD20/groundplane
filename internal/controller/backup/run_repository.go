@@ -21,15 +21,16 @@ import (
 // target, connector, credential, key, and config evidence after idempotency
 // replay has been resolved.
 type BackupRunPrepareInput struct {
-	EnvironmentID string
-	TaskID        string
-	OperationID   string
-	PlanID        string
-	StepIDs       []string
-	FixedRevision int64
-	CreatedAt     time.Time
-	Initiator     backupruntime.BackupRunInitiator
-	ScheduledAt   *time.Time
+	EnvironmentID    string
+	BackingProjectID string
+	TaskID           string
+	OperationID      string
+	PlanID           string
+	StepIDs          []string
+	FixedRevision    int64
+	CreatedAt        time.Time
+	Initiator        backupruntime.BackupRunInitiator
+	ScheduledAt      *time.Time
 }
 
 // BackupRunPrepared is returned by the repository only after all fixed-
@@ -63,6 +64,7 @@ type backupRunPublication interface {
 // idempotency coordinator has completed ResolveExisting.
 type BackupRunRepository interface {
 	ReadBackupTaskAcceptance(context.Context, string) (etcd.BackupTaskAcceptance, error)
+	ReadBackingBackupTaskAcceptance(context.Context, string) (etcd.BackupTaskAcceptance, error)
 	PrepareBackupRun(context.Context, BackupRunPrepareInput) (BackupRunPrepared, error)
 }
 
@@ -71,12 +73,14 @@ type durableBackupRunRepository struct {
 	resolveDatabase backupplanning.BackupDatabaseIdentityResolver
 	serviceFacts    backupplanning.BackupServiceFactResolver
 	configSnapshots *ConfigSnapshotProducer
+	instanceSources backupplanning.BackupInstanceSourceResolver
 }
 
 func NewDurableBackupRunRepository(
 	runtime *etcd.BackupRuntimeRepository,
 	facts backupplanning.BackupDatabaseIdentityResolver,
 	store etcdstore.Store, protector *secretvalue.Protector,
+	mysqlTools MySQLInstanceToolSelector,
 ) (*durableBackupRunRepository, error) {
 	if runtime == nil || facts == nil {
 		return nil, errs.New(errs.KindInternal, "backup run repository dependencies are required")
@@ -88,6 +92,7 @@ func NewDurableBackupRunRepository(
 	return &durableBackupRunRepository{
 		runtime: runtime, resolveDatabase: facts,
 		serviceFacts: NewBackupServiceFactResolver(store), configSnapshots: configSnapshots,
+		instanceSources: NewBackupInstanceSourceResolverWithMySQLTools(store, mysqlTools),
 	}, nil
 }
 
@@ -96,12 +101,13 @@ func (repository *durableBackupRunRepository) PrepareBackupRun(
 	input BackupRunPrepareInput,
 ) (BackupRunPrepared, error) {
 	prepared, err := repository.runtime.PrepareManualBackupRun(ctx, backupplanning.ManualBackupRunInput{
-		EnvironmentID: input.EnvironmentID,
-		TaskID:        input.TaskID, OperationID: input.OperationID, PlanID: input.PlanID,
+		EnvironmentID: input.EnvironmentID, BackingProjectID: input.BackingProjectID,
+		TaskID: input.TaskID, OperationID: input.OperationID, PlanID: input.PlanID,
 		FixedRevision: input.FixedRevision, CreatedAt: input.CreatedAt,
 		Initiator: input.Initiator, ScheduledAt: input.ScheduledAt,
 		ResolveConfig:      repository.configSnapshots.ResolveConfigSnapshot,
 		ResolveServiceFact: repository.serviceFacts,
+		ResolveInstance:    repository.instanceSources,
 	}, repository.resolveDatabase)
 	if err != nil {
 		return BackupRunPrepared{}, err
@@ -120,4 +126,11 @@ func (repository *durableBackupRunRepository) ReadBackupTaskAcceptance(
 	environmentID string,
 ) (etcd.BackupTaskAcceptance, error) {
 	return repository.runtime.ReadBackupTaskAcceptance(ctx, environmentID)
+}
+
+func (repository *durableBackupRunRepository) ReadBackingBackupTaskAcceptance(
+	ctx context.Context,
+	projectID string,
+) (etcd.BackupTaskAcceptance, error) {
+	return repository.runtime.ReadBackingBackupTaskAcceptance(ctx, projectID)
 }

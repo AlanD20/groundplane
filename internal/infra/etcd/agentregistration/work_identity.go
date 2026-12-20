@@ -15,10 +15,20 @@ import (
 type WorkAuthorization struct {
 	receiptOnly bool
 	identity    workexecution.Identity
+	reporter    workexecution.Identity
 	conditions  []keyvalue.Condition
 }
 
 func (authorization WorkAuthorization) Identity() workexecution.Identity {
+	return authorization.identity
+}
+
+// ReporterIdentity identifies the authenticated process even when Identity
+// has been narrowed to a prior attempt for receipt-only settlement.
+func (authorization WorkAuthorization) ReporterIdentity() workexecution.Identity {
+	if authorization.receiptOnly {
+		return authorization.reporter
+	}
 	return authorization.identity
 }
 
@@ -37,7 +47,12 @@ func (authorization WorkAuthorization) ForReceipt(previous workexecution.Identit
 			"retained result belongs to a different host or future executor",
 		)
 	}
-	return WorkAuthorization{identity: previous, conditions: guards, receiptOnly: true}, nil
+	return WorkAuthorization{
+		identity:    previous,
+		reporter:    authorization.ReporterIdentity(),
+		conditions:  guards,
+		receiptOnly: true,
+	}, nil
 }
 
 // ReadResult preserves the distinction between settlement of a retained report

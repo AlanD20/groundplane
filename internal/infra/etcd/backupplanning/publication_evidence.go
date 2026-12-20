@@ -23,6 +23,7 @@ type BackupDatabasePublicationSnapshot struct {
 	BackingServiceID           string
 	BackingServiceRevision     int64
 	ConsumerServiceID          string
+	ManagedPrimaryRevision     int64
 }
 
 func SelectBackupDatabasePublicationSnapshot(
@@ -39,6 +40,7 @@ func SelectBackupDatabasePublicationSnapshot(
 			BackingServiceID:           postgres.BackingServiceID,
 			BackingServiceRevision:     postgres.BackingServiceRevision,
 			ConsumerServiceID:          postgres.ConsumerServiceID,
+			ManagedPrimaryRevision:     postgres.ManagedPrimaryRevision,
 		}, nil
 	}
 	if mysql := source.Snapshot.MySQL; mysql != nil && source.Snapshot.Postgres == nil {

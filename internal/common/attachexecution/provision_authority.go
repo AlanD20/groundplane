@@ -23,6 +23,8 @@ type ProvisionAuthority struct {
 	ConsumerNetworkID       string              `json:"consumer_network_id,omitempty"`
 	ConsumerServiceID       string              `json:"consumer_service_id,omitempty"`
 	ConsumerCandidateSHA256 string              `json:"consumer_candidate_sha256,omitempty"`
+	ManagedPrimarySHA256    string              `json:"managed_primary_sha256,omitempty"`
+	ManagedPrimaryHostID    string              `json:"managed_primary_host_id,omitempty"`
 }
 
 func CaptureProvisionAuthority(input *agentpb.AttachProvisionInput) (ProvisionAuthority, error) {
@@ -42,6 +44,9 @@ func CaptureProvisionAuthority(input *agentpb.AttachProvisionInput) (ProvisionAu
 	}
 	if credential := input.GetCredential(); credential != nil {
 		authority.Commands += uint32(len(credential.Grants))
+		if primary := credential.ManagedPrimary; primary != nil {
+			authority.ManagedPrimarySHA256, authority.ManagedPrimaryHostID = ManagedPrimaryAuthority(primary)
+		}
 	}
 	if consumer := input.Consumer; consumer != nil {
 		raw, err := (proto.MarshalOptions{Deterministic: true}).Marshal(consumer)
@@ -69,6 +74,14 @@ func (authority ProvisionAuthority) Validate(attempt workexecution.Attempt) erro
 		authority.Commands > MaximumGrants+2 {
 		return invalid("Attach provisioning journal authority is invalid")
 	}
+	if !validManagedPrimaryAuthority(
+		authority.ManagedPrimarySHA256,
+		authority.ManagedPrimaryHostID,
+		authority.Custom,
+		attempt,
+	) {
+		return invalid("Attach provisioning Managed PostgreSQL authority belongs to a different host")
+	}
 	if authority.ConsumerSHA256 != "" {
 		if !validConsumerDigest(authority.ConsumerSHA256) || !validConsumerDigest(authority.ConsumerCandidateSHA256) ||
 			ids.Validate(
@@ -82,6 +95,25 @@ func (authority ProvisionAuthority) Validate(attempt workexecution.Attempt) erro
 		return invalid("Attach provisioning has unexpected connection authority")
 	}
 	return nil
+}
+
+func ManagedPrimaryAuthority(primary *agentpb.ManagedPostgresCommandPrimary) (digest, hostID string) {
+	if primary == nil {
+		return "", ""
+	}
+	raw, err := (proto.MarshalOptions{Deterministic: true}).Marshal(primary)
+	if err != nil {
+		return "", primary.HostId
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), primary.HostId
+}
+
+func validManagedPrimaryAuthority(digest, hostID string, custom bool, attempt workexecution.Attempt) bool {
+	if digest == "" {
+		return hostID == ""
+	}
+	return !custom && validConsumerDigest(digest) && hostID == attempt.Executor.HostID
 }
 
 func (authority ProvisionAuthority) IsConsumerCommand(ordinal uint32) bool {

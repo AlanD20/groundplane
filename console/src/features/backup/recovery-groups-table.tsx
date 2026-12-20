@@ -26,7 +26,8 @@ import {
 import { TaskLink } from "@/components/common/task-link";
 import { AdvancedDetails } from "@/components/common/resource-panel";
 import { useStore } from "@/lib/store";
-import type { Environment } from "@/lib/types";
+import type { Attach, Environment } from "@/lib/types";
+import { databaseReplacementTarget } from "./database-replacement";
 import type { RecoveryPoint, RecoveryPointState } from "./types";
 import { backupSourceLabel } from "./environment-backup-projection";
 import {
@@ -45,11 +46,13 @@ export function RecoveryGroupsTable({
   env,
   points,
   onRestore,
+  onReplaceInstance,
   onDelete,
 }: {
   env: Environment;
   points: RecoveryPointState;
   onRestore: (point: RecoveryPoint) => void;
+  onReplaceInstance?: (point: RecoveryPoint, target: Attach) => void;
   onDelete: (point: RecoveryPoint) => void;
 }) {
   const store = useStore();
@@ -197,6 +200,9 @@ export function RecoveryGroupsTable({
                         </div>
                         <div className="divide-y divide-border rounded-lg border border-border bg-background">
                           {group.points.map((point) => {
+                            const replacement = onReplaceInstance
+                              ? databaseReplacementTarget(env, point)
+                              : undefined;
                             const Icon =
                               point.sourceKind === "attach"
                                 ? Database
@@ -235,14 +241,30 @@ export function RecoveryGroupsTable({
                                       </p>
                                     </div>
                                   </div>
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex flex-wrap items-center gap-2">
                                     <Button
                                       variant="outline"
                                       size="sm"
                                       onClick={() => onRestore(point)}
                                     >
-                                      Restore
+                                      {point.sourceKind === "attach"
+                                        ? "Restore database"
+                                        : "Restore"}
                                     </Button>
+                                    {replacement && (
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() =>
+                                          onReplaceInstance?.(
+                                            point,
+                                            replacement,
+                                          )
+                                        }
+                                      >
+                                        Replace instance with this database
+                                      </Button>
+                                    )}
                                     <Button
                                       variant="ghost"
                                       size="sm"

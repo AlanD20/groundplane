@@ -26,6 +26,7 @@ type AgentWork struct {
 	configRestores  *ConfigRestoreProducer
 	configTransfers *backupconfiguration.ConfigTransferRepository
 	diagnostics     *executiondiagnostics.Repository
+	instanceSources instanceRestoreSourceRecovery
 }
 
 func NewAgentWork(

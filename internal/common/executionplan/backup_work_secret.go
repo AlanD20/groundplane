@@ -44,6 +44,12 @@ func NewBackupWorkSecretValidator(transfer *agentpb.BackupWorkSecretTransfer,
 	if err != nil {
 		return nil, err
 	}
+	return newBackupWorkSecretValidator(transfer, purposes)
+}
+
+func newBackupWorkSecretValidator(transfer *agentpb.BackupWorkSecretTransfer,
+	purposes []agentpb.BackupSecretSlotPurpose,
+) (*BackupWorkSecretValidator, error) {
 	header := transfer.GetHeader()
 	maximum := backupSecretSlotMaximum(transfer.Purpose)
 	if !slices.Contains(purposes, transfer.Purpose) || maximum == 0 || header == nil ||
@@ -73,6 +79,9 @@ func openBackupCredentialInput(
 	}
 	if reference != attempt.Input || owned.Operation != agentpb.BackupWorkOperation_BACKUP_WORK_OPERATION_RESTORE {
 		return nil, errs.New(errs.KindStateConflict, "Backup recovery credentials differ from captured Restore input")
+	}
+	if err := verifyBackupPrimaryHost(owned, attempt.Executor.HostID); err != nil {
+		return nil, err
 	}
 	return owned, nil
 }

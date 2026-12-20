@@ -205,6 +205,15 @@ func (configTestTasks) ResumeForward(context.Context, string, uint64) error {
 func (configTestTasks) RequireIdle(context.Context, string, uint64, int32) error {
 	return nil
 }
+
+func (owner configTestTasks) RequireAgentUpdateReady(
+	ctx context.Context,
+	agentID string,
+	generation uint64,
+	maximum int32,
+) error {
+	return owner.RequireIdle(ctx, agentID, generation, maximum)
+}
 func (configTestTasks) AbortActive(context.Context, string, uint64, int32, string) error {
 	return nil
 }

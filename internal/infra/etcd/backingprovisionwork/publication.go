@@ -211,18 +211,26 @@ func (publication Publication) ConfigurationConditions(
 	ctx context.Context,
 	revision int64,
 ) ([]keyvalue.Condition, error) {
-	procedure, err := publication.Input.Procedure()
-	if err != nil {
-		return nil, err
+	var reference runtimeconfiguration.Reference
+	if publication.Input.Managed != nil {
+		if _, _, err := publication.Input.ManagedPostgresProcedure(); err != nil {
+			return nil, err
+		}
+		reference = publication.Input.Managed.Configuration
+	} else {
+		procedure, err := publication.Input.Procedure()
+		if err != nil {
+			return nil, err
+		}
+		configuration := procedure.Configuration
+		reference = runtimeconfiguration.Reference{ID: configuration.ConfigurationId, EnvironmentID: configuration.EnvironmentId,
+			Generation: configuration.Generation, SHA256: hex.EncodeToString(configuration.Sha256)}
 	}
-	configuration := procedure.Configuration
 	sources, err := runtimeconfiguration.New(publication.store)
 	if err != nil {
 		return nil, err
 	}
-	guards, head, err := sources.PrepareInitialAcknowledgement(ctx, runtimeconfiguration.Reference{
-		ID: configuration.ConfigurationId, EnvironmentID: configuration.EnvironmentId, Generation: configuration.Generation,
-		SHA256: hex.EncodeToString(configuration.Sha256)}, revision)
+	guards, head, err := sources.PrepareInitialAcknowledgement(ctx, reference, revision)
 	clear(head.Value)
 	if err != nil {
 		return nil, err

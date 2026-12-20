@@ -23,6 +23,7 @@ type Snapshot struct {
 
 // Registry owns the single active session for each Agent.
 type Registry struct {
+	catalogArtifacts postgresRecoveryCatalogArtifactReader
 	source           buildversion.BuildProvenance
 	mu               sync.Mutex
 	nextFence        uint64

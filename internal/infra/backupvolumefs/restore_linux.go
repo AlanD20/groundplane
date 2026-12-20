@@ -262,6 +262,10 @@ func (replacement *Replacement) Construct(ctx context.Context, ordinal uint64,
 }
 
 func constructDirectory(parentFD int, leaf string, pending bool) error {
+	return constructDirectoryOwned(parentFD, leaf, pending, 0)
+}
+
+func constructDirectoryOwned(parentFD int, leaf string, pending bool, owner uint32) error {
 	err := unix.Mkdirat(parentFD, leaf, 0o700)
 	if err != nil && (!pending || !errors.Is(err, unix.EEXIST)) {
 		return system("create replacement Volume directory", err)
@@ -275,7 +279,7 @@ func constructDirectory(parentFD int, leaf string, pending bool) error {
 	if err := unix.Fstat(fd, &stat); err != nil {
 		return system("inspect replacement Volume directory", err)
 	}
-	if stat.Mode&unix.S_IFMT != unix.S_IFDIR || stat.Mode&0o7777 != 0o700 || stat.Uid != 0 {
+	if stat.Mode&unix.S_IFMT != unix.S_IFDIR || stat.Mode&0o7777 != 0o700 || stat.Uid != owner {
 		return invalid("replacement Volume directory state is ambiguous")
 	}
 	if err := unix.Fsync(fd); err != nil {
@@ -286,6 +290,13 @@ func constructDirectory(parentFD int, leaf string, pending bool) error {
 
 func constructFile(ctx context.Context, parentFD int, leaf string, entry backupvolume.Entry,
 	content io.Reader, pending bool, device uint64,
+) error {
+	var buffer [32 * 1024]byte
+	return constructFileWithBuffer(ctx, parentFD, leaf, entry, content, pending, device, buffer[:])
+}
+
+func constructFileWithBuffer(ctx context.Context, parentFD int, leaf string, entry backupvolume.Entry,
+	content io.Reader, pending bool, device uint64, buffer []byte,
 ) error {
 	flags := uint64(unix.O_WRONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW | unix.O_NONBLOCK | unix.O_CREAT)
 	if !pending {
@@ -320,7 +331,6 @@ func constructFile(ctx context.Context, parentFD int, leaf string, entry backupv
 	}
 	digest := sha256.New()
 	remaining := entry.SizeBytes
-	buffer := make([]byte, 32*1024)
 	for remaining > 0 {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -378,11 +388,18 @@ func (replacement *Replacement) Finalize(ctx context.Context, ordinal uint64,
 			return err
 		}
 	}
+	if err := finalizeEntry(replacement.fd, replacement.volume.dev, entry); err != nil {
+		return err
+	}
+	return journal.Completed(ctx, mut)
+}
+
+func finalizeEntry(rootFD int, device uint64, entry backupvolume.Entry) error {
 	flags := uint64(unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW | unix.O_NONBLOCK)
 	if entry.Kind == backupvolume.EntryDirectory {
 		flags |= unix.O_DIRECTORY
 	}
-	fd, err := unix.Openat2(replacement.fd, string(entry.Path), &unix.OpenHow{Flags: flags, Resolve: confined})
+	fd, err := unix.Openat2(rootFD, string(entry.Path), &unix.OpenHow{Flags: flags, Resolve: confined})
 	if err != nil {
 		return system("open replacement Volume entry for finalization", err)
 	}
@@ -391,7 +408,7 @@ func (replacement *Replacement) Finalize(ctx context.Context, ordinal uint64,
 	if err := unix.Fstat(fd, &stat); err != nil {
 		return system("inspect replacement Volume finalization entry", err)
 	}
-	if uint64(stat.Dev) != replacement.volume.dev || !sameKind(stat.Mode, entry.Kind) ||
+	if uint64(stat.Dev) != device || !sameKind(stat.Mode, entry.Kind) ||
 		(entry.Kind == backupvolume.EntryRegular && stat.Nlink != 1) {
 		return invalid("replacement Volume finalization target changed")
 	}
@@ -404,7 +421,7 @@ func (replacement *Replacement) Finalize(ctx context.Context, ordinal uint64,
 	if err := unix.Fsync(fd); err != nil {
 		return system("sync finalized replacement Volume entry", err)
 	}
-	return journal.Completed(ctx, mut)
+	return nil
 }
 
 func (replacement *Replacement) Verify(ctx context.Context, expected []backupvolume.Entry) ([sha256.Size]byte, error) {

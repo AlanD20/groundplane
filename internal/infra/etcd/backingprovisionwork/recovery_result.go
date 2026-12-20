@@ -29,19 +29,11 @@ func (repository *Repository) PrepareRecoveryResult(ctx context.Context, view wo
 		return workqueue.Change{}, workexecution.Input{}, err
 	}
 	defer clear(input.Wire)
-	procedure, err := input.Procedure()
-	if err != nil {
-		return workqueue.Change{}, workexecution.Input{}, err
-	}
-	layout, err := backingprovision.CaptureLayout(view.Attempt.Attempt, procedure)
-	if err != nil {
-		return workqueue.Change{}, workexecution.Input{}, err
-	}
 	source, err := repository.LoadRecoveryForAttempt(ctx, view.Work, view.Attempt.Attempt)
 	if err != nil {
 		return workqueue.Change{}, workexecution.Input{}, err
 	}
-	report, evidence, err := backingprovision.DecodeRecoveryReport(view.Attempt.Attempt, source.Recovery, layout, raw)
+	report, evidence, err := decodeRecoveryResult(view.Attempt.Attempt, input, source, raw)
 	if err != nil {
 		return workqueue.Change{}, workexecution.Input{}, err
 	}
@@ -111,14 +103,6 @@ func (repository *Repository) ReadRecoveryResult(ctx context.Context, view workq
 		return nil, err
 	}
 	defer clear(input.Wire)
-	procedure, err := input.Procedure()
-	if err != nil {
-		return nil, err
-	}
-	layout, err := backingprovision.CaptureLayout(attempt, procedure)
-	if err != nil {
-		return nil, err
-	}
 	source, err := repository.LoadRecoveryForAttempt(ctx, view.Work, attempt)
 	if err != nil {
 		return nil, err
@@ -139,7 +123,7 @@ func (repository *Repository) ReadRecoveryResult(ctx context.Context, view workq
 	if value.Key != key || value.ModRevision <= 0 || value.ModRevision > view.Work.ReadRevision {
 		return nil, invalid("backing creation cleanup result has an invalid revision")
 	}
-	report, evidence, err := backingprovision.DecodeRecoveryReport(attempt, source.Recovery, layout, value.Value)
+	report, evidence, err := decodeRecoveryResult(attempt, input, source, value.Value)
 	outcome := workexecution.Failed
 	if report.Status == backingprovision.RecoveryComplete {
 		outcome = workexecution.Succeeded
@@ -148,4 +132,30 @@ func (repository *Repository) ReadRecoveryResult(ctx context.Context, view workq
 		return nil, invalid("backing creation cleanup result differs from its terminal receipt")
 	}
 	return bytes.Clone(value.Value), nil
+}
+
+func decodeRecoveryResult(attempt workexecution.Attempt, input Input, source RecoverySource, raw []byte) (
+	backingprovision.RecoveryReport, workexecution.Input, error,
+) {
+	var zero backingprovision.RecoveryReport
+	var noEvidence workexecution.Input
+	if input.Managed != nil {
+		if source.Managed == nil {
+			return zero, noEvidence, invalid("Managed PostgreSQL recovery lost its captured failure")
+		}
+		plan, _, err := input.ManagedPostgresProcedure()
+		if err != nil {
+			return zero, noEvidence, err
+		}
+		return backingprovision.DecodeManagedPostgresRecoveryReport(attempt, *source.Managed, plan, raw)
+	}
+	procedure, err := input.Procedure()
+	if err != nil {
+		return zero, noEvidence, err
+	}
+	layout, err := backingprovision.CaptureLayout(attempt, procedure)
+	if err != nil {
+		return zero, noEvidence, err
+	}
+	return backingprovision.DecodeRecoveryReport(attempt, source.Recovery, layout, raw)
 }

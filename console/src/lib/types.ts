@@ -356,6 +356,7 @@ export type Project = {
   environments?: Environment[];
   status?: HealthState;
   consumers?: ConsumerLink[];
+  backingConnectionMode?: "direct" | "managed";
   createdAt?: string;
 };
 

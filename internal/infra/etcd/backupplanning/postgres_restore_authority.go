@@ -98,10 +98,32 @@ func buildDatabaseRestoreAuthority(selected DatabaseRestoreSelection) (*agentpb.
 		if err != nil {
 			return nil, err
 		}
+		primary, err := target.Source.ManagedCommandPrimary()
+		if err != nil {
+			return nil, err
+		}
+		if primary != nil {
+			release, err := postgres16protocol.DecodeManagedReleaseIndex([]byte(target.Source.ManagedReleaseIndex))
+			if err != nil {
+				return nil, err
+			}
+			fact := backupScopeService(selected.Scope, target.Source.BackingServiceID)
+			matches := 0
+			for _, artifact := range selected.Artifacts {
+				if artifact.GetArtifactId() == target.DatabaseService.ArtifactID &&
+					matchesAttachPostgresWorkload(artifact, fact, primary, release.Image) {
+					matches++
+				}
+			}
+			if matches != 1 {
+				return nil, errs.New(errs.KindStateConflict, "PostgreSQL Restore applied primary is missing or changed")
+			}
+		}
 		restore.Source = &agentpb.BackupRestoreAuthority_Postgres{Postgres: &agentpb.BackupPostgresRestoreAuthority{
 			AdapterContractVersion: postgres16protocol.AdapterContractVersion,
 			DatabaseServiceId:      target.Source.BackingServiceID, DatabaseName: target.Source.Database,
-			RoleName: target.Source.Role, ManagedReleaseIndex: []byte(target.Source.ManagedReleaseIndex), ExpectedArchive: archive}}
+			RoleName: target.Source.Role, ManagedReleaseIndex: []byte(target.Source.ManagedReleaseIndex), ExpectedArchive: archive,
+			ManagedPrimary: primary}}
 		if record.TargetVersions != nil {
 			restore.GetPostgres().ExpectedTargetVersions = record.TargetVersions.Wire()
 		}

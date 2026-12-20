@@ -50,6 +50,25 @@ func (repository *Repository) ReadReleaseBeforeEffectsAt(ctx context.Context, vi
 	return repository.readCompletionOwnership(ctx, view)
 }
 
+// ReadBackingChangeBeforeEffectsAt captures execution ownership after process
+// replacement. The Backing ledger must separately prove that there was no grant.
+func (repository *Repository) ReadBackingChangeBeforeEffectsAt(
+	ctx context.Context,
+	view ResumeView,
+) (Completion, error) {
+	if !view.ActiveAttempt || view.CurrentExecutor || view.ExecutorRevision <= 0 || view.Work.ReadRevision <= 0 ||
+		view.Work.Task.Revision <= 0 || view.Work.Item.Revision <= 0 || view.Attempt.Revision <= 0 ||
+		view.Work.Item.Item.Operation != workexecution.BackingChange || view.Attempt.Attempt.FinishedAt != nil ||
+		view.Attempt.Attempt.Direction != workexecution.Forward || view.Checkpoint.Record != nil || view.Checkpoint.Revision != 0 ||
+		workexecution.ValidateDelivery(view.Work.Item.Item, view.Attempt.Attempt) != nil {
+		return Completion{}, errs.New(
+			errs.KindStateConflict,
+			"interrupted Backing Service work may have authorized effects",
+		)
+	}
+	return repository.readCompletionOwnership(ctx, view)
+}
+
 // ReadInterruptedReleaseAt captures ownership for recording an interruption.
 // It proves no external cleanup; callers must retain all unresolved claims.
 func (repository *Repository) ReadInterruptedReleaseAt(ctx context.Context, view ResumeView) (Completion, error) {

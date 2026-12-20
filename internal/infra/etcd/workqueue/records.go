@@ -27,14 +27,21 @@ type AttemptSnapshot struct {
 // ExecutorRecord is dispatch eligibility, not a connection lease. Removing a
 // connection does not free its reserved execution slots or resource claims.
 type ExecutorRecord struct {
-	Identity                     workexecution.Identity    `json:"identity"`
-	ProcessGeneration            [16]byte                  `json:"process_generation"`
-	Ready                        bool                      `json:"ready"`
-	Capacity                     uint16                    `json:"capacity"`
-	MaxConcurrentTasks           uint16                    `json:"max_concurrent_tasks"`
-	MaxParallelOperationsPerTask uint16                    `json:"max_parallel_operations_per_task"`
-	Operations                   []workexecution.Operation `json:"operations"`
-	UnavailableOperations        []workexecution.Operation `json:"unavailable_operations,omitempty"`
+	Identity                           workexecution.Identity    `json:"identity"`
+	ProcessGeneration                  [16]byte                  `json:"process_generation"`
+	Ready                              bool                      `json:"ready"`
+	Capacity                           uint16                    `json:"capacity"`
+	MaxConcurrentTasks                 uint16                    `json:"max_concurrent_tasks"`
+	MaxParallelOperationsPerTask       uint16                    `json:"max_parallel_operations_per_task"`
+	Operations                         []workexecution.Operation `json:"operations"`
+	UnavailableOperations              []workexecution.Operation `json:"unavailable_operations,omitempty"`
+	BackingPostgresConnected           bool                      `json:"backing_postgres_connected,omitempty"`
+	BackingPostgresLogicalInterruption bool                      `json:"backing_postgres_logical_interruption,omitempty"`
+	BackingPostgresManaged             bool                      `json:"backing_postgres_managed,omitempty"`
+	BackingPostgresManagedRollback     bool                      `json:"backing_postgres_managed_rollback,omitempty"`
+	ManagedPostgresAdoption            bool                      `json:"managed_postgres_adoption,omitempty"`
+	BackingPostgresRuntimeChange       bool                      `json:"backing_postgres_runtime_change,omitempty"`
+	BackingMySQLDirect                 bool                      `json:"backing_mysql_direct,omitempty"`
 }
 
 type ExecutorSnapshot struct {
@@ -173,6 +180,25 @@ func (record ExecutorRecord) Validate() error {
 		}
 		blocked[operation] = struct{}{}
 	}
+	if (record.BackingPostgresConnected || record.BackingMySQLDirect) &&
+		(record.Identity.Executor != workexecution.Agent || !record.Allows(workexecution.BackingChange)) {
+		return invalid("database restore capability requires an available Agent Backing Service executor")
+	}
+	if record.BackingPostgresManaged && !record.BackingPostgresConnected {
+		return invalid("Managed PostgreSQL restore capability requires connected PostgreSQL restore")
+	}
+	if record.BackingPostgresLogicalInterruption && !record.BackingPostgresConnected {
+		return invalid("logical PostgreSQL restore capability requires connected PostgreSQL restore")
+	}
+	if record.BackingPostgresManagedRollback && !record.AllowsManagedPostgresRollback() {
+		return invalid("Managed PostgreSQL rollback capability requires an available Managed PostgreSQL executor")
+	}
+	if record.ManagedPostgresAdoption && !record.AllowsManagedPostgresAdoption() {
+		return invalid("Managed PostgreSQL adoption capability requires an available Managed PostgreSQL executor")
+	}
+	if record.BackingPostgresRuntimeChange && !record.AllowsPostgresRuntimeChange() {
+		return invalid("PostgreSQL runtime change capability requires an available connected PostgreSQL executor")
+	}
 	return nil
 }
 
@@ -181,6 +207,27 @@ func (record ExecutorRecord) Validate() error {
 func (record ExecutorRecord) Allows(operation workexecution.Operation) bool {
 	return record.Ready && slices.Contains(record.Operations, operation) &&
 		!slices.Contains(record.UnavailableOperations, operation)
+}
+
+// AllowsManagedPostgresRollback requires explicit support for the rollback
+// protocol. Agents that advertise only Managed restore remain ineligible.
+func (record ExecutorRecord) AllowsManagedPostgresRollback() bool {
+	return record.Identity.Executor == workexecution.Agent && record.Allows(workexecution.BackingChange) &&
+		record.BackingPostgresConnected && record.BackingPostgresManaged && record.BackingPostgresManagedRollback
+}
+
+// AllowsManagedPostgresAdoption requires explicit support for adopting a
+// Direct primary and its endpoint, including interrupted adoption recovery.
+func (record ExecutorRecord) AllowsManagedPostgresAdoption() bool {
+	return record.Identity.Executor == workexecution.Agent && record.Allows(workexecution.BackingChange) &&
+		record.BackingPostgresConnected && record.BackingPostgresManaged && record.ManagedPostgresAdoption
+}
+
+// AllowsPostgresRuntimeChange requires explicit support for replication-backed
+// planned changes. Restore and rollback readiness alone do not enable them.
+func (record ExecutorRecord) AllowsPostgresRuntimeChange() bool {
+	return record.Identity.Executor == workexecution.Agent && record.Allows(workexecution.BackingChange) &&
+		record.BackingPostgresConnected && record.BackingPostgresRuntimeChange
 }
 
 func validateOwner(owner ClaimOwner) error {

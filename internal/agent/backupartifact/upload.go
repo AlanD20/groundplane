@@ -290,7 +290,9 @@ func cloneEvidence(value *agentpb.BackupArtifactEvidence) *agentpb.BackupArtifac
 func sameArtifact(left, right backupobject.Artifact) bool {
 	if left.Key != right.Key || left.EnvironmentID != right.EnvironmentID || left.SourceID != right.SourceID ||
 		left.RecoveryPointID != right.RecoveryPointID || left.SourceFormat != right.SourceFormat ||
-		left.Encryption != right.Encryption || left.Evidence != right.Evidence || (left.KeyEra == nil) != (right.KeyEra == nil) {
+		left.Encryption != right.Encryption || left.Evidence != right.Evidence || left.Instance != right.Instance ||
+		left.SourceServerVersion != right.SourceServerVersion || left.BackupToolVersion != right.BackupToolVersion ||
+		(left.KeyEra == nil) != (right.KeyEra == nil) {
 		return false
 	}
 	return left.KeyEra == nil || *left.KeyEra == *right.KeyEra

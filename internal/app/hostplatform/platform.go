@@ -12,6 +12,7 @@ import (
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"log/slog"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/config"
@@ -35,9 +36,11 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/docker/agentcontainer"
 	"github.com/AlanD20/groundplane/internal/infra/docker/etcdcontainer"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/backingchange"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/etcdconfiguration"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	"github.com/AlanD20/groundplane/internal/infra/hoststats"
+	preparation "github.com/AlanD20/groundplane/internal/infra/softwarepreparation"
 	"github.com/AlanD20/groundplane/internal/infra/systemd"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
@@ -49,7 +52,7 @@ type Dependencies struct {
 	Protector *secretvalue.Protector
 	Store     interface {
 		etcdstore.Store
-		workqueue.BackingCreationStore
+		workqueue.BackingPublicationStore
 	}
 	Agents             *agentregistration.Repository
 	Tasks              *etcd.TaskRepository
@@ -120,9 +123,16 @@ func New(
 	if err != nil {
 		return nil, err
 	}
+	backingChanges, err := backingchange.NewRepository(dependencies.Store)
+	if err != nil {
+		return nil, err
+	}
 	work, err := agentruntime.NewWork(
-		maintenanceQueue, dependencies.Agents, dependencies.Channel.Registry,
+		maintenanceQueue,
+		dependencies.Agents,
+		dependencies.Channel.Registry,
 		hierarchyRecords.QualifyStoppedEnvironmentRemoval,
+		backingChanges.QualifyInterruptedPostgresCandidateForAgentUpdate,
 	)
 	if err != nil {
 		return nil, err
@@ -299,7 +309,16 @@ type reconciliationScheduler interface {
 
 // Run owns the managed Agent reconciliation loop for the host lifetime.
 func (platform *Platform) Run(ctx context.Context) {
+	ctx, cancel := context.WithCancel(ctx)
+	var workers sync.WaitGroup
+	if platform.releases != nil {
+		workers.Go(func() {
+			preparation.ReconcileCompiledMySQLShell(ctx, platform.dependencies.Logger)
+		})
+	}
 	platform.reconciliation.Run(ctx)
+	cancel()
+	workers.Wait()
 }
 
 // AcceptedPreparations joins host lifecycle compilers without exposing them to

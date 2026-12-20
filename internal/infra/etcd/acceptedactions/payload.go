@@ -110,6 +110,14 @@ type Snapshot struct {
 	Ciphertext []byte
 }
 
+// MatchesSealedPublication validates the immutable manifest that will be
+// published alongside the exact Task that owns its protected input.
+func MatchesSealedPublication(value []byte, taskID, kind string, reference workexecution.Input) bool {
+	record, err := recordcodec.Decode[Record](value, "accepted-action-input")
+	return err == nil && record.Validate() == nil && record.Sealed && record.TaskID == taskID &&
+		record.Kind == kind && record.Reference == reference
+}
+
 type Store interface {
 	GetMany(context.Context, keyvalue.GetManyRequest) (*keyvalue.GetManyResult, error)
 	Range(context.Context, keyvalue.RangeRequest) (*keyvalue.RangeResult, error)

@@ -20,10 +20,12 @@ type BackupOrphanRecord struct {
 	VolumeArchive               BackupVolumeArchiveEvidence         `json:"volume_archive"`
 	PostgresArchive             BackupPostgresArchiveEvidence       `json:"postgres_archive"`
 	MySQLArchive                BackupMySQLArchiveEvidence          `json:"mysql_archive"`
+	InstanceArchive             BackupInstanceArchiveEvidence       `json:"instance_archive,omitzero"`
 	Upload                      BackupUploadOutcome                 `json:"upload"`
 	Object                      BackupObjectIdentity                `json:"object"`
 	Postgres                    BackupPostgresPointIdentity         `json:"postgres"`
 	MySQL                       BackupMySQLPointIdentity            `json:"mysql"`
+	Instance                    BackupInstancePointIdentity         `json:"instance,omitzero"`
 	CleanupProof                BackupOrphanCleanupProof            `json:"cleanup_proof"`
 	UnknownResolvedByReconciler bool                                `json:"unknown_resolved_by_reconciler"`
 	Phase                       BackupSourceAttemptPhase            `json:"phase"`
@@ -108,7 +110,16 @@ func validateBackupOrphanRecord(record BackupOrphanRecord) error {
 	if err := validateSelectedPostgresArchive(record.Target.SourceKind, record.Target.SourceFormat, record.PostgresArchive); err != nil {
 		return err
 	}
-	if !validBackupArtifactForTarget(record.Evidence, record.Target, record.PostgresArchive, record.MySQLArchive) ||
+	if err := validateInstancePointIdentity(record.Target.SourceKind, record.Instance); err != nil {
+		return err
+	}
+	if !validBackupArtifactForTarget(
+		record.Evidence,
+		record.Target,
+		record.PostgresArchive,
+		record.MySQLArchive,
+		record.InstanceArchive,
+	) ||
 		record.Upload.Target != record.Target.ObjectTarget() ||
 		!validBackupSourceArtifactState(
 			BackupSourceAttemptOrphaned,

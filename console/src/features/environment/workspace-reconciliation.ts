@@ -58,6 +58,10 @@ export function mergeEnvironmentProjectLoads(
     );
     return {
       ...loadedProject,
+      ...(preservedEnvironments.length > 0 &&
+      currentProject?.backingConnectionMode
+        ? { backingConnectionMode: currentProject.backingConnectionMode }
+        : {}),
       environments: [
         ...loadedEnvironments.filter(
           (environment) =>

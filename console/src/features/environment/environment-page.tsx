@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { AttachesCard } from "@/features/attach/environment-attaches";
 import { FactsCard } from "@/features/attach/environment-facts";
 import { BackupsCard } from "@/features/backup/environment-backups";
+import { controllerDatabaseReplacement } from "@/features/backup/database-replacement";
 import { EnvironmentConnectorManager } from "@/features/connectors/environment-connector-manager";
 import { EnvironmentDNSPanel } from "@/features/environment-dns/environment-dns";
 import { BlueprintState } from "@/features/blueprint/environment-blueprint-state";
@@ -206,7 +207,12 @@ export default function EnvironmentPage() {
     tasks: <TasksCard env={env} />,
     releases: <ReleasesCard env={env} />,
     "release-groups": <ReleaseGroupsPanel env={env} />,
-    backups: <BackupsCard env={env} />,
+    backups: (
+      <BackupsCard
+        env={env}
+        databaseReplacement={controllerDatabaseReplacement}
+      />
+    ),
     connectors: <EnvironmentConnectorManager env={env} />,
     github: (
       <GitHubConnectionSettings

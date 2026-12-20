@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
+	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/serviceobservation"
 	"github.com/AlanD20/groundplane/internal/common/serviceproxy"
 	"github.com/AlanD20/groundplane/pkg/errs"
@@ -28,7 +29,11 @@ type Engine interface {
 	ExecInspect(context.Context, string, client.ExecInspectOptions) (client.ExecInspectResult, error)
 }
 
-type Observer struct{ engine Engine }
+type Observer struct {
+	engine               Engine
+	provePostgresAbsence postgresAbsenceCensus
+	postgresSource       *postgresReplicationSourceReader
+}
 
 func NewWithEngine(engine Engine) (*Observer, error) {
 	if engine == nil {
@@ -76,6 +81,13 @@ func (observer *Observer) Observe(
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		if row.GetUnavailable() && serviceobservation.BackingGenerationProbe(target).GetAbsenceScope() != nil &&
+			observer.provePostgresAbsence != nil {
+			observer.observePostgresAbsence(ctx, target, row)
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
 		result.Observations = append(result.Observations, row)
 	}
 	return result, nil
@@ -91,6 +103,8 @@ func (observer *Observer) observeTarget(
 		Outcome: &agentpb.ServiceObservationRow_Unavailable{Unavailable: true},
 	}
 	counts := &agentpb.ServiceReplicaCounts{}
+	probe := serviceobservation.BackingGenerationProbe(target)
+	var generation *agentpb.PostgresGenerationObservation
 	containers := make([]*agentpb.ServiceContainerObservation, 0)
 	seenIDs := make(map[string]bool)
 	seenReplicas := make(map[uint64]bool)
@@ -102,6 +116,20 @@ func (observer *Observer) observeTarget(
 			continue
 		}
 		replica, valid := serviceobservation.WorkloadReplica(candidate.Labels, target)
+		postgresVersions := target.GetDatabaseProbe().GetAuthority().GetRestore().GetPostgres() != nil
+		pinnedPostgres := target.GetPostgresGenerationProbe().GetContainerId()
+		if !valid && (postgresVersions || pinnedPostgres != "" && pinnedPostgres != candidate.ID) &&
+			target.RuntimeRole == "backing" && len(target.Workloads) == 1 && candidate.State == container.StateExited {
+			// Instance Restore retains the old container under the same Service
+			// identity. An exact fenced predecessor is outside either probe.
+			retained, err := observer.isFencedBackingPredecessor(ctx, candidate, target)
+			if err != nil {
+				return nil, err
+			}
+			if retained {
+				continue
+			}
+		}
 		if !valid || candidate.ID == "" || seenIDs[candidate.ID] || seenReplicas[replica] {
 			return row, nil
 		}
@@ -116,6 +144,23 @@ func (observer *Observer) observeTarget(
 		actualReplica, valid := serviceobservation.WorkloadReplica(inspected.Container.Config.Labels, target)
 		if !valid || actualReplica != replica || !countState(counts, inspected.Container.State) {
 			return row, nil
+		}
+		if probe != nil {
+			generation = postgresGenerationFromInspect(probe, inspected.Container)
+			if generation == nil || replica != 1 {
+				return row, nil
+			}
+			if probe.GetReplicationSource() != nil {
+				generation.ReplicationSource = observer.observePostgresReplicationSource(
+					ctx,
+					target,
+					inspected.Container,
+					generation,
+				)
+			}
+			if !serviceobservation.PostgresGenerationMatches(probe, generation) {
+				return row, nil
+			}
 		}
 		name := strings.TrimPrefix(inspected.Container.Name, "/")
 		if name == "" {
@@ -133,6 +178,9 @@ func (observer *Observer) observeTarget(
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if probe != nil && (generation == nil || len(containers) != 1) {
+		return row, nil
+	}
 	if target.ProxyComposeName != "" {
 		proxyState, valid := observer.observeProxy(ctx, target, candidates)
 		if !valid {
@@ -142,10 +190,58 @@ func (observer *Observer) observeTarget(
 	}
 	row.Outcome = &agentpb.ServiceObservationRow_Replicas{Replicas: counts}
 	row.Containers = containers
+	if target.GetMysqlGenerationProbe() != nil {
+		row.MysqlGeneration = generation
+	} else {
+		row.PostgresGeneration = generation
+	}
 	sort.Slice(row.Containers, func(left, right int) bool {
 		return row.Containers[left].Replica < row.Containers[right].Replica
 	})
 	return row, nil
+}
+
+func (observer *Observer) isFencedBackingPredecessor(ctx context.Context, candidate container.Summary,
+	target *agentpb.ServiceObservationTarget,
+) (bool, error) {
+	if candidate.ID == "" {
+		return false, nil
+	}
+	result, err := observer.engine.ContainerInspect(ctx, candidate.ID, client.ContainerInspectOptions{})
+	if err != nil {
+		return false, ctx.Err()
+	}
+	actual := result.Container
+	if actual.ID != candidate.ID || actual.Config == nil || actual.HostConfig == nil || actual.State == nil ||
+		actual.NetworkSettings == nil || !serviceobservation.SelectsWorkload(actual.Config.Labels, target) ||
+		actual.State.Status != container.StateExited || actual.State.Running || actual.State.Restarting ||
+		actual.State.Pid != 0 || actual.State.ExitCode != 0 || actual.State.Error != "" ||
+		actual.State.Paused || actual.State.Dead || actual.State.OOMKilled ||
+		actual.HostConfig.RestartPolicy.Name != container.RestartPolicyDisabled ||
+		actual.HostConfig.RestartPolicy.MaximumRetryCount != 0 ||
+		actual.NetworkSettings.SandboxID != "" || actual.NetworkSettings.SandboxKey != "" {
+		return false, nil
+	}
+	labels := actual.Config.Labels
+	selected := target.Workloads[0]
+	planID := labels["com.groundplane.plan-id"]
+	renderLabel := labels["com.groundplane.render-generation"]
+	render, err := strconv.ParseUint(renderLabel, 10, 64)
+	if err != nil || render == 0 || render >= selected.RenderGeneration ||
+		strconv.FormatUint(render, 10) != renderLabel ||
+		planID == selected.PlanId ||
+		ids.Validate(ids.KindPlan, planID) != nil ||
+		labels["com.docker.compose.project"] != "gp-"+strings.ToLower(target.EnvironmentId) ||
+		labels["com.docker.compose.container-number"] != "1" ||
+		labels["com.docker.compose.oneoff"] != "False" {
+		return false, nil
+	}
+	for _, endpoint := range actual.NetworkSettings.Networks {
+		if endpoint == nil || endpoint.EndpointID != "" {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func (observer *Observer) observeProxy(

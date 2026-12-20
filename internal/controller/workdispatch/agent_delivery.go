@@ -17,6 +17,7 @@ import (
 // Sending input grants no effects: the Agent must obtain Start and checkpoints.
 type AgentDeliveries struct {
 	publicIngress PublicIngressDeliveryOwner
+	backingChange BackingChangeDeliveryOwner
 	remoteImage   RemoteImageDeliveryOwner
 	privateOrigin PrivateOriginDeliveryOwner
 	resolvers     ResolverDeliveryOwner
@@ -190,9 +191,28 @@ func (delivery *AgentDeliveries) Dispatch(
 			// are still the source of delivery; never repeat an effect here.
 		}
 	}
-	assignments, err := delivery.queue.Deliveries(ctx, identity)
+	allAssignments, err := delivery.queue.DispatchDeliveries(ctx, identity)
 	if err != nil {
 		return issues, err
+	}
+	assignments := allAssignments[:0]
+	for _, assignment := range allAssignments {
+		attempt := assignment.Attempt.Attempt
+		if attempt.Executor == identity {
+			assignments = append(assignments, assignment)
+			continue
+		}
+		if delivery.backingChange == nil {
+			continue
+		}
+		view, err := delivery.queue.ReadResume(ctx, attempt.TaskID, attempt.WorkItemID, attempt.ID, attempt.Executor)
+		if err == nil && view.ActiveAttempt && view.Attempt.Attempt.FinishedAt == nil &&
+			isManagedPostgresAdoptionWork(view) {
+			err = delivery.backingChange.ReconcileManagedPostgresAdoption(ctx, view, authorization)
+		}
+		if err != nil {
+			issues = append(issues, Issue{TaskID: attempt.TaskID, WorkID: attempt.WorkItemID, Err: err})
+		}
 	}
 	active := make(map[string]string, len(assignments))
 	for _, assignment := range assignments {
@@ -203,16 +223,17 @@ func (delivery *AgentDeliveries) Dispatch(
 			delete(delivered, workID)
 		}
 	}
-	// An assignment without a durable Start grant cannot have run host effects.
-	// Settle expired Network and Environment assignments even when all Agent
+	// Settle expired unstarted Network and Environment assignments and
+	// reconcile expired adoption assignments even when all Agent
 	// slots are occupied; repeatedly delivering an already expired attempt cannot
 	// obtain Start.
 	for _, assignment := range assignments {
 		attempt := assignment.Attempt.Attempt
 		at := time.Now().UTC()
 		operation := assignment.Item.Item.Operation
-		if operation != workexecution.Network && operation != workexecution.Environment || attempt.StartedAt != nil ||
-			at.Before(attempt.Deadline) {
+		adoptionCandidate := operation == workexecution.BackingChange && attempt.Direction == workexecution.Forward
+		if at.Before(attempt.Deadline) || !adoptionCandidate &&
+			(operation != workexecution.Network && operation != workexecution.Environment || attempt.StartedAt != nil) {
 			continue
 		}
 		view, err := delivery.queue.ReadResume(
@@ -225,7 +246,7 @@ func (delivery *AgentDeliveries) Dispatch(
 		if err != nil {
 			return issues, err
 		}
-		if !view.ActiveAttempt || view.Attempt.Attempt.StartedAt != nil {
+		if !view.ActiveAttempt || !adoptionCandidate && view.Attempt.Attempt.StartedAt != nil {
 			continue
 		}
 		var expireErr error
@@ -234,6 +255,10 @@ func (delivery *AgentDeliveries) Dispatch(
 			expireErr = delivery.networks.ExpireUnstarted(ctx, view, authorization, at)
 		case workexecution.Environment:
 			expireErr = delivery.environments.ExpireUnstarted(ctx, view, authorization, at)
+		case workexecution.BackingChange:
+			if delivery.backingChange != nil && isManagedPostgresAdoptionWork(view) {
+				expireErr = delivery.backingChange.ReconcileManagedPostgresAdoption(ctx, view, authorization)
+			}
 		}
 		if expireErr != nil {
 			issues = append(
@@ -304,6 +329,9 @@ func (delivery *AgentDeliveries) Dispatch(
 		if !view.ActiveAttempt {
 			continue
 		}
+		if isManagedPostgresAdoptionWork(view) && !registration.Record.AllowsManagedPostgresAdoption() {
+			continue
+		}
 		message, err := delivery.message(ctx, view)
 		if err != nil {
 			issues = append(
@@ -313,6 +341,10 @@ func (delivery *AgentDeliveries) Dispatch(
 			continue
 		}
 		sent, err := send(message)
+		clear(message.GetManagedPostgresAdoptionAssignment().GetIncumbentArtifact())
+		clear(message.GetManagedPostgresAdoptionAssignment().GetPrimaryArtifact())
+		clear(message.GetManagedPostgresAdoptionAssignment().GetProxyArtifact())
+		clear(message.GetManagedPostgresAdoptionAssignment().GetRecovery())
 		workexecution.ClearScriptAssignment(message.GetScriptWorkAssignment())
 		attachexecution.ClearRemoval(message.GetAttachRemovalAssignment().GetRemoval())
 		attachexecution.ClearRecoveryAssignment(message.GetAttachRecoveryAssignment())

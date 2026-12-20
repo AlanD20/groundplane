@@ -1,0 +1,76 @@
+name: gp-db-recovery-qa
+
+x-consumer: &consumer
+  image: gp-db-recovery-qa:local
+
+x-postgres-connection: &postgres-connection
+  DB_ENGINE: postgres
+  DB_HOST: postgres
+  DB_PASSWORD: disposable-gp-qa
+
+x-mysql-connection: &mysql-connection
+  DB_ENGINE: mysql
+  DB_HOST: mysql
+  DB_PASSWORD: disposable-gp-qa
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: disposable-gp-admin
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+    volumes:
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - postgres-data:/var/lib/postgresql/data
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: disposable-gp-admin
+    healthcheck:
+      test: ["CMD", "mysqladmin", "--host=127.0.0.1", "ping", "--silent"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    volumes:
+      - ./mysql-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - mysql-data:/var/lib/mysql
+  postgres-app:
+    <<: *consumer
+    environment:
+      <<: *postgres-connection
+      DB_NAME: qa_app
+      DB_USER: qa_app
+    ports:
+      - "127.0.0.1:18080:8080"
+  postgres-reporting:
+    <<: *consumer
+    environment:
+      <<: *postgres-connection
+      DB_NAME: qa_reporting
+      DB_USER: qa_reporting
+    ports:
+      - "127.0.0.1:18081:8080"
+  mysql-app:
+    <<: *consumer
+    environment:
+      <<: *mysql-connection
+      DB_NAME: qa_app
+      DB_USER: qa_app
+    ports:
+      - "127.0.0.1:18082:8080"
+  mysql-reporting:
+    <<: *consumer
+    environment:
+      <<: *mysql-connection
+      DB_NAME: qa_reporting
+      DB_USER: qa_reporting
+    ports:
+      - "127.0.0.1:18083:8080"
+
+volumes:
+  postgres-data:
+  mysql-data:

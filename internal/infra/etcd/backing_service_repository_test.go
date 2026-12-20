@@ -225,6 +225,7 @@ func seedBackingService(
 	}
 	return testbackingservices.Record{
 		ProjectID: projectRecord.ID, EnvironmentID: environmentID, ServiceID: serviceID,
+		ConnectionMode:   "direct",
 		BackingNetworkID: current.Service.Record.BackingNetworkID,
 	}
 }

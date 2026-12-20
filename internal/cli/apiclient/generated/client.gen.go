@@ -37,6 +37,36 @@ func (e AttachCredentialMode) Valid() bool {
 	}
 }
 
+// Defines values for BackingBackupPolicyEncryption.
+const (
+	BackingBackupPolicyEncryptionAge BackingBackupPolicyEncryption = "age"
+)
+
+// Valid indicates whether the value is a known member of the BackingBackupPolicyEncryption enum.
+func (e BackingBackupPolicyEncryption) Valid() bool {
+	switch e {
+	case BackingBackupPolicyEncryptionAge:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BackingBackupPolicyReplacementRequestEncryption.
+const (
+	BackingBackupPolicyReplacementRequestEncryptionAge BackingBackupPolicyReplacementRequestEncryption = "age"
+)
+
+// Valid indicates whether the value is a known member of the BackingBackupPolicyReplacementRequestEncryption enum.
+func (e BackingBackupPolicyReplacementRequestEncryption) Valid() bool {
+	switch e {
+	case BackingBackupPolicyReplacementRequestEncryptionAge:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BackingCheckResultOutcome.
 const (
 	BackingCheckResultOutcomeFailed      BackingCheckResultOutcome = "failed"
@@ -85,6 +115,42 @@ func (e BackingCheckResultPhase) Valid() bool {
 	}
 }
 
+// Defines values for BackingDatabaseReplacementImpactChange.
+const (
+	BackingDatabaseReplacementImpactChangeRemove           BackingDatabaseReplacementImpactChange = "remove"
+	BackingDatabaseReplacementImpactChangeRestoreFromPoint BackingDatabaseReplacementImpactChange = "restore_from_point"
+)
+
+// Valid indicates whether the value is a known member of the BackingDatabaseReplacementImpactChange enum.
+func (e BackingDatabaseReplacementImpactChange) Valid() bool {
+	switch e {
+	case BackingDatabaseReplacementImpactChangeRemove:
+		return true
+	case BackingDatabaseReplacementImpactChangeRestoreFromPoint:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BackingDatabaseReplacementReviewMode.
+const (
+	BackingDatabaseReplacementReviewModeDirect  BackingDatabaseReplacementReviewMode = "direct"
+	BackingDatabaseReplacementReviewModeManaged BackingDatabaseReplacementReviewMode = "managed"
+)
+
+// Valid indicates whether the value is a known member of the BackingDatabaseReplacementReviewMode enum.
+func (e BackingDatabaseReplacementReviewMode) Valid() bool {
+	switch e {
+	case BackingDatabaseReplacementReviewModeDirect:
+		return true
+	case BackingDatabaseReplacementReviewModeManaged:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BackingHookInputGenerate.
 const (
 	BackingHookInputGeneratePassword BackingHookInputGenerate = "password"
@@ -94,6 +160,114 @@ const (
 func (e BackingHookInputGenerate) Valid() bool {
 	switch e {
 	case BackingHookInputGeneratePassword:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BackingInstanceRestoreReviewMode.
+const (
+	BackingInstanceRestoreReviewModeDirect  BackingInstanceRestoreReviewMode = "direct"
+	BackingInstanceRestoreReviewModeManaged BackingInstanceRestoreReviewMode = "managed"
+)
+
+// Valid indicates whether the value is a known member of the BackingInstanceRestoreReviewMode enum.
+func (e BackingInstanceRestoreReviewMode) Valid() bool {
+	switch e {
+	case BackingInstanceRestoreReviewModeDirect:
+		return true
+	case BackingInstanceRestoreReviewModeManaged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BackingPostgresRuntimeChangeMountKind.
+const (
+	BackingPostgresRuntimeChangeMountKindData   BackingPostgresRuntimeChangeMountKind = "data"
+	BackingPostgresRuntimeChangeMountKindSocket BackingPostgresRuntimeChangeMountKind = "socket"
+	BackingPostgresRuntimeChangeMountKindTools  BackingPostgresRuntimeChangeMountKind = "tools"
+	BackingPostgresRuntimeChangeMountKindVolume BackingPostgresRuntimeChangeMountKind = "volume"
+)
+
+// Valid indicates whether the value is a known member of the BackingPostgresRuntimeChangeMountKind enum.
+func (e BackingPostgresRuntimeChangeMountKind) Valid() bool {
+	switch e {
+	case BackingPostgresRuntimeChangeMountKindData:
+		return true
+	case BackingPostgresRuntimeChangeMountKindSocket:
+		return true
+	case BackingPostgresRuntimeChangeMountKindTools:
+		return true
+	case BackingPostgresRuntimeChangeMountKindVolume:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BackingPostgresRuntimeChangeReviewMode.
+const (
+	BackingPostgresRuntimeChangeReviewModeDirect  BackingPostgresRuntimeChangeReviewMode = "direct"
+	BackingPostgresRuntimeChangeReviewModeManaged BackingPostgresRuntimeChangeReviewMode = "managed"
+)
+
+// Valid indicates whether the value is a known member of the BackingPostgresRuntimeChangeReviewMode enum.
+func (e BackingPostgresRuntimeChangeReviewMode) Valid() bool {
+	switch e {
+	case BackingPostgresRuntimeChangeReviewModeDirect:
+		return true
+	case BackingPostgresRuntimeChangeReviewModeManaged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BackingRecoveryPointSourceKind.
+const (
+	Instance BackingRecoveryPointSourceKind = "instance"
+)
+
+// Valid indicates whether the value is a known member of the BackingRecoveryPointSourceKind enum.
+func (e BackingRecoveryPointSourceKind) Valid() bool {
+	switch e {
+	case Instance:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BackingRecoveryPointStatus.
+const (
+	BackingRecoveryPointStatusVerified BackingRecoveryPointStatus = "verified"
+)
+
+// Valid indicates whether the value is a known member of the BackingRecoveryPointStatus enum.
+func (e BackingRecoveryPointStatus) Valid() bool {
+	switch e {
+	case BackingRecoveryPointStatusVerified:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BackingServiceConnectionMode.
+const (
+	BackingServiceConnectionModeDirect  BackingServiceConnectionMode = "direct"
+	BackingServiceConnectionModeManaged BackingServiceConnectionMode = "managed"
+)
+
+// Valid indicates whether the value is a known member of the BackingServiceConnectionMode enum.
+func (e BackingServiceConnectionMode) Valid() bool {
+	switch e {
+	case BackingServiceConnectionModeDirect:
+		return true
+	case BackingServiceConnectionModeManaged:
 		return true
 	default:
 		return false
@@ -115,6 +289,24 @@ func (e BackingServiceCreateAuthentication) Valid() bool {
 	case BackingServiceCreateAuthenticationPassword:
 		return true
 	case BackingServiceCreateAuthenticationUsernamePassword:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BackingServiceCreateConnectionMode.
+const (
+	BackingServiceCreateConnectionModeDirect  BackingServiceCreateConnectionMode = "direct"
+	BackingServiceCreateConnectionModeManaged BackingServiceCreateConnectionMode = "managed"
+)
+
+// Valid indicates whether the value is a known member of the BackingServiceCreateConnectionMode enum.
+func (e BackingServiceCreateConnectionMode) Valid() bool {
+	switch e {
+	case BackingServiceCreateConnectionModeDirect:
+		return true
+	case BackingServiceCreateConnectionModeManaged:
 		return true
 	default:
 		return false
@@ -897,22 +1089,22 @@ func (e EntryEditRequestEncryption) Valid() bool {
 
 // Defines values for EnvironmentBlueprintChangeAction.
 const (
-	Create EnvironmentBlueprintChangeAction = "create"
-	Remove EnvironmentBlueprintChangeAction = "remove"
-	Retain EnvironmentBlueprintChangeAction = "retain"
-	Update EnvironmentBlueprintChangeAction = "update"
+	EnvironmentBlueprintChangeActionCreate EnvironmentBlueprintChangeAction = "create"
+	EnvironmentBlueprintChangeActionRemove EnvironmentBlueprintChangeAction = "remove"
+	EnvironmentBlueprintChangeActionRetain EnvironmentBlueprintChangeAction = "retain"
+	EnvironmentBlueprintChangeActionUpdate EnvironmentBlueprintChangeAction = "update"
 )
 
 // Valid indicates whether the value is a known member of the EnvironmentBlueprintChangeAction enum.
 func (e EnvironmentBlueprintChangeAction) Valid() bool {
 	switch e {
-	case Create:
+	case EnvironmentBlueprintChangeActionCreate:
 		return true
-	case Remove:
+	case EnvironmentBlueprintChangeActionRemove:
 		return true
-	case Retain:
+	case EnvironmentBlueprintChangeActionRetain:
 		return true
-	case Update:
+	case EnvironmentBlueprintChangeActionUpdate:
 		return true
 	default:
 		return false
@@ -2857,6 +3049,21 @@ func (e TaskAttemptExecutor) Valid() bool {
 	}
 }
 
+// Defines values for TaskDetailsRollbackKind.
+const (
+	PostgresRuntimeChange TaskDetailsRollbackKind = "postgres_runtime_change"
+)
+
+// Valid indicates whether the value is a known member of the TaskDetailsRollbackKind enum.
+func (e TaskDetailsRollbackKind) Valid() bool {
+	switch e {
+	case PostgresRuntimeChange:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TaskImageExecutionPhase.
 const (
 	TaskImageExecutionPhaseFetching  TaskImageExecutionPhase = "fetching"
@@ -3669,6 +3876,48 @@ type BackingAdapterVersion struct {
 	Version      string `json:"version"`
 }
 
+// BackingBackupPolicy defines model for BackingBackupPolicy.
+type BackingBackupPolicy struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingBackupPolicy.json
+	Schema       *string                        `json:"$schema,omitempty"`
+	AgeRecipient *string                        `json:"age_recipient,omitempty"`
+	ConnectorId  *string                        `json:"connector_id,omitempty"`
+	Enabled      bool                           `json:"enabled"`
+	Encryption   *BackingBackupPolicyEncryption `json:"encryption,omitempty"`
+
+	// Frequency Five-field UTC cron expression.
+	Frequency    *string    `json:"frequency,omitempty"`
+	Keep         *int64     `json:"keep,omitempty"`
+	KeyCreatedAt *time.Time `json:"key_created_at,omitempty"`
+	KeyEra       *int64     `json:"key_era,omitempty"`
+	KeyRotatedAt *time.Time `json:"key_rotated_at,omitempty"`
+	NextRunAt    *time.Time `json:"next_run_at"`
+	SourceId     *string    `json:"source_id,omitempty"`
+}
+
+// BackingBackupPolicyEncryption defines model for BackingBackupPolicy.Encryption.
+type BackingBackupPolicyEncryption string
+
+// BackingBackupPolicyReplacementRequest defines model for BackingBackupPolicyReplacementRequest.
+type BackingBackupPolicyReplacementRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingBackupPolicyReplacementRequest.json
+	Schema      *string                                          `json:"$schema,omitempty"`
+	ConnectorId *string                                          `json:"connector_id,omitempty"`
+	Enabled     bool                                             `json:"enabled"`
+	Encryption  *BackingBackupPolicyReplacementRequestEncryption `json:"encryption,omitempty"`
+
+	// Frequency Five-field UTC cron expression.
+	Frequency *string `json:"frequency,omitempty"`
+	Keep      *int64  `json:"keep,omitempty"`
+}
+
+// BackingBackupPolicyReplacementRequestEncryption defines model for BackingBackupPolicyReplacementRequest.Encryption.
+type BackingBackupPolicyReplacementRequestEncryption string
+
 // BackingCheckConfiguration defines model for BackingCheckConfiguration.
 type BackingCheckConfiguration struct {
 	AgentId            string  `json:"agent_id"`
@@ -3745,6 +3994,84 @@ type BackingCustomVolume struct {
 	Slug      string `json:"slug"`
 }
 
+// BackingDatabaseReplacementApplyRequest defines model for BackingDatabaseReplacementApplyRequest.
+type BackingDatabaseReplacementApplyRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingDatabaseReplacementApplyRequest.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// After Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs
+	After          *[]string `json:"after,omitempty"`
+	ApprovalSha256 string    `json:"approval_sha256"`
+
+	// ConfirmExclusions Set to true to confirm the reviewed databases and consumer access excluded from the replacement
+	ConfirmExclusions   bool   `json:"confirm_exclusions"`
+	ExclusionsId        string `json:"exclusions_id"`
+	ExclusionsSha256    string `json:"exclusions_sha256"`
+	RecoveryPointId     string `json:"recovery_point_id"`
+	ReviewId            string `json:"review_id"`
+	SourceEnvironmentId string `json:"source_environment_id"`
+	SourceId            string `json:"source_id"`
+}
+
+// BackingDatabaseReplacementImpact defines model for BackingDatabaseReplacementImpact.
+type BackingDatabaseReplacementImpact struct {
+	Change                    BackingDatabaseReplacementImpactChange `json:"change"`
+	Database                  string                                 `json:"database"`
+	ExcludedConsumerAttachIds []string                               `json:"excluded_consumer_attach_ids"`
+	InCurrentInventory        bool                                   `json:"in_current_inventory"`
+	RetainedConsumerAttachIds []string                               `json:"retained_consumer_attach_ids"`
+}
+
+// BackingDatabaseReplacementImpactChange defines model for BackingDatabaseReplacementImpact.Change.
+type BackingDatabaseReplacementImpactChange string
+
+// BackingDatabaseReplacementReview defines model for BackingDatabaseReplacementReview.
+type BackingDatabaseReplacementReview struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingDatabaseReplacementReview.json
+	Schema            *string                            `json:"$schema,omitempty"`
+	AffectedConsumers []BackingInstanceRestoreConsumer   `json:"affected_consumers"`
+	ApplyAvailable    bool                               `json:"apply_available"`
+	ApprovalSha256    string                             `json:"approval_sha256"`
+	BackingProjectId  string                             `json:"backing_project_id"`
+	BackingServiceId  string                             `json:"backing_service_id"`
+	CandidateImage    string                             `json:"candidate_image"`
+	CandidateVolumeId string                             `json:"candidate_volume_id"`
+	Databases         []BackingDatabaseReplacementImpact `json:"databases"`
+	ExclusionsId      string                             `json:"exclusions_id"`
+	ExclusionsSha256  string                             `json:"exclusions_sha256"`
+
+	// Maintenance The reviewed Direct replacement requires a maintenance cutover
+	Maintenance         bool                                 `json:"maintenance"`
+	Mode                BackingDatabaseReplacementReviewMode `json:"mode"`
+	PriorVolumeId       string                               `json:"prior_volume_id"`
+	RecoveryFormat      string                               `json:"recovery_format"`
+	RecoveryPointId     string                               `json:"recovery_point_id"`
+	ReviewId            string                               `json:"review_id"`
+	SelectedDatabase    string                               `json:"selected_database"`
+	SourceEnvironmentId string                               `json:"source_environment_id"`
+	SourceId            string                               `json:"source_id"`
+	SourceProjectId     string                               `json:"source_project_id"`
+	SourceTenantId      string                               `json:"source_tenant_id"`
+}
+
+// BackingDatabaseReplacementReviewMode defines model for BackingDatabaseReplacementReview.Mode.
+type BackingDatabaseReplacementReviewMode string
+
+// BackingDatabaseReplacementReviewRequest defines model for BackingDatabaseReplacementReviewRequest.
+type BackingDatabaseReplacementReviewRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingDatabaseReplacementReviewRequest.json
+	Schema              *string `json:"$schema,omitempty"`
+	RecoveryPointId     string  `json:"recovery_point_id"`
+	SourceEnvironmentId string  `json:"source_environment_id"`
+	SourceId            string  `json:"source_id"`
+}
+
 // BackingHookConfiguration defines model for BackingHookConfiguration.
 type BackingHookConfiguration struct {
 	AfterStart *BackingHookDefinition       `json:"after_start,omitempty"`
@@ -3778,10 +4105,331 @@ type BackingHookInput struct {
 // BackingHookInputGenerate defines model for BackingHookInput.Generate.
 type BackingHookInputGenerate string
 
+// BackingInstanceRestoreApplyRequest defines model for BackingInstanceRestoreApplyRequest.
+type BackingInstanceRestoreApplyRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingInstanceRestoreApplyRequest.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// After Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs
+	After           *[]string `json:"after,omitempty"`
+	ApprovalSha256  string    `json:"approval_sha256"`
+	RecoveryPointId string    `json:"recovery_point_id"`
+	ReviewId        string    `json:"review_id"`
+
+	// Settings Optional PostgreSQL replacement runtime settings
+	Settings *BackingPostgresRuntimeChangeSettings `json:"settings,omitempty"`
+}
+
+// BackingInstanceRestoreConsumer defines model for BackingInstanceRestoreConsumer.
+type BackingInstanceRestoreConsumer struct {
+	AttachId      string `json:"attach_id"`
+	EnvironmentId string `json:"environment_id"`
+	ProjectId     string `json:"project_id"`
+	ServiceId     string `json:"service_id"`
+	TenantId      string `json:"tenant_id"`
+}
+
+// BackingInstanceRestoreReview defines model for BackingInstanceRestoreReview.
+type BackingInstanceRestoreReview struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingInstanceRestoreReview.json
+	Schema            *string                                 `json:"$schema,omitempty"`
+	AffectedConsumers []BackingInstanceRestoreConsumer        `json:"affected_consumers"`
+	ApprovalSha256    string                                  `json:"approval_sha256"`
+	BackingProjectId  string                                  `json:"backing_project_id"`
+	BackingServiceId  string                                  `json:"backing_service_id"`
+	CandidateImage    string                                  `json:"candidate_image"`
+	CandidateVolumeId string                                  `json:"candidate_volume_id"`
+	Config            *BackingPostgresRuntimeChangeConfigDiff `json:"config,omitempty"`
+
+	// Maintenance The reviewed Direct restore requires a maintenance cutover
+	Maintenance         bool                             `json:"maintenance"`
+	Mode                BackingInstanceRestoreReviewMode `json:"mode"`
+	PrimaryAbsent       bool                             `json:"primary_absent"`
+	PriorVolumeId       *string                          `json:"prior_volume_id,omitempty"`
+	RecoveryFormat      string                           `json:"recovery_format"`
+	RecoveryPointId     string                           `json:"recovery_point_id"`
+	ReviewId            string                           `json:"review_id"`
+	SourceServerVersion string                           `json:"source_server_version"`
+}
+
+// BackingInstanceRestoreReviewMode defines model for BackingInstanceRestoreReview.Mode.
+type BackingInstanceRestoreReviewMode string
+
+// BackingInstanceRestoreReviewRequest defines model for BackingInstanceRestoreReviewRequest.
+type BackingInstanceRestoreReviewRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingInstanceRestoreReviewRequest.json
+	Schema          *string `json:"$schema,omitempty"`
+	RecoveryPointId string  `json:"recovery_point_id"`
+
+	// Settings Optional PostgreSQL replacement runtime settings
+	Settings *BackingPostgresRuntimeChangeSettings `json:"settings,omitempty"`
+}
+
 // BackingMonitoring defines model for BackingMonitoring.
 type BackingMonitoring struct {
 	Consumers PageMonitoringScope `json:"consumers"`
 	Runtime   ServiceMonitoring   `json:"runtime"`
+}
+
+// BackingPostgresAdditionalVolume defines model for BackingPostgresAdditionalVolume.
+type BackingPostgresAdditionalVolume struct {
+	ReadOnly bool   `json:"read_only"`
+	Target   string `json:"target"`
+	VolumeId string `json:"volume_id"`
+}
+
+// BackingPostgresManagedAdoptionApplyRequest defines model for BackingPostgresManagedAdoptionApplyRequest.
+type BackingPostgresManagedAdoptionApplyRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingPostgresManagedAdoptionApplyRequest.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// After Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs
+	After          *[]string `json:"after,omitempty"`
+	ApprovalSha256 string    `json:"approval_sha256"`
+	ReviewId       string    `json:"review_id"`
+}
+
+// BackingPostgresManagedAdoptionReview defines model for BackingPostgresManagedAdoptionReview.
+type BackingPostgresManagedAdoptionReview struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingPostgresManagedAdoptionReview.json
+	Schema                        *string   `json:"$schema,omitempty"`
+	ApplyAvailable                bool      `json:"apply_available"`
+	ApprovalSha256                string    `json:"approval_sha256"`
+	BackingProjectId              string    `json:"backing_project_id"`
+	ConnectionsReconnectAtCutover bool      `json:"connections_reconnect_at_cutover"`
+	ConsumerCount                 int64     `json:"consumer_count"`
+	ExpiresAt                     time.Time `json:"expires_at"`
+	ProxyImage                    string    `json:"proxy_image"`
+	ReviewId                      string    `json:"review_id"`
+	StableAlias                   string    `json:"stable_alias"`
+	UpstreamSubnet                string    `json:"upstream_subnet"`
+}
+
+// BackingPostgresRollbackApplyRequest defines model for BackingPostgresRollbackApplyRequest.
+type BackingPostgresRollbackApplyRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingPostgresRollbackApplyRequest.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// After Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs
+	After          *[]string `json:"after,omitempty"`
+	ApprovalSha256 string    `json:"approval_sha256"`
+
+	// DiscardCandidateWrites Explicit consent to discard replacement writes. Must match the reviewed choice
+	DiscardCandidateWrites bool   `json:"discard_candidate_writes"`
+	ReviewId               string `json:"review_id"`
+}
+
+// BackingPostgresRollbackReview defines model for BackingPostgresRollbackReview.
+type BackingPostgresRollbackReview struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingPostgresRollbackReview.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// ApplyAvailable Whether Apply is available for this rollback
+	ApplyAvailable   bool   `json:"apply_available"`
+	ApprovalSha256   string `json:"approval_sha256"`
+	BackingProjectId string `json:"backing_project_id"`
+
+	// CandidateMayHaveWritten A durable write grant means the replacement may have accepted writes
+	CandidateMayHaveWritten bool   `json:"candidate_may_have_written"`
+	CandidateVolumeId       string `json:"candidate_volume_id"`
+	DiscardCandidateWrites  bool   `json:"discard_candidate_writes"`
+	OriginalBlueprintId     string `json:"original_blueprint_id"`
+	OriginalVolumeId        string `json:"original_volume_id"`
+
+	// RestoreTaskId Task ID of the published PostgreSQL restore or runtime change
+	RestoreTaskId string `json:"restore_task_id"`
+	ReviewId      string `json:"review_id"`
+}
+
+// BackingPostgresRollbackReviewRequest defines model for BackingPostgresRollbackReviewRequest.
+type BackingPostgresRollbackReviewRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingPostgresRollbackReviewRequest.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// DiscardCandidateWrites Request a review that may discard writes accepted by the replacement
+	DiscardCandidateWrites *bool `json:"discard_candidate_writes,omitempty"`
+}
+
+// BackingPostgresRuntimeChangeApplyRequest defines model for BackingPostgresRuntimeChangeApplyRequest.
+type BackingPostgresRuntimeChangeApplyRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingPostgresRuntimeChangeApplyRequest.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// AdditionalVolumes Additional Backing Service Volume mounts. Omit to keep the current mounts or send an empty list to clear them.
+	AdditionalVolumes *[]BackingPostgresAdditionalVolume `json:"additional_volumes,omitempty"`
+
+	// After Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs
+	After          *[]string `json:"after,omitempty"`
+	ApprovalSha256 string    `json:"approval_sha256"`
+
+	// Command Ordered command arguments; omission preserves the command and an empty list clears the override
+	Command *[]string `json:"command,omitempty"`
+
+	// Cpus CPU limit; omission preserves the configured limit
+	Cpus *float64 `json:"cpus,omitempty"`
+
+	// Image Pinned PostgreSQL 16 image; omission preserves the configured image
+	Image *string `json:"image,omitempty"`
+
+	// Maintenance Must match the reviewed maintenance choice
+	Maintenance bool `json:"maintenance"`
+
+	// Memory Memory limit; omission preserves the configured limit
+	Memory   *string `json:"memory,omitempty"`
+	ReviewId string  `json:"review_id"`
+}
+
+// BackingPostgresRuntimeChangeConfig defines model for BackingPostgresRuntimeChangeConfig.
+type BackingPostgresRuntimeChangeConfig struct {
+	Cpus        float64                             `json:"cpus"`
+	Image       string                              `json:"image"`
+	MemoryBytes int64                               `json:"memory_bytes"`
+	Mounts      []BackingPostgresRuntimeChangeMount `json:"mounts"`
+}
+
+// BackingPostgresRuntimeChangeConfigDiff defines model for BackingPostgresRuntimeChangeConfigDiff.
+type BackingPostgresRuntimeChangeConfigDiff struct {
+	Current  BackingPostgresRuntimeChangeConfig      `json:"current"`
+	Proposed BackingPostgresRuntimeChangeConfig      `json:"proposed"`
+	Startup  BackingPostgresRuntimeChangeStartupDiff `json:"startup"`
+}
+
+// BackingPostgresRuntimeChangeMount defines model for BackingPostgresRuntimeChangeMount.
+type BackingPostgresRuntimeChangeMount struct {
+	Kind     BackingPostgresRuntimeChangeMountKind `json:"kind"`
+	ReadOnly bool                                  `json:"read_only"`
+	Target   string                                `json:"target"`
+	VolumeId *string                               `json:"volume_id,omitempty"`
+}
+
+// BackingPostgresRuntimeChangeMountKind defines model for BackingPostgresRuntimeChangeMount.Kind.
+type BackingPostgresRuntimeChangeMountKind string
+
+// BackingPostgresRuntimeChangeReview defines model for BackingPostgresRuntimeChangeReview.
+type BackingPostgresRuntimeChangeReview struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingPostgresRuntimeChangeReview.json
+	Schema                        *string                                `json:"$schema,omitempty"`
+	AffectedConsumers             []BackingInstanceRestoreConsumer       `json:"affected_consumers"`
+	ApplyAvailable                bool                                   `json:"apply_available"`
+	ApprovalSha256                string                                 `json:"approval_sha256"`
+	BackingProjectId              string                                 `json:"backing_project_id"`
+	BackingServiceId              string                                 `json:"backing_service_id"`
+	CandidateVolumeId             string                                 `json:"candidate_volume_id"`
+	Config                        BackingPostgresRuntimeChangeConfigDiff `json:"config"`
+	ConnectionsReconnectAtCutover bool                                   `json:"connections_reconnect_at_cutover"`
+	EnvironmentId                 string                                 `json:"environment_id"`
+	Maintenance                   bool                                   `json:"maintenance"`
+	Mode                          BackingPostgresRuntimeChangeReviewMode `json:"mode"`
+	PriorVolumeId                 string                                 `json:"prior_volume_id"`
+	ReviewId                      string                                 `json:"review_id"`
+	RollbackRequiresWriteDecision bool                                   `json:"rollback_requires_write_decision"`
+}
+
+// BackingPostgresRuntimeChangeReviewMode defines model for BackingPostgresRuntimeChangeReview.Mode.
+type BackingPostgresRuntimeChangeReviewMode string
+
+// BackingPostgresRuntimeChangeReviewRequest defines model for BackingPostgresRuntimeChangeReviewRequest.
+type BackingPostgresRuntimeChangeReviewRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: /api/v1/BackingPostgresRuntimeChangeReviewRequest.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// AdditionalVolumes Additional Backing Service Volume mounts. Omit to keep the current mounts or send an empty list to clear them.
+	AdditionalVolumes *[]BackingPostgresAdditionalVolume `json:"additional_volumes,omitempty"`
+
+	// Command Ordered command arguments; omission preserves the command and an empty list clears the override
+	Command *[]string `json:"command,omitempty"`
+
+	// Cpus CPU limit; omission preserves the configured limit
+	Cpus *float64 `json:"cpus,omitempty"`
+
+	// Image Pinned PostgreSQL 16 image; omission preserves the configured image
+	Image *string `json:"image,omitempty"`
+
+	// Maintenance Acknowledge the maintenance cutover required in Direct mode
+	Maintenance bool `json:"maintenance"`
+
+	// Memory Memory limit; omission preserves the configured limit
+	Memory *string `json:"memory,omitempty"`
+}
+
+// BackingPostgresRuntimeChangeSettings defines model for BackingPostgresRuntimeChangeSettings.
+type BackingPostgresRuntimeChangeSettings struct {
+	// AdditionalVolumes Additional Backing Service Volume mounts. Omit to keep the current mounts or send an empty list to clear them.
+	AdditionalVolumes *[]BackingPostgresAdditionalVolume `json:"additional_volumes,omitempty"`
+
+	// Command Ordered command arguments; omission preserves the command and an empty list clears the override
+	Command *[]string `json:"command,omitempty"`
+
+	// Cpus CPU limit; omission preserves the configured limit
+	Cpus *float64 `json:"cpus,omitempty"`
+
+	// Image Pinned PostgreSQL 16 image; omission preserves the configured image
+	Image *string `json:"image,omitempty"`
+
+	// Memory Memory limit; omission preserves the configured limit
+	Memory *string `json:"memory,omitempty"`
+}
+
+// BackingPostgresRuntimeChangeStartupDiff defines model for BackingPostgresRuntimeChangeStartupDiff.
+type BackingPostgresRuntimeChangeStartupDiff struct {
+	CommandChanged          bool `json:"command_changed"`
+	EntrypointChanged       bool `json:"entrypoint_changed"`
+	HealthcheckChanged      bool `json:"healthcheck_changed"`
+	UserChanged             bool `json:"user_changed"`
+	WorkingDirectoryChanged bool `json:"working_directory_changed"`
+}
+
+// BackingRecoveryPoint defines model for BackingRecoveryPoint.
+type BackingRecoveryPoint struct {
+	Capture           *RecoveryPointCapture          `json:"capture,omitempty"`
+	ConnectorBucket   string                         `json:"connector_bucket"`
+	ConnectorEndpoint string                         `json:"connector_endpoint"`
+	ConnectorId       string                         `json:"connector_id"`
+	ConnectorPrefix   string                         `json:"connector_prefix"`
+	CreatedAt         time.Time                      `json:"created_at"`
+	Database          RecoveryPointDatabase          `json:"database"`
+	Encrypted         bool                           `json:"encrypted"`
+	Id                string                         `json:"id"`
+	KeyEra            *int64                         `json:"key_era,omitempty"`
+	SizeBytes         int64                          `json:"size_bytes"`
+	SourceId          string                         `json:"source_id"`
+	SourceKind        BackingRecoveryPointSourceKind `json:"source_kind"`
+	Status            BackingRecoveryPointStatus     `json:"status"`
+	TargetId          string                         `json:"target_id"`
+}
+
+// BackingRecoveryPointSourceKind defines model for BackingRecoveryPoint.SourceKind.
+type BackingRecoveryPointSourceKind string
+
+// BackingRecoveryPointStatus defines model for BackingRecoveryPoint.Status.
+type BackingRecoveryPointStatus string
+
+// BackingRecoveryPointPage defines model for BackingRecoveryPointPage.
+type BackingRecoveryPointPage struct {
+	Items      *[]BackingRecoveryPoint `json:"items"`
+	NextCursor *string                 `json:"next_cursor,omitempty"`
 }
 
 // BackingService defines model for BackingService.
@@ -3792,10 +4440,16 @@ type BackingService struct {
 	Schema           *string `json:"$schema,omitempty"`
 	Authentication   *string `json:"authentication,omitempty"`
 	BackingNetworkId string  `json:"backing_network_id"`
-	EnvironmentId    string  `json:"environment_id"`
-	ProjectId        string  `json:"project_id"`
-	ServiceId        string  `json:"service_id"`
+
+	// ConnectionMode Installed PostgreSQL 16 connection mode
+	ConnectionMode *BackingServiceConnectionMode `json:"connection_mode,omitempty"`
+	EnvironmentId  string                        `json:"environment_id"`
+	ProjectId      string                        `json:"project_id"`
+	ServiceId      string                        `json:"service_id"`
 }
+
+// BackingServiceConnectionMode Installed PostgreSQL 16 connection mode
+type BackingServiceConnectionMode string
 
 // BackingServiceCreate defines model for BackingServiceCreate.
 type BackingServiceCreate struct {
@@ -3811,6 +4465,9 @@ type BackingServiceCreate struct {
 
 	// Authentication Required explicit choice for Valkey: username_password, password, or none. No default. Immutable after creation; omitted for other adapters.
 	Authentication *BackingServiceCreateAuthentication `json:"authentication,omitempty"`
+
+	// ConnectionMode Direct is the default. Managed selects a stable proxy endpoint and is available for PostgreSQL 16.
+	ConnectionMode *BackingServiceCreateConnectionMode `json:"connection_mode,omitempty"`
 
 	// CustomVolume Optional initial persistent Volume for Custom only; managed adapters own their storage layout.
 	CustomVolume *BackingCustomVolume      `json:"custom_volume,omitempty"`
@@ -3831,6 +4488,9 @@ type BackingServiceCreate struct {
 
 // BackingServiceCreateAuthentication Required explicit choice for Valkey: username_password, password, or none. No default. Immutable after creation; omitted for other adapters.
 type BackingServiceCreateAuthentication string
+
+// BackingServiceCreateConnectionMode Direct is the default. Managed selects a stable proxy endpoint and is available for PostgreSQL 16.
+type BackingServiceCreateConnectionMode string
 
 // BackingServiceCreate0 defines model for BackingServiceCreate.0.
 type BackingServiceCreate0 struct {
@@ -8201,11 +8861,17 @@ type TaskDetails struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: /api/v1/TaskDetails.json
-	Schema      *string               `json:"$schema,omitempty"`
-	Preparation *TaskPreparation      `json:"preparation,omitempty"`
-	Task        TaskSummary           `json:"task"`
-	Work        ExecutionPageTaskWork `json:"work"`
+	Schema      *string          `json:"$schema,omitempty"`
+	Preparation *TaskPreparation `json:"preparation,omitempty"`
+
+	// RollbackKind Completed PostgreSQL runtime change that can be reviewed for rollback
+	RollbackKind *TaskDetailsRollbackKind `json:"rollback_kind,omitempty"`
+	Task         TaskSummary              `json:"task"`
+	Work         ExecutionPageTaskWork    `json:"work"`
 }
+
+// TaskDetailsRollbackKind Completed PostgreSQL runtime change that can be reviewed for rollback
+type TaskDetailsRollbackKind string
 
 // TaskEvent defines model for TaskEvent.
 type TaskEvent struct {
@@ -8724,8 +9390,48 @@ type BackingServiceDeleteParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// BackingServiceBackupPolicySetParams defines parameters for BackingServiceBackupPolicySet.
+type BackingServiceBackupPolicySetParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
+// BackingServiceBackupRunParams defines parameters for BackingServiceBackupRun.
+type BackingServiceBackupRunParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
+// BackingServiceDatabaseReplacementApplyParams defines parameters for BackingServiceDatabaseReplacementApply.
+type BackingServiceDatabaseReplacementApplyParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
 // BackingServiceDestroyParams defines parameters for BackingServiceDestroy.
 type BackingServiceDestroyParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
+// BackingServicePostgresManagedAdoptionApplyParams defines parameters for BackingServicePostgresManagedAdoptionApply.
+type BackingServicePostgresManagedAdoptionApplyParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
+// BackingServiceBackupPointsListParams defines parameters for BackingServiceBackupPointsList.
+type BackingServiceBackupPointsListParams struct {
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// BackingServiceRestoreApplyParams defines parameters for BackingServiceRestoreApply.
+type BackingServiceRestoreApplyParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
+// BackingServiceRestoreRollbackApplyParams defines parameters for BackingServiceRestoreRollbackApply.
+type BackingServiceRestoreRollbackApplyParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
+// BackingServiceRuntimeChangeApplyParams defines parameters for BackingServiceRuntimeChangeApply.
+type BackingServiceRuntimeChangeApplyParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
@@ -9904,8 +10610,41 @@ type BackingServiceCreateJSONRequestBody = BackingServiceCreate
 // BackingServiceDeleteJSONRequestBody defines body for BackingServiceDelete for application/json ContentType.
 type BackingServiceDeleteJSONRequestBody = TaskRunAfterRequest
 
+// BackingServiceBackupPolicySetJSONRequestBody defines body for BackingServiceBackupPolicySet for application/json ContentType.
+type BackingServiceBackupPolicySetJSONRequestBody = BackingBackupPolicyReplacementRequest
+
+// BackingServiceBackupRunJSONRequestBody defines body for BackingServiceBackupRun for application/json ContentType.
+type BackingServiceBackupRunJSONRequestBody = TaskRunAfterRequest
+
+// BackingServiceDatabaseReplacementApplyJSONRequestBody defines body for BackingServiceDatabaseReplacementApply for application/json ContentType.
+type BackingServiceDatabaseReplacementApplyJSONRequestBody = BackingDatabaseReplacementApplyRequest
+
+// BackingServiceDatabaseReplacementReviewJSONRequestBody defines body for BackingServiceDatabaseReplacementReview for application/json ContentType.
+type BackingServiceDatabaseReplacementReviewJSONRequestBody = BackingDatabaseReplacementReviewRequest
+
 // BackingServiceDestroyJSONRequestBody defines body for BackingServiceDestroy for application/json ContentType.
 type BackingServiceDestroyJSONRequestBody = TaskRunAfterRequest
+
+// BackingServicePostgresManagedAdoptionApplyJSONRequestBody defines body for BackingServicePostgresManagedAdoptionApply for application/json ContentType.
+type BackingServicePostgresManagedAdoptionApplyJSONRequestBody = BackingPostgresManagedAdoptionApplyRequest
+
+// BackingServiceRestoreApplyJSONRequestBody defines body for BackingServiceRestoreApply for application/json ContentType.
+type BackingServiceRestoreApplyJSONRequestBody = BackingInstanceRestoreApplyRequest
+
+// BackingServiceRestoreReviewJSONRequestBody defines body for BackingServiceRestoreReview for application/json ContentType.
+type BackingServiceRestoreReviewJSONRequestBody = BackingInstanceRestoreReviewRequest
+
+// BackingServiceRestoreRollbackApplyJSONRequestBody defines body for BackingServiceRestoreRollbackApply for application/json ContentType.
+type BackingServiceRestoreRollbackApplyJSONRequestBody = BackingPostgresRollbackApplyRequest
+
+// BackingServiceRestoreRollbackReviewJSONRequestBody defines body for BackingServiceRestoreRollbackReview for application/json ContentType.
+type BackingServiceRestoreRollbackReviewJSONRequestBody = BackingPostgresRollbackReviewRequest
+
+// BackingServiceRuntimeChangeApplyJSONRequestBody defines body for BackingServiceRuntimeChangeApply for application/json ContentType.
+type BackingServiceRuntimeChangeApplyJSONRequestBody = BackingPostgresRuntimeChangeApplyRequest
+
+// BackingServiceRuntimeChangeReviewJSONRequestBody defines body for BackingServiceRuntimeChangeReview for application/json ContentType.
+type BackingServiceRuntimeChangeReviewJSONRequestBody = BackingPostgresRuntimeChangeReviewRequest
 
 // BackingServiceStartJSONRequestBody defines body for BackingServiceStart for application/json ContentType.
 type BackingServiceStartJSONRequestBody = TaskRunAfterRequest
@@ -10376,6 +11115,13 @@ func (t BackingServiceCreate) MarshalJSON() ([]byte, error) {
 		}
 	}
 
+	if t.ConnectionMode != nil {
+		object["connection_mode"], err = json.Marshal(t.ConnectionMode)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'connection_mode': %w", err)
+		}
+	}
+
 	if t.CustomVolume != nil {
 		object["custom_volume"], err = json.Marshal(t.CustomVolume)
 		if err != nil {
@@ -10478,6 +11224,13 @@ func (t *BackingServiceCreate) UnmarshalJSON(b []byte) error {
 		err = json.Unmarshal(raw, &t.Authentication)
 		if err != nil {
 			return fmt.Errorf("error reading 'authentication': %w", err)
+		}
+	}
+
+	if raw, found := object["connection_mode"]; found {
+		err = json.Unmarshal(raw, &t.ConnectionMode)
+		if err != nil {
+			return fmt.Errorf("error reading 'connection_mode': %w", err)
 		}
 	}
 
@@ -11877,6 +12630,67 @@ type ClientInterface interface {
 	// Corresponds with GET /backing-services/{project_id} (the `BackingServiceShow` operationId).
 	BackingServiceShow(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// BackingServiceBackupPolicyShow Show the Backing Service backup policy
+	//
+	// Corresponds with GET /backing-services/{project_id}/backup-policy (the `BackingServiceBackupPolicyShow` operationId).
+	BackingServiceBackupPolicyShow(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceBackupPolicySetWithBody Replace the Backing Service backup policy
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /backing-services/{project_id}/backup-policy (the `BackingServiceBackupPolicySet` operationId).
+	BackingServiceBackupPolicySetWithBody(ctx context.Context, projectId string, params *BackingServiceBackupPolicySetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceBackupPolicySet Replace the Backing Service backup policy
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /backing-services/{project_id}/backup-policy (the `BackingServiceBackupPolicySet` operationId).
+	BackingServiceBackupPolicySet(ctx context.Context, projectId string, params *BackingServiceBackupPolicySetParams, body BackingServiceBackupPolicySetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceBackupRunWithBody Back up the Backing Service instance
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/backups (the `BackingServiceBackupRun` operationId).
+	BackingServiceBackupRunWithBody(ctx context.Context, projectId string, params *BackingServiceBackupRunParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceBackupRun Back up the Backing Service instance
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/backups (the `BackingServiceBackupRun` operationId).
+	BackingServiceBackupRun(ctx context.Context, projectId string, params *BackingServiceBackupRunParams, body BackingServiceBackupRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceDatabaseReplacementApplyWithBody Replace the PostgreSQL instance with the reviewed database and exclusions
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/database-replacements (the `BackingServiceDatabaseReplacementApply` operationId).
+	BackingServiceDatabaseReplacementApplyWithBody(ctx context.Context, projectId string, params *BackingServiceDatabaseReplacementApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceDatabaseReplacementApply Replace the PostgreSQL instance with the reviewed database and exclusions
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/database-replacements (the `BackingServiceDatabaseReplacementApply` operationId).
+	BackingServiceDatabaseReplacementApply(ctx context.Context, projectId string, params *BackingServiceDatabaseReplacementApplyParams, body BackingServiceDatabaseReplacementApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceDatabaseReplacementReviewWithBody Review replacement of a PostgreSQL instance from one database recovery point
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/database-replacements/review (the `BackingServiceDatabaseReplacementReview` operationId).
+	BackingServiceDatabaseReplacementReviewWithBody(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceDatabaseReplacementReview Review replacement of a PostgreSQL instance from one database recovery point
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/database-replacements/review (the `BackingServiceDatabaseReplacementReview` operationId).
+	BackingServiceDatabaseReplacementReview(ctx context.Context, projectId string, body BackingServiceDatabaseReplacementReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// BackingServiceDestroyWithBody backing-service.destroy
 	//
 	// Takes any type of body and a specified content type.
@@ -11890,6 +12704,114 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /backing-services/{project_id}/destroy (the `BackingServiceDestroy` operationId).
 	BackingServiceDestroy(ctx context.Context, projectId string, params *BackingServiceDestroyParams, body BackingServiceDestroyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServicePostgresManagedAdoptionApplyWithBody Apply reviewed Managed PostgreSQL adoption
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/postgres-managed-adoption (the `BackingServicePostgresManagedAdoptionApply` operationId).
+	BackingServicePostgresManagedAdoptionApplyWithBody(ctx context.Context, projectId string, params *BackingServicePostgresManagedAdoptionApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServicePostgresManagedAdoptionApply Apply reviewed Managed PostgreSQL adoption
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/postgres-managed-adoption (the `BackingServicePostgresManagedAdoptionApply` operationId).
+	BackingServicePostgresManagedAdoptionApply(ctx context.Context, projectId string, params *BackingServicePostgresManagedAdoptionApplyParams, body BackingServicePostgresManagedAdoptionApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServicePostgresManagedAdoptionReview Review adoption of a Direct PostgreSQL Backing Service
+	//
+	// Corresponds with POST /backing-services/{project_id}/postgres-managed-adoption/review (the `BackingServicePostgresManagedAdoptionReview` operationId).
+	BackingServicePostgresManagedAdoptionReview(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceBackupPointsList List verified Backing Service recovery points
+	//
+	// Corresponds with GET /backing-services/{project_id}/recovery-points (the `BackingServiceBackupPointsList` operationId).
+	BackingServiceBackupPointsList(ctx context.Context, projectId string, params *BackingServiceBackupPointsListParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceRestoreApplyWithBody Apply the reviewed whole-instance Backing Service restore
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/restores (the `BackingServiceRestoreApply` operationId).
+	BackingServiceRestoreApplyWithBody(ctx context.Context, projectId string, params *BackingServiceRestoreApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceRestoreApply Apply the reviewed whole-instance Backing Service restore
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/restores (the `BackingServiceRestoreApply` operationId).
+	BackingServiceRestoreApply(ctx context.Context, projectId string, params *BackingServiceRestoreApplyParams, body BackingServiceRestoreApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceRestoreReviewWithBody Review a whole-instance Backing Service restore
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/restores/review (the `BackingServiceRestoreReview` operationId).
+	BackingServiceRestoreReviewWithBody(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceRestoreReview Review a whole-instance Backing Service restore
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/restores/review (the `BackingServiceRestoreReview` operationId).
+	BackingServiceRestoreReview(ctx context.Context, projectId string, body BackingServiceRestoreReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceRestoreRollbackApplyWithBody Apply the reviewed PostgreSQL rollback
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/restores/{restore_task_id}/rollback (the `BackingServiceRestoreRollbackApply` operationId).
+	BackingServiceRestoreRollbackApplyWithBody(ctx context.Context, projectId string, restoreTaskId string, params *BackingServiceRestoreRollbackApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceRestoreRollbackApply Apply the reviewed PostgreSQL rollback
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/restores/{restore_task_id}/rollback (the `BackingServiceRestoreRollbackApply` operationId).
+	BackingServiceRestoreRollbackApply(ctx context.Context, projectId string, restoreTaskId string, params *BackingServiceRestoreRollbackApplyParams, body BackingServiceRestoreRollbackApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceRestoreRollbackReviewWithBody Review rollback of a PostgreSQL restore or runtime change
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/restores/{restore_task_id}/rollback/review (the `BackingServiceRestoreRollbackReview` operationId).
+	BackingServiceRestoreRollbackReviewWithBody(ctx context.Context, projectId string, restoreTaskId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceRestoreRollbackReview Review rollback of a PostgreSQL restore or runtime change
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/restores/{restore_task_id}/rollback/review (the `BackingServiceRestoreRollbackReview` operationId).
+	BackingServiceRestoreRollbackReview(ctx context.Context, projectId string, restoreTaskId string, body BackingServiceRestoreRollbackReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceRuntimeChangeApplyWithBody Apply the reviewed PostgreSQL runtime change
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/runtime-changes (the `BackingServiceRuntimeChangeApply` operationId).
+	BackingServiceRuntimeChangeApplyWithBody(ctx context.Context, projectId string, params *BackingServiceRuntimeChangeApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceRuntimeChangeApply Apply the reviewed PostgreSQL runtime change
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/runtime-changes (the `BackingServiceRuntimeChangeApply` operationId).
+	BackingServiceRuntimeChangeApply(ctx context.Context, projectId string, params *BackingServiceRuntimeChangeApplyParams, body BackingServiceRuntimeChangeApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceRuntimeChangeReviewWithBody Review a PostgreSQL Backing Service runtime change
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/runtime-changes/review (the `BackingServiceRuntimeChangeReview` operationId).
+	BackingServiceRuntimeChangeReviewWithBody(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BackingServiceRuntimeChangeReview Review a PostgreSQL Backing Service runtime change
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /backing-services/{project_id}/runtime-changes/review (the `BackingServiceRuntimeChangeReview` operationId).
+	BackingServiceRuntimeChangeReview(ctx context.Context, projectId string, body BackingServiceRuntimeChangeReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// BackingServiceStartWithBody backing-service.start
 	//
@@ -14550,6 +15472,157 @@ func (c *Client) BackingServiceShow(ctx context.Context, projectId string, reqEd
 	return c.Client.Do(req)
 }
 
+// BackingServiceBackupPolicyShow Show the Backing Service backup policy
+//
+// Corresponds with GET /backing-services/{project_id}/backup-policy (the `BackingServiceBackupPolicyShow` operationId).
+func (c *Client) BackingServiceBackupPolicyShow(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceBackupPolicyShowRequest(c.Server, projectId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceBackupPolicySetWithBody Replace the Backing Service backup policy
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /backing-services/{project_id}/backup-policy (the `BackingServiceBackupPolicySet` operationId).
+func (c *Client) BackingServiceBackupPolicySetWithBody(ctx context.Context, projectId string, params *BackingServiceBackupPolicySetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceBackupPolicySetRequestWithBody(c.Server, projectId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceBackupPolicySet Replace the Backing Service backup policy
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /backing-services/{project_id}/backup-policy (the `BackingServiceBackupPolicySet` operationId).
+func (c *Client) BackingServiceBackupPolicySet(ctx context.Context, projectId string, params *BackingServiceBackupPolicySetParams, body BackingServiceBackupPolicySetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceBackupPolicySetRequest(c.Server, projectId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceBackupRunWithBody Back up the Backing Service instance
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /backing-services/{project_id}/backups (the `BackingServiceBackupRun` operationId).
+func (c *Client) BackingServiceBackupRunWithBody(ctx context.Context, projectId string, params *BackingServiceBackupRunParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceBackupRunRequestWithBody(c.Server, projectId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceBackupRun Back up the Backing Service instance
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /backing-services/{project_id}/backups (the `BackingServiceBackupRun` operationId).
+func (c *Client) BackingServiceBackupRun(ctx context.Context, projectId string, params *BackingServiceBackupRunParams, body BackingServiceBackupRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceBackupRunRequest(c.Server, projectId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceDatabaseReplacementApplyWithBody Replace the PostgreSQL instance with the reviewed database and exclusions
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /backing-services/{project_id}/database-replacements (the `BackingServiceDatabaseReplacementApply` operationId).
+func (c *Client) BackingServiceDatabaseReplacementApplyWithBody(ctx context.Context, projectId string, params *BackingServiceDatabaseReplacementApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceDatabaseReplacementApplyRequestWithBody(c.Server, projectId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceDatabaseReplacementApply Replace the PostgreSQL instance with the reviewed database and exclusions
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /backing-services/{project_id}/database-replacements (the `BackingServiceDatabaseReplacementApply` operationId).
+func (c *Client) BackingServiceDatabaseReplacementApply(ctx context.Context, projectId string, params *BackingServiceDatabaseReplacementApplyParams, body BackingServiceDatabaseReplacementApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceDatabaseReplacementApplyRequest(c.Server, projectId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceDatabaseReplacementReviewWithBody Review replacement of a PostgreSQL instance from one database recovery point
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /backing-services/{project_id}/database-replacements/review (the `BackingServiceDatabaseReplacementReview` operationId).
+func (c *Client) BackingServiceDatabaseReplacementReviewWithBody(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceDatabaseReplacementReviewRequestWithBody(c.Server, projectId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceDatabaseReplacementReview Review replacement of a PostgreSQL instance from one database recovery point
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /backing-services/{project_id}/database-replacements/review (the `BackingServiceDatabaseReplacementReview` operationId).
+func (c *Client) BackingServiceDatabaseReplacementReview(ctx context.Context, projectId string, body BackingServiceDatabaseReplacementReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceDatabaseReplacementReviewRequest(c.Server, projectId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // BackingServiceDestroyWithBody backing-service.destroy
 //
 // Takes any type of body and a specified content type.
@@ -14574,6 +15647,274 @@ func (c *Client) BackingServiceDestroyWithBody(ctx context.Context, projectId st
 // Corresponds with POST /backing-services/{project_id}/destroy (the `BackingServiceDestroy` operationId).
 func (c *Client) BackingServiceDestroy(ctx context.Context, projectId string, params *BackingServiceDestroyParams, body BackingServiceDestroyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewBackingServiceDestroyRequest(c.Server, projectId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServicePostgresManagedAdoptionApplyWithBody Apply reviewed Managed PostgreSQL adoption
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /backing-services/{project_id}/postgres-managed-adoption (the `BackingServicePostgresManagedAdoptionApply` operationId).
+func (c *Client) BackingServicePostgresManagedAdoptionApplyWithBody(ctx context.Context, projectId string, params *BackingServicePostgresManagedAdoptionApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServicePostgresManagedAdoptionApplyRequestWithBody(c.Server, projectId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServicePostgresManagedAdoptionApply Apply reviewed Managed PostgreSQL adoption
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /backing-services/{project_id}/postgres-managed-adoption (the `BackingServicePostgresManagedAdoptionApply` operationId).
+func (c *Client) BackingServicePostgresManagedAdoptionApply(ctx context.Context, projectId string, params *BackingServicePostgresManagedAdoptionApplyParams, body BackingServicePostgresManagedAdoptionApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServicePostgresManagedAdoptionApplyRequest(c.Server, projectId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServicePostgresManagedAdoptionReview Review adoption of a Direct PostgreSQL Backing Service
+//
+// Corresponds with POST /backing-services/{project_id}/postgres-managed-adoption/review (the `BackingServicePostgresManagedAdoptionReview` operationId).
+func (c *Client) BackingServicePostgresManagedAdoptionReview(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServicePostgresManagedAdoptionReviewRequest(c.Server, projectId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceBackupPointsList List verified Backing Service recovery points
+//
+// Corresponds with GET /backing-services/{project_id}/recovery-points (the `BackingServiceBackupPointsList` operationId).
+func (c *Client) BackingServiceBackupPointsList(ctx context.Context, projectId string, params *BackingServiceBackupPointsListParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceBackupPointsListRequest(c.Server, projectId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceRestoreApplyWithBody Apply the reviewed whole-instance Backing Service restore
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /backing-services/{project_id}/restores (the `BackingServiceRestoreApply` operationId).
+func (c *Client) BackingServiceRestoreApplyWithBody(ctx context.Context, projectId string, params *BackingServiceRestoreApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceRestoreApplyRequestWithBody(c.Server, projectId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceRestoreApply Apply the reviewed whole-instance Backing Service restore
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /backing-services/{project_id}/restores (the `BackingServiceRestoreApply` operationId).
+func (c *Client) BackingServiceRestoreApply(ctx context.Context, projectId string, params *BackingServiceRestoreApplyParams, body BackingServiceRestoreApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceRestoreApplyRequest(c.Server, projectId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceRestoreReviewWithBody Review a whole-instance Backing Service restore
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /backing-services/{project_id}/restores/review (the `BackingServiceRestoreReview` operationId).
+func (c *Client) BackingServiceRestoreReviewWithBody(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceRestoreReviewRequestWithBody(c.Server, projectId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceRestoreReview Review a whole-instance Backing Service restore
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /backing-services/{project_id}/restores/review (the `BackingServiceRestoreReview` operationId).
+func (c *Client) BackingServiceRestoreReview(ctx context.Context, projectId string, body BackingServiceRestoreReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceRestoreReviewRequest(c.Server, projectId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceRestoreRollbackApplyWithBody Apply the reviewed PostgreSQL rollback
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /backing-services/{project_id}/restores/{restore_task_id}/rollback (the `BackingServiceRestoreRollbackApply` operationId).
+func (c *Client) BackingServiceRestoreRollbackApplyWithBody(ctx context.Context, projectId string, restoreTaskId string, params *BackingServiceRestoreRollbackApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceRestoreRollbackApplyRequestWithBody(c.Server, projectId, restoreTaskId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceRestoreRollbackApply Apply the reviewed PostgreSQL rollback
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /backing-services/{project_id}/restores/{restore_task_id}/rollback (the `BackingServiceRestoreRollbackApply` operationId).
+func (c *Client) BackingServiceRestoreRollbackApply(ctx context.Context, projectId string, restoreTaskId string, params *BackingServiceRestoreRollbackApplyParams, body BackingServiceRestoreRollbackApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceRestoreRollbackApplyRequest(c.Server, projectId, restoreTaskId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceRestoreRollbackReviewWithBody Review rollback of a PostgreSQL restore or runtime change
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /backing-services/{project_id}/restores/{restore_task_id}/rollback/review (the `BackingServiceRestoreRollbackReview` operationId).
+func (c *Client) BackingServiceRestoreRollbackReviewWithBody(ctx context.Context, projectId string, restoreTaskId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceRestoreRollbackReviewRequestWithBody(c.Server, projectId, restoreTaskId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceRestoreRollbackReview Review rollback of a PostgreSQL restore or runtime change
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /backing-services/{project_id}/restores/{restore_task_id}/rollback/review (the `BackingServiceRestoreRollbackReview` operationId).
+func (c *Client) BackingServiceRestoreRollbackReview(ctx context.Context, projectId string, restoreTaskId string, body BackingServiceRestoreRollbackReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceRestoreRollbackReviewRequest(c.Server, projectId, restoreTaskId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceRuntimeChangeApplyWithBody Apply the reviewed PostgreSQL runtime change
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /backing-services/{project_id}/runtime-changes (the `BackingServiceRuntimeChangeApply` operationId).
+func (c *Client) BackingServiceRuntimeChangeApplyWithBody(ctx context.Context, projectId string, params *BackingServiceRuntimeChangeApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceRuntimeChangeApplyRequestWithBody(c.Server, projectId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceRuntimeChangeApply Apply the reviewed PostgreSQL runtime change
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /backing-services/{project_id}/runtime-changes (the `BackingServiceRuntimeChangeApply` operationId).
+func (c *Client) BackingServiceRuntimeChangeApply(ctx context.Context, projectId string, params *BackingServiceRuntimeChangeApplyParams, body BackingServiceRuntimeChangeApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceRuntimeChangeApplyRequest(c.Server, projectId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceRuntimeChangeReviewWithBody Review a PostgreSQL Backing Service runtime change
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /backing-services/{project_id}/runtime-changes/review (the `BackingServiceRuntimeChangeReview` operationId).
+func (c *Client) BackingServiceRuntimeChangeReviewWithBody(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceRuntimeChangeReviewRequestWithBody(c.Server, projectId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BackingServiceRuntimeChangeReview Review a PostgreSQL Backing Service runtime change
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /backing-services/{project_id}/runtime-changes/review (the `BackingServiceRuntimeChangeReview` operationId).
+func (c *Client) BackingServiceRuntimeChangeReview(ctx context.Context, projectId string, body BackingServiceRuntimeChangeReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBackingServiceRuntimeChangeReviewRequest(c.Server, projectId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -21382,6 +22723,267 @@ func NewBackingServiceShowRequest(server string, projectId string) (*http.Reques
 	return req, nil
 }
 
+// NewBackingServiceBackupPolicyShowRequest constructs an http.Request for the BackingServiceBackupPolicyShow method
+func NewBackingServiceBackupPolicyShowRequest(server string, projectId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backing-services/%s/backup-policy", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewBackingServiceBackupPolicySetRequest calls the generic BackingServiceBackupPolicySet builder with application/json body
+func NewBackingServiceBackupPolicySetRequest(server string, projectId string, params *BackingServiceBackupPolicySetParams, body BackingServiceBackupPolicySetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBackingServiceBackupPolicySetRequestWithBody(server, projectId, params, "application/json", bodyReader)
+}
+
+// NewBackingServiceBackupPolicySetRequestWithBody constructs an http.Request for the BackingServiceBackupPolicySet method, with any body, and a specified content type
+func NewBackingServiceBackupPolicySetRequestWithBody(server string, projectId string, params *BackingServiceBackupPolicySetParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backing-services/%s/backup-policy", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewBackingServiceBackupRunRequest calls the generic BackingServiceBackupRun builder with application/json body
+func NewBackingServiceBackupRunRequest(server string, projectId string, params *BackingServiceBackupRunParams, body BackingServiceBackupRunJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBackingServiceBackupRunRequestWithBody(server, projectId, params, "application/json", bodyReader)
+}
+
+// NewBackingServiceBackupRunRequestWithBody constructs an http.Request for the BackingServiceBackupRun method, with any body, and a specified content type
+func NewBackingServiceBackupRunRequestWithBody(server string, projectId string, params *BackingServiceBackupRunParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backing-services/%s/backups", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewBackingServiceDatabaseReplacementApplyRequest calls the generic BackingServiceDatabaseReplacementApply builder with application/json body
+func NewBackingServiceDatabaseReplacementApplyRequest(server string, projectId string, params *BackingServiceDatabaseReplacementApplyParams, body BackingServiceDatabaseReplacementApplyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBackingServiceDatabaseReplacementApplyRequestWithBody(server, projectId, params, "application/json", bodyReader)
+}
+
+// NewBackingServiceDatabaseReplacementApplyRequestWithBody constructs an http.Request for the BackingServiceDatabaseReplacementApply method, with any body, and a specified content type
+func NewBackingServiceDatabaseReplacementApplyRequestWithBody(server string, projectId string, params *BackingServiceDatabaseReplacementApplyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backing-services/%s/database-replacements", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewBackingServiceDatabaseReplacementReviewRequest calls the generic BackingServiceDatabaseReplacementReview builder with application/json body
+func NewBackingServiceDatabaseReplacementReviewRequest(server string, projectId string, body BackingServiceDatabaseReplacementReviewJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBackingServiceDatabaseReplacementReviewRequestWithBody(server, projectId, "application/json", bodyReader)
+}
+
+// NewBackingServiceDatabaseReplacementReviewRequestWithBody constructs an http.Request for the BackingServiceDatabaseReplacementReview method, with any body, and a specified content type
+func NewBackingServiceDatabaseReplacementReviewRequestWithBody(server string, projectId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backing-services/%s/database-replacements/review", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewBackingServiceDestroyRequest calls the generic BackingServiceDestroy builder with application/json body
 func NewBackingServiceDestroyRequest(server string, projectId string, params *BackingServiceDestroyParams, body BackingServiceDestroyJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -21438,6 +23040,496 @@ func NewBackingServiceDestroyRequestWithBody(server string, projectId string, pa
 		req.Header.Set("Idempotency-Key", headerParam0)
 
 	}
+
+	return req, nil
+}
+
+// NewBackingServicePostgresManagedAdoptionApplyRequest calls the generic BackingServicePostgresManagedAdoptionApply builder with application/json body
+func NewBackingServicePostgresManagedAdoptionApplyRequest(server string, projectId string, params *BackingServicePostgresManagedAdoptionApplyParams, body BackingServicePostgresManagedAdoptionApplyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBackingServicePostgresManagedAdoptionApplyRequestWithBody(server, projectId, params, "application/json", bodyReader)
+}
+
+// NewBackingServicePostgresManagedAdoptionApplyRequestWithBody constructs an http.Request for the BackingServicePostgresManagedAdoptionApply method, with any body, and a specified content type
+func NewBackingServicePostgresManagedAdoptionApplyRequestWithBody(server string, projectId string, params *BackingServicePostgresManagedAdoptionApplyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backing-services/%s/postgres-managed-adoption", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewBackingServicePostgresManagedAdoptionReviewRequest constructs an http.Request for the BackingServicePostgresManagedAdoptionReview method
+func NewBackingServicePostgresManagedAdoptionReviewRequest(server string, projectId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backing-services/%s/postgres-managed-adoption/review", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewBackingServiceBackupPointsListRequest constructs an http.Request for the BackingServiceBackupPointsList method
+func NewBackingServiceBackupPointsListRequest(server string, projectId string, params *BackingServiceBackupPointsListParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backing-services/%s/recovery-points", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewBackingServiceRestoreApplyRequest calls the generic BackingServiceRestoreApply builder with application/json body
+func NewBackingServiceRestoreApplyRequest(server string, projectId string, params *BackingServiceRestoreApplyParams, body BackingServiceRestoreApplyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBackingServiceRestoreApplyRequestWithBody(server, projectId, params, "application/json", bodyReader)
+}
+
+// NewBackingServiceRestoreApplyRequestWithBody constructs an http.Request for the BackingServiceRestoreApply method, with any body, and a specified content type
+func NewBackingServiceRestoreApplyRequestWithBody(server string, projectId string, params *BackingServiceRestoreApplyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backing-services/%s/restores", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewBackingServiceRestoreReviewRequest calls the generic BackingServiceRestoreReview builder with application/json body
+func NewBackingServiceRestoreReviewRequest(server string, projectId string, body BackingServiceRestoreReviewJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBackingServiceRestoreReviewRequestWithBody(server, projectId, "application/json", bodyReader)
+}
+
+// NewBackingServiceRestoreReviewRequestWithBody constructs an http.Request for the BackingServiceRestoreReview method, with any body, and a specified content type
+func NewBackingServiceRestoreReviewRequestWithBody(server string, projectId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backing-services/%s/restores/review", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewBackingServiceRestoreRollbackApplyRequest calls the generic BackingServiceRestoreRollbackApply builder with application/json body
+func NewBackingServiceRestoreRollbackApplyRequest(server string, projectId string, restoreTaskId string, params *BackingServiceRestoreRollbackApplyParams, body BackingServiceRestoreRollbackApplyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBackingServiceRestoreRollbackApplyRequestWithBody(server, projectId, restoreTaskId, params, "application/json", bodyReader)
+}
+
+// NewBackingServiceRestoreRollbackApplyRequestWithBody constructs an http.Request for the BackingServiceRestoreRollbackApply method, with any body, and a specified content type
+func NewBackingServiceRestoreRollbackApplyRequestWithBody(server string, projectId string, restoreTaskId string, params *BackingServiceRestoreRollbackApplyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "restore_task_id", restoreTaskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backing-services/%s/restores/%s/rollback", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewBackingServiceRestoreRollbackReviewRequest calls the generic BackingServiceRestoreRollbackReview builder with application/json body
+func NewBackingServiceRestoreRollbackReviewRequest(server string, projectId string, restoreTaskId string, body BackingServiceRestoreRollbackReviewJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBackingServiceRestoreRollbackReviewRequestWithBody(server, projectId, restoreTaskId, "application/json", bodyReader)
+}
+
+// NewBackingServiceRestoreRollbackReviewRequestWithBody constructs an http.Request for the BackingServiceRestoreRollbackReview method, with any body, and a specified content type
+func NewBackingServiceRestoreRollbackReviewRequestWithBody(server string, projectId string, restoreTaskId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "restore_task_id", restoreTaskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backing-services/%s/restores/%s/rollback/review", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewBackingServiceRuntimeChangeApplyRequest calls the generic BackingServiceRuntimeChangeApply builder with application/json body
+func NewBackingServiceRuntimeChangeApplyRequest(server string, projectId string, params *BackingServiceRuntimeChangeApplyParams, body BackingServiceRuntimeChangeApplyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBackingServiceRuntimeChangeApplyRequestWithBody(server, projectId, params, "application/json", bodyReader)
+}
+
+// NewBackingServiceRuntimeChangeApplyRequestWithBody constructs an http.Request for the BackingServiceRuntimeChangeApply method, with any body, and a specified content type
+func NewBackingServiceRuntimeChangeApplyRequestWithBody(server string, projectId string, params *BackingServiceRuntimeChangeApplyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backing-services/%s/runtime-changes", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewBackingServiceRuntimeChangeReviewRequest calls the generic BackingServiceRuntimeChangeReview builder with application/json body
+func NewBackingServiceRuntimeChangeReviewRequest(server string, projectId string, body BackingServiceRuntimeChangeReviewJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBackingServiceRuntimeChangeReviewRequestWithBody(server, projectId, "application/json", bodyReader)
+}
+
+// NewBackingServiceRuntimeChangeReviewRequestWithBody constructs an http.Request for the BackingServiceRuntimeChangeReview method, with any body, and a specified content type
+func NewBackingServiceRuntimeChangeReviewRequestWithBody(server string, projectId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backing-services/%s/runtime-changes/review", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -35645,6 +37737,69 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /backing-services/{project_id} (the `BackingServiceShow` operationId).
 	BackingServiceShowWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*BackingServiceShowResponse, error)
 
+	// BackingServiceBackupPolicyShowWithResponse Show the Backing Service backup policy
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /backing-services/{project_id}/backup-policy (the `BackingServiceBackupPolicyShow` operationId).
+	BackingServiceBackupPolicyShowWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*BackingServiceBackupPolicyShowResponse, error)
+
+	// BackingServiceBackupPolicySetWithBodyWithResponse Replace the Backing Service backup policy
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /backing-services/{project_id}/backup-policy (the `BackingServiceBackupPolicySet` operationId).
+	BackingServiceBackupPolicySetWithBodyWithResponse(ctx context.Context, projectId string, params *BackingServiceBackupPolicySetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceBackupPolicySetResponse, error)
+
+	// BackingServiceBackupPolicySetWithResponse Replace the Backing Service backup policy
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /backing-services/{project_id}/backup-policy (the `BackingServiceBackupPolicySet` operationId).
+	BackingServiceBackupPolicySetWithResponse(ctx context.Context, projectId string, params *BackingServiceBackupPolicySetParams, body BackingServiceBackupPolicySetJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceBackupPolicySetResponse, error)
+
+	// BackingServiceBackupRunWithBodyWithResponse Back up the Backing Service instance
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/backups (the `BackingServiceBackupRun` operationId).
+	BackingServiceBackupRunWithBodyWithResponse(ctx context.Context, projectId string, params *BackingServiceBackupRunParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceBackupRunResponse, error)
+
+	// BackingServiceBackupRunWithResponse Back up the Backing Service instance
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/backups (the `BackingServiceBackupRun` operationId).
+	BackingServiceBackupRunWithResponse(ctx context.Context, projectId string, params *BackingServiceBackupRunParams, body BackingServiceBackupRunJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceBackupRunResponse, error)
+
+	// BackingServiceDatabaseReplacementApplyWithBodyWithResponse Replace the PostgreSQL instance with the reviewed database and exclusions
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/database-replacements (the `BackingServiceDatabaseReplacementApply` operationId).
+	BackingServiceDatabaseReplacementApplyWithBodyWithResponse(ctx context.Context, projectId string, params *BackingServiceDatabaseReplacementApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceDatabaseReplacementApplyResponse, error)
+
+	// BackingServiceDatabaseReplacementApplyWithResponse Replace the PostgreSQL instance with the reviewed database and exclusions
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/database-replacements (the `BackingServiceDatabaseReplacementApply` operationId).
+	BackingServiceDatabaseReplacementApplyWithResponse(ctx context.Context, projectId string, params *BackingServiceDatabaseReplacementApplyParams, body BackingServiceDatabaseReplacementApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceDatabaseReplacementApplyResponse, error)
+
+	// BackingServiceDatabaseReplacementReviewWithBodyWithResponse Review replacement of a PostgreSQL instance from one database recovery point
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/database-replacements/review (the `BackingServiceDatabaseReplacementReview` operationId).
+	BackingServiceDatabaseReplacementReviewWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceDatabaseReplacementReviewResponse, error)
+
+	// BackingServiceDatabaseReplacementReviewWithResponse Review replacement of a PostgreSQL instance from one database recovery point
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/database-replacements/review (the `BackingServiceDatabaseReplacementReview` operationId).
+	BackingServiceDatabaseReplacementReviewWithResponse(ctx context.Context, projectId string, body BackingServiceDatabaseReplacementReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceDatabaseReplacementReviewResponse, error)
+
 	// BackingServiceDestroyWithBodyWithResponse backing-service.destroy
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -35658,6 +37813,118 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /backing-services/{project_id}/destroy (the `BackingServiceDestroy` operationId).
 	BackingServiceDestroyWithResponse(ctx context.Context, projectId string, params *BackingServiceDestroyParams, body BackingServiceDestroyJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceDestroyResponse, error)
+
+	// BackingServicePostgresManagedAdoptionApplyWithBodyWithResponse Apply reviewed Managed PostgreSQL adoption
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/postgres-managed-adoption (the `BackingServicePostgresManagedAdoptionApply` operationId).
+	BackingServicePostgresManagedAdoptionApplyWithBodyWithResponse(ctx context.Context, projectId string, params *BackingServicePostgresManagedAdoptionApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServicePostgresManagedAdoptionApplyResponse, error)
+
+	// BackingServicePostgresManagedAdoptionApplyWithResponse Apply reviewed Managed PostgreSQL adoption
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/postgres-managed-adoption (the `BackingServicePostgresManagedAdoptionApply` operationId).
+	BackingServicePostgresManagedAdoptionApplyWithResponse(ctx context.Context, projectId string, params *BackingServicePostgresManagedAdoptionApplyParams, body BackingServicePostgresManagedAdoptionApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServicePostgresManagedAdoptionApplyResponse, error)
+
+	// BackingServicePostgresManagedAdoptionReviewWithResponse Review adoption of a Direct PostgreSQL Backing Service
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/postgres-managed-adoption/review (the `BackingServicePostgresManagedAdoptionReview` operationId).
+	BackingServicePostgresManagedAdoptionReviewWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*BackingServicePostgresManagedAdoptionReviewResponse, error)
+
+	// BackingServiceBackupPointsListWithResponse List verified Backing Service recovery points
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /backing-services/{project_id}/recovery-points (the `BackingServiceBackupPointsList` operationId).
+	BackingServiceBackupPointsListWithResponse(ctx context.Context, projectId string, params *BackingServiceBackupPointsListParams, reqEditors ...RequestEditorFn) (*BackingServiceBackupPointsListResponse, error)
+
+	// BackingServiceRestoreApplyWithBodyWithResponse Apply the reviewed whole-instance Backing Service restore
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/restores (the `BackingServiceRestoreApply` operationId).
+	BackingServiceRestoreApplyWithBodyWithResponse(ctx context.Context, projectId string, params *BackingServiceRestoreApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceRestoreApplyResponse, error)
+
+	// BackingServiceRestoreApplyWithResponse Apply the reviewed whole-instance Backing Service restore
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/restores (the `BackingServiceRestoreApply` operationId).
+	BackingServiceRestoreApplyWithResponse(ctx context.Context, projectId string, params *BackingServiceRestoreApplyParams, body BackingServiceRestoreApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceRestoreApplyResponse, error)
+
+	// BackingServiceRestoreReviewWithBodyWithResponse Review a whole-instance Backing Service restore
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/restores/review (the `BackingServiceRestoreReview` operationId).
+	BackingServiceRestoreReviewWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceRestoreReviewResponse, error)
+
+	// BackingServiceRestoreReviewWithResponse Review a whole-instance Backing Service restore
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/restores/review (the `BackingServiceRestoreReview` operationId).
+	BackingServiceRestoreReviewWithResponse(ctx context.Context, projectId string, body BackingServiceRestoreReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceRestoreReviewResponse, error)
+
+	// BackingServiceRestoreRollbackApplyWithBodyWithResponse Apply the reviewed PostgreSQL rollback
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/restores/{restore_task_id}/rollback (the `BackingServiceRestoreRollbackApply` operationId).
+	BackingServiceRestoreRollbackApplyWithBodyWithResponse(ctx context.Context, projectId string, restoreTaskId string, params *BackingServiceRestoreRollbackApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceRestoreRollbackApplyResponse, error)
+
+	// BackingServiceRestoreRollbackApplyWithResponse Apply the reviewed PostgreSQL rollback
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/restores/{restore_task_id}/rollback (the `BackingServiceRestoreRollbackApply` operationId).
+	BackingServiceRestoreRollbackApplyWithResponse(ctx context.Context, projectId string, restoreTaskId string, params *BackingServiceRestoreRollbackApplyParams, body BackingServiceRestoreRollbackApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceRestoreRollbackApplyResponse, error)
+
+	// BackingServiceRestoreRollbackReviewWithBodyWithResponse Review rollback of a PostgreSQL restore or runtime change
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/restores/{restore_task_id}/rollback/review (the `BackingServiceRestoreRollbackReview` operationId).
+	BackingServiceRestoreRollbackReviewWithBodyWithResponse(ctx context.Context, projectId string, restoreTaskId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceRestoreRollbackReviewResponse, error)
+
+	// BackingServiceRestoreRollbackReviewWithResponse Review rollback of a PostgreSQL restore or runtime change
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/restores/{restore_task_id}/rollback/review (the `BackingServiceRestoreRollbackReview` operationId).
+	BackingServiceRestoreRollbackReviewWithResponse(ctx context.Context, projectId string, restoreTaskId string, body BackingServiceRestoreRollbackReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceRestoreRollbackReviewResponse, error)
+
+	// BackingServiceRuntimeChangeApplyWithBodyWithResponse Apply the reviewed PostgreSQL runtime change
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/runtime-changes (the `BackingServiceRuntimeChangeApply` operationId).
+	BackingServiceRuntimeChangeApplyWithBodyWithResponse(ctx context.Context, projectId string, params *BackingServiceRuntimeChangeApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceRuntimeChangeApplyResponse, error)
+
+	// BackingServiceRuntimeChangeApplyWithResponse Apply the reviewed PostgreSQL runtime change
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/runtime-changes (the `BackingServiceRuntimeChangeApply` operationId).
+	BackingServiceRuntimeChangeApplyWithResponse(ctx context.Context, projectId string, params *BackingServiceRuntimeChangeApplyParams, body BackingServiceRuntimeChangeApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceRuntimeChangeApplyResponse, error)
+
+	// BackingServiceRuntimeChangeReviewWithBodyWithResponse Review a PostgreSQL Backing Service runtime change
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/runtime-changes/review (the `BackingServiceRuntimeChangeReview` operationId).
+	BackingServiceRuntimeChangeReviewWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceRuntimeChangeReviewResponse, error)
+
+	// BackingServiceRuntimeChangeReviewWithResponse Review a PostgreSQL Backing Service runtime change
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /backing-services/{project_id}/runtime-changes/review (the `BackingServiceRuntimeChangeReview` operationId).
+	BackingServiceRuntimeChangeReviewWithResponse(ctx context.Context, projectId string, body BackingServiceRuntimeChangeReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceRuntimeChangeReviewResponse, error)
 
 	// BackingServiceStartWithBodyWithResponse backing-service.start
 	//
@@ -39079,6 +41346,309 @@ func (r BackingServiceShowResponse) ContentType() string {
 	return ""
 }
 
+type BackingServiceBackupPolicyShowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BackingBackupPolicy
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r BackingServiceBackupPolicyShowResponse) GetJSON200() *BackingBackupPolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r BackingServiceBackupPolicyShowResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r BackingServiceBackupPolicyShowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BackingServiceBackupPolicyShowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BackingServiceBackupPolicyShowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BackingServiceBackupPolicyShowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// BackingServiceBackupPolicySetResponse200Headers the declared response headers of an HTTP 200 response for BackingServiceBackupPolicySet
+type BackingServiceBackupPolicySetResponse200Headers struct {
+	ContentType *string
+}
+
+type BackingServiceBackupPolicySetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BackingBackupPolicy
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *BackingServiceBackupPolicySetResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r BackingServiceBackupPolicySetResponse) GetJSON200() *BackingBackupPolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r BackingServiceBackupPolicySetResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r BackingServiceBackupPolicySetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BackingServiceBackupPolicySetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BackingServiceBackupPolicySetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BackingServiceBackupPolicySetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// BackingServiceBackupRunResponse202Headers the declared response headers of an HTTP 202 response for BackingServiceBackupRun
+type BackingServiceBackupRunResponse202Headers struct {
+	ContentType *string
+}
+
+type BackingServiceBackupRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *TaskAccepted
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *BackingServiceBackupRunResponse202Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r BackingServiceBackupRunResponse) GetJSON202() *TaskAccepted {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r BackingServiceBackupRunResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r BackingServiceBackupRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BackingServiceBackupRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BackingServiceBackupRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BackingServiceBackupRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// BackingServiceDatabaseReplacementApplyResponse202Headers the declared response headers of an HTTP 202 response for BackingServiceDatabaseReplacementApply
+type BackingServiceDatabaseReplacementApplyResponse202Headers struct {
+	ContentType *string
+}
+
+type BackingServiceDatabaseReplacementApplyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *TaskAccepted
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *BackingServiceDatabaseReplacementApplyResponse202Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r BackingServiceDatabaseReplacementApplyResponse) GetJSON202() *TaskAccepted {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r BackingServiceDatabaseReplacementApplyResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r BackingServiceDatabaseReplacementApplyResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r BackingServiceDatabaseReplacementApplyResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r BackingServiceDatabaseReplacementApplyResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r BackingServiceDatabaseReplacementApplyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BackingServiceDatabaseReplacementApplyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BackingServiceDatabaseReplacementApplyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BackingServiceDatabaseReplacementApplyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type BackingServiceDatabaseReplacementReviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BackingDatabaseReplacementReview
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r BackingServiceDatabaseReplacementReviewResponse) GetJSON200() *BackingDatabaseReplacementReview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r BackingServiceDatabaseReplacementReviewResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r BackingServiceDatabaseReplacementReviewResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r BackingServiceDatabaseReplacementReviewResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r BackingServiceDatabaseReplacementReviewResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r BackingServiceDatabaseReplacementReviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BackingServiceDatabaseReplacementReviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BackingServiceDatabaseReplacementReviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BackingServiceDatabaseReplacementReviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // BackingServiceDestroyResponse202Headers the declared response headers of an HTTP 202 response for BackingServiceDestroy
 type BackingServiceDestroyResponse202Headers struct {
 	ContentType *string
@@ -39128,6 +41698,620 @@ func (r BackingServiceDestroyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r BackingServiceDestroyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// BackingServicePostgresManagedAdoptionApplyResponse202Headers the declared response headers of an HTTP 202 response for BackingServicePostgresManagedAdoptionApply
+type BackingServicePostgresManagedAdoptionApplyResponse202Headers struct {
+	ContentType *string
+}
+
+type BackingServicePostgresManagedAdoptionApplyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *TaskAccepted
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *BackingServicePostgresManagedAdoptionApplyResponse202Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r BackingServicePostgresManagedAdoptionApplyResponse) GetJSON202() *TaskAccepted {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r BackingServicePostgresManagedAdoptionApplyResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r BackingServicePostgresManagedAdoptionApplyResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r BackingServicePostgresManagedAdoptionApplyResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r BackingServicePostgresManagedAdoptionApplyResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r BackingServicePostgresManagedAdoptionApplyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BackingServicePostgresManagedAdoptionApplyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BackingServicePostgresManagedAdoptionApplyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BackingServicePostgresManagedAdoptionApplyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type BackingServicePostgresManagedAdoptionReviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BackingPostgresManagedAdoptionReview
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r BackingServicePostgresManagedAdoptionReviewResponse) GetJSON200() *BackingPostgresManagedAdoptionReview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r BackingServicePostgresManagedAdoptionReviewResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r BackingServicePostgresManagedAdoptionReviewResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r BackingServicePostgresManagedAdoptionReviewResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r BackingServicePostgresManagedAdoptionReviewResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r BackingServicePostgresManagedAdoptionReviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BackingServicePostgresManagedAdoptionReviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BackingServicePostgresManagedAdoptionReviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BackingServicePostgresManagedAdoptionReviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type BackingServiceBackupPointsListResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BackingRecoveryPointPage
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r BackingServiceBackupPointsListResponse) GetJSON200() *BackingRecoveryPointPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r BackingServiceBackupPointsListResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r BackingServiceBackupPointsListResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BackingServiceBackupPointsListResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BackingServiceBackupPointsListResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BackingServiceBackupPointsListResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// BackingServiceRestoreApplyResponse202Headers the declared response headers of an HTTP 202 response for BackingServiceRestoreApply
+type BackingServiceRestoreApplyResponse202Headers struct {
+	ContentType *string
+}
+
+type BackingServiceRestoreApplyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *TaskAccepted
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *BackingServiceRestoreApplyResponse202Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r BackingServiceRestoreApplyResponse) GetJSON202() *TaskAccepted {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r BackingServiceRestoreApplyResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r BackingServiceRestoreApplyResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r BackingServiceRestoreApplyResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r BackingServiceRestoreApplyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BackingServiceRestoreApplyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BackingServiceRestoreApplyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BackingServiceRestoreApplyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type BackingServiceRestoreReviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BackingInstanceRestoreReview
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r BackingServiceRestoreReviewResponse) GetJSON200() *BackingInstanceRestoreReview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r BackingServiceRestoreReviewResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r BackingServiceRestoreReviewResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r BackingServiceRestoreReviewResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r BackingServiceRestoreReviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BackingServiceRestoreReviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BackingServiceRestoreReviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BackingServiceRestoreReviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// BackingServiceRestoreRollbackApplyResponse202Headers the declared response headers of an HTTP 202 response for BackingServiceRestoreRollbackApply
+type BackingServiceRestoreRollbackApplyResponse202Headers struct {
+	ContentType *string
+}
+
+type BackingServiceRestoreRollbackApplyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *TaskAccepted
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *BackingServiceRestoreRollbackApplyResponse202Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r BackingServiceRestoreRollbackApplyResponse) GetJSON202() *TaskAccepted {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r BackingServiceRestoreRollbackApplyResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r BackingServiceRestoreRollbackApplyResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r BackingServiceRestoreRollbackApplyResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r BackingServiceRestoreRollbackApplyResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r BackingServiceRestoreRollbackApplyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BackingServiceRestoreRollbackApplyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BackingServiceRestoreRollbackApplyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BackingServiceRestoreRollbackApplyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type BackingServiceRestoreRollbackReviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BackingPostgresRollbackReview
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r BackingServiceRestoreRollbackReviewResponse) GetJSON200() *BackingPostgresRollbackReview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r BackingServiceRestoreRollbackReviewResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r BackingServiceRestoreRollbackReviewResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r BackingServiceRestoreRollbackReviewResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r BackingServiceRestoreRollbackReviewResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r BackingServiceRestoreRollbackReviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BackingServiceRestoreRollbackReviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BackingServiceRestoreRollbackReviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BackingServiceRestoreRollbackReviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// BackingServiceRuntimeChangeApplyResponse202Headers the declared response headers of an HTTP 202 response for BackingServiceRuntimeChangeApply
+type BackingServiceRuntimeChangeApplyResponse202Headers struct {
+	ContentType *string
+}
+
+type BackingServiceRuntimeChangeApplyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *TaskAccepted
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// Headers202 the parsed response headers for an HTTP 202 response
+	Headers202 *BackingServiceRuntimeChangeApplyResponse202Headers
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r BackingServiceRuntimeChangeApplyResponse) GetJSON202() *TaskAccepted {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r BackingServiceRuntimeChangeApplyResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r BackingServiceRuntimeChangeApplyResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r BackingServiceRuntimeChangeApplyResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r BackingServiceRuntimeChangeApplyResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r BackingServiceRuntimeChangeApplyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BackingServiceRuntimeChangeApplyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BackingServiceRuntimeChangeApplyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BackingServiceRuntimeChangeApplyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type BackingServiceRuntimeChangeReviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BackingPostgresRuntimeChangeReview
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Error
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Error
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Error
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r BackingServiceRuntimeChangeReviewResponse) GetJSON200() *BackingPostgresRuntimeChangeReview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r BackingServiceRuntimeChangeReviewResponse) GetApplicationproblemJSON409() *Error {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r BackingServiceRuntimeChangeReviewResponse) GetApplicationproblemJSON422() *Error {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r BackingServiceRuntimeChangeReviewResponse) GetApplicationproblemJSON500() *Error {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r BackingServiceRuntimeChangeReviewResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r BackingServiceRuntimeChangeReviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BackingServiceRuntimeChangeReviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BackingServiceRuntimeChangeReviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BackingServiceRuntimeChangeReviewResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -52544,6 +55728,123 @@ func (c *ClientWithResponses) BackingServiceShowWithResponse(ctx context.Context
 	return ParseBackingServiceShowResponse(rsp)
 }
 
+// BackingServiceBackupPolicyShowWithResponse Show the Backing Service backup policy
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /backing-services/{project_id}/backup-policy (the `BackingServiceBackupPolicyShow` operationId).
+func (c *ClientWithResponses) BackingServiceBackupPolicyShowWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*BackingServiceBackupPolicyShowResponse, error) {
+	rsp, err := c.BackingServiceBackupPolicyShow(ctx, projectId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceBackupPolicyShowResponse(rsp)
+}
+
+// BackingServiceBackupPolicySetWithBodyWithResponse Replace the Backing Service backup policy
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /backing-services/{project_id}/backup-policy (the `BackingServiceBackupPolicySet` operationId).
+func (c *ClientWithResponses) BackingServiceBackupPolicySetWithBodyWithResponse(ctx context.Context, projectId string, params *BackingServiceBackupPolicySetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceBackupPolicySetResponse, error) {
+	rsp, err := c.BackingServiceBackupPolicySetWithBody(ctx, projectId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceBackupPolicySetResponse(rsp)
+}
+
+// BackingServiceBackupPolicySetWithResponse Replace the Backing Service backup policy
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /backing-services/{project_id}/backup-policy (the `BackingServiceBackupPolicySet` operationId).
+func (c *ClientWithResponses) BackingServiceBackupPolicySetWithResponse(ctx context.Context, projectId string, params *BackingServiceBackupPolicySetParams, body BackingServiceBackupPolicySetJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceBackupPolicySetResponse, error) {
+	rsp, err := c.BackingServiceBackupPolicySet(ctx, projectId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceBackupPolicySetResponse(rsp)
+}
+
+// BackingServiceBackupRunWithBodyWithResponse Back up the Backing Service instance
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/backups (the `BackingServiceBackupRun` operationId).
+func (c *ClientWithResponses) BackingServiceBackupRunWithBodyWithResponse(ctx context.Context, projectId string, params *BackingServiceBackupRunParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceBackupRunResponse, error) {
+	rsp, err := c.BackingServiceBackupRunWithBody(ctx, projectId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceBackupRunResponse(rsp)
+}
+
+// BackingServiceBackupRunWithResponse Back up the Backing Service instance
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/backups (the `BackingServiceBackupRun` operationId).
+func (c *ClientWithResponses) BackingServiceBackupRunWithResponse(ctx context.Context, projectId string, params *BackingServiceBackupRunParams, body BackingServiceBackupRunJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceBackupRunResponse, error) {
+	rsp, err := c.BackingServiceBackupRun(ctx, projectId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceBackupRunResponse(rsp)
+}
+
+// BackingServiceDatabaseReplacementApplyWithBodyWithResponse Replace the PostgreSQL instance with the reviewed database and exclusions
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/database-replacements (the `BackingServiceDatabaseReplacementApply` operationId).
+func (c *ClientWithResponses) BackingServiceDatabaseReplacementApplyWithBodyWithResponse(ctx context.Context, projectId string, params *BackingServiceDatabaseReplacementApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceDatabaseReplacementApplyResponse, error) {
+	rsp, err := c.BackingServiceDatabaseReplacementApplyWithBody(ctx, projectId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceDatabaseReplacementApplyResponse(rsp)
+}
+
+// BackingServiceDatabaseReplacementApplyWithResponse Replace the PostgreSQL instance with the reviewed database and exclusions
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/database-replacements (the `BackingServiceDatabaseReplacementApply` operationId).
+func (c *ClientWithResponses) BackingServiceDatabaseReplacementApplyWithResponse(ctx context.Context, projectId string, params *BackingServiceDatabaseReplacementApplyParams, body BackingServiceDatabaseReplacementApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceDatabaseReplacementApplyResponse, error) {
+	rsp, err := c.BackingServiceDatabaseReplacementApply(ctx, projectId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceDatabaseReplacementApplyResponse(rsp)
+}
+
+// BackingServiceDatabaseReplacementReviewWithBodyWithResponse Review replacement of a PostgreSQL instance from one database recovery point
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/database-replacements/review (the `BackingServiceDatabaseReplacementReview` operationId).
+func (c *ClientWithResponses) BackingServiceDatabaseReplacementReviewWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceDatabaseReplacementReviewResponse, error) {
+	rsp, err := c.BackingServiceDatabaseReplacementReviewWithBody(ctx, projectId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceDatabaseReplacementReviewResponse(rsp)
+}
+
+// BackingServiceDatabaseReplacementReviewWithResponse Review replacement of a PostgreSQL instance from one database recovery point
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/database-replacements/review (the `BackingServiceDatabaseReplacementReview` operationId).
+func (c *ClientWithResponses) BackingServiceDatabaseReplacementReviewWithResponse(ctx context.Context, projectId string, body BackingServiceDatabaseReplacementReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceDatabaseReplacementReviewResponse, error) {
+	rsp, err := c.BackingServiceDatabaseReplacementReview(ctx, projectId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceDatabaseReplacementReviewResponse(rsp)
+}
+
 // BackingServiceDestroyWithBodyWithResponse backing-service.destroy
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -52568,6 +55869,214 @@ func (c *ClientWithResponses) BackingServiceDestroyWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParseBackingServiceDestroyResponse(rsp)
+}
+
+// BackingServicePostgresManagedAdoptionApplyWithBodyWithResponse Apply reviewed Managed PostgreSQL adoption
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/postgres-managed-adoption (the `BackingServicePostgresManagedAdoptionApply` operationId).
+func (c *ClientWithResponses) BackingServicePostgresManagedAdoptionApplyWithBodyWithResponse(ctx context.Context, projectId string, params *BackingServicePostgresManagedAdoptionApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServicePostgresManagedAdoptionApplyResponse, error) {
+	rsp, err := c.BackingServicePostgresManagedAdoptionApplyWithBody(ctx, projectId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServicePostgresManagedAdoptionApplyResponse(rsp)
+}
+
+// BackingServicePostgresManagedAdoptionApplyWithResponse Apply reviewed Managed PostgreSQL adoption
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/postgres-managed-adoption (the `BackingServicePostgresManagedAdoptionApply` operationId).
+func (c *ClientWithResponses) BackingServicePostgresManagedAdoptionApplyWithResponse(ctx context.Context, projectId string, params *BackingServicePostgresManagedAdoptionApplyParams, body BackingServicePostgresManagedAdoptionApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServicePostgresManagedAdoptionApplyResponse, error) {
+	rsp, err := c.BackingServicePostgresManagedAdoptionApply(ctx, projectId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServicePostgresManagedAdoptionApplyResponse(rsp)
+}
+
+// BackingServicePostgresManagedAdoptionReviewWithResponse Review adoption of a Direct PostgreSQL Backing Service
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/postgres-managed-adoption/review (the `BackingServicePostgresManagedAdoptionReview` operationId).
+func (c *ClientWithResponses) BackingServicePostgresManagedAdoptionReviewWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*BackingServicePostgresManagedAdoptionReviewResponse, error) {
+	rsp, err := c.BackingServicePostgresManagedAdoptionReview(ctx, projectId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServicePostgresManagedAdoptionReviewResponse(rsp)
+}
+
+// BackingServiceBackupPointsListWithResponse List verified Backing Service recovery points
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /backing-services/{project_id}/recovery-points (the `BackingServiceBackupPointsList` operationId).
+func (c *ClientWithResponses) BackingServiceBackupPointsListWithResponse(ctx context.Context, projectId string, params *BackingServiceBackupPointsListParams, reqEditors ...RequestEditorFn) (*BackingServiceBackupPointsListResponse, error) {
+	rsp, err := c.BackingServiceBackupPointsList(ctx, projectId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceBackupPointsListResponse(rsp)
+}
+
+// BackingServiceRestoreApplyWithBodyWithResponse Apply the reviewed whole-instance Backing Service restore
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/restores (the `BackingServiceRestoreApply` operationId).
+func (c *ClientWithResponses) BackingServiceRestoreApplyWithBodyWithResponse(ctx context.Context, projectId string, params *BackingServiceRestoreApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceRestoreApplyResponse, error) {
+	rsp, err := c.BackingServiceRestoreApplyWithBody(ctx, projectId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceRestoreApplyResponse(rsp)
+}
+
+// BackingServiceRestoreApplyWithResponse Apply the reviewed whole-instance Backing Service restore
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/restores (the `BackingServiceRestoreApply` operationId).
+func (c *ClientWithResponses) BackingServiceRestoreApplyWithResponse(ctx context.Context, projectId string, params *BackingServiceRestoreApplyParams, body BackingServiceRestoreApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceRestoreApplyResponse, error) {
+	rsp, err := c.BackingServiceRestoreApply(ctx, projectId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceRestoreApplyResponse(rsp)
+}
+
+// BackingServiceRestoreReviewWithBodyWithResponse Review a whole-instance Backing Service restore
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/restores/review (the `BackingServiceRestoreReview` operationId).
+func (c *ClientWithResponses) BackingServiceRestoreReviewWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceRestoreReviewResponse, error) {
+	rsp, err := c.BackingServiceRestoreReviewWithBody(ctx, projectId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceRestoreReviewResponse(rsp)
+}
+
+// BackingServiceRestoreReviewWithResponse Review a whole-instance Backing Service restore
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/restores/review (the `BackingServiceRestoreReview` operationId).
+func (c *ClientWithResponses) BackingServiceRestoreReviewWithResponse(ctx context.Context, projectId string, body BackingServiceRestoreReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceRestoreReviewResponse, error) {
+	rsp, err := c.BackingServiceRestoreReview(ctx, projectId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceRestoreReviewResponse(rsp)
+}
+
+// BackingServiceRestoreRollbackApplyWithBodyWithResponse Apply the reviewed PostgreSQL rollback
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/restores/{restore_task_id}/rollback (the `BackingServiceRestoreRollbackApply` operationId).
+func (c *ClientWithResponses) BackingServiceRestoreRollbackApplyWithBodyWithResponse(ctx context.Context, projectId string, restoreTaskId string, params *BackingServiceRestoreRollbackApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceRestoreRollbackApplyResponse, error) {
+	rsp, err := c.BackingServiceRestoreRollbackApplyWithBody(ctx, projectId, restoreTaskId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceRestoreRollbackApplyResponse(rsp)
+}
+
+// BackingServiceRestoreRollbackApplyWithResponse Apply the reviewed PostgreSQL rollback
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/restores/{restore_task_id}/rollback (the `BackingServiceRestoreRollbackApply` operationId).
+func (c *ClientWithResponses) BackingServiceRestoreRollbackApplyWithResponse(ctx context.Context, projectId string, restoreTaskId string, params *BackingServiceRestoreRollbackApplyParams, body BackingServiceRestoreRollbackApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceRestoreRollbackApplyResponse, error) {
+	rsp, err := c.BackingServiceRestoreRollbackApply(ctx, projectId, restoreTaskId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceRestoreRollbackApplyResponse(rsp)
+}
+
+// BackingServiceRestoreRollbackReviewWithBodyWithResponse Review rollback of a PostgreSQL restore or runtime change
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/restores/{restore_task_id}/rollback/review (the `BackingServiceRestoreRollbackReview` operationId).
+func (c *ClientWithResponses) BackingServiceRestoreRollbackReviewWithBodyWithResponse(ctx context.Context, projectId string, restoreTaskId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceRestoreRollbackReviewResponse, error) {
+	rsp, err := c.BackingServiceRestoreRollbackReviewWithBody(ctx, projectId, restoreTaskId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceRestoreRollbackReviewResponse(rsp)
+}
+
+// BackingServiceRestoreRollbackReviewWithResponse Review rollback of a PostgreSQL restore or runtime change
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/restores/{restore_task_id}/rollback/review (the `BackingServiceRestoreRollbackReview` operationId).
+func (c *ClientWithResponses) BackingServiceRestoreRollbackReviewWithResponse(ctx context.Context, projectId string, restoreTaskId string, body BackingServiceRestoreRollbackReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceRestoreRollbackReviewResponse, error) {
+	rsp, err := c.BackingServiceRestoreRollbackReview(ctx, projectId, restoreTaskId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceRestoreRollbackReviewResponse(rsp)
+}
+
+// BackingServiceRuntimeChangeApplyWithBodyWithResponse Apply the reviewed PostgreSQL runtime change
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/runtime-changes (the `BackingServiceRuntimeChangeApply` operationId).
+func (c *ClientWithResponses) BackingServiceRuntimeChangeApplyWithBodyWithResponse(ctx context.Context, projectId string, params *BackingServiceRuntimeChangeApplyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceRuntimeChangeApplyResponse, error) {
+	rsp, err := c.BackingServiceRuntimeChangeApplyWithBody(ctx, projectId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceRuntimeChangeApplyResponse(rsp)
+}
+
+// BackingServiceRuntimeChangeApplyWithResponse Apply the reviewed PostgreSQL runtime change
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/runtime-changes (the `BackingServiceRuntimeChangeApply` operationId).
+func (c *ClientWithResponses) BackingServiceRuntimeChangeApplyWithResponse(ctx context.Context, projectId string, params *BackingServiceRuntimeChangeApplyParams, body BackingServiceRuntimeChangeApplyJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceRuntimeChangeApplyResponse, error) {
+	rsp, err := c.BackingServiceRuntimeChangeApply(ctx, projectId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceRuntimeChangeApplyResponse(rsp)
+}
+
+// BackingServiceRuntimeChangeReviewWithBodyWithResponse Review a PostgreSQL Backing Service runtime change
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/runtime-changes/review (the `BackingServiceRuntimeChangeReview` operationId).
+func (c *ClientWithResponses) BackingServiceRuntimeChangeReviewWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BackingServiceRuntimeChangeReviewResponse, error) {
+	rsp, err := c.BackingServiceRuntimeChangeReviewWithBody(ctx, projectId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceRuntimeChangeReviewResponse(rsp)
+}
+
+// BackingServiceRuntimeChangeReviewWithResponse Review a PostgreSQL Backing Service runtime change
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /backing-services/{project_id}/runtime-changes/review (the `BackingServiceRuntimeChangeReview` operationId).
+func (c *ClientWithResponses) BackingServiceRuntimeChangeReviewWithResponse(ctx context.Context, projectId string, body BackingServiceRuntimeChangeReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*BackingServiceRuntimeChangeReviewResponse, error) {
+	rsp, err := c.BackingServiceRuntimeChangeReview(ctx, projectId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBackingServiceRuntimeChangeReviewResponse(rsp)
 }
 
 // BackingServiceStartWithBodyWithResponse backing-service.start
@@ -57795,6 +61304,252 @@ func ParseBackingServiceShowResponse(rsp *http.Response) (*BackingServiceShowRes
 	return response, nil
 }
 
+// ParseBackingServiceBackupPolicyShowResponse parses an HTTP response from a BackingServiceBackupPolicyShowWithResponse call
+func ParseBackingServiceBackupPolicyShowResponse(rsp *http.Response) (*BackingServiceBackupPolicyShowResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BackingServiceBackupPolicyShowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackingBackupPolicy
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseBackingServiceBackupPolicySetResponse parses an HTTP response from a BackingServiceBackupPolicySetWithResponse call
+func ParseBackingServiceBackupPolicySetResponse(rsp *http.Response) (*BackingServiceBackupPolicySetResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BackingServiceBackupPolicySetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackingBackupPolicy
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers BackingServiceBackupPolicySetResponse200Headers
+		if values := rsp.Header.Values("Content-Type"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Type", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentType = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseBackingServiceBackupRunResponse parses an HTTP response from a BackingServiceBackupRunWithResponse call
+func ParseBackingServiceBackupRunResponse(rsp *http.Response) (*BackingServiceBackupRunResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BackingServiceBackupRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest TaskAccepted
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers BackingServiceBackupRunResponse202Headers
+		if values := rsp.Header.Values("Content-Type"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Type", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentType = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseBackingServiceDatabaseReplacementApplyResponse parses an HTTP response from a BackingServiceDatabaseReplacementApplyWithResponse call
+func ParseBackingServiceDatabaseReplacementApplyResponse(rsp *http.Response) (*BackingServiceDatabaseReplacementApplyResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BackingServiceDatabaseReplacementApplyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest TaskAccepted
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers BackingServiceDatabaseReplacementApplyResponse202Headers
+		if values := rsp.Header.Values("Content-Type"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Type", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentType = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseBackingServiceDatabaseReplacementReviewResponse parses an HTTP response from a BackingServiceDatabaseReplacementReviewWithResponse call
+func ParseBackingServiceDatabaseReplacementReviewResponse(rsp *http.Response) (*BackingServiceDatabaseReplacementReviewResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BackingServiceDatabaseReplacementReviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackingDatabaseReplacementReview
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseBackingServiceDestroyResponse parses an HTTP response from a BackingServiceDestroyWithResponse call
 func ParseBackingServiceDestroyResponse(rsp *http.Response) (*BackingServiceDestroyResponse, error) {
 	defer func() { _ = rsp.Body.Close() }()
@@ -57836,6 +61591,509 @@ func ParseBackingServiceDestroyResponse(rsp *http.Response) (*BackingServiceDest
 			headers.ContentType = &value
 		}
 		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseBackingServicePostgresManagedAdoptionApplyResponse parses an HTTP response from a BackingServicePostgresManagedAdoptionApplyWithResponse call
+func ParseBackingServicePostgresManagedAdoptionApplyResponse(rsp *http.Response) (*BackingServicePostgresManagedAdoptionApplyResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BackingServicePostgresManagedAdoptionApplyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest TaskAccepted
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers BackingServicePostgresManagedAdoptionApplyResponse202Headers
+		if values := rsp.Header.Values("Content-Type"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Type", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentType = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseBackingServicePostgresManagedAdoptionReviewResponse parses an HTTP response from a BackingServicePostgresManagedAdoptionReviewWithResponse call
+func ParseBackingServicePostgresManagedAdoptionReviewResponse(rsp *http.Response) (*BackingServicePostgresManagedAdoptionReviewResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BackingServicePostgresManagedAdoptionReviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackingPostgresManagedAdoptionReview
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseBackingServiceBackupPointsListResponse parses an HTTP response from a BackingServiceBackupPointsListWithResponse call
+func ParseBackingServiceBackupPointsListResponse(rsp *http.Response) (*BackingServiceBackupPointsListResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BackingServiceBackupPointsListResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackingRecoveryPointPage
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseBackingServiceRestoreApplyResponse parses an HTTP response from a BackingServiceRestoreApplyWithResponse call
+func ParseBackingServiceRestoreApplyResponse(rsp *http.Response) (*BackingServiceRestoreApplyResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BackingServiceRestoreApplyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest TaskAccepted
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers BackingServiceRestoreApplyResponse202Headers
+		if values := rsp.Header.Values("Content-Type"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Type", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentType = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseBackingServiceRestoreReviewResponse parses an HTTP response from a BackingServiceRestoreReviewWithResponse call
+func ParseBackingServiceRestoreReviewResponse(rsp *http.Response) (*BackingServiceRestoreReviewResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BackingServiceRestoreReviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackingInstanceRestoreReview
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseBackingServiceRestoreRollbackApplyResponse parses an HTTP response from a BackingServiceRestoreRollbackApplyWithResponse call
+func ParseBackingServiceRestoreRollbackApplyResponse(rsp *http.Response) (*BackingServiceRestoreRollbackApplyResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BackingServiceRestoreRollbackApplyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest TaskAccepted
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers BackingServiceRestoreRollbackApplyResponse202Headers
+		if values := rsp.Header.Values("Content-Type"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Type", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentType = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseBackingServiceRestoreRollbackReviewResponse parses an HTTP response from a BackingServiceRestoreRollbackReviewWithResponse call
+func ParseBackingServiceRestoreRollbackReviewResponse(rsp *http.Response) (*BackingServiceRestoreRollbackReviewResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BackingServiceRestoreRollbackReviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackingPostgresRollbackReview
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseBackingServiceRuntimeChangeApplyResponse parses an HTTP response from a BackingServiceRuntimeChangeApplyWithResponse call
+func ParseBackingServiceRuntimeChangeApplyResponse(rsp *http.Response) (*BackingServiceRuntimeChangeApplyResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BackingServiceRuntimeChangeApplyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest TaskAccepted
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		var headers BackingServiceRuntimeChangeApplyResponse202Headers
+		if values := rsp.Header.Values("Content-Type"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Type", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentType = &value
+		}
+		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseBackingServiceRuntimeChangeReviewResponse parses an HTTP response from a BackingServiceRuntimeChangeReviewWithResponse call
+func ParseBackingServiceRuntimeChangeReviewResponse(rsp *http.Response) (*BackingServiceRuntimeChangeReviewResponse, error) {
+	defer func() { _ = rsp.Body.Close() }()
+	bodyBytes, err := problemresponse.Read(rsp)
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BackingServiceRuntimeChangeReviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackingPostgresRuntimeChangeReview
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
 	}
 
 	return response, nil

@@ -90,6 +90,25 @@ func PrepareCompletionWithRecovery(request Completion, deadline time.Time) (Chan
 	return prepareCompletion(request, completionOptions{recovery: &decision})
 }
 
+// PrepareInterruptedBackingChangeRecoveryContinuation retains the original
+// forward failure and current cleanup claims while replacing its Recovery
+// attempt. The Backing owner joins the immutable interruption boundary.
+func PrepareInterruptedBackingChangeRecoveryContinuation(request Completion, deadline time.Time) (Change, error) {
+	if request.Item.Item.Operation != workexecution.BackingChange ||
+		request.Attempt.Attempt.Direction != workexecution.Recovery ||
+		request.Result.EffectsSettled ||
+		request.Result.Outcome != workexecution.Failed {
+		return Change{}, invalid("Backing recovery continuation requires interrupted unresolved cleanup")
+	}
+	decision := workexecution.RetryDecision{
+		Direction: workexecution.Recovery,
+		Result:    request.Result.Evidence,
+		NotBefore: request.At,
+		Deadline:  deadline,
+	}
+	return prepareCompletion(request, completionOptions{recovery: &decision})
+}
+
 // PrepareMoveCleanupContinuation records completed inspection and queues the
 // remainder in the same write. The Move owner must join the exact inspection
 // and sealed continuation. Host capacity is freed without releasing the

@@ -159,20 +159,27 @@ func (resolver *BackupSecretResolver) openCapturedSlots(ctx context.Context, tas
 		}
 	}
 	for _, purpose := range purposes {
-		if purpose == agentpb.BackupSecretSlotPurpose_BACKUP_SECRET_SLOT_PURPOSE_OPERATOR_OLD_AGE_IDENTITY {
+		switch purpose {
+		case agentpb.BackupSecretSlotPurpose_BACKUP_SECRET_SLOT_PURPOSE_OPERATOR_OLD_AGE_IDENTITY:
 			identity, resolveErr := resolver.identities.copy(ctx, taskID, deadline, step, evidence)
 			if resolveErr != nil {
 				return nil, resolveErr
 			}
 			slots[purpose] = identity
-		}
-		if purpose == agentpb.BackupSecretSlotPurpose_BACKUP_SECRET_SLOT_PURPOSE_CURRENT_AGE_IDENTITY {
+		case agentpb.BackupSecretSlotPurpose_BACKUP_SECRET_SLOT_PURPOSE_CURRENT_AGE_IDENTITY:
 			identity, openErr := resolver.openCurrentAgeIdentity(ctx, evidence.CurrentAgeIdentity)
 			if openErr != nil {
 				clear(identity)
 				return nil, openErr
 			}
 			slots[purpose] = identity
+		case agentpb.BackupSecretSlotPurpose_BACKUP_SECRET_SLOT_PURPOSE_MYSQL_INSTANCE_BACKUP_PASSWORD:
+			password, openErr := resolver.openMySQLInstanceBackupPassword(ctx, step,
+				evidence.Environment.ID, evidence.MySQLInstancePassword)
+			if openErr != nil {
+				return nil, openErr
+			}
+			slots[purpose] = password
 		}
 		if len(slots[purpose]) == 0 {
 			return nil, errs.New(errs.KindStateConflict, "backup required secret slot is missing")

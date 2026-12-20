@@ -16,6 +16,7 @@ import subprocess
 from controller_bootstrap import GUARD, UNIT, Layout
 from controller_release import RELEASE_ROOT, build_metadata
 import install_agent
+import mysql84_tools
 import release_selection
 import postgres16_tools
 
@@ -49,6 +50,10 @@ def validate(bundle: Path, version: str, arch: str) -> dict:
             or postgres.get("image") != manifest["postgres_tools_image"]
             or [image["manifest"]["architecture"] for image in postgres.get("images", [])] != ["amd64", "arm64"]):
         raise ValueError("managed PostgreSQL catalog does not match the bundle")
+    mysql_catalog = bundle / "mysql84-release.json"
+    if mysql_catalog.name not in manifest["files"]:
+        raise ValueError("MySQL Shell catalog is missing")
+    mysql84_tools.load_catalog(mysql_catalog)
     return manifest
 
 
@@ -87,6 +92,8 @@ def install(bundle: Path, args, manifest: dict, layout: Layout) -> None:
         install_agent.pull_image(manifest[role])
     postgres = json.loads((bundle / "postgres16-release.json").read_bytes())
     postgres16_tools.install(postgres, manifest["arch"])
+    _, mysql = mysql84_tools.load_catalog(bundle / "mysql84-release.json")
+    install_agent.pull_image(mysql84_tools.native_reference(mysql, manifest["arch"]))
     subprocess.run(["sh", str(bundle / "install-runtime.sh"), str(bundle), args.version,
                      manifest["agent_image"], manifest["runner_image"], args.listen_ip,
                      "1" if args.stage_only else "0", "1" if args.controller_only else "0"], check=True)

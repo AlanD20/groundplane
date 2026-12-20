@@ -1,6 +1,7 @@
 package networkreservations
 
 import (
+	"maps"
 	"net/netip"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
@@ -11,10 +12,10 @@ import (
 const EnvironmentPoolRegistryKey = "/v1/indexes/environments/by-network-pool/global/-"
 
 // EnvironmentPoolRegistry is the CAS-protected uniqueness index for durable
-// Environment pool reservations. Environment records remain the public source
-// of truth; this single record makes overlap checks atomic.
+// Environment pools and temporary PostgreSQL replication bridges.
 type EnvironmentPoolRegistry struct {
-	Reservations map[string]string `json:"reservations"`
+	Reservations        map[string]string                         `json:"reservations"`
+	PostgresReplication map[string]PostgresReplicationReservation `json:"postgres_replication,omitempty"`
 }
 
 func (registry EnvironmentPoolRegistry) Reserve(
@@ -39,7 +40,8 @@ func (registry EnvironmentPoolRegistry) Reserve(
 	if err := ipam.ValidateChild(root, candidate, reserved); err != nil {
 		return EnvironmentPoolRegistry{}, "", err
 	}
-	next := EnvironmentPoolRegistry{Reservations: make(map[string]string, len(registry.Reservations)+1)}
+	next := EnvironmentPoolRegistry{Reservations: make(map[string]string, len(registry.Reservations)+1),
+		PostgresReplication: maps.Clone(registry.PostgresReplication)}
 	for id, pool := range registry.Reservations {
 		next.Reservations[id] = pool
 	}
@@ -78,7 +80,8 @@ func (registry EnvironmentPoolRegistry) Replace(
 	if err := ipam.ValidateChild(root, candidate, reserved); err != nil {
 		return EnvironmentPoolRegistry{}, "", err
 	}
-	next := EnvironmentPoolRegistry{Reservations: make(map[string]string, len(registry.Reservations))}
+	next := EnvironmentPoolRegistry{Reservations: make(map[string]string, len(registry.Reservations)),
+		PostgresReplication: maps.Clone(registry.PostgresReplication)}
 	for id, pool := range registry.Reservations {
 		next.Reservations[id] = pool
 	}
@@ -90,23 +93,23 @@ func (registry EnvironmentPoolRegistry) Release(
 	environmentID string,
 	value string,
 ) (EnvironmentPoolRegistry, error) {
-	if registry.Reservations[environmentID] != value {
+	current, found := registry.Reservations[environmentID]
+	if !found || current != value {
 		return EnvironmentPoolRegistry{}, errs.New(
 			errs.KindStateConflict,
 			"Environment pool reservation does not match its owner",
 		)
 	}
-	next := EnvironmentPoolRegistry{Reservations: make(map[string]string, len(registry.Reservations)-1)}
-	for id, pool := range registry.Reservations {
-		if id != environmentID {
-			next.Reservations[id] = pool
-		}
+	next := EnvironmentPoolRegistry{
+		Reservations:        maps.Clone(registry.Reservations),
+		PostgresReplication: maps.Clone(registry.PostgresReplication),
 	}
+	delete(next.Reservations, environmentID)
 	return next, nil
 }
 
 func (registry EnvironmentPoolRegistry) prefixes(excludeEnvironmentID string) ([]netip.Prefix, error) {
-	reserved := make([]netip.Prefix, 0, len(registry.Reservations))
+	reserved := make([]netip.Prefix, 0, len(registry.Reservations)+len(registry.PostgresReplication))
 	for environmentID, value := range registry.Reservations {
 		if err := ids.Validate(ids.KindEnvironment, environmentID); err != nil {
 			return nil, CorruptEnvironmentPoolRegistry()
@@ -119,21 +122,28 @@ func (registry EnvironmentPoolRegistry) prefixes(excludeEnvironmentID string) ([
 			reserved = append(reserved, pool)
 		}
 	}
+	owners := make(map[string]bool, len(registry.PostgresReplication))
+	for networkID, reservation := range registry.PostgresReplication {
+		prefix, valid := reservation.prefix(networkID)
+		if !valid || owners[reservation.WorkID] {
+			return nil, CorruptEnvironmentPoolRegistry()
+		}
+		owners[reservation.WorkID] = true
+		reserved = append(reserved, prefix)
+	}
 	return reserved, nil
 }
 
 func ValidateEnvironmentPoolRegistry(registry EnvironmentPoolRegistry) error {
-	reserved := make([]netip.Prefix, 0, len(registry.Reservations))
+	reserved, err := registry.prefixes("")
+	if err != nil {
+		return err
+	}
 	root := netip.MustParsePrefix("0.0.0.0/0")
-	for environmentID, value := range registry.Reservations {
-		if err := ids.Validate(ids.KindEnvironment, environmentID); err != nil {
+	for index, pool := range reserved {
+		if ipam.ValidateChild(root, pool, reserved[:index]) != nil {
 			return CorruptEnvironmentPoolRegistry()
 		}
-		pool, err := ipam.ParseIPv4Prefix(value)
-		if err != nil || pool.String() != value || ipam.ValidateChild(root, pool, reserved) != nil {
-			return CorruptEnvironmentPoolRegistry()
-		}
-		reserved = append(reserved, pool)
 	}
 	return nil
 }

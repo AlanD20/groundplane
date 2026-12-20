@@ -12,6 +12,7 @@ import (
 
 type RecoverySource struct {
 	Recovery   backingprovision.Recovery
+	Managed    *backingprovision.ManagedPostgresRecovery
 	Conditions []keyvalue.Condition
 }
 
@@ -76,10 +77,6 @@ func (repository *Repository) loadRecovery(
 		return RecoverySource{}, err
 	}
 	defer clear(input.Wire)
-	procedure, err := input.Procedure()
-	if err != nil {
-		return RecoverySource{}, err
-	}
 	if evidence == nil {
 		evidence = view.Item.Item.Result
 	}
@@ -132,16 +129,8 @@ func (repository *Repository) loadRecovery(
 	if forward.ID != failure.AttemptID || forward.TaskID != view.Task.Task.ID ||
 		forward.WorkItemID != view.Item.Item.ID ||
 		forward.Input != *view.Item.Item.Input ||
-		forward.Executor.HostID != procedure.HostId {
+		forward.Executor.HostID != view.Item.Item.Placement.HostID {
 		return RecoverySource{}, invalid("backing creation failure belongs to another captured action")
-	}
-	layout, err := backingprovision.CaptureLayout(forward, procedure)
-	if err != nil {
-		return RecoverySource{}, err
-	}
-	failure, err = backingprovision.DecodeFailure(forward, layout, value.Value, *evidence)
-	if err != nil {
-		return RecoverySource{}, err
 	}
 	sourceView, err := queue.ReadResumeAt(
 		ctx,
@@ -154,11 +143,6 @@ func (repository *Repository) loadRecovery(
 	if err != nil {
 		return RecoverySource{}, err
 	}
-	boundary, err := repository.LoadProgress(ctx, sourceView)
-	if err != nil {
-		return RecoverySource{}, err
-	}
-	recovery := backingprovision.Recovery{Forward: forward, Failure: failure, Evidence: *evidence, Boundary: boundary}
 	conditions := []keyvalue.Condition{guard,
 		{Key: key, ModRevision: value.ModRevision},
 		{Key: attemptValue.Key, ModRevision: attemptValue.ModRevision},
@@ -168,16 +152,60 @@ func (repository *Repository) loadRecovery(
 	if number <= forward.Number {
 		return RecoverySource{}, invalid("backing creation cleanup cannot precede its original failed attempt")
 	}
+	var previousCleanup *workexecution.Attempt
 	if number > forward.Number+1 {
 		_, previous, err := queue.ReadAttempt(ctx, forward.TaskID, forward.WorkItemID, number-1, view.ReadRevision)
 		if err != nil {
 			return RecoverySource{}, err
 		}
-		recovery.Previous = &previous.Attempt
+		previousCleanup = &previous.Attempt
 		conditions = append(
 			conditions,
 			keyvalue.Condition{Key: workqueue.AttemptKey(previous.Attempt.ID), ModRevision: previous.Revision},
 		)
+	}
+	if input.Managed != nil {
+		plan, _, err := input.ManagedPostgresProcedure()
+		if err != nil {
+			return RecoverySource{}, err
+		}
+		failure, err := backingprovision.DecodeManagedPostgresFailure(forward, plan, value.Value, *evidence)
+		if err != nil {
+			return RecoverySource{}, err
+		}
+		boundary, err := repository.loadManagedPostgresProgress(ctx, sourceView, plan)
+		if err != nil {
+			return RecoverySource{}, err
+		}
+		recovery := backingprovision.ManagedPostgresRecovery{Forward: forward, Failure: failure, Evidence: *evidence,
+			Boundary: boundary.Progress, BoundaryRevision: boundary.Guard.ModRevision, Previous: previousCleanup}
+		if err := recovery.Validate(plan); err != nil {
+			return RecoverySource{}, err
+		}
+		return RecoverySource{Managed: &recovery, Conditions: append(conditions, boundary.Guard)}, nil
+	}
+	procedure, err := input.Procedure()
+	if err != nil {
+		return RecoverySource{}, err
+	}
+	layout, err := backingprovision.CaptureLayout(forward, procedure)
+	if err != nil {
+		return RecoverySource{}, err
+	}
+	failure, err = backingprovision.DecodeFailure(forward, layout, value.Value, *evidence)
+	if err != nil {
+		return RecoverySource{}, err
+	}
+	boundary, err := repository.LoadProgress(ctx, sourceView)
+	if err != nil {
+		return RecoverySource{}, err
+	}
+	recovery := backingprovision.Recovery{
+		Forward:  forward,
+		Failure:  failure,
+		Evidence: *evidence,
+		Boundary: boundary,
+		Previous: previousCleanup,
 	}
 	if err := recovery.Validate(layout); err != nil {
 		return RecoverySource{}, err

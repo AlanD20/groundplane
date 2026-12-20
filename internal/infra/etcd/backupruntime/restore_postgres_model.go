@@ -192,12 +192,18 @@ func validateBackupRestoreDatabaseProgress(record BackupRestoreRecord, consumerC
 		return invalidBackupRuntimeRecord("database Restore Service progress is incomplete")
 	}
 	if progress.ApplyStarted {
-		if progress.ContainerID == "" || progress.StopCursor != record.ServiceCount ||
+		if progress.ContainerID == "" ||
+			record.CurrentTarget.MySQL != nil && progress.StopCursor != record.ServiceCount ||
 			!recordcodec.ValidSHA256(progress.ApplyExecutionNonce) ||
 			!validBackupHexID(progress.ApplyExecID) ||
 			!recordcodec.ValidSHA256(progress.ApplyRepositoryDigest) ||
 			!recordcodec.ValidSHA256(progress.ApplyLabelsSHA256) {
 			return invalidBackupRuntimeRecord("database Restore apply start is incomplete")
+		}
+		if record.CurrentTarget.Postgres != nil {
+			if err := validatePostgresRestoreCutover(progress, record.CurrentTarget.Postgres.Consumers); err != nil {
+				return err
+			}
 		}
 	} else if progress.ApplyExecutionNonce != "" || progress.ApplyExecID != "" ||
 		progress.ApplyRepositoryDigest != "" || progress.ApplyLabelsSHA256 != "" ||
@@ -263,6 +269,37 @@ func validateBackupRestoreDatabaseProgress(record BackupRestoreRecord, consumerC
 		return invalidBackupRuntimeRecord("database Restore state is invalid")
 	}
 	return nil
+}
+
+func validatePostgresRestoreCutover(progress *BackupRestoreDatabaseProgress,
+	consumers []BackupRestoreDatabaseServiceSnapshot,
+) error {
+	if progress.RestoreVerificationSHA256 != "" && int(progress.StopCursor) != len(consumers) ||
+		progress.RecoveryPhase != agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_UNSPECIFIED &&
+			progress.RestoreVerificationSHA256 == "" {
+		return invalidBackupRuntimeRecord("PostgreSQL Restore cutover or recovery precedes consumer stop")
+	}
+	cursor := progress.StopCursor
+	switch progress.StopPhase {
+	case agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_UNSPECIFIED:
+		if cursor == 0 && !progress.ServiceMutationStarted {
+			return nil
+		}
+	case agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_STOP_INTENT:
+		if int(cursor) < len(consumers) && consumers[cursor].ServiceID == progress.StopServiceID &&
+			consumers[cursor].PriorIntent == BackupServiceIntentRunning && progress.ServiceMutationStarted {
+			return nil
+		}
+	case agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_STOPPED,
+		agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_NOT_RUNNING:
+		stopped := progress.StopPhase == agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_STOPPED
+		if cursor > 0 && consumers[cursor-1].ServiceID == progress.StopServiceID &&
+			(consumers[cursor-1].PriorIntent == BackupServiceIntentRunning) == stopped &&
+			(!stopped || progress.ServiceMutationStarted) {
+			return nil
+		}
+	}
+	return invalidBackupRuntimeRecord("PostgreSQL Restore consumer stop proof does not match the captured service")
 }
 
 func validBackupHexID(value string) bool {

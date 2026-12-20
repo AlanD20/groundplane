@@ -253,6 +253,7 @@ func backingServiceListRequest(limit int, cursor string) (etcdstore.PageRequest,
 func backingServiceResponse(record backingservices.Record) apiTypes.BackingService {
 	return apiTypes.BackingService{
 		Authentication: string(record.Authentication),
+		ConnectionMode: string(record.ConnectionMode),
 		ProjectID:      record.ProjectID, EnvironmentID: record.EnvironmentID, ServiceID: record.ServiceID,
 		BackingNetworkID: record.BackingNetworkID,
 	}

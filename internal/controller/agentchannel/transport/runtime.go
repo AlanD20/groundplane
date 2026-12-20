@@ -20,35 +20,38 @@ const (
 )
 
 type Runtime struct {
-	Registry               *agentchannel.Registry
-	listen                 func(context.Context) (net.Listener, error)
-	newServer              func(*agentchannel.Registry) (agentChannelGRPCServer, error)
-	newChannel             func(*agentchannel.Registry) (*agentchannel.Server, error)
-	remote                 *remoteListener
-	workIdentities         agentchannel.WorkIdentityResolver
-	workStarts             agentchannel.WorkStarter
-	workCheckpoints        agentchannel.ReleaseWorkCheckpointer
-	scriptCompletion       agentchannel.ScriptWorkCompleter
-	hierarchyReports       agentchannel.HierarchyReporter
-	attachReports          agentchannel.AttachReporter
-	attachProvisionReports agentchannel.AttachProvisionReporter
-	networkReports         agentchannel.NetworkReporter
-	publicIngressReports   agentchannel.PublicIngressReporter
-	remoteImageReports     agentchannel.RemoteImageReporter
-	privateOriginReports   agentchannel.PrivateOriginReporter
-	componentReports       agentchannel.ComponentReporter
-	backingReports         agentchannel.BackingReporter
-	resolverReports        agentchannel.ResolverReporter
-	entryReports           agentchannel.EntryReporter
-	volumeReports          agentchannel.VolumeReporter
-	checkpointDiagnostics  agentchannel.CheckpointDiagnostics
-	environmentProvision   agentchannel.EnvironmentProvisionReporter
-	lifecycleReports       agentchannel.LifecycleReporter
-	removalRecoveryReports agentchannel.RemovalRecoveryReporter
-	backupWorkReports      agentchannel.BackupWorkReporter
-	backupWorkSecrets      agentchannel.BackupWorkSecretResolver
-	workDispatch           agentchannel.WorkDispatcher
-	OnReady                func()
+	Registry                     *agentchannel.Registry
+	listen                       func(context.Context) (net.Listener, error)
+	newServer                    func(*agentchannel.Registry) (agentChannelGRPCServer, error)
+	newChannel                   func(*agentchannel.Registry) (*agentchannel.Server, error)
+	remote                       *remoteListener
+	workIdentities               agentchannel.WorkIdentityResolver
+	workStarts                   agentchannel.WorkStarter
+	workCheckpoints              agentchannel.ReleaseWorkCheckpointer
+	scriptCompletion             agentchannel.ScriptWorkCompleter
+	hierarchyReports             agentchannel.HierarchyReporter
+	attachReports                agentchannel.AttachReporter
+	attachProvisionReports       agentchannel.AttachProvisionReporter
+	networkReports               agentchannel.NetworkReporter
+	publicIngressReports         agentchannel.PublicIngressReporter
+	remoteImageReports           agentchannel.RemoteImageReporter
+	privateOriginReports         agentchannel.PrivateOriginReporter
+	componentReports             agentchannel.ComponentReporter
+	backingReports               agentchannel.BackingReporter
+	resolverReports              agentchannel.ResolverReporter
+	entryReports                 agentchannel.EntryReporter
+	volumeReports                agentchannel.VolumeReporter
+	checkpointDiagnostics        agentchannel.CheckpointDiagnostics
+	environmentProvision         agentchannel.EnvironmentProvisionReporter
+	lifecycleReports             agentchannel.LifecycleReporter
+	removalRecoveryReports       agentchannel.RemovalRecoveryReporter
+	backupWorkReports            agentchannel.BackupWorkReporter
+	backingChangeGrants          agentchannel.BackingChangeGrantOwner
+	backupWorkSecrets            agentchannel.BackupWorkSecretResolver
+	postgresCandidateCredentials agentchannel.PostgresCandidateCredentialOwner
+	mysqlPrivateAccess           agentchannel.MySQLPrivateAccessOwner
+	workDispatch                 agentchannel.WorkDispatcher
+	OnReady                      func()
 }
 
 type agentChannelGRPCServer interface {
@@ -121,6 +124,21 @@ func New(
 		if err := channel.ConfigureBackupWorkSecrets(runtime.backupWorkSecrets); err != nil {
 			return nil, err
 		}
+		if runtime.backingChangeGrants != nil {
+			if err := channel.ConfigureBackingChangeGrants(runtime.backingChangeGrants); err != nil {
+				return nil, err
+			}
+		}
+		if runtime.postgresCandidateCredentials != nil {
+			if err := channel.ConfigurePostgresCandidateCredentials(runtime.postgresCandidateCredentials); err != nil {
+				return nil, err
+			}
+		}
+		if runtime.mysqlPrivateAccess != nil {
+			if err := channel.ConfigureMySQLPrivateAccess(runtime.mysqlPrivateAccess); err != nil {
+				return nil, err
+			}
+		}
 		if runtime.publicIngressReports != nil {
 			if err := channel.ConfigurePublicIngress(runtime.publicIngressReports); err != nil {
 				return nil, err
@@ -170,6 +188,32 @@ func (runtime *Runtime) ConfigureBackupWorkSecrets(resolver agentchannel.BackupW
 		return errs.New(errs.KindInternal, "native Backup credential configuration is invalid")
 	}
 	runtime.backupWorkSecrets = resolver
+	return nil
+}
+
+func (runtime *Runtime) ConfigureBackingChangeGrants(owner agentchannel.BackingChangeGrantOwner) error {
+	if runtime == nil || owner == nil || runtime.backingChangeGrants != nil {
+		return errs.New(errs.KindInternal, "Backing Service change grant configuration is invalid")
+	}
+	runtime.backingChangeGrants = owner
+	return nil
+}
+
+func (runtime *Runtime) ConfigurePostgresCandidateCredentials(
+	owner agentchannel.PostgresCandidateCredentialOwner,
+) error {
+	if runtime == nil || owner == nil || runtime.postgresCandidateCredentials != nil {
+		return errs.New(errs.KindInternal, "PostgreSQL candidate credential configuration is invalid")
+	}
+	runtime.postgresCandidateCredentials = owner
+	return nil
+}
+
+func (runtime *Runtime) ConfigureMySQLPrivateAccess(owner agentchannel.MySQLPrivateAccessOwner) error {
+	if runtime == nil || owner == nil || runtime.mysqlPrivateAccess != nil {
+		return errs.New(errs.KindInternal, "MySQL private access configuration is invalid")
+	}
+	runtime.mysqlPrivateAccess = owner
 	return nil
 }
 

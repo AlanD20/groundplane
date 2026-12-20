@@ -79,8 +79,8 @@ func (manager *Manager) updateWithAuthority(
 	}()
 	maximum := stored.Record.Config.MaxConcurrentTasks * stored.Record.Config.MaxParallelOperationsPerTask
 	if authority == nil {
-		if err := manager.tasks.RequireIdle(ctx, stored.Record.ID, stored.Record.Generation, maximum); err != nil {
-			return safePortError(ctx, err, "local agent must be idle before update")
+		if err := manager.tasks.RequireAgentUpdateReady(ctx, stored.Record.ID, stored.Record.Generation, maximum); err != nil {
+			return safePortError(ctx, err, "local agent is not ready for update")
 		}
 	} else if err := manager.tasks.RequirePreparedReplacementReady(
 		ctx, stored.Record.ID, stored.Record.Generation, maximum, authority.taskID,

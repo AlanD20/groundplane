@@ -15,3 +15,8 @@ func backupRecoveredFileRole(name string) agentpb.BackupRecoveredFileRole {
 		return agentpb.BackupRecoveredFileRole_BACKUP_RECOVERED_FILE_ROLE_UNSPECIFIED
 	}
 }
+
+func backupRecoveredFilePartial(name string) bool {
+	return name == "."+executionplan.BackupSourceStagingFinal+".partial" ||
+		name == "."+executionplan.BackupStoredStagingFinal+".partial"
+}

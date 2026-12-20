@@ -13,13 +13,16 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/app/adaptercompiler"
 	"github.com/AlanD20/groundplane/internal/common/imagefetch"
+	"github.com/AlanD20/groundplane/internal/common/serviceproxy"
 	"github.com/AlanD20/groundplane/internal/controller/backingservices"
 	"github.com/AlanD20/groundplane/internal/controller/desiredrevision"
 	requestidempotency "github.com/AlanD20/groundplane/internal/controller/idempotency"
 	"github.com/AlanD20/groundplane/internal/controller/secretvalue"
+	releasedomain "github.com/AlanD20/groundplane/internal/core/release"
 	ageinfra "github.com/AlanD20/groundplane/internal/infra/age"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backingprovisionwork"
+	backingrecords "github.com/AlanD20/groundplane/internal/infra/etcd/backingservices"
 	desiredstore "github.com/AlanD20/groundplane/internal/infra/etcd/desiredrevision"
 )
 
@@ -72,6 +75,10 @@ func newNativeBackingCreationService(
 	if err != nil {
 		t.Fatal(err)
 	}
+	managedPlacement, err := backingrecords.NewRepository(f.store)
+	if err != nil {
+		t.Fatal(err)
+	}
 	service, err := backingservices.NewCreationService(
 		"/var/lib/groundplane/vol",
 		netip.MustParsePrefix("10.0.0.0/8"),
@@ -88,6 +95,16 @@ func newNativeBackingCreationService(
 		images,
 		images,
 		accepted,
+		backingservices.ManagedPostgresCreationSources{
+			Placement: managedPlacement,
+			LocalHost: managedPlacement.ReadLocalManagedPostgresHost,
+			ProxyImage: func(implementation serviceproxy.Implementation, os, arch, variant string) (releasedomain.ProxyImage, error) {
+				if implementation != serviceproxy.Envoy || os != "linux" || arch != "amd64" || variant != "" {
+					t.Fatal("Managed creation selected the wrong proxy platform")
+				}
+				return images.proxy, nil
+			},
+		},
 	)
 	if err != nil {
 		t.Fatal(err)

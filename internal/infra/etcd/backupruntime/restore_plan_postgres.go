@@ -57,6 +57,7 @@ func validateDatabaseRestoreInput(record BackupRestoreRecord, scope *agentpb.Bac
 			postgres.DatabaseServiceId != target.Source.BackingServiceID ||
 			postgres.DatabaseName != record.Point.Postgres.Database ||
 			postgres.RoleName != record.Point.Postgres.Role ||
+			!target.Source.MatchesManagedPostgresPrimary(postgres.GetManagedPrimary()) ||
 			!bytes.Equal(postgres.ManagedReleaseIndex, []byte(target.Source.ManagedReleaseIndex)) {
 			return invalidBackupRuntimeRecord("PostgreSQL Restore selected authority changed")
 		}

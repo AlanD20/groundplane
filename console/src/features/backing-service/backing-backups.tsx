@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   TablePagination,
@@ -21,6 +22,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { useStore } from "@/lib/store";
 import type { Project } from "@/lib/types";
+import { BackingBackupPolicyPanel } from "./backing-backup-policy";
+import { BackingRecoveryPoints } from "./backing-recovery-points";
 
 export function BackupsTab({
   g,
@@ -31,8 +34,60 @@ export function BackupsTab({
   env: NonNullable<Project["environments"]>[number];
   svc: NonNullable<Project["environments"]>[number]["services"][number];
 }) {
+  const [backupRevision, setBackupRevision] = useState(0);
+  const instanceBackupsSupported =
+    (svc.adapter === "postgres" && svc.adapterVersion === "16") ||
+    (svc.adapter === "mysql" && svc.adapterVersion === "8.4");
+  const instanceBackupsUnavailable =
+    g.deletionTaskId || env.deletionTaskId
+      ? "This Backing Service is being deleted."
+      : env.provisioningState !== "ready"
+        ? "Available once Backing Service provisioning succeeds."
+        : null;
+
+  return (
+    <>
+      {instanceBackupsSupported && (
+        <>
+          <BackingBackupPolicyPanel
+            key={`${g.id}:${env.id}:policy`}
+            projectId={g.id}
+            env={env}
+            workspace={g.name}
+            unavailable={instanceBackupsUnavailable}
+            onBackupSettled={async () =>
+              setBackupRevision((value) => value + 1)
+            }
+          />
+          <BackingRecoveryPoints
+            key={`${g.id}:${env.id}:points`}
+            projectId={g.id}
+            environmentId={env.id}
+            serviceId={svc.id}
+            runtime={{
+              mode: g.backingConnectionMode,
+              mounts: svc.mounts,
+              volumes: env.volumes,
+            }}
+            revision={backupRevision}
+            unavailable={instanceBackupsUnavailable}
+          />
+        </>
+      )}
+      <ConsumerBackups g={g} adapterKey={svc.adapter} />
+    </>
+  );
+}
+
+function ConsumerBackups({
+  g,
+  adapterKey,
+}: {
+  g: Project;
+  adapterKey?: string;
+}) {
   const store = useStore();
-  const adapter = store.adapters.find((a) => a.key === svc.adapter);
+  const adapter = store.adapters.find((a) => a.key === adapterKey);
   const consumerBackups = store.tenantProjects.flatMap((p) =>
     (p.environments ?? []).flatMap((e) => {
       const backup = e.backup;
@@ -81,7 +136,6 @@ export function BackupsTab({
   );
   const disabledCount = consumerBackups.length - enabledCount;
   const noPolicy = (g.consumers?.length ?? 0) - consumerBackups.length;
-
   return (
     <ResourcePanel
       title="Consumer backups"

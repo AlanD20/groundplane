@@ -210,6 +210,10 @@ func orphanCleanupFixture(t *testing.T, existing bool) (*orphanCleanupReadStore,
 
 type orphanCleanupReadStore struct{ values map[string]*keyvalue.KeyValue }
 
+func (*orphanCleanupReadStore) Get(context.Context, string) (*keyvalue.GetResult, error) {
+	return nil, errs.New(errs.KindInternal, "orphan cleanup must use an exact read revision")
+}
+
 func (store *orphanCleanupReadStore) GetMany(
 	_ context.Context,
 	request keyvalue.GetManyRequest,

@@ -50,6 +50,7 @@ func (owner *AgentWork) configCapturePrefix(ctx context.Context, identity workex
 		Role:      agentpb.BackupRecoveredFileRole_BACKUP_RECOVERED_FILE_ROLE_SOURCE_PLAINTEXT,
 		SizeBytes: evidence.SizeBytes,
 		Sha256:    append([]byte(nil), evidence.SHA256[:]...),
+		Partial:   entry.Files[0].Partial,
 	}
 	if !proto.Equal(expected, entry.Files[0]) {
 		return nil, nil, invalidCaptureStaging()

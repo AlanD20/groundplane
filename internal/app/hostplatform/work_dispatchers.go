@@ -65,6 +65,7 @@ func (owners *workOwners) newDispatchers(
 				},
 				{Operation: workexecution.Backup, Executor: workexecution.Agent, Owner: owners.backupReports},
 				{Operation: workexecution.Restore, Executor: workexecution.Agent, Owner: owners.backupReports},
+				{Operation: workexecution.BackingChange, Executor: workexecution.Agent, Owner: owners.instanceRestore},
 				{Operation: workexecution.BackupPrune, Executor: workexecution.Agent, Owner: owners.backupReports},
 				{
 					Operation:    workexecution.ServiceRemoval,

@@ -4,6 +4,7 @@ package adapterprocedure
 
 import (
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/common/workloadimage"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 )
@@ -21,6 +22,10 @@ func Validate(procedure *agentpb.AdapterProcedure) error {
 			ids.Validate(ids.KindComponent, procedure.BackingServiceId) != nil ||
 		!validIdentity(procedure.Role, true) || !validSecret(procedure.Password) {
 		return invalid("adapter procedure identity is invalid")
+	}
+	if primary := procedure.ManagedPrimary; primary != nil &&
+		(procedure.AdapterKey != "postgres" || !ValidManagedPostgresPrimary(primary, procedure.BackingServiceId)) {
+		return invalid("adapter procedure has an invalid Managed PostgreSQL primary")
 	}
 	switch procedure.Authentication {
 	case agentpb.BackingAuthentication_BACKING_AUTHENTICATION_USERNAME_PASSWORD:
@@ -54,6 +59,20 @@ func Validate(procedure *agentpb.AdapterProcedure) error {
 		return invalid("adapter procedure phase is unsupported")
 	}
 	return nil
+}
+
+func ValidManagedPostgresPrimary(primary *agentpb.ManagedPostgresCommandPrimary, logicalID string) bool {
+	started := primary.GetStartedAt()
+	return primary != nil && len(primary.ProtoReflect().GetUnknown()) == 0 &&
+		ids.Validate(ids.KindService, logicalID) == nil &&
+		ids.Validate(ids.KindHost, primary.HostId) == nil &&
+		ids.ValidContainerID(primary.ContainerId) &&
+		primary.ServiceId != logicalID && ids.Validate(ids.KindService, primary.ServiceId) == nil &&
+		ids.Validate(ids.KindProject, primary.ProjectId) == nil &&
+		ids.Validate(ids.KindEnvironment, primary.EnvironmentId) == nil &&
+		workloadimage.LocalIDValid(primary.ImageId) &&
+		ids.Validate(ids.KindPlan, primary.PlanId) == nil && primary.RenderGeneration > 0 &&
+		started != nil && started.CheckValid() == nil && !started.AsTime().IsZero() && len(started.ProtoReflect().GetUnknown()) == 0
 }
 
 func validKey(value string) bool {

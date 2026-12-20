@@ -134,6 +134,17 @@ func (repository *InputRepository) prepareDetachRetryBinding(ctx context.Context
 	if current.Record.Status != "failed" {
 		return workqueue.Change{}, errs.New(errs.KindTaskNotRetryable, "Detach does not own a failed binding")
 	}
+	conditions, err = detachEnvironmentConditions(
+		ctx,
+		repository.store,
+		current.Record,
+		view.ReadRevision,
+		conditions,
+		true,
+	)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
 	retrying, err := attachrecord.RetryAttachOperation(current.Record, view.Task.Task.ID)
 	if err != nil {
 		return workqueue.Change{}, err

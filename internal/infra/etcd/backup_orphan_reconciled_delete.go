@@ -53,7 +53,8 @@ func (repository *BackupRuntimeRepository) DeleteReconciledBackupOrphan(
 	point := backupruntime.BackupRecoveryPointSnapshot{
 		BackupRecoveryPointTargetSnapshot: current.Record.Target,
 		Evidence:                          current.Record.Evidence, Object: current.Record.Object,
-		VolumeArchive: current.Record.VolumeArchive,
+		VolumeArchive: current.Record.VolumeArchive, Instance: current.Record.Instance,
+		InstanceArchive: current.Record.InstanceArchive,
 	}
 	cleanupConditions, cleanupMutations, err := backupvolumecleanup.Prepare(
 		ctx, repository.store, point, anchor.ReadRevision,

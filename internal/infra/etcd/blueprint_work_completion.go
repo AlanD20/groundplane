@@ -7,6 +7,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/releaseexecution"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/backingpostgresruntime"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releases"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/releasework"
@@ -67,9 +68,11 @@ func (ledger *ReleaseLedger) LoadBlueprintReleaseCompletion(
 }
 
 // Runtime publication is private to the joined settlement transaction.
-func prepareBlueprintReleaseRuntime(
+func (ledger *ReleaseLedger) prepareBlueprintReleaseRuntime(
+	ctx context.Context,
 	input releaseexecution.Input,
 	completion BlueprintReleaseCompletion,
+	revision int64,
 	at time.Time,
 ) (workqueue.Change, error) {
 	runtime, err := serviceruntimerecord.AcknowledgeCompletedRelease(
@@ -85,12 +88,25 @@ func prepareBlueprintReleaseRuntime(
 	if err != nil {
 		return workqueue.Change{}, err
 	}
+	postgresConditions, postgresMutations, err := backingpostgresruntime.PrepareAcknowledgement(
+		ctx,
+		ledger.store,
+		runtime,
+		revision,
+	)
+	if err != nil {
+		clear(value)
+		return workqueue.Change{}, err
+	}
 	key := serviceruntimerecord.Key(runtime.Runtime.ServiceID)
 	conditions := append(
 		completion.Proof.Conditions,
 		keyvalue.Condition{Key: key, ModRevision: completion.Predecessor.RuntimeRevision},
 	)
-	return workqueue.Change{Conditions: conditions, Mutations: []keyvalue.Mutation{
-		{Type: keyvalue.MutationPut, Key: key, Value: value},
-	}}, nil
+	return workqueue.Change{
+		Conditions: append(conditions, postgresConditions...),
+		Mutations: append([]keyvalue.Mutation{
+			{Type: keyvalue.MutationPut, Key: key, Value: value},
+		}, postgresMutations...),
+	}, nil
 }

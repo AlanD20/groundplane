@@ -1,6 +1,7 @@
 package attachplan
 
 import (
+	"strings"
 	"sync"
 	"testing"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/attachments"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprintattachinputs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 var nativeDatabaseAdapters sync.Once
@@ -54,6 +57,20 @@ func checkNativeGrantDelivery(t *testing.T, family, version, image string) {
 	generation.Provision.Credential.Record = *owner
 	generation.Provision.Grants = []blueprintattachinputs.BindingRecord{{Record: grant}}
 	fixture.facts.grants = []GrantIdentity{{AttachID: grantID, Database: "reporting_db"}}
+	var primary *agentpb.ManagedPostgresCommandPrimary
+	if family == "postgres" {
+		primary = &agentpb.ManagedPostgresCommandPrimary{HostId: fixture.item.Placement.HostID,
+			ContainerId: strings.Repeat("a", 64), ImageId: "sha256:" + strings.Repeat("b", 64),
+			ServiceId: ids.New(
+				ids.KindService,
+			), ProjectId: generation.BackingProjectID, EnvironmentId: generation.BackingEnvironmentID,
+			PlanId: ids.New(ids.KindPlan), RenderGeneration: 1, StartedAt: timestamppb.New(fixture.task.CreatedAt)}
+		raw, err := (proto.MarshalOptions{Deterministic: true}).Marshal(primary)
+		if err != nil {
+			t.Fatal(err)
+		}
+		generation.Provision.ManagedPrimary, generation.Provision.ManagedPrimaryRevision = raw, 10
+	}
 	reference, err := blueprintattachinputs.WorkInput(*generation)
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +93,18 @@ func checkNativeGrantDelivery(t *testing.T, family, version, image string) {
 		commands[1].GrantOn != "reporting_db" ||
 		len(commands[1].Password) != 0 {
 		t.Fatalf("credential/grant sequence = %v, %v", commands, err)
+	}
+	if !proto.Equal(commands[0].ManagedPrimary, primary) || !proto.Equal(commands[1].ManagedPrimary, primary) ||
+		commands[0].BackingServiceId != generation.BackingServiceID || commands[1].BackingServiceId != generation.BackingServiceID {
+		t.Fatal("credential and grant lost their captured physical primary or changed the logical Backing Service")
+	}
+	expected, err := generation.ProvisionAuthority()
+	if err != nil {
+		t.Fatal(err)
+	}
+	actual, err := attachexecution.CaptureProvisionAuthority(input)
+	if err != nil || actual != expected {
+		t.Fatalf("the delivery and retained command authority diverged: %v", err)
 	}
 	clear(commands[0].Password)
 	fixture.removal.Attach.GrantAttachIDs, fixture.removal.Attach.FactSets = []string{grantID}, generation.FactSets

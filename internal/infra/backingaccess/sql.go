@@ -21,10 +21,7 @@ func (check *observation) postgres(ctx context.Context, request access.Request) 
 	// selections; only the captured consumer input is used on the connection.
 	// The helper clears PGSERVICE. An explicit service='' would select a blank
 	// service and still make the driver try to read a service file.
-	config, err := pgconn.ParseConfig("host=localhost port=5432 user=groundplane dbname=postgres password=unused " +
-		"servicefile='' passfile='' sslmode=disable sslnegotiation=postgres " +
-		"connect_timeout=20 target_session_attrs=any channel_binding=disable require_auth='' " +
-		"min_protocol_version=3.0 max_protocol_version=3.0")
+	config, err := newPostgresAccessConfig()
 	started := time.Now()
 	if err != nil {
 		check.set(access.Authenticate, started, err, access.ProtocolFailure)
@@ -70,6 +67,13 @@ func (check *observation) postgres(ctx context.Context, request access.Request) 
 		err = errors.New("unexpected fixed query result")
 	}
 	check.set(access.DatabaseAccess, started, withCancellation(ctx, err), access.AccessDenied)
+}
+
+func newPostgresAccessConfig() (*pgconn.Config, error) {
+	return pgconn.ParseConfig("host=localhost port=5432 user=groundplane dbname=postgres password=unused " +
+		"servicefile='' passfile='' sslmode=disable sslnegotiation=postgres " +
+		"connect_timeout=20 target_session_attrs=any channel_binding=disable require_auth='' " +
+		"min_protocol_version=3.0 max_protocol_version=3.0")
 }
 
 func (check *observation) mysql(ctx context.Context, request access.Request) {

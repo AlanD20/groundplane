@@ -2,9 +2,10 @@ package postgres16protocol
 
 import (
 	"bytes"
-	"github.com/AlanD20/groundplane/internal/common/postgresidentity"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/AlanD20/groundplane/internal/common/postgresidentity"
 )
 
 func validateExactFile(identity ConfinementFileIdentity, expectedPath string, expectedMode uint32) error {
@@ -61,7 +62,7 @@ func validArguments(arguments [][]byte) bool {
 	return true
 }
 
-func validClientArguments(operation Operation, arguments [][]byte) bool {
+func validClientArguments(operation Operation, nonce Nonce, arguments [][]byte) bool {
 	values := make([]string, len(arguments))
 	for index := range arguments {
 		values[index] = string(arguments[index])
@@ -99,9 +100,12 @@ func validClientArguments(operation Operation, arguments [][]byte) bool {
 				"AND a.pid <> pg_catalog.pg_backend_pid();",
 		)
 	case OperationRestoreApply:
-		return validRestoreApplyArguments(values)
+		return validRestoreApplyArguments(nonce, values)
 	case OperationPostRestoreVerify:
 		return validPSQLArguments(values, "SELECT pg_catalog.current_database();")
+	case OperationRestorePrepare, OperationRestoreGrants, OperationRestorePromote,
+		OperationRestoreCleanup, OperationRestoreStatus:
+		return validRestoreSwapArguments(operation, values)
 	default:
 		return false
 	}
@@ -124,11 +128,9 @@ func validDumpArguments(arguments []string) bool {
 		validGeneratedArgument(arguments[9], "--dbname=")
 }
 
-func validRestoreApplyArguments(arguments []string) bool {
-	if len(arguments) != 12 || !equalArgumentValues(arguments[:10], []string{
+func validRestoreApplyArguments(nonce Nonce, arguments []string) bool {
+	if len(arguments) != 10 || !equalArgumentValues(arguments[:8], []string{
 		"pg_restore",
-		"--clean",
-		"--if-exists",
 		"--no-owner",
 		"--no-acl",
 		"--exit-on-error",
@@ -139,8 +141,8 @@ func validRestoreApplyArguments(arguments []string) bool {
 	}) {
 		return false
 	}
-	return validGeneratedArgument(arguments[10], "--role=") &&
-		validGeneratedArgument(arguments[11], "--dbname=")
+	return validGeneratedArgument(arguments[8], "--role=") &&
+		arguments[9] == "--dbname="+RestoreCandidateName(nonce)
 }
 
 func validPSQLArguments(arguments []string, sql string) bool {

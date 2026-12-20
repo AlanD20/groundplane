@@ -12,11 +12,13 @@ import (
 
 // Resource binds one mutable Compose key to its durable id.
 type Resource struct {
-	ID                 string
-	Name               string
-	ComponentID        string
-	ComponentImage     *ComponentImage
-	PostgresToolsImage string
+	ID                         string
+	Name                       string
+	ComponentID                string
+	ComponentImage             *ComponentImage
+	PostgresToolsImage         string
+	PostgresSocket             bool
+	PostgresSocketDataVolumeID string
 }
 
 // ComponentImage preserves one compiled selection across persisted rerenders.
@@ -201,6 +203,8 @@ func reconcileComposeResourceIdentities(
 		for _, prior := range previous {
 			if prior.ID == id {
 				identity.PostgresToolsImage = prior.PostgresToolsImage
+				identity.PostgresSocket = prior.PostgresSocket
+				identity.PostgresSocketDataVolumeID = prior.PostgresSocketDataVolumeID
 				break
 			}
 		}

@@ -10,11 +10,9 @@ import (
 	"github.com/AlanD20/groundplane/internal/agent/backupconfiguration"
 	"github.com/AlanD20/groundplane/internal/agent/backupsecrettransfer"
 	"github.com/AlanD20/groundplane/internal/agent/checkpointdelivery"
-	"github.com/AlanD20/groundplane/internal/common/backingprovision"
 	"github.com/AlanD20/groundplane/internal/common/backupconfigtransfer"
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/releaseexecution"
-	"github.com/AlanD20/groundplane/internal/common/removalexecution"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/common/workreceipt"
 	"github.com/AlanD20/groundplane/internal/infra/agentworkjournal"
@@ -131,7 +129,7 @@ func (exchange *nativeExchange) request(
 		waiter.reportableRequest = proto.CloneOf(message)
 	}
 	exchange.mu.Lock()
-	if _, err := workexecution.DecodeAgentAttempt(identity, exchange.identity); err != nil {
+	if err := validateNativeRequestAttempt(message, identity, exchange.identity); err != nil {
 		exchange.mu.Unlock()
 		return nil, err
 	}
@@ -150,11 +148,7 @@ func (exchange *nativeExchange) request(
 		waiter.abandoned = true
 		select {
 		case result := <-waiter.response:
-			response := result.message
-			backingprovision.ClearPrivateDelivery(response)
-			releaseexecution.ClearHookDelivery(response.GetReleaseHookDelivery())
-			releaseexecution.ClearConfigurationDelivery(response.GetReleaseConfigurationFileDelivery())
-			removalexecution.ClearConfigurationDelivery(response.GetServiceRemovalConfigurationFileDelivery())
+			clearAbandonedNativeResponse(result.message)
 		default:
 		}
 	}()

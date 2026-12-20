@@ -1,12 +1,8 @@
 package softwarepreparation
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -166,9 +162,19 @@ func (preparer *Preparer) Prepare(
 				MetadataSHA256: controllerIdentity.metadata, CLISHA256: controllerIdentity.cli,
 				APISHA256: controllerIdentity.api,
 			}
+			if controllerIdentity.mysqlTool != nil {
+				result.Controller.MySQLShell = *controllerIdentity.mysqlTool
+			}
 			return reporter(ctx, Progress{Phase: PhaseControllerPublished, Result: result})
 		}); err != nil {
 			return result, err
+		}
+		if controllerIdentity.mysqlTool != nil {
+			if err := observation.Run(ctx, "software_mysql_shell", func(ctx context.Context) error {
+				return stageMySQLShell(ctx, registryimages.Local{}, *controllerIdentity.mysqlTool)
+			}); err != nil {
+				return result, err
+			}
 		}
 	}
 	if err := ValidateResult(result, input.Source, false); err != nil {
@@ -196,6 +202,9 @@ func ValidateInput(input Input) error {
 		return err
 	}
 	needsCatalog := input.Source.SourceKind == SourceRef && input.Source.Selection.includesController()
+	if err := validateMySQLShellInput(input, needsCatalog); err != nil {
+		return err
+	}
 	if !needsCatalog {
 		if len(input.ControllerToolCatalog) != 0 || input.ControllerCatalogSHA256 != "" {
 			return errs.New(errs.KindValidationFailed, "software preparation input has an inapplicable tool catalog")
@@ -262,6 +271,9 @@ func ValidateResult(result Result, source ResolvedSource, partial bool) error {
 			!digestPattern.MatchString(result.Controller.CLISHA256) ||
 			result.Controller.APISHA256 != "" && !digestPattern.MatchString(result.Controller.APISHA256) {
 			return errs.New(errs.KindValidationFailed, "prepared Controller bundle identities are invalid")
+		}
+		if err := validatePreparedMySQLShell(result.Controller.MySQLShell, source.Platform); err != nil {
+			return err
 		}
 	}
 	if result.Agent != nil {
@@ -354,6 +366,9 @@ func (preparer *Preparer) verifyArtifacts(ctx context.Context, result Result, ow
 	}
 	if result.Controller != nil {
 		artifacts = append(artifacts, result.Controller.Artifact)
+		if err := ensurePreparedMySQLShell(ctx, result.Controller.MySQLShell); err != nil {
+			return err
+		}
 	}
 	if result.Console != nil {
 		if preparer.console == nil {
@@ -444,7 +459,12 @@ func (operation *dockerOperation) prepareSource(
 		err = observation.Run(ctx, "software_controller_build", func(ctx context.Context) error {
 			var buildErr error
 			controllerTag, identity, buildErr = operation.buildController(
-				ctx, sourceDirectory, input.Source, version, input.ControllerToolCatalog,
+				ctx,
+				sourceDirectory,
+				input.Source,
+				version,
+				input.ControllerToolCatalog,
+				input.ControllerMySQLShellCatalog,
 			)
 			return buildErr
 		})
@@ -528,51 +548,4 @@ func (operation *dockerOperation) prepareRelease(
 		}
 	}
 	return agentTag, agentUpstream, controllerTag, identity, nil
-}
-
-func verifyReleaseChecksum(bundlePath, checksumPath, bundleName string) error {
-	checksum, err := boundedFile(checksumPath, 1024)
-	if err != nil {
-		return err
-	}
-	fields := strings.Fields(string(checksum))
-	if len(fields) != 2 || fields[1] != bundleName || len(fields[0]) != sha256.Size*2 {
-		return errs.New(errs.KindStateConflict, "controller release checksum is invalid")
-	}
-	expected, err := hex.DecodeString(fields[0])
-	if err != nil {
-		return errs.New(errs.KindStateConflict, "controller release checksum is invalid")
-	}
-	bundle, err := os.Open(bundlePath)
-	if err != nil {
-		return errs.Wrap(errs.KindInternal, err)
-	}
-	defer bundle.Close()
-	hasher := sha256.New()
-	read, err := io.Copy(hasher, io.LimitReader(bundle, maximumBundleBytes+1))
-	if err != nil || read <= 0 || read > maximumBundleBytes || !bytes.Equal(expected, hasher.Sum(nil)) {
-		return errs.New(errs.KindStateConflict, "controller release checksum differs from bundle")
-	}
-	return nil
-}
-
-func readAgentManifest(path, expectedTag string) (string, error) {
-	value, err := boundedFile(path, 64<<10)
-	if err != nil {
-		return "", err
-	}
-	return decodeAgentManifest(value, expectedTag)
-}
-
-func decodeAgentManifest(value []byte, expectedTag string) (string, error) {
-	var manifest struct {
-		Tag   string `json:"tag"`
-		Image string `json:"image"`
-	}
-	if err := decodeJSON(value, &manifest); err != nil || manifest.Tag != expectedTag ||
-		!strings.HasPrefix(manifest.Image, "ghcr.io/aland20/groundplane-agent@sha256:") ||
-		!digestPattern.MatchString(manifest.Image[strings.LastIndexByte(manifest.Image, '@')+1:]) {
-		return "", errs.New(errs.KindStateConflict, "published Agent metadata is invalid")
-	}
-	return manifest.Image, nil
 }

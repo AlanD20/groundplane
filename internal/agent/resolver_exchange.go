@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 
+	"github.com/AlanD20/groundplane/internal/common/backingprovision"
+	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/resolverexecution"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 )
@@ -82,11 +84,20 @@ func (exchange *nativeExchange) RecoverResolver(
 // Bound each typed payload independently; the wrapper and identity have a
 // small fixed allowance, never the executable Corefile/Compose input budget.
 func resolverRequestLimit(message *agentpb.AgentMessage) int {
+	_, adoptionCompletion := message.GetManagedPostgresAdoptionRuntimeRequest().GetPayload().(*agentpb.ManagedPostgresAdoptionRuntimeRequest_Completion)
 	switch {
+	case adoptionCompletion:
+		return executionplan.ManagedPostgresAdoptionCompletionEnvelopeBytes
+	case message.GetBackingChangeManagedPostgresRollbackPreflightReport() != nil:
+		return executionplan.ManagedPostgresRollbackPreflightEnvelopeBytes
+	case message.GetBackingProvisionCompletionRequest().GetManagedPostgres() != nil:
+		return backingprovision.ManagedPostgresCompletionEnvelopeBytes
 	case message.GetResolverWorkCompletionRequest() != nil,
 		message.GetResolverWorkCheckpointRequest() != nil,
 		message.GetResolverWorkRecoveryRequest() != nil:
 		return resolverexecution.MaximumReportBytes + 4096
+	case message.GetBackingChangePostgresReplicationBridgeRetirementRequest() != nil:
+		return executionplan.PostgresReplicationRecoveryRequestBytes
 	default:
 		return 20 * 1024
 	}

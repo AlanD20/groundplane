@@ -69,6 +69,13 @@ func PrepareRegistration(previous ExecutorSnapshot, requested ExecutorRecord) (C
 	}
 	// Reconciliation must explicitly enable dispatch after a new registration.
 	next.Ready = false
+	next.BackingPostgresConnected = false
+	next.BackingPostgresLogicalInterruption = false
+	next.BackingPostgresManaged = false
+	next.BackingPostgresManagedRollback = false
+	next.ManagedPostgresAdoption = false
+	next.BackingPostgresRuntimeChange = false
+	next.BackingMySQLDirect = false
 	change, err := executorChange(previous.Revision, next)
 	return change, next, err
 }
@@ -89,6 +96,13 @@ func PrepareAvailability(
 	next := previous.Record
 	next.Ready, next.Capacity = ready, capacity
 	next.UnavailableOperations = slices.Clone(unavailable)
+	next.BackingPostgresConnected = next.BackingPostgresConnected && next.Allows(workexecution.BackingChange)
+	next.BackingPostgresLogicalInterruption = next.BackingPostgresLogicalInterruption && next.BackingPostgresConnected
+	next.BackingPostgresManaged = next.BackingPostgresManaged && next.BackingPostgresConnected
+	next.BackingPostgresManagedRollback = next.AllowsManagedPostgresRollback()
+	next.ManagedPostgresAdoption = next.AllowsManagedPostgresAdoption()
+	next.BackingPostgresRuntimeChange = next.AllowsPostgresRuntimeChange()
+	next.BackingMySQLDirect = next.BackingMySQLDirect && next.Allows(workexecution.BackingChange)
 	return executorChange(previous.Revision, next)
 }
 

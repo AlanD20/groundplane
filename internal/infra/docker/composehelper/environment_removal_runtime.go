@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/AlanD20/groundplane/internal/common/hierarchyexecution"
+	"github.com/AlanD20/groundplane/internal/common/postgres16protocol"
 	"github.com/AlanD20/groundplane/internal/common/runner"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
@@ -20,6 +21,7 @@ type removalResource struct {
 	labels  []*agentpb.LabelPair
 	service *agentpb.ComposeService
 	volume  *agentpb.ComposeVolume
+	socket  *postgres16protocol.SocketVolume
 }
 
 // removeEnvironmentRuntime addresses only individually inspected resource IDs.
@@ -156,6 +158,15 @@ func captureRemovalResource(
 			}
 		}
 	case "volume":
+		if inspected.Labels["com.groundplane.kind"] == postgres16protocol.SocketVolumeKind {
+			socket, err := capturedPostgresSocket(artifact)
+			if err != nil || socket == nil || inspected.Name != socket.DockerName() ||
+				!socket.MatchesDockerLabels(inspected.Labels) {
+				return removalResource{}, foreignEnvironmentRemoval()
+			}
+			selected.socket = socket
+			break
+		}
 		for _, volume := range artifact.Volumes {
 			if inspected.Name == volume.DockerName && hasAllExpectedLabels(inspected.Labels, volume.ExpectedLabels) {
 				selected.volume, selected.labels = volume, volume.ExpectedLabels
@@ -163,7 +174,7 @@ func captureRemovalResource(
 			}
 		}
 	}
-	if len(selected.labels) == 0 {
+	if len(selected.labels) == 0 && selected.socket == nil {
 		return removalResource{}, foreignEnvironmentRemoval()
 	}
 	if err := inspectRemovalResource(ctx, taskRunner, input, selected); err != nil {
@@ -190,6 +201,9 @@ func inspectRemovalResource(
 	}
 	if selected.service != nil {
 		return inspectRestorationImage(ctx, taskRunner, selected.id, selected.service)
+	}
+	if selected.socket != nil {
+		return ensurePostgresSocketVolume(ctx, taskRunner, selected.socket, false)
 	}
 	if selected.volume != nil {
 		inspection, present, failure, err := inspectManagedComposeVolume(ctx, taskRunner, selected.id)

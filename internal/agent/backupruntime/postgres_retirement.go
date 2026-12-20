@@ -80,7 +80,7 @@ func retirePostgresExecution(
 			resultErr = errs.WrapJoined(errs.KindInternal, resultErr, closeErr)
 		}
 	}()
-	container, err := executor.ResolveContainer(ctx, authority.selection)
+	container, err := authority.resolveContainer(ctx, executor)
 	if err != nil || container.ID != containerID {
 		return errs.New(errs.KindStateConflict, "PostgreSQL helper retirement container changed")
 	}

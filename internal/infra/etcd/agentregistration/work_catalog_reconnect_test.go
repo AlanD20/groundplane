@@ -146,6 +146,93 @@ func TestLocalSameProcessReconnectKeepsItsOriginalCatalog(t *testing.T) {
 	}
 }
 
+func TestConnectedPostgresCapabilityNeedsEachCurrentProcessReady(t *testing.T) {
+	ctx := t.Context()
+	store := newMemoryTaskStore()
+	repository := &Repository{store: store}
+	local := localAgentTestRecord(localAgentTestToken(7), taskJournalTime())
+	if _, err := repository.CreateSingleton(ctx, local); err != nil {
+		t.Fatal(err)
+	}
+	limits := workexecution.AgentConcurrency{Tasks: 1, OperationsPerTask: 1}
+	catalog := []workexecution.Operation{workexecution.BackingChange}
+	register := func(process byte) workexecution.Identity {
+		t.Helper()
+		identity, err := repository.RegisterWorkProcess(
+			ctx,
+			local.ID,
+			local.Generation,
+			[16]byte{process},
+			limits,
+			catalog,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return identity
+	}
+	report := func(identity workexecution.Identity, connected, managed, rollback, runtimeChange bool, unavailable []workexecution.Operation) workqueue.ExecutorRecord {
+		t.Helper()
+		executor := readCatalogExecutor(t, store, identity)
+		executor.Record.BackingPostgresConnected = connected
+		executor.Record.BackingPostgresManaged = managed
+		executor.Record.BackingPostgresManagedRollback = rollback
+		executor.Record.BackingPostgresRuntimeChange = runtimeChange
+		ready, err := workqueue.PrepareAvailability(executor, identity, true, limits.Capacity(), unavailable)
+		if err != nil {
+			t.Fatal(err)
+		}
+		commitCatalogFixture(t, store, ready.Conditions, ready.Mutations)
+		return readCatalogExecutor(t, store, identity).Record
+	}
+	first := register(1)
+	if available := report(first, false, true, true, true, nil); !available.Allows(workexecution.BackingChange) ||
+		available.BackingPostgresConnected || available.BackingPostgresManaged || available.BackingPostgresManagedRollback || available.BackingPostgresRuntimeChange {
+		t.Fatal("general Backing Change readiness implied connected PostgreSQL capability")
+	}
+	if ready := report(first, true, false, true, false, nil); !ready.BackingPostgresConnected ||
+		ready.BackingPostgresManaged ||
+		ready.BackingPostgresManagedRollback ||
+		ready.BackingPostgresRuntimeChange {
+		t.Fatal("connected PostgreSQL readiness implied Managed PostgreSQL capability")
+	}
+	if ready := report(first, true, true, false, false, nil); !ready.BackingPostgresConnected ||
+		!ready.BackingPostgresManaged ||
+		ready.AllowsManagedPostgresRollback() ||
+		ready.AllowsPostgresRuntimeChange() {
+		t.Fatal("Managed restore readiness implied support for the newer rollback protocol")
+	}
+	if ready := report(first, true, true, true, true, nil); !ready.AllowsManagedPostgresRollback() ||
+		!ready.AllowsPostgresRuntimeChange() {
+		t.Fatal("explicit rollback or runtime-change support was lost")
+	}
+	if resumed := register(1); resumed != first {
+		t.Fatal("same-process reconnect changed execution identity")
+	}
+	if ready := readCatalogExecutor(t, store, first).Record; ready.Ready || ready.BackingPostgresConnected ||
+		ready.BackingPostgresManaged ||
+		ready.BackingPostgresManagedRollback ||
+		ready.BackingPostgresRuntimeChange {
+		t.Fatal("same-process reconnect retained capability before a fresh Ready")
+	}
+	if blocked := report(first, true, true, true, true, catalog); blocked.BackingPostgresConnected ||
+		blocked.BackingPostgresManaged ||
+		blocked.BackingPostgresManagedRollback ||
+		blocked.BackingPostgresRuntimeChange {
+		t.Fatal("an unavailable Backing Change executor retained connected PostgreSQL capability")
+	}
+	report(first, true, true, true, true, nil)
+	replaced := register(2)
+	if ready := readCatalogExecutor(t, store, replaced).Record; replaced.Generation <= first.Generation ||
+		ready.Ready || ready.BackingPostgresConnected || ready.BackingPostgresManaged || ready.BackingPostgresManagedRollback || ready.BackingPostgresRuntimeChange {
+		t.Fatal("replacement process inherited the prior connected PostgreSQL capability")
+	}
+	if ordinary := report(replaced, false, false, false, false, nil); !ordinary.Allows(workexecution.BackingChange) ||
+		ordinary.BackingPostgresConnected || ordinary.BackingPostgresManaged || ordinary.BackingPostgresManagedRollback || ordinary.BackingPostgresRuntimeChange {
+		t.Fatal("replacement with only generic readiness inherited connected PostgreSQL capability")
+	}
+}
+
 func readCatalogExecutor(
 	t *testing.T,
 	store *memoryTaskStore,

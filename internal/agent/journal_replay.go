@@ -13,23 +13,30 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+const journalReplayFailure = "agent: replay retained native results"
+
 // Replays durable reports after authentication and before any Ready, worker or
 // replacement fallback. No operation Run/Start/helper is called in this phase.
-func (client *Client) replayWorkJournal(ctx context.Context, stream agentStream) error {
+// Replay receives use the authenticated reconnect policy. Local journal and
+// acknowledgement errors prevent the Agent from becoming ready.
+func (client *Client) replayWorkJournal(ctx context.Context, stream agentStream) (bool, error) {
 	after := ""
 	for {
 		page, err := client.workJournal.Inventory(ctx, after)
 		if err != nil {
-			return err
+			return false, err
 		}
 		for _, entry := range page.Entries {
 			if entry.Delivery == nil {
 				identity, err := workexecution.EncodeAgentAttemptIdentity(entry.Attempt)
 				if err != nil {
-					return err
+					return false, err
 				}
-				if err := client.accountWorkJournal(ctx, stream, entry.Attempt.ID, &agentpb.WorkJournalReplayRequest{UnreportedAttempt: identity}); err != nil {
-					return err
+				request := &agentpb.WorkJournalReplayRequest{UnreportedAttempt: identity}
+				if retry, err := client.accountWorkJournal(ctx, stream, entry.Attempt.ID, request); retry ||
+					err != nil ||
+					ctx.Err() != nil {
+					return retry, err
 				}
 				continue
 			}
@@ -46,16 +53,16 @@ func (client *Client) replayWorkJournal(ctx context.Context, stream agentStream)
 				continue
 			}
 			if err := client.processOwnership.Check(); err != nil {
-				return err
+				return false, err
 			}
 			if err := stream.Send(&agentpb.AgentMessage{Payload: &agentpb.AgentMessage_WorkJournalReplayRequest{
 				WorkJournalReplayRequest: &agentpb.WorkJournalReplayRequest{Report: entry.Delivery.Request},
 			}}); err != nil {
-				return err
+				return agentChannelTransportResult(ctx, err, journalReplayFailure, false)
 			}
 			response, err := stream.Recv()
 			if err != nil {
-				return err
+				return agentChannelTransportResult(ctx, err, journalReplayFailure, true)
 			}
 			ack := response.GetWorkJournalReplayAck()
 			digest := sha256.Sum256(entry.Delivery.Request)
@@ -66,7 +73,7 @@ func (client *Client) replayWorkJournal(ctx context.Context, stream agentStream)
 				!bytes.Equal(ack.ReportSha256, digest[:]) ||
 				(ack.FailureCode != "") == (len(ack.Acknowledgement) != 0) ||
 				ack.FailureCode == "" && ack.FailureDetail != "" {
-				return errs.New(
+				return false, errs.New(
 					errs.KindStateConflict,
 					"startup result acknowledgement differs from the retained report",
 				)
@@ -89,14 +96,14 @@ func (client *Client) replayWorkJournal(ctx context.Context, stream agentStream)
 			}
 			request, err := entry.Delivery.Message()
 			if err != nil {
-				return err
+				return false, err
 			}
 			reply := new(agentpb.ControllerMessage)
 			if err := proto.Unmarshal(ack.Acknowledgement, reply); err != nil {
-				return errs.New(errs.KindStateConflict, "startup result acknowledgement cannot be decoded")
+				return false, errs.New(errs.KindStateConflict, "startup result acknowledgement cannot be decoded")
 			}
 			if err := client.workJournal.AcknowledgeTerminalDelivery(ctx, request, reply); err != nil {
-				return err
+				return false, err
 			}
 			if err := client.workJournal.SettleTerminalDelivery(ctx, entry.Attempt.ID); err != nil {
 				client.logger.Warn(
@@ -109,8 +116,10 @@ func (client *Client) replayWorkJournal(ctx context.Context, stream agentStream)
 			}
 		}
 		for _, attemptID := range page.Uncommitted {
-			if err := client.accountWorkJournal(ctx, stream, attemptID, &agentpb.WorkJournalReplayRequest{UncommittedAttemptId: attemptID}); err != nil {
-				return err
+			request := &agentpb.WorkJournalReplayRequest{UncommittedAttemptId: attemptID}
+			if retry, err := client.accountWorkJournal(ctx, stream, attemptID, request); retry || err != nil ||
+				ctx.Err() != nil {
+				return retry, err
 			}
 		}
 		if page.After == "" {
@@ -121,20 +130,20 @@ func (client *Client) replayWorkJournal(ctx context.Context, stream agentStream)
 	if err := stream.Send(&agentpb.AgentMessage{Payload: &agentpb.AgentMessage_WorkJournalReplayRequest{
 		WorkJournalReplayRequest: &agentpb.WorkJournalReplayRequest{Complete: true},
 	}}); err != nil {
-		return err
+		return agentChannelTransportResult(ctx, err, journalReplayFailure, false)
 	}
 	response, err := stream.Recv()
 	if err != nil {
-		return err
+		return agentChannelTransportResult(ctx, err, journalReplayFailure, true)
 	}
 	ack := response.GetWorkJournalReplayAck()
 	if ack == nil || executionplan.RejectUnknown(response) != nil || !ack.Complete || len(ack.ReportSha256) != 0 ||
 		len(
 			ack.Acknowledgement,
 		) != 0 || ack.FailureCode != "" || ack.FailureDetail != "" || ack.AccountedAttemptId != "" {
-		return errs.New(errs.KindStateConflict, "Controller did not acknowledge completed startup result replay")
+		return false, errs.New(errs.KindStateConflict, "Controller did not acknowledge completed startup result replay")
 	}
-	return nil
+	return false, nil
 }
 
 // Accounting is read-only with respect to execution. In particular, a partial
@@ -144,19 +153,19 @@ func (client *Client) accountWorkJournal(
 	stream agentStream,
 	attemptID string,
 	request *agentpb.WorkJournalReplayRequest,
-) error {
-	if err := ctx.Err(); err != nil {
-		return err
+) (bool, error) {
+	if ctx.Err() != nil {
+		return false, nil
 	}
 	if err := client.processOwnership.Check(); err != nil {
-		return err
+		return false, err
 	}
 	if err := stream.Send(&agentpb.AgentMessage{Payload: &agentpb.AgentMessage_WorkJournalReplayRequest{WorkJournalReplayRequest: request}}); err != nil {
-		return err
+		return agentChannelTransportResult(ctx, err, journalReplayFailure, false)
 	}
 	response, err := stream.Recv()
 	if err != nil {
-		return err
+		return agentChannelTransportResult(ctx, err, journalReplayFailure, true)
 	}
 	ack := response.GetWorkJournalReplayAck()
 	if ack == nil || executionplan.RejectUnknown(response) != nil || proto.Size(response) > 1024 ||
@@ -166,7 +175,7 @@ func (client *Client) accountWorkJournal(
 		len(ack.Acknowledgement) != 0 ||
 		ack.FailureCode != "" ||
 		ack.FailureDetail != "" {
-		return errs.New(errs.KindStateConflict, "Controller did not account for the retained local work journal")
+		return false, errs.New(errs.KindStateConflict, "Controller did not account for the retained local work journal")
 	}
-	return nil
+	return false, nil
 }

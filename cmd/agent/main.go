@@ -74,6 +74,27 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) == 2 && os.Args[1] == hostcommands.MySQLDormantHelperArgument {
+		if err := hostcommands.RunMySQLDormantHelper(ctx, os.Stdin, os.Stdout, os.Getenv(hostcommands.EnvironmentVolumeRootEnv)); err != nil {
+			fmt.Fprintln(os.Stderr, "agent MySQL restore preparation helper:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == hostcommands.PostgresDormantHelperArgument {
+		if err := hostcommands.RunPostgresDormantHelper(ctx, os.Stdin, os.Stdout, os.Getenv(hostcommands.EnvironmentVolumeRootEnv)); err != nil {
+			fmt.Fprintln(os.Stderr, "agent PostgreSQL restore preparation helper:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == hostcommands.PostgresRestoreLifecycleHelperArgument {
+		if err := hostcommands.RunPostgresRestoreLifecycleHelper(ctx, os.Stdin, os.Stdout, os.Getenv(hostcommands.EnvironmentVolumeRootEnv)); err != nil {
+			fmt.Fprintln(os.Stderr, "agent PostgreSQL restore runtime helper:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == hostcommands.EnvironmentProvisionHelperArgument {
 		if err := hostcommands.RunEnvironmentProvisionHelper(ctx, os.Stdin, os.Stdout, os.Getenv(hostcommands.EnvironmentVolumeRootEnv)); err != nil {
 			fmt.Fprintln(os.Stderr, "agent Environment provisioning helper:", err)

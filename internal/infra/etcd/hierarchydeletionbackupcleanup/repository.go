@@ -211,7 +211,9 @@ func (repository *Repository) readOrphanAuthority(ctx context.Context,
 	defer keyvalue.ClearValues(read.Values)
 	point := backupruntime.BackupRecoveryPointSnapshot{BackupRecoveryPointTargetSnapshot: record.Target,
 		Evidence: record.Evidence, Postgres: record.Postgres, ConfigArchive: record.ConfigArchive,
-		VolumeArchive: record.VolumeArchive}
+		VolumeArchive: record.VolumeArchive, PostgresArchive: record.PostgresArchive,
+		MySQL: record.MySQL, MySQLArchive: record.MySQLArchive,
+		Instance: record.Instance, InstanceArchive: record.InstanceArchive}
 	if record.Object != (backupruntime.BackupObjectIdentity{}) {
 		point.Object = record.Object
 	} else if record.Upload.Kind == backupruntime.BackupUploadReturned {

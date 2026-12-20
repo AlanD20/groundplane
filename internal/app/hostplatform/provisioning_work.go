@@ -7,6 +7,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/operationretention"
 	"github.com/AlanD20/groundplane/internal/controller/workdispatch"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backingprovisionwork"
+	backingrecords "github.com/AlanD20/groundplane/internal/infra/etcd/backingservices"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/executiondiagnostics"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 )
@@ -21,8 +22,12 @@ type provisioningWork struct {
 	starts      []workdispatch.AgentStartRegistration
 }
 
-func (platform *Platform) newProvisioningWork(queue *workqueue.Repository, dependencies ExecutionDependencies,
-	diagnostics *executiondiagnostics.Repository, direct directReleaseExecution,
+func (platform *Platform) newProvisioningWork(
+	queue *workqueue.Repository,
+	dependencies ExecutionDependencies,
+	diagnostics *executiondiagnostics.Repository,
+	direct directReleaseExecution,
+	instanceRestore *backingservices.InstanceRestoreWork,
 ) (provisioningWork, error) {
 	owner, err := environment.NewWork(direct.directories, queue, direct.ledger)
 	if err != nil {
@@ -39,14 +44,22 @@ func (platform *Platform) newProvisioningWork(queue *workqueue.Repository, depen
 	if err != nil {
 		return provisioningWork{}, err
 	}
+	backingOwners, err := backingrecords.NewRepository(platform.dependencies.Store)
+	if err != nil {
+		return provisioningWork{}, err
+	}
 	reports, err := backingservices.NewWorkReports(
 		queue,
 		backingRecords,
+		backingOwners,
 		dependencies.CapturedFiles,
 		dependencies.AttachFacts,
 		diagnostics,
 	)
 	if err != nil {
+		return provisioningWork{}, err
+	}
+	if err := reports.ConfigureManagedPostgresRestoreFiles(instanceRestore); err != nil {
 		return provisioningWork{}, err
 	}
 	if err := platform.dependencies.Channel.ConfigureBackingWork(reports); err != nil {

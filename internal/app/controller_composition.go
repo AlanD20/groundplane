@@ -151,7 +151,7 @@ func NewController(ctx context.Context, configPath string) (_ *Controller, resul
 		releaseExecutionTimeout,
 		authority.agents,
 		imageSelections, agentRuntime.Registry,
-		authority.acceptedActions, authority.executionQueue,
+		authority.acceptedActions, authority.executionQueue, execution.materializationResolver,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("controller: initialize release operation service: %w", err)
@@ -170,8 +170,8 @@ func NewController(ctx context.Context, configPath string) (_ *Controller, resul
 		authority.intentProtector,
 		authority.controllerKey,
 		execution.backupSecrets, cfg.Storage.VolumeRoot,
-		controllerbackup.NewDatabaseVersionObserver(authority.agents, agentRuntime.Registry),
-		authority.acceptedActions,
+		controllerbackup.NewDatabaseVersionObserver(authority.agents, agentRuntime.Registry, store),
+		authority.acceptedActions, agentRuntime.Registry,
 	)
 	if err != nil {
 		return nil, err
@@ -421,18 +421,16 @@ func NewController(ctx context.Context, configPath string) (_ *Controller, resul
 		return nil, fmt.Errorf("controller: initialize Backing creation capture: %w", err)
 	}
 	backingServiceCreations, err := backingservices.NewCreationService(
-		cfg.Storage.VolumeRoot,
-		runnerComposition.pools.Environment,
-		environmentBlueprintRepository,
-		environmentBlueprintIdempotency,
+		cfg.Storage.VolumeRoot, runnerComposition.pools.Environment,
+		environmentBlueprintRepository, environmentBlueprintIdempotency,
 		authority.intentProtector,
-		backingCreationInputs,
-		execution.attachFactValues,
-		bootstrap.componentCatalog,
-		authority.agents,
-		imageSelections,
-		registryimages.Local{},
-		authority.acceptedActions,
+		backingCreationInputs, execution.attachFactValues, bootstrap.componentCatalog,
+		authority.agents, imageSelections, registryimages.Local{}, authority.acceptedActions,
+		backingservices.ManagedPostgresCreationSources{
+			Placement:  dataServices.backingServiceRecords,
+			LocalHost:  dataServices.backingServiceRecords.ReadLocalManagedPostgresHost,
+			ProxyImage: execution.planResolver.SelectServiceProxyImageForPlatform,
+		},
 	)
 	if err != nil {
 		return nil, fmt.Errorf("controller: initialize Backing-service creation: %w", err)

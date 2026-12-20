@@ -96,29 +96,54 @@ func capturePostgres(ctx context.Context, releases Releases,
 	if err != nil {
 		return source{}, false
 	}
-	planID := ""
-	for _, label := range workload.ExpectedLabels {
-		if label != nil && label.Key == "com.groundplane.plan-id" {
-			if planID != "" {
-				return source{}, false
-			}
-			planID = label.Value
-		}
-	}
-	if ids.Validate(ids.KindPlan, planID) != nil {
+	target, ok := postgresObservationTarget(applied.Record, workload)
+	if !ok {
 		return source{}, false
-	}
-	member := &agentpb.ServiceWorkloadObservation{ComposeName: workload.ComposeName, PlanId: planID}
-	target := &agentpb.ServiceObservationTarget{EnvironmentId: applied.Record.EnvironmentID,
-		ServiceId: applied.Record.ServiceID, Workloads: []*agentpb.ServiceWorkloadObservation{member}}
-	if receipt := applied.Record.Provisioning; receipt != nil {
-		member.RenderGeneration, target.RuntimeRole = receipt.RenderGeneration, "backing"
-	} else {
-		receipt := applied.Record.Deployment
-		member.RenderGeneration, target.RuntimeRole = receipt.RenderGeneration, "singleton"
-		target.ReleaseId = applied.Record.DeploymentReleaseID
 	}
 	return source{target: target, expected: workload.ExpectedReplicas,
 		runtimeRevision: servicerecord.ServiceRuntimeRevision(service), projectionRevision: applied.Revision,
 		monitoringArtifact: artifact, monitoringArtifactVolumes: true}, true
+}
+
+// postgresObservationTarget preserves the labels on the selected Docker
+// artifact. A native rollback can restart a previously deployed singleton.
+func postgresObservationTarget(
+	record backingpostgresruntime.Record,
+	workload *agentpb.ComposeService,
+) (*agentpb.ServiceObservationTarget, bool) {
+	labels := make(map[string]string, len(workload.GetExpectedLabels()))
+	for _, pair := range workload.GetExpectedLabels() {
+		if _, duplicate := labels[pair.GetKey()]; pair == nil || duplicate {
+			return nil, false
+		}
+		labels[pair.Key] = pair.Value
+	}
+	planID := labels["com.groundplane.plan-id"]
+	encodedGeneration := labels["com.groundplane.render-generation"]
+	generation, err := strconv.ParseUint(encodedGeneration, 10, 64)
+	if err != nil || generation == 0 || strconv.FormatUint(generation, 10) != encodedGeneration ||
+		ids.Validate(ids.KindPlan, planID) != nil || workload.GetComposeName() == "" {
+		return nil, false
+	}
+	target := &agentpb.ServiceObservationTarget{EnvironmentId: record.EnvironmentID, ServiceId: record.ServiceID,
+		Workloads: []*agentpb.ServiceWorkloadObservation{
+			{ComposeName: workload.ComposeName, PlanId: planID, RenderGeneration: generation},
+		}}
+	releaseID, role := labels["com.groundplane.release-id"], labels["com.groundplane.runtime-role"]
+	switch workload.GetRole() {
+	case agentpb.ComposeServiceRole_COMPOSE_SERVICE_ROLE_UNSPECIFIED:
+		if releaseID != "" || role != "" {
+			return nil, false
+		}
+		target.RuntimeRole = "backing"
+	case agentpb.ComposeServiceRole_COMPOSE_SERVICE_ROLE_RECREATE_SINGLETON:
+		if ids.Validate(ids.KindDeployment, releaseID) != nil || role != "singleton" ||
+			record.Deployment != nil && record.DeploymentReleaseID != releaseID {
+			return nil, false
+		}
+		target.RuntimeRole, target.ReleaseId = role, releaseID
+	default:
+		return nil, false
+	}
+	return target, true
 }

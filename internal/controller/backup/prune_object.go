@@ -31,31 +31,8 @@ func buildBackupPruneObject(
 			"backup prune retained policy or point authority is incomplete or changed",
 		)
 	}
-	sourceDigest, err := hex.DecodeString(point.Evidence.SourceSHA256)
-	if err != nil || len(sourceDigest) != sha256.Size {
-		return nil, errs.New(errs.KindValidationFailed, "backup prune source digest is invalid")
-	}
-	storedDigest, err := hex.DecodeString(point.Evidence.StoredSHA256)
-	if err != nil || len(storedDigest) != sha256.Size {
-		return nil, errs.New(errs.KindValidationFailed, "backup prune stored digest is invalid")
-	}
-	artifact := backupobject.Artifact{
-		Key: point.ObjectKey, EnvironmentID: point.EnvironmentID, SourceID: point.SourceID, RecoveryPointID: point.ID,
-		SourceFormat: backupobject.SourceFormat(
-			point.SourceFormat,
-		), Encryption: backupobject.Encryption(point.Encryption),
-		Evidence: backupobject.Evidence{
-			SourceSizeBytes: point.Evidence.SourceSizeBytes,
-			StoredSizeBytes: point.Evidence.StoredSizeBytes,
-		},
-	}
-	copy(artifact.Evidence.SourceSHA256[:], sourceDigest)
-	copy(artifact.Evidence.StoredSHA256[:], storedDigest)
-	if point.Encryption == backupruntime.BackupRuntimeEncryptionAge {
-		era := uint64(point.KeyEra)
-		artifact.KeyEra = &era
-	}
-	if err := artifact.Validate(); err != nil {
+	artifact, err := backupruntime.BackupObjectArtifact(point)
+	if err != nil {
 		return nil, err
 	}
 	metadataCount, metadataDigest := artifact.MetadataEvidence()
@@ -83,9 +60,9 @@ func buildBackupPruneObject(
 		},
 		Evidence: &agentpb.BackupArtifactEvidence{
 			SourceSizeBytes: point.Evidence.SourceSizeBytes,
-			SourceSha256:    sourceDigest,
+			SourceSha256:    artifact.Evidence.SourceSHA256[:],
 			StoredSizeBytes: point.Evidence.StoredSizeBytes,
-			StoredSha256:    storedDigest,
+			StoredSha256:    artifact.Evidence.StoredSHA256[:],
 		},
 		Object: object, MetadataCount: metadataCount, MetadataSha256: append([]byte(nil), metadataDigest[:]...),
 	}, nil

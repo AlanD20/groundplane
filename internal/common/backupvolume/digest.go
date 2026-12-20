@@ -17,13 +17,11 @@ func ContentManifestSHA256(manifest []ManifestEntryBytes) ([sha256.Size]byte, er
 	if err := ValidateManifest(manifest, len(manifest)); err != nil {
 		return [sha256.Size]byte{}, err
 	}
-	digest := sha256.New()
-	_, _ = digest.Write([]byte(volumeManifestDomain))
-	_, _ = digest.Write([]byte{0})
-	writeUint32(digest, uint32(len(manifest)))
+	digest := startManifestDigest(uint64(len(manifest)))
 	for _, entry := range manifest {
-		writeUint32(digest, uint32(len(entry.Bytes)))
-		_, _ = digest.Write(entry.Bytes)
+		if err := writeManifestEntry(digest, entry.Bytes); err != nil {
+			return [sha256.Size]byte{}, err
+		}
 	}
 	var result [sha256.Size]byte
 	copy(result[:], digest.Sum(nil))
@@ -31,7 +29,11 @@ func ContentManifestSHA256(manifest []ManifestEntryBytes) ([sha256.Size]byte, er
 }
 
 func FullTreeSHA256(entries []Entry) ([sha256.Size]byte, error) {
-	if err := ValidateEntries(entries); err != nil {
+	return volumeArchiveLimits.FullTreeSHA256(entries)
+}
+
+func (limits ArchiveLimits) FullTreeSHA256(entries []Entry) ([sha256.Size]byte, error) {
+	if err := limits.ValidateEntries(entries); err != nil {
 		return [sha256.Size]byte{}, err
 	}
 	digest := sha256.New()
@@ -51,6 +53,23 @@ func FullTreeSHA256(entries []Entry) ([sha256.Size]byte, error) {
 	var result [sha256.Size]byte
 	copy(result[:], digest.Sum(nil))
 	return result, nil
+}
+
+func startManifestDigest(count uint64) hash.Hash {
+	digest := sha256.New()
+	_, _ = digest.Write([]byte(volumeManifestDomain))
+	_, _ = digest.Write([]byte{0})
+	writeUint32(digest, uint32(count))
+	return digest
+}
+
+func writeManifestEntry(digest hash.Hash, encoded []byte) error {
+	if len(encoded) < 1 || len(encoded) > MaxManifestEntryBytes {
+		return invalid("volume manifest entry byte length is invalid")
+	}
+	writeUint32(digest, uint32(len(encoded)))
+	_, _ = digest.Write(encoded)
+	return nil
 }
 
 func writeUint32(destination hash.Hash, value uint32) {

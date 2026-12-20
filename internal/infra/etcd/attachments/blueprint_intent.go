@@ -79,6 +79,7 @@ func SameBlueprintAttachCandidateRecord(left, right Record) bool {
 		left.BackingServiceID == right.BackingServiceID && left.BackingNetworkID == right.BackingNetworkID &&
 		left.ServiceID == right.ServiceID && left.CredentialAttachID == right.CredentialAttachID &&
 		SameBlueprintAttachStrings(left.GrantAttachIDs, right.GrantAttachIDs) &&
+		samePostgresReplacementAccess(left.PostgresReplacementAccess, right.PostgresReplacementAccess) &&
 		left.HookBundle == right.HookBundle && SameBlueprintAttachFactSets(left.FactSets, right.FactSets) &&
 		left.Status == right.Status && left.Operation == right.Operation && left.TaskID == right.TaskID &&
 		left.CreatedAt == right.CreatedAt
@@ -132,5 +133,9 @@ func ValidateBlueprintAttachTaskIntent(intent BlueprintAttachTaskIntent) error {
 func CloneAttachRecord(record Record) Record {
 	record.GrantAttachIDs = append([]string(nil), record.GrantAttachIDs...)
 	record.FactSets = CloneAttachFactSets(record.FactSets)
+	if record.PostgresReplacementAccess != nil {
+		access := *record.PostgresReplacementAccess
+		record.PostgresReplacementAccess = &access
+	}
 	return record
 }

@@ -98,8 +98,11 @@ func (repository *HierarchyDeletionRepository) LoadWorkGraph(
 		if err != nil {
 			return nil, workqueue.Change{}, err
 		}
-		graph[index] = hierarchyAttachClaims(graph[index], source.Input)
+		graph[index], err = hierarchyAttachClaims(graph[index], source.Input)
 		attachremoval.Clear(&source.Input)
+		if err != nil {
+			return nil, workqueue.Change{}, err
+		}
 	}
 	if err := workexecution.ValidateGraph(captured, graph); err != nil {
 		return nil, workqueue.Change{}, err

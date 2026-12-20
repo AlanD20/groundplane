@@ -33,6 +33,12 @@ import { ProjectNameDialog } from "@/features/project/project-name-dialog";
 import { BackupsTab } from "./backing-backups";
 import { ConnectionsTab } from "./backing-connections";
 import { DesiredStateTab } from "./backing-desired-state";
+import { BackingPostgresManagedAdoption } from "./backing-postgres-managed-adoption";
+import { BackingPostgresRuntimeChange } from "./backing-postgres-runtime-change";
+import {
+  applyBackingPostgresRuntimeChange,
+  reviewBackingPostgresRuntimeChange,
+} from "./api";
 
 type PlatformTab = (typeof backingDestinations)[number]["key"];
 const redeployLabel = "Redeploy";
@@ -89,6 +95,16 @@ export default function BackingServiceDetailPage() {
 
   const adapter = store.adapters.find((a) => a.key === svc.adapter);
   const runtimeRunning = svc.runtimeIntent === "running";
+  const runtimeChangeSupported =
+    svc.adapter === "postgres" && svc.adapterVersion === "16";
+  const runtimeChangeUnavailable =
+    g.deletionTaskId || env.deletionTaskId
+      ? "This Backing Service is being deleted."
+      : env.provisioningState !== "ready"
+        ? "Available once Backing Service provisioning succeeds."
+        : !runtimeRunning
+          ? "Start this Backing Service before reviewing a runtime change."
+          : null;
   const actionLabel =
     pendingAction === "deploy"
       ? redeployLabel
@@ -138,7 +154,9 @@ export default function BackingServiceDetailPage() {
             <Button
               variant={runtimeRunning ? "outline" : "default"}
               disabled={pendingAction !== null}
-              onClick={() => setPendingAction(runtimeRunning ? "stop" : "start")}
+              onClick={() =>
+                setPendingAction(runtimeRunning ? "stop" : "start")
+              }
             >
               {runtimeRunning ? (
                 <>
@@ -221,6 +239,16 @@ export default function BackingServiceDetailPage() {
                   }
                 />
                 {port && <DetailRow label="Port" value={String(port)} />}
+                {g.backingConnectionMode && (
+                  <DetailRow
+                    label="Connection mode"
+                    value={
+                      g.backingConnectionMode === "managed"
+                        ? "Managed"
+                        : "Direct"
+                    }
+                  />
+                )}
               </ResourcePanel>
               <ResourcePanel
                 title="Connected applications"
@@ -299,6 +327,53 @@ export default function BackingServiceDetailPage() {
               This instance is shared. Changes can affect every connected
               application.
             </p>
+            {runtimeChangeSupported &&
+              !runtimeChangeUnavailable &&
+              g.backingConnectionMode === "direct" && (
+                <ResourcePanel title="Managed PostgreSQL endpoint">
+                  <BackingPostgresManagedAdoption
+                    key={g.id}
+                    projectId={g.id}
+                    name={g.name}
+                    onSettled={() => store.refreshBackingService(g.id, env.id)}
+                  />
+                </ResourcePanel>
+              )}
+            {runtimeChangeSupported && (
+              <ResourcePanel title="PostgreSQL runtime change">
+                {runtimeChangeUnavailable ? (
+                  <p className="text-sm text-muted-foreground">
+                    {runtimeChangeUnavailable}
+                  </p>
+                ) : (
+                  <BackingPostgresRuntimeChange
+                    projectId={g.id}
+                    serviceId={svc.id}
+                    environmentId={env.id}
+                    name={g.name}
+                    mode={g.backingConnectionMode}
+                    volumeInventory={{
+                      mounts: svc.mounts,
+                      volumes: env.volumes,
+                    }}
+                    current={{
+                      image: svc.image,
+                      cpus: svc.resources.cpus
+                        ? Number(svc.resources.cpus)
+                        : undefined,
+                      memory: svc.resources.mem,
+                    }}
+                    review={(body, signal) =>
+                      reviewBackingPostgresRuntimeChange(g.id, body, signal)
+                    }
+                    apply={(body, key, signal) =>
+                      applyBackingPostgresRuntimeChange(g.id, body, key, signal)
+                    }
+                    onSettled={() => store.refreshBackingService(g.id, env.id)}
+                  />
+                )}
+              </ResourcePanel>
+            )}
             <ServiceSettings
               sections={["workload", "runtime", "healthcheck", "hooks"]}
               env={env}

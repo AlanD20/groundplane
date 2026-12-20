@@ -84,8 +84,11 @@ func (repository *HierarchyDeletionRepository) LoadHierarchyWork(
 		if err != nil {
 			return HierarchyWorkInput{}, err
 		}
-		expected = hierarchyAttachClaims(expected, source.Input)
+		expected, err = hierarchyAttachClaims(expected, source.Input)
 		attachremoval.Clear(&source.Input)
+		if err != nil {
+			return HierarchyWorkInput{}, err
+		}
 	}
 	if action.Ordinal != binding.Ordinal || action.ParentOperationID != binding.OperationID || expected.ID != work.ID ||
 		expected.TaskID != work.TaskID ||

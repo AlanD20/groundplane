@@ -144,8 +144,18 @@ func (repository *AttachRepository) PrepareAttachWork(
 		return AttachWorkCapture{}, err
 	}
 	sourceGuards = append(sourceGuards, services.ServiceRuntimeCondition(scope.BackingService))
+	primaryGuards, err := captureManagedPostgresAttachPrimary(
+		ctx,
+		repository.store,
+		&captured,
+		revision,
+		host.Binding.HostID,
+	)
+	if err != nil {
+		return AttachWorkCapture{}, err
+	}
 	admission, err := resourcePublicationConditions(fence.TransactionConditions(), host.Conditions, runtimeGuards,
-		desired.conditions, ancestry.Conditions(), sourceGuards, []keyvalue.Condition{
+		desired.conditions, ancestry.Conditions(), sourceGuards, primaryGuards, []keyvalue.Condition{
 			{Key: hierarchy.TenantKey(scope.Tenant.Record.ID), ModRevision: scope.Tenant.Revision},
 			{Key: hierarchy.ProjectKey(scope.Project.Record.ID), ModRevision: scope.Project.Revision},
 			{Key: hierarchy.EnvironmentKey(scope.Environment.Record.ID), ModRevision: scope.Environment.Revision},

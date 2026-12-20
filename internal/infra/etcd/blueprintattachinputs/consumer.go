@@ -84,6 +84,13 @@ func (generation Generation) ProvisionAuthority() (attachexecution.ProvisionAuth
 	}
 	if generation.Provision != nil && generation.Provision.RequiresProvisioning {
 		authority.Commands = uint32(1 + len(generation.Provision.Grants))
+		primary, err := generation.ManagedCommandPrimary()
+		if err != nil {
+			return attachexecution.ProvisionAuthority{}, err
+		}
+		authority.ManagedPrimarySHA256, authority.ManagedPrimaryHostID = attachexecution.ManagedPrimaryAuthority(
+			primary,
+		)
 	}
 	consumer, err := generation.Consumer()
 	if err != nil {

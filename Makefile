@@ -17,6 +17,7 @@ BUILD_PROVENANCE_FLAGS = -X github.com/AlanD20/groundplane/internal/common/versi
 RUNNER_IMAGE ?= groundplane-runner:dev
 RUNNER_VERSION ?= $(shell cat .runner-version)
 POSTGRES16_RELEASE_BASE64 ?=
+MYSQL84_RELEASE_BASE64 ?=
 # Hermetic test binaries need managed-image authority but never ship this catalog.
 TEST_POSTGRES16_RELEASE_BASE64 = $(shell PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys; sys.path.insert(0, "scripts"); from postgres16_test_fixture import postgres16_release_base64; print(postgres16_release_base64())')
 TEST_LDFLAGS = -X github.com/AlanD20/groundplane/internal/common/postgres16protocol.releaseIndexBase64=$(TEST_POSTGRES16_RELEASE_BASE64)
@@ -36,7 +37,7 @@ controller: console
 	$(MAKE) controller-binary
 
 controller-binary: | $(BIN_DIR)
-	go build -trimpath -buildvcs=false -tags groundplane_console -ldflags="-s -w -buildid= -X github.com/AlanD20/groundplane/internal/common/version.Value=$(VERSION) $(BUILD_PROVENANCE_FLAGS) -X github.com/AlanD20/groundplane/internal/common/postgres16protocol.releaseIndexBase64=$(POSTGRES16_RELEASE_BASE64)" -o $(BIN_DIR)/controller ./cmd/controller
+	go build -trimpath -buildvcs=false -tags groundplane_console -ldflags="-s -w -buildid= -X github.com/AlanD20/groundplane/internal/common/version.Value=$(VERSION) $(BUILD_PROVENANCE_FLAGS) -X github.com/AlanD20/groundplane/internal/common/postgres16protocol.releaseIndexBase64=$(POSTGRES16_RELEASE_BASE64) -X github.com/AlanD20/groundplane/internal/common/mysql84protocol.releaseIndexBase64=$(MYSQL84_RELEASE_BASE64)" -o $(BIN_DIR)/controller ./cmd/controller
 	go run ./internal/releasemeta -controller $(BIN_DIR)/controller -version "$(VERSION)" -source-kind "$(SOURCE_KIND)" -source-commit "$(SOURCE_COMMIT)" -output $(BIN_DIR)/controller-release.json
 
 controller-dev: | $(BIN_DIR)

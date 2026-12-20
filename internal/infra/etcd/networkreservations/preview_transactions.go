@@ -104,6 +104,12 @@ func (planner *Planner) PreparePreviewPool(
 			)
 		}
 	}
+	if environments.Record.overlapsPostgresReplication(candidate) {
+		return workqueue.Change{}, errs.New(
+			errs.KindStateConflict,
+			"preview pool overlaps a PostgreSQL replication bridge reservation",
+		)
+	}
 	registry.Pools[pool.ProjectID] = pool
 	change, err := previewPoolWrite(previews.Revision, registry)
 	if err != nil {
@@ -194,6 +200,9 @@ func (planner *Planner) PreparePreviewEnvironment(
 	parent, _ := pool.prefix()
 	if err := validatePreviewPoolRoot(root, parent); err != nil {
 		return PreviewEnvironmentAllocation{}, err
+	}
+	if environments.Record.overlapsPostgresReplication(parent) {
+		return PreviewEnvironmentAllocation{}, corruptPreviewPools()
 	}
 	reserved := make([]netip.Prefix, 0, pool.Quota)
 	for _, lease := range registry.Leases {

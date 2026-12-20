@@ -39,6 +39,9 @@ func (service *FactService) ResolveStoredAccessCredentials(
 		)
 	}
 	grantID := ""
+	if grant == nil && !hasOwnAttachDatabase(owner.Record) {
+		return errs.New(errs.KindScopeUnauthorized, "This PostgreSQL connection requires its retained database grant")
+	}
 	if grant != nil {
 		if attachrecord.ValidateAttachVersion(*grant) != nil || grant.ReadRevision != consumer.ReadRevision ||
 			grant.Record.Status != core.AttachReady || !grant.Record.OwnsCredential() ||

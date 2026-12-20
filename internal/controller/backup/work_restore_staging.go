@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 
@@ -97,7 +98,7 @@ func (owner *AgentWork) restoreSourceStaging(ctx context.Context, identity worke
 			if err != nil {
 				return nil, nil, err
 			}
-			prepared := &agentpb.BackupResumePrepared{AssignmentResumeSha256: digest, ExpectedFiles: full,
+			prepared := &agentpb.BackupResumePrepared{AssignmentResumeSha256: digest, ExpectedFiles: proto.CloneOf(entry).Files,
 				RemainingGrowth: agentpb.BackupRemainingGrowth_BACKUP_REMAINING_GROWTH_NO_GROWTH}
 			if config {
 				growth, err := backupconfigtransfer.JournalGrowthUpperBound(restore.GetConfig().GetExpectedArchive().GetContent())
@@ -126,7 +127,7 @@ func recoveredRepresentationsMatch(actual, expected []*agentpb.BackupRecoveredFi
 	for _, file := range actual {
 		matched := false
 		for _, candidate := range expected {
-			matched = matched || proto.Equal(file, candidate) ||
+			matched = matched || sameRecoveredFileBytes(file, candidate) ||
 				partial && file.Role == candidate.Role && file.SizeBytes <= candidate.SizeBytes
 		}
 		if !matched {
@@ -134,4 +135,9 @@ func recoveredRepresentationsMatch(actual, expected []*agentpb.BackupRecoveredFi
 		}
 	}
 	return true
+}
+
+func sameRecoveredFileBytes(actual, expected *agentpb.BackupRecoveredFile) bool {
+	return actual.Role == expected.Role && actual.SizeBytes == expected.SizeBytes &&
+		bytes.Equal(actual.Sha256, expected.Sha256)
 }

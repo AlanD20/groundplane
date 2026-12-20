@@ -52,6 +52,9 @@ func (service *CreationService) prepareAcceptedCreation(ctx context.Context, sna
 	if !ok {
 		return taskdependencies.Prepared{}, errs.New(errs.KindValidationFailed, "Backing adapter is unavailable")
 	}
+	if err := validateBackingConnectionMode(input.Request); err != nil {
+		return taskdependencies.Prepared{}, err
+	}
 	var spec adapters.CreationSpec
 	var err error
 	if adapter.Custom() {

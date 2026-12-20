@@ -1,15 +1,18 @@
 package backuppolicymutations
 
 import (
+	"time"
+
 	attachrecord "github.com/AlanD20/groundplane/internal/infra/etcd/attachments"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/backingservices"
 	backuppolicy "github.com/AlanD20/groundplane/internal/infra/etcd/backuppolicy"
 	backupruntime "github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/backupsources"
 	connectorrecord "github.com/AlanD20/groundplane/internal/infra/etcd/connectors"
 	coordinationrecord "github.com/AlanD20/groundplane/internal/infra/etcd/environmentcoordination"
 	environmentqueries "github.com/AlanD20/groundplane/internal/infra/etcd/environmentqueries"
 	hierarchyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
-	"time"
 )
 
 // backupPolicyInitialKey is an application-sealed era-1 age identity. The
@@ -55,6 +58,12 @@ type ReplacementCandidate struct {
 	ConnectorReferences []ConnectorReferenceEvidence
 	ExistingKey         *backuppolicy.VersionedBackupKey
 	InitialKey          *InitialKey
+	backing             *backingPolicyReplacement
+}
+
+type backingPolicyReplacement struct {
+	owner    backingservices.BackupOwner
+	instance *backupsources.InstanceSourcePreparation
 }
 
 type BackupPolicyReplacementCompareKind uint8
@@ -79,9 +88,14 @@ const (
 	BackupPolicyCompareConnectorTombstone
 	BackupPolicyCompareConnectorReference
 	BackupPolicyCompareKey
+	backupPolicyCompareBackingOwner
+	backupPolicyCompareMutationEpoch
 )
 
 const backupPolicyReplacementRoute = "/environments/{id}/backup-policy"
+
+// BackingBackupPolicyReplacementRoute is the protected Backing Service policy update.
+const BackingBackupPolicyReplacementRoute = "/backing-services/{project_id}/backup-policy"
 
 type BackupPolicyReplacementCompare struct {
 	Kind             BackupPolicyReplacementCompareKind

@@ -84,9 +84,32 @@ arguments). The API fields are `resources` and `custom_volume`; the Console's
 creation form offers the same choices. Managed adapters reject `custom_volume`
 because they own their database storage layout.
 
-The Controller publishes exactly one backing Project, one `main` Environment,
-one dedicated backing-owned Zone, one adapter Service, one adapter-defined data
-Volume for built-in database adapters, and one Agent Task. Managed PostgreSQL
+New instances use **Direct** connections by default. For PostgreSQL 16, choose
+**Managed switchover** in the Console, pass `--connection-mode managed` on
+`groundplane backing-service create`, or send `"connection_mode": "managed"`
+to `POST /backing-services`. This reserves a private upstream network and
+places a compiled Envoy proxy at the stable consumer address. Both pinned
+images must be present on the selected Host.
+
+For a running Direct PostgreSQL 16 instance, **Runtime & image → Adopt
+Managed endpoint** opens an adoption review. The review shows the stable
+consumer address, affected consumers, private subnet, and selected Envoy
+image. Apply uses the exact review until it expires. Connections briefly
+reconnect to the same address during cutover. The reviewed operation retains
+the existing PostgreSQL data volume and checks the replacement before it
+publishes the new connection mode.
+
+Use `groundplane backing-service adopt-managed review SLUG` to get the review
+ID and approval SHA-256. When Apply is available, pass both to
+`groundplane backing-service adopt-managed apply SLUG --review-id ID
+--approval-sha256 SHA256`. The equivalent API actions are POST requests to
+`/backing-services/{project_id}/postgres-managed-adoption/review` and
+`/backing-services/{project_id}/postgres-managed-adoption`. The Apply request
+requires an `Idempotency-Key`. Installed recovery qualification is pending.
+
+The Controller publishes one backing Project, one `main` Environment, one
+consumer Zone, one logical adapter Service, the adapter-defined data Volume
+for built-in database adapters, and one Agent Task. PostgreSQL
 uses the selected, digest-pinned upstream PostgreSQL 16 Alpine image. Its
 Backup/Restore clients are a separate authenticated tool bundle, mounted
 read-only. A GP software update does not patch a running database. The Zone
@@ -123,6 +146,56 @@ For a Custom instance with a before-stop hook, complete **Remove containers**
 first so its hook can run through the existing protected lifecycle Task. Then
 delete the instance. Permanent cleanup does not bypass that hook or an active
 runtime Task. Provisioning must also finish before deletion is accepted.
+
+### Reviewed database changes
+
+Open **Runtime & image → Change PostgreSQL runtime** to review proposed PostgreSQL 16
+image, CPU, memory, or startup-command changes. Fetch a new image on the owning
+Agent first and select its tag and digest together. Review shows the current
+primary and planned configuration, affected consumers, and the cutover mode.
+Apply requires an Agent that supports the runtime change and submits a Task for
+the exact reviewed settings. Installed execution and recovery qualification are
+pending.
+
+PostgreSQL 16 runtime change and whole-instance restore plans can also review
+changes to additional named Volumes, including their container paths and
+read-only access. Edit
+**Additional Volume mounts** when reviewing a runtime change or whole-instance
+restore. Select Volumes owned by the Backing Service. Groundplane manages the
+database data Volume separately and rejects a plan if either runtime would have
+writable access to a shared Volume.
+
+Run the same review from the CLI with
+`groundplane backing-service runtime-change review DATABASE --cpus 2`.
+Include `--maintenance` for a Direct maintenance cutover. The CLI's `apply`
+command takes the same settings, the review ID, and the approval hash. Runtime
+change and instance restore accept `--additional-volumes` with a JSON array
+of objects containing `volume_id`, `target`, and `read_only`. Omit the flag
+to keep the current mounts, or pass `[]` to clear the additional mounts.
+
+The corresponding runtime-change API operations post to
+`/backing-services/{project_id}/runtime-changes/review` and
+`/backing-services/{project_id}/runtime-changes`. Review is read-only. Apply
+requires an `Idempotency-Key`.
+
+The recovery design uses the same Plan, Review, Apply flow for restores,
+upgrades, and container configuration changes. Groundplane verifies the
+candidate before switching traffic and publishes the approved configuration on
+successful cutover. MySQL 8.4 runtime change support is pending.
+
+Managed switchover is opt-in. The application keeps its private connection
+settings and reconnects after a brief interruption. An optional dedicated
+database endpoint can help target a database operation. The Backing Service
+settles on one active primary even if multiple endpoints are present. Configured
+replicas follow that primary. Direct uses a reviewed maintenance cutover.
+
+For planned engine-qualified upgrades, replicate current data to the candidate
+before switchover. A restore uses the selected recovery state. Keep the prior
+runtime, image, config and storage fenced for rollback. Once the candidate
+accepts writes, switching back requires reconciliation or explicit acceptance
+of losing those writes. Rollback requires a retained previous primary. A
+missing-primary restore brings up a replacement from the selected recovery
+point. See [Backup scope and restore actions](backups.md#backing-service-recovery).
 
 ### PostgreSQL patch updates
 

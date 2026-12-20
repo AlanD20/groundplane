@@ -27,7 +27,8 @@ func PrepareBackupPointPublication(
 				source,
 			), Evidence: source.Evidence, Object: source.Object, ConfigArchive: source.ConfigArchive,
 			VolumeArchive: source.VolumeArchive, PostgresArchive: source.PostgresArchive,
-			MySQLArchive: source.MySQLArchive,
+			MySQLArchive: source.MySQLArchive, InstanceArchive: source.InstanceArchive,
+			Instance: backupInstancePointIdentity(source.Snapshot.Instance),
 		}, VerifiedAt: at,
 	}
 	if source.Kind == BackupRuntimeSourceAttach {

@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/AlanD20/groundplane/internal/common/backupformat"
 	"github.com/AlanD20/groundplane/internal/common/backupvolume"
 )
 
@@ -71,8 +72,34 @@ func (volume *Volume) Snapshot(ctx context.Context) (Tree, error) {
 }
 
 func snapshotAt(ctx context.Context, fd int, device uint64) (Tree, error) {
+	limits := backupvolume.ArchiveLimits{
+		MaxEntries:     backupvolume.MaxEntries,
+		MaxSourceBytes: backupformat.MaxStoredBytes,
+	}
+	tree, _, err := snapshotArchiveTreeAt(ctx, fd, device, limits, backupformat.MaxStoredBytes)
+	return tree, err
+}
+
+func snapshotArchiveTreeAt(
+	ctx context.Context,
+	fd int,
+	device uint64,
+	limits backupvolume.ArchiveLimits,
+	maxTreeBytes uint64,
+) (Tree, uint64, error) {
+	budget := snapshotBudget{maxEntries: limits.MaxEntries, maxTreeBytes: maxTreeBytes}
+	tree, err := budget.snapshotTree(ctx, fd, device, limits)
+	return tree, budget.treeBytes, err
+}
+
+func (budget *snapshotBudget) snapshotTree(
+	ctx context.Context,
+	fd int,
+	device uint64,
+	limits backupvolume.ArchiveLimits,
+) (Tree, error) {
 	observed := make([]observedEntry, 0, 32)
-	if err := walk(ctx, fd, device, ".", &observed); err != nil {
+	if err := budget.walk(ctx, fd, device, ".", &observed); err != nil {
 		return Tree{}, err
 	}
 	sort.Slice(observed, func(i, j int) bool {
@@ -82,7 +109,7 @@ func snapshotAt(ctx context.Context, fd int, device uint64) (Tree, error) {
 	for i := range observed {
 		entries[i] = observed[i].entry
 	}
-	digest, err := backupvolume.FullTreeSHA256(entries)
+	digest, err := limits.FullTreeSHA256(entries)
 	if err != nil {
 		return Tree{}, err
 	}
@@ -116,22 +143,15 @@ func (volume *Volume) Capture(ctx context.Context, destination io.Writer,
 	if err := backupvolume.ValidateManifest(manifest, len(before.Entries)); err != nil {
 		return Tree{}, nil, backupvolume.ArtifactEvidence{}, err
 	}
-	contents := make([]io.Reader, len(before.observed))
-	readers := make([]*stableFile, 0, len(before.observed))
-	for index, entry := range before.observed {
-		if entry.entry.Kind != backupvolume.EntryRegular {
-			continue
-		}
-		reader := &stableFile{ctx: ctx, rootFD: volume.liveFD, observed: entry}
-		contents[index] = reader
-		readers = append(readers, reader)
+	limits := backupvolume.ArchiveLimits{
+		MaxEntries:     backupvolume.MaxEntries,
+		MaxSourceBytes: backupformat.MaxStoredBytes,
 	}
-	defer func() {
-		for _, reader := range readers {
-			_ = reader.close()
-		}
-	}()
-	evidence, err := backupvolume.Write(ctx, destination, before.Entries, contents, manifest)
+	evidence, err := limits.Write(ctx, destination, before.Entries,
+		func(index int, _ backupvolume.Entry) (io.ReadCloser, error) {
+			return &stableFile{ctx: ctx, rootFD: volume.liveFD, observed: before.observed[index]}, nil
+		},
+		func(ordinal uint64, _ backupvolume.Entry) ([]byte, error) { return manifest[ordinal-1].Bytes, nil })
 	if err != nil {
 		return Tree{}, nil, backupvolume.ArtifactEvidence{}, err
 	}
@@ -168,11 +188,39 @@ func sameTree(left, right Tree) bool {
 }
 
 func walk(ctx context.Context, fd int, device uint64, relative string, result *[]observedEntry) error {
+	budget := snapshotBudget{maxEntries: backupvolume.MaxEntries, maxTreeBytes: backupformat.MaxStoredBytes}
+	return budget.walk(ctx, fd, device, relative, result)
+}
+
+type snapshotBudget struct {
+	maxEntries   uint64
+	maxTreeBytes uint64
+	pathBytes    uint64
+	treeBytes    uint64
+	receiptRule  stageReceiptRule
+	receipt      *observedEntry
+	buffer       [32 * 1024]byte
+}
+
+func (budget *snapshotBudget) reserve(result []observedEntry, name string, fileSize uint64) error {
+	if uint64(len(result)) >= budget.maxEntries || fileSize > budget.maxTreeBytes-budget.treeBytes {
+		return invalid("archive filesystem tree exceeds its entry or byte limit")
+	}
+	if err := backupvolume.AddInventoryPath(&budget.pathBytes, len(name)); err != nil {
+		return err
+	}
+	budget.treeBytes += fileSize
+	return nil
+}
+
+func (budget *snapshotBudget) walk(ctx context.Context, fd int, device uint64,
+	relative string, result *[]observedEntry,
+) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if len(*result) >= backupvolume.MaxEntries {
-		return invalid("managed Volume exceeds its entry limit")
+	if err := budget.reserve(*result, relative, 0); err != nil {
+		return err
 	}
 	var stat unix.Stat_t
 	if err := unix.Fstat(fd, &stat); err != nil {
@@ -198,72 +246,19 @@ func walk(ctx context.Context, fd int, device uint64, relative string, result *[
 		return system("reopen managed Volume directory for snapshot", err)
 	}
 	directory := os.NewFile(uintptr(duplicate), "managed-volume-snapshot")
-	names, readErr := directory.Readdirnames(backupvolume.MaxEntries + 1)
-	closeErr := directory.Close()
-	if readErr != nil && !errors.Is(readErr, io.EOF) {
-		return system("read managed Volume directory", readErr)
-	}
-	if closeErr != nil {
-		return system("close managed Volume directory stream", closeErr)
-	}
-	if len(names) > backupvolume.MaxEntries {
-		return invalid("managed Volume directory exceeds its entry limit")
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		if err := ctx.Err(); err != nil {
-			return err
+	defer directory.Close()
+	for {
+		names, readErr := directory.Readdirnames(128)
+		if readErr != nil && !errors.Is(readErr, io.EOF) {
+			return system("read managed Volume directory", readErr)
 		}
-		if name == "." || name == ".." || len(name) == 0 {
-			return invalid("managed Volume contains an unsafe path")
-		}
-		child := name
-		if relative != "." {
-			child = relative + "/" + name
-		}
-		if len(child) > backupvolume.MaxPathBytes {
-			return invalid("managed Volume path exceeds archive limit")
-		}
-		var named unix.Stat_t
-		if err := unix.Fstatat(fd, name, &named, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-			return system("inspect managed Volume descendant name", err)
-		}
-		if named.Mode&unix.S_IFMT != unix.S_IFDIR && named.Mode&unix.S_IFMT != unix.S_IFREG {
-			return invalid("managed Volume contains a link or special file")
-		}
-		entryFD, openErr := unix.Openat2(fd, name, &unix.OpenHow{
-			Flags: uint64(unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW | unix.O_NONBLOCK), Resolve: confined,
-		})
-		if openErr != nil {
-			if errors.Is(openErr, unix.EXDEV) || errors.Is(openErr, unix.ELOOP) {
-				return invalid("managed Volume contains a mount crossing or link")
+		for _, name := range names {
+			if err := budget.snapshotChild(ctx, fd, device, relative, name, result); err != nil {
+				return err
 			}
-			return system("open managed Volume descendant", openErr)
 		}
-		var before unix.Stat_t
-		if err := unix.Fstat(entryFD, &before); err != nil {
-			_ = unix.Close(entryFD)
-			return system("inspect managed Volume descendant", err)
-		}
-		if uint64(before.Dev) != device || before.Ino != named.Ino ||
-			before.Mode&unix.S_IFMT != named.Mode&unix.S_IFMT {
-			_ = unix.Close(entryFD)
-			return invalid("managed Volume descendant identity or mount changed")
-		}
-		switch before.Mode & unix.S_IFMT {
-		case unix.S_IFDIR:
-			err = walk(ctx, entryFD, device, child, result)
-		case unix.S_IFREG:
-			err = appendRegular(ctx, entryFD, child, before, result)
-		default:
-			err = invalid("managed Volume contains a link or special file")
-		}
-		closeErr := unix.Close(entryFD)
-		if err != nil {
-			return err
-		}
-		if closeErr != nil {
-			return system("close managed Volume descendant", closeErr)
+		if errors.Is(readErr, io.EOF) {
+			break
 		}
 	}
 	var after unix.Stat_t
@@ -276,50 +271,126 @@ func walk(ctx context.Context, fd int, device uint64, relative string, result *[
 	return nil
 }
 
-func appendRegular(ctx context.Context, fd int, relative string, before unix.Stat_t, result *[]observedEntry) error {
-	if len(*result) >= backupvolume.MaxEntries {
-		return invalid("managed Volume exceeds its entry limit")
-	}
-	if before.Nlink != 1 {
-		return invalid("managed Volume contains a hard-linked file")
-	}
-	if err := supportedMetadata(fd); err != nil {
+func (budget *snapshotBudget) snapshotChild(ctx context.Context, folderFD int, device uint64,
+	relative, name string, result *[]observedEntry,
+) error {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if name == "." || name == ".." || len(name) == 0 {
+		return invalid("managed Volume contains an unsafe path")
+	}
+	child := name
+	if relative != "." {
+		child = relative + "/" + name
+	}
+	if len(child) > backupvolume.MaxPathBytes {
+		return invalid("managed Volume path exceeds archive limit")
+	}
+	var named unix.Stat_t
+	if err := unix.Fstatat(folderFD, name, &named, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return system("inspect managed Volume descendant name", err)
+	}
+	if named.Mode&unix.S_IFMT != unix.S_IFDIR && named.Mode&unix.S_IFMT != unix.S_IFREG {
+		return invalid("managed Volume contains a link or special file")
+	}
+	entryFD, err := openRegular(folderFD, name)
+	if errors.Is(err, unix.EXDEV) || errors.Is(err, unix.ELOOP) {
+		return invalid("managed Volume contains a mount crossing or link")
+	}
+	if err != nil {
+		return system("open managed Volume descendant", err)
+	}
+	defer unix.Close(entryFD)
+	var before unix.Stat_t
+	if err := unix.Fstat(entryFD, &before); err != nil {
+		return system("inspect managed Volume descendant", err)
+	}
+	if uint64(before.Dev) != device || before.Ino != named.Ino || before.Mode&unix.S_IFMT != named.Mode&unix.S_IFMT {
+		return invalid("managed Volume descendant identity or mount changed")
+	}
+	if relative == "." && name == budget.receiptRule.name {
+		return budget.observeStageReceipt(ctx, entryFD, child, before)
+	}
+	if before.Mode&unix.S_IFMT == unix.S_IFDIR {
+		return budget.walk(ctx, entryFD, device, child, result)
+	}
+	return budget.appendRegular(ctx, entryFD, child, before, result)
+}
+
+func (budget *snapshotBudget) appendRegular(ctx context.Context, fd int,
+	relative string, before unix.Stat_t, result *[]observedEntry,
+) error {
+	if before.Size < 0 {
+		return invalid("managed Volume file size is outside the supported range")
+	}
+	if err := budget.reserve(*result, relative, uint64(before.Size)); err != nil {
+		return err
+	}
+	entry, err := budget.observeRegular(ctx, fd, relative, before)
+	if err != nil {
+		return err
+	}
+	*result = append(*result, entry)
+	return nil
+}
+
+func (budget *snapshotBudget) observeRegular(
+	ctx context.Context,
+	fd int,
+	relative string,
+	before unix.Stat_t,
+) (observedEntry, error) {
+	if before.Nlink != 1 {
+		return observedEntry{}, invalid("managed Volume contains a hard-linked file")
+	}
+	if err := supportedMetadata(fd); err != nil {
+		return observedEntry{}, err
+	}
 	digest := sha256.New()
-	buffer := make([]byte, 32*1024)
-	for {
+	remaining := uint64(before.Size)
+	for remaining > 0 {
 		if err := ctx.Err(); err != nil {
-			return err
+			return observedEntry{}, err
 		}
-		count, err := unix.Read(fd, buffer)
+		want := min(uint64(len(budget.buffer)), remaining)
+		count, err := unix.Read(fd, budget.buffer[:want])
 		if count > 0 {
-			_, _ = digest.Write(buffer[:count])
-		}
-		if count == 0 && err == nil {
-			break
+			_, _ = digest.Write(budget.buffer[:count])
+			remaining -= uint64(count)
 		}
 		if err != nil {
-			return system("read managed Volume file", err)
+			return observedEntry{}, system("read managed Volume file", err)
 		}
 		if count == 0 {
-			return invalid("managed Volume file read made no progress")
+			return observedEntry{}, invalid("managed Volume file changed during capture")
 		}
+	}
+	count, err := unix.Read(fd, budget.buffer[:1])
+	if err != nil {
+		return observedEntry{}, system("check managed Volume file length", err)
+	}
+	if count != 0 {
+		return observedEntry{}, invalid("managed Volume file changed during capture")
 	}
 	var after unix.Stat_t
 	if err := unix.Fstat(fd, &after); err != nil {
-		return system("reinspect managed Volume file", err)
+		return observedEntry{}, system("reinspect managed Volume file", err)
 	}
 	if fingerprintOf(before) != fingerprintOf(after) {
-		return invalid("managed Volume file changed during capture")
+		return observedEntry{}, invalid("managed Volume file changed during capture")
 	}
 	var sum [sha256.Size]byte
 	copy(sum[:], digest.Sum(nil))
-	*result = append(*result, observedEntry{entry: backupvolume.Entry{
+	return observedEntry{entry: backupvolume.Entry{
 		Path: []byte(relative), Kind: backupvolume.EntryRegular, Mode: before.Mode & 0o7777,
 		UID: before.Uid, GID: before.Gid, SizeBytes: uint64(before.Size), ContentSHA256: sum,
-	}, stamp: fingerprintOf(before)})
-	return nil
+	}, stamp: fingerprintOf(before)}, nil
+}
+
+func appendRegular(ctx context.Context, fd int, relative string, before unix.Stat_t, result *[]observedEntry) error {
+	budget := snapshotBudget{maxEntries: backupvolume.MaxEntries, maxTreeBytes: backupformat.MaxStoredBytes}
+	return budget.appendRegular(ctx, fd, relative, before, result)
 }
 
 func supportedMetadata(fd int) error {
@@ -401,7 +472,7 @@ func (reader *stableFile) Read(buffer []byte) (int, error) {
 	return count, err
 }
 
-func (reader *stableFile) close() error {
+func (reader *stableFile) Close() error {
 	if reader.file == nil {
 		return nil
 	}

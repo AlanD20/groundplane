@@ -65,6 +65,7 @@ type ProjectPage struct {
 // facade's stable public identity; the other ids address shared operations.
 type BackingService struct {
 	Authentication   string `json:"authentication,omitempty"`
+	ConnectionMode   string `json:"connection_mode,omitempty" enum:"direct,managed" doc:"Installed PostgreSQL 16 connection mode"`
 	ProjectID        string `json:"project_id"`
 	EnvironmentID    string `json:"environment_id"`
 	ServiceID        string `json:"service_id"`

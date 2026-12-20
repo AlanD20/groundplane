@@ -1,10 +1,27 @@
 package handlers
 
 import (
+	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/taskinspection"
 	apiTypes "github.com/AlanD20/groundplane/pkg/api"
 )
+
+func taskRollbackKind(page taskinspection.Page) apiTypes.TaskRollbackKind {
+	task := page.Task
+	if task.Action != workexecution.ActionUpdate || task.Status != "succeeded" || task.HistoryExpired ||
+		task.Scope.TenantID != "" || task.Scope.EnvironmentID == "" || task.TargetID != task.Scope.ProjectID {
+		return ""
+	}
+	expected := ids.DeriveAt(ids.KindWorkItem, task.CreatedAt, task.ID, "backing-postgres-runtime-change")
+	for _, item := range page.Work {
+		if item.ID == expected && item.Operation == workexecution.BackingChange &&
+			item.Phase == workexecution.Settled && item.Outcome == workexecution.Succeeded {
+			return apiTypes.TaskRollbackPostgresRuntimeChange
+		}
+	}
+	return ""
+}
 
 func executionSummary(value taskinspection.Summary) apiTypes.TaskSummary {
 	return apiTypes.TaskSummary{

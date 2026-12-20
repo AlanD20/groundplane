@@ -9,6 +9,9 @@ import (
 // Server terminates the authenticated Controller side of AgentChannel.Connect.
 type Server struct {
 	agentpb.UnimplementedAgentChannelServer
+	postgresCandidateCredentials PostgresCandidateCredentialOwner
+	mysqlPrivateAccessOwner      MySQLPrivateAccessOwner
+
 	auth                   Authenticator
 	sessions               *Registry
 	staging                BackupStagingStore
@@ -34,6 +37,7 @@ type Server struct {
 	checkpointDiagnostics  CheckpointDiagnostics
 	lifecycleReports       LifecycleReporter
 	backupWorkReports      BackupWorkReporter
+	backingChangeGrants    BackingChangeGrantOwner
 	backupWorkSecrets      BackupWorkSecretResolver
 	removalRecoveryReports RemovalRecoveryReporter
 	scriptCompletion       ScriptWorkCompleter

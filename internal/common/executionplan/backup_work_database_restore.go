@@ -48,9 +48,8 @@ func advanceDatabaseRestoreSource(input *agentpb.BackupWorkInput, sources []*age
 	var err error
 	switch {
 	case report.GetDatabaseConsumerRecovery() != nil:
-		if report.GetDatabaseConsumerRecovery().PointId != restore.PointId || current.ApplyStart != nil ||
-			current.MysqlApplyStart != nil || next.DatabaseProgress.ConsumersOnly ||
-			(next.DatabaseProgress.PostgresObserved == nil && next.DatabaseProgress.MysqlObserved == nil) ||
+		if restore.GetMysql() == nil || report.GetDatabaseConsumerRecovery().PointId != restore.PointId ||
+			current.MysqlApplyStart != nil || next.DatabaseProgress.ConsumersOnly || next.DatabaseProgress.MysqlObserved == nil ||
 			current.Phase != agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_TARGET_PREPARATION {
 			return nil, invalidBackupCheckpoint(
 				"consumer-only recovery requires proof that no database apply was authorized",
@@ -59,12 +58,8 @@ func advanceDatabaseRestoreSource(input *agentpb.BackupWorkInput, sources []*age
 		next.DatabaseProgress.ConsumersOnly = true
 		next.DatabaseProgress.ConsumerPhase = agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_UNSPECIFIED
 		next.Phase = agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_SERVICE_RECOVERY
-		if next.DatabaseProgress.PostgresObserved != nil {
-			next.Checkpoint = &agentpb.BackupRestoreResume_PostgresContainerObserved{
-				PostgresContainerObserved: proto.CloneOf(next.DatabaseProgress.PostgresObserved),
-			}
-		} else {
-			next.Checkpoint = &agentpb.BackupRestoreResume_MysqlContainerObserved{MysqlContainerObserved: proto.CloneOf(next.DatabaseProgress.MysqlObserved)}
+		next.Checkpoint = &agentpb.BackupRestoreResume_MysqlContainerObserved{
+			MysqlContainerObserved: proto.CloneOf(next.DatabaseProgress.MysqlObserved),
 		}
 	case report.GetRestoreArtifactValidated() != nil:
 		value := report.GetRestoreArtifactValidated()

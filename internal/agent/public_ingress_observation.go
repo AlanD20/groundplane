@@ -37,13 +37,28 @@ func (c *Client) SetRemotePublicIngressObserver(
 }
 
 type hostServiceObserver struct {
-	service ServiceObserver
-	ingress *ingressObservation
+	service         ServiceObserver
+	ingress         *ingressObservation
+	postgresCatalog postgresCatalogObserver
+	hostID          string
+	volumeRoot      string
 }
 
 func (observer hostServiceObserver) Observe(
 	ctx context.Context, request *agentpb.ObserveServices,
 ) (*agentpb.ServiceObservationResult, error) {
+	if request.GetManagedPostgresRestorePredecessor() != nil {
+		return observeManagedPostgresRestorePredecessor(
+			ctx,
+			observer.postgresCatalog.runner,
+			observer.hostID,
+			observer.volumeRoot,
+			request,
+		)
+	}
+	if request.GetPostgresRecoveryCatalog() != nil {
+		return observer.postgresCatalog.observe(ctx, observer.hostID, observer.volumeRoot, request)
+	}
 	query := request.GetPublicIngress()
 	if query == nil {
 		if observer.service == nil {

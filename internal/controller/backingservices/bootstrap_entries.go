@@ -12,7 +12,6 @@ import (
 
 	materializationrecord "github.com/AlanD20/groundplane/internal/common/taskmaterialization"
 	environmentfile "github.com/AlanD20/groundplane/internal/controller/environmentfile"
-	taskmaterialization "github.com/AlanD20/groundplane/internal/controller/taskmaterialization"
 	entryrecord "github.com/AlanD20/groundplane/internal/infra/etcd/entries"
 	entryvalues "github.com/AlanD20/groundplane/internal/infra/etcd/entryvalues"
 	secretrecord "github.com/AlanD20/groundplane/internal/infra/etcd/secrets"
@@ -259,7 +258,7 @@ func backingEnvironmentMaterialization(
 			},
 		},
 	}
-	file, err := taskmaterialization.BuildFileDescriptor(record, artifactID)
+	file, err := materializationrecord.BuildFileDescriptor(record, artifactID)
 	if err != nil {
 		return materializationrecord.Record{}, nil, err
 	}

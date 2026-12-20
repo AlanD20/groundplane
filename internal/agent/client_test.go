@@ -42,6 +42,8 @@ func TestAgentTransportFailuresDoNotRetryPermanentErrorsOrExposeCauses(t *testin
 		{"receive plain", errors.New(private), true, false},
 		{"send internal", status.Error(codes.Internal, private), false, false},
 		{"receive internal", status.Error(codes.Internal, private), true, true},
+		{"authenticated replay interrupted", status.Error(codes.Unknown, private), true, true},
+		{"unauthenticated unknown", status.Error(codes.Unknown, private), false, false},
 		{"unauthenticated", status.Error(codes.Unauthenticated, private), true, false},
 		{"permission denied", status.Error(codes.PermissionDenied, private), true, false},
 		{"unavailable", status.Error(codes.Unavailable, private), false, true},

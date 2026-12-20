@@ -285,6 +285,16 @@ func validOperationProof(request postgres16protocol.Request, output []byte) bool
 		return value == "0"
 	case postgres16protocol.OperationPostRestoreVerify:
 		return value == request.Database
+	case postgres16protocol.OperationRestorePrepare, postgres16protocol.OperationRestoreGrants,
+		postgres16protocol.OperationRestorePromote, postgres16protocol.OperationRestoreCleanup:
+		return string(output) == "ok\n"
+	case postgres16protocol.OperationRestoreStatus:
+		switch string(output) {
+		case "absent\n", "prepared\n", "promoted\n", "clean\n":
+			return true
+		default:
+			return false
+		}
 	case postgres16protocol.OperationDump, postgres16protocol.OperationRestoreList,
 		postgres16protocol.OperationRestoreApply:
 		return len(output) == 0

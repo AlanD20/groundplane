@@ -22,6 +22,7 @@ import {
   useAgentLoading,
 } from "@/features/agent/agent-store";
 import { createBackingServiceActions } from "@/features/backing-service/actions";
+import { readBackingProject } from "@/features/backing-service/workspace-read";
 
 import { backingConsumerRevision } from "@/features/backing-service/consumer-projection";
 import { createTenantActions } from "@/features/tenant/actions";
@@ -139,6 +140,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     observeEnvironmentDeletionTasks,
     environmentGenerations,
   } = environmentLifecycle;
+
+  const refreshBackingService = useCallback(
+    async (projectId: string, environmentId: string) => {
+      const generation = nextEnvironmentGeneration(environmentId);
+      try {
+        const loaded = await readBackingProject(projectId);
+        if (loaded.environments?.[0]?.id !== environmentId) {
+          throw new Error(
+            "The Backing Service environment changed during refresh.",
+          );
+        }
+        update((draft) => {
+          if (environmentGenerations.current.get(environmentId) !== generation)
+            return;
+          const current = draft.backingProjects.find(
+            (project) => project.id === projectId,
+          );
+          if (current?.environments?.[0]?.id !== environmentId) return;
+          Object.assign(current, loaded);
+        });
+        settleEnvironmentMutation(environmentId, generation, "succeeded");
+      } catch (error) {
+        settleEnvironmentMutation(environmentId, generation, "failed");
+        throw error;
+      }
+    },
+    [
+      environmentGenerations,
+      nextEnvironmentGeneration,
+      settleEnvironmentMutation,
+      update,
+    ],
+  );
 
   const assertEnvironmentMutable = useCallback(
     (environmentId: string, action: string) => {
@@ -376,6 +410,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       refreshEnvironmentComponents,
       refreshEnvironmentReleases,
       refreshEnvironmentServices,
+      refreshBackingService,
       refreshAgents,
       ...createAgentActions(update, refreshAgents),
       getTenant: (slug) => state.tenants.find((t) => t.slug === slug),
@@ -458,6 +493,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     refreshEnvironmentComponents,
     refreshEnvironmentReleases,
     refreshEnvironmentServices,
+    refreshBackingService,
     refreshAgents,
     dispatchResourceRemoval,
     nextEnvironmentGeneration,

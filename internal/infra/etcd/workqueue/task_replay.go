@@ -14,15 +14,38 @@ import (
 
 func replayBindingKey(taskID string) string { return root + "tasks/" + taskID + "/replay" }
 
-// Only the locator is stored here. Encrypted request intent and the accepted
-// response stay in the existing idempotency record, not in Task history.
+type taskReplayBinding struct {
+	idempotency.IdempotencyLocator
+	Accepted *acceptedTaskReplayBinding `json:"accepted,omitempty"`
+}
+
+type acceptedTaskReplayBinding struct {
+	Input            workexecution.Input  `json:"input"`
+	CiphertextDigest string               `json:"ciphertext_digest"`
+	Action           workexecution.Action `json:"action"`
+	TargetID         string               `json:"target_id"`
+	Scope            workexecution.Scope  `json:"scope"`
+}
+
+// The replay record keeps the locator and non-secret comparators. Encrypted
+// request intent and response stay in the existing idempotency record.
 func bindReplay(change *Change, task workexecution.Task, marker idempotency.IdempotencyMarker) error {
 	if idempotency.ValidateIdempotencyMarker(marker) != nil || marker.Kind != idempotency.IdempotencyMarkerTask ||
 		marker.State != idempotency.IdempotencyMarkerPending || marker.TaskID != task.ID ||
 		!marker.CreatedAt.Equal(task.CreatedAt) || !marker.UpdatedAt.Equal(task.CreatedAt) {
 		return invalid("execution publication requires its matching pending request replay")
 	}
-	value, err := encode("execution_replay", marker.Locator)
+	binding := taskReplayBinding{IdempotencyLocator: marker.Locator}
+	if task.AcceptedIntent != nil {
+		binding.Accepted = &acceptedTaskReplayBinding{
+			Input:            *task.AcceptedIntent,
+			CiphertextDigest: marker.Intent.CiphertextDigest,
+			Action:           task.Action,
+			TargetID:         task.TargetID,
+			Scope:            task.Scope,
+		}
+	}
+	value, err := encode("execution_replay", binding)
 	if err != nil {
 		return err
 	}
@@ -54,6 +77,25 @@ func (repository *Repository) PrepareTaskFinish(ctx context.Context, task TaskSn
 	}
 	change.Conditions = append(change.Conditions, reservation.Conditions...)
 	change.Mutations = append(change.Mutations, reservation.Mutations...)
+	if task.Task.Action == workexecution.ActionRollback && backingRollbackRetentionScope(task.Task) &&
+		next.Outcome == workexecution.Succeeded {
+		retention, err := repository.prepareBackingRollbackRetentionRelease(
+			ctx,
+			task,
+			"",
+			0,
+			backingRollbackSuccessfulFinish,
+		)
+		if err != nil {
+			keyvalue.ClearMutationValues(change.Mutations)
+			return Change{}, err
+		}
+		joined, err := JoinChanges(change, retention)
+		if err != nil {
+			keyvalue.ClearMutationValues(change.Mutations)
+		}
+		return joined, err
+	}
 	return change, nil
 }
 
@@ -85,11 +127,11 @@ func (repository *Repository) prepareFinishedReplay(ctx context.Context, task Ta
 	if read.Values[0] == nil {
 		return Change{}, corrupt()
 	}
-	locator, err := recordcodec.Decode[idempotency.IdempotencyLocator](read.Values[0].Value, "execution_replay")
+	binding, err := recordcodec.Decode[taskReplayBinding](read.Values[0].Value, "execution_replay")
 	if err != nil {
 		return Change{}, err
 	}
-	markerKey, err := idempotency.IdempotencyMarkerKey(locator)
+	markerKey, err := idempotency.IdempotencyMarkerKey(binding.IdempotencyLocator)
 	if err != nil {
 		return Change{}, corrupt()
 	}
@@ -100,7 +142,7 @@ func (repository *Repository) prepareFinishedReplay(ctx context.Context, task Ta
 	if markers.Values[0] == nil {
 		return Change{}, corrupt()
 	}
-	marker, err := idempotency.DecodeIdempotencyMarker(markers.Values[0].Value, locator)
+	marker, err := idempotency.DecodeIdempotencyMarker(markers.Values[0].Value, binding.IdempotencyLocator)
 	if err != nil {
 		return Change{}, err
 	}
@@ -149,8 +191,8 @@ func (repository *Repository) prepareFinishedReplay(ctx context.Context, task Ta
 	// Task and its exact receipt publish together. The image journal can settle
 	// earlier without making the Group's Fetch witness available.
 	if requestID, ok := groupFetchRun(next); ok {
-		if receiptRun, exact := idempotency.GitServiceFetchRun(locator); exact &&
-			receiptRun == requestID && locator.ScopeID == next.Scope.EnvironmentID {
+		if receiptRun, exact := idempotency.GitServiceFetchRun(binding.IdempotencyLocator); exact &&
+			receiptRun == requestID && binding.ScopeID == next.Scope.EnvironmentID {
 			change.Mutations, err = gitgroupauthority.AppendMutations(change.Mutations,
 				gitgroupauthority.Environment(next.Scope.EnvironmentID))
 			if err != nil {

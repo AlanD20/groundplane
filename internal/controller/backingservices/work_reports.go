@@ -10,6 +10,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/agentregistration"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backingprovisionwork"
+	backingrecords "github.com/AlanD20/groundplane/internal/infra/etcd/backingservices"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/executiondiagnostics"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
@@ -19,27 +20,37 @@ import (
 )
 
 type WorkReports struct {
-	queue       *workqueue.Repository
-	records     *backingprovisionwork.Repository
-	files       CapturedFileReader
-	hooks       CreationHookResolver
-	diagnostics *executiondiagnostics.Repository
+	queue          *workqueue.Repository
+	records        *backingprovisionwork.Repository
+	owners         *backingrecords.Repository
+	files          CapturedFileReader
+	hooks          CreationHookResolver
+	diagnostics    *executiondiagnostics.Repository
+	managedRestore *InstanceRestoreWork
 }
 
 func NewWorkReports(
 	queue *workqueue.Repository,
 	records *backingprovisionwork.Repository,
+	owners *backingrecords.Repository,
 	files CapturedFileReader,
 	hooks CreationHookResolver,
 	diagnostics *executiondiagnostics.Repository,
 ) (*WorkReports, error) {
-	if queue == nil || records == nil || files == nil || hooks == nil || diagnostics == nil {
+	if queue == nil || records == nil || owners == nil || files == nil || hooks == nil || diagnostics == nil {
 		return nil, errs.New(
 			errs.KindInternal,
 			"backing creation reporting requires native execution and diagnostic storage",
 		)
 	}
-	return &WorkReports{queue: queue, records: records, files: files, hooks: hooks, diagnostics: diagnostics}, nil
+	return &WorkReports{
+		queue:       queue,
+		records:     records,
+		owners:      owners,
+		files:       files,
+		hooks:       hooks,
+		diagnostics: diagnostics,
+	}, nil
 }
 
 func (service *WorkReports) CheckpointBackingProvision(
@@ -47,6 +58,9 @@ func (service *WorkReports) CheckpointBackingProvision(
 	authorization agentregistration.WorkAuthorization,
 	request *agentpb.BackingProvisionCheckpointRequest,
 ) (*agentpb.BackingProvisionCheckpointAck, error) {
+	if request.GetManagedPostgres() != nil {
+		return service.checkpointManagedPostgresProvision(ctx, authorization, request)
+	}
 	if request == nil || executionplan.RejectUnknown(request) != nil || len(request.Progress) == 0 ||
 		len(request.Progress) > backingprovision.MaximumProgressBytes {
 		return nil, errs.New(errs.KindValidationFailed, "backing creation checkpoint is missing or oversized")

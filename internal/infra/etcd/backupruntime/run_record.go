@@ -23,6 +23,8 @@ type BackupPostgresSourceSnapshot struct {
 	Database                   string `json:"database"`
 	Role                       string `json:"role"`
 	ManagedReleaseIndex        string `json:"managed_release_index"`
+	ManagedPrimaryRevision     int64  `json:"managed_primary_revision,omitempty"`
+	ManagedPrimary             string `json:"managed_primary,omitempty"`
 }
 
 type BackupMySQLSourceSnapshot struct {
@@ -79,6 +81,7 @@ type BackupRunSourceSnapshot struct {
 	MySQL    *BackupMySQLSourceSnapshot    `json:"mysql,omitempty"`
 	Volume   *BackupVolumeSourceSnapshot   `json:"volume,omitempty"`
 	Config   *BackupConfigSourceSnapshot   `json:"config,omitempty"`
+	Instance *BackupInstanceSourceSnapshot `json:"instance,omitempty"`
 }
 
 type BackupRunSourceAttemptRecord struct {
@@ -100,6 +103,7 @@ type BackupRunSourceAttemptRecord struct {
 	VolumeArchive          BackupVolumeArchiveEvidence   `json:"volume_archive"`
 	PostgresArchive        BackupPostgresArchiveEvidence `json:"postgres_archive"`
 	MySQLArchive           BackupMySQLArchiveEvidence    `json:"mysql_archive"`
+	InstanceArchive        BackupInstanceArchiveEvidence `json:"instance_archive,omitzero"`
 	Upload                 BackupUploadOutcome           `json:"upload"`
 	Object                 BackupObjectIdentity          `json:"object"`
 	FailureCode            BackupFailureCode             `json:"failure_code,omitempty"`
@@ -189,9 +193,8 @@ func ValidateBackupRunRecord(record BackupRunRecord) error {
 			return invalidBackupRuntimeRecord("backup source upload outcome or selected identity is invalid")
 		}
 		if source.Evidence != (BackupArtifactEvidence{}) {
-			target := backupSourceTarget(record, source)
-			if !validBackupArtifactForTarget(source.Evidence, target, source.PostgresArchive, source.MySQLArchive) ||
-				source.Upload.Target != target.ObjectTarget() {
+			if _, err := BackupRunSourceObjectArtifact(record, source); err != nil ||
+				source.Upload.Target != backupSourceTarget(record, source).ObjectTarget() {
 				return invalidBackupRuntimeRecord("backup source evidence does not match its frozen target")
 			}
 		}
@@ -207,6 +210,10 @@ func ValidateBackupRunRecord(record BackupRunRecord) error {
 		if source.Kind == BackupRuntimeSourceConfig &&
 			record.Encryption != BackupRuntimeEncryptionAge {
 			return invalidBackupRuntimeRecord("config backup requires age encryption")
+		}
+		if source.Kind == BackupRuntimeSourceInstance &&
+			(record.Encryption != BackupRuntimeEncryptionAge || len(record.Sources) != 1) {
+			return invalidBackupRuntimeRecord("Backing Service backup requires one encrypted instance source")
 		}
 	}
 	if record.State == BackupRunCompleted && !allSucceeded {
@@ -344,6 +351,7 @@ func validateBackupRunSourceAttempt(
 		environmentID,
 		record.TargetID,
 		record.TargetRevision,
+		record.Format,
 		record.Snapshot,
 	); err != nil {
 		return err
@@ -379,6 +387,19 @@ func validateBackupRunSourceAttempt(
 	} else if err := validateSelectedPostgresArchive(record.Kind, record.Format, record.PostgresArchive); err != nil {
 		return err
 	}
+	if record.Kind == BackupRuntimeSourceInstance && record.Evidence == (BackupArtifactEvidence{}) {
+		if record.InstanceArchive != (BackupInstanceArchiveEvidence{}) {
+			return invalidBackupRuntimeRecord("instance archive evidence has no corresponding byte evidence")
+		}
+	} else if err := validateSelectedInstanceArchive(record.Format, record.InstanceArchive, record.Evidence); err != nil {
+		return err
+	}
+	if instance := record.Snapshot.Instance; instance != nil &&
+		(record.Evidence.SourceSizeBytes > instance.MaxPlaintextBytes ||
+			record.InstanceArchive.TreeSizeBytes > instance.MaxTreeBytes ||
+			record.InstanceArchive.EntryCount > instance.MaxEntries) {
+		return invalidBackupRuntimeRecord("instance artifact exceeds its sealed staging bounds")
+	}
 	if SourceAttemptRequiresArtifact(record.State, record.Phase) &&
 		!validBackupArtifact(record.Evidence) {
 		return invalidBackupRuntimeRecord("backup run source state requires artifact evidence")
@@ -400,6 +421,7 @@ func validateBackupRunSourceSnapshot(
 	environmentID string,
 	targetID string,
 	targetRevision int64,
+	format BackupRuntimeFormat,
 	snapshot BackupRunSourceSnapshot,
 ) error {
 	count := pointerCount(
@@ -407,6 +429,7 @@ func validateBackupRunSourceSnapshot(
 		snapshot.MySQL != nil,
 		snapshot.Volume != nil,
 		snapshot.Config != nil,
+		snapshot.Instance != nil,
 	)
 	if count != 1 {
 		return invalidBackupRuntimeRecord("backup source snapshot must contain exactly one kind")
@@ -441,6 +464,14 @@ func validateBackupRunSourceSnapshot(
 			snapshot.Config.ConfigSnapshotID,
 		) != nil || snapshot.Config.ReadRevision <= 0 {
 			return invalidBackupRuntimeRecord("config backup source snapshot is invalid")
+		}
+	case BackupRuntimeSourceInstance:
+		if !validateBackupInstanceSource(snapshot.Instance) ||
+			snapshot.Instance.BackingEnvironmentID != environmentID ||
+			snapshot.Instance.BackingServiceID != targetID ||
+			snapshot.Instance.BackingServiceRevision != targetRevision ||
+			snapshot.Instance.Format != format {
+			return invalidBackupRuntimeRecord("instance backup source snapshot is invalid")
 		}
 	default:
 		return invalidBackupRuntimeRecord("backup source snapshot kind is invalid")

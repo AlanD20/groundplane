@@ -209,7 +209,7 @@ func (s *Server) showTask(ctx context.Context, request *taskShowInput) (*taskOut
 	for _, item := range page.Work {
 		work.Items = append(work.Items, executionWork(item))
 	}
-	detail := apiTypes.TaskDetails{Task: executionSummary(page.Task), Work: work}
+	detail := apiTypes.TaskDetails{Task: executionSummary(page.Task), Work: work, RollbackKind: taskRollbackKind(page)}
 	if value := page.Preparation; value != nil {
 		detail.Preparation = &apiTypes.TaskPreparation{Reason: value.Reason, Outcome: value.Outcome,
 			Summary: value.Summary, NextAction: value.NextAction, FinishedAt: value.FinishedAt}

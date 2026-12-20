@@ -45,7 +45,8 @@ func ValidateBackupRunStepAuthority(
 	switch source.Kind {
 	case backupruntime.BackupRuntimeSourceAttach,
 		backupruntime.BackupRuntimeSourceConfig,
-		backupruntime.BackupRuntimeSourceVolume:
+		backupruntime.BackupRuntimeSourceVolume,
+		backupruntime.BackupRuntimeSourceInstance:
 	default:
 		return errs.New(errs.KindStrategyNotImplemented, "backup source strategy is not implemented")
 	}
@@ -108,6 +109,7 @@ func backupRunSourcePlanSnapshotEqual(
 				postgres.DatabaseServiceId == snapshot.BackingServiceID &&
 				service.GetService().GetModRevision() == snapshot.BackingServiceRevision &&
 				postgres.DatabaseName == snapshot.Database && postgres.RoleName == snapshot.Role &&
+				snapshot.MatchesManagedPostgresPrimary(postgres.GetManagedPrimary()) &&
 				string(postgres.ManagedReleaseIndex) == snapshot.ManagedReleaseIndex
 		}
 		if snapshot := source.Snapshot.MySQL; snapshot != nil {
@@ -154,9 +156,42 @@ func backupRunSourcePlanSnapshotEqual(
 			}
 		}
 		return true
+	case backupruntime.BackupRuntimeSourceInstance:
+		return backupInstancePlanSnapshotMatches(source, capture, scope) && len(consumers) == 0
 	default:
 		return false
 	}
+}
+
+func backupInstancePlanSnapshotMatches(source backupruntime.BackupRunSourceAttemptRecord,
+	capture *agentpb.BackupCaptureAuthority, scope *agentpb.BackupPlanScope,
+) bool {
+	snapshot, instance := source.Snapshot.Instance, capture.GetInstance()
+	if snapshot == nil || instance == nil || snapshot.Format != source.Format ||
+		capture.GetResource().GetKind() != agentpb.BackupResourceKind_BACKUP_RESOURCE_KIND_BACKING_INSTANCE ||
+		capture.GetEncryption().GetKind() != agentpb.BackupEncryption_BACKUP_ENCRYPTION_AGE ||
+		snapshot.BackingProjectID != scope.GetProjectId() || snapshot.BackingEnvironmentID != scope.GetEnvironmentId() ||
+		snapshot.BackingServiceID != source.TargetID || len(scope.GetServices()) != 1 {
+		return false
+	}
+	service := backupScopeService(scope, snapshot.BackingServiceID)
+	intent := service.GetPriorRuntimeIntent()
+	staging := instance.GetStaging()
+	return service.GetService().GetModRevision() == snapshot.BackingServiceRevision &&
+		proto.Equal(service.GetService(), capture.GetResource().GetResource()) &&
+		proto.Equal(service.GetCompose(), instance.GetRuntime()) &&
+		instance.GetRuntime().GetModRevision() == snapshot.RuntimeRevision &&
+		hex.EncodeToString(instance.GetRuntime().GetSha256()) == snapshot.RuntimeSHA256 &&
+		snapshot.MatchesManagedPostgresPrimary(instance.GetPostgres().GetManagedPrimary()) &&
+		intent.GetKind() == agentpb.BackupServiceRuntimeIntent_BACKUP_SERVICE_RUNTIME_INTENT_RUNNING &&
+		intent.GetIntent().GetModRevision() == snapshot.IntentRevision &&
+		hex.EncodeToString(intent.GetIntent().GetSha256()) == snapshot.IntentSHA256 &&
+		instance.DockerDataVolumeName == snapshot.DockerDataVolumeName &&
+		instance.AdapterContractVersion == snapshot.AdapterContractVersion &&
+		staging.GetMaxTreeBytes() == snapshot.MaxTreeBytes && staging.GetMaxPlaintextBytes() == snapshot.MaxPlaintextBytes &&
+		staging.GetMaxEntries() == snapshot.MaxEntries &&
+		(instance.GetPostgres() != nil && source.Format == backupruntime.BackupRuntimeFormatPostgresInstance ||
+			instance.GetMysql() != nil && source.Format == backupruntime.BackupRuntimeFormatMySQLInstance)
 }
 
 func backupScopeService(scope *agentpb.BackupPlanScope, serviceID string) *agentpb.BackupServiceFact {
@@ -332,32 +367,9 @@ func backupPointObjectMatches(native backupruntime.BackupObjectIdentity, wire *a
 }
 
 func backupPointMetadataEvidence(point backupruntime.BackupRecoveryPointSnapshot) (uint32, [sha256.Size]byte, error) {
-	if err := backupruntime.ValidateBackupRecoveryPointSnapshot(point); err != nil {
-		return 0, [sha256.Size]byte{}, err
-	}
-	artifact := backupobject.Artifact{
-		Key: point.ObjectKey, EnvironmentID: point.EnvironmentID, SourceID: point.SourceID, RecoveryPointID: point.ID,
-		SourceFormat: backupobject.SourceFormat(
-			point.SourceFormat,
-		), Encryption: backupobject.Encryption(point.Encryption),
-		Evidence: backupobject.Evidence{
-			SourceSizeBytes: point.Evidence.SourceSizeBytes,
-			StoredSizeBytes: point.Evidence.StoredSizeBytes,
-		},
-	}
-	sourceDigest, err := hex.DecodeString(point.Evidence.SourceSHA256)
+	artifact, err := backupruntime.BackupObjectArtifact(point)
 	if err != nil {
 		return 0, [sha256.Size]byte{}, err
-	}
-	storedDigest, err := hex.DecodeString(point.Evidence.StoredSHA256)
-	if err != nil {
-		return 0, [sha256.Size]byte{}, err
-	}
-	copy(artifact.Evidence.SourceSHA256[:], sourceDigest)
-	copy(artifact.Evidence.StoredSHA256[:], storedDigest)
-	if point.Encryption == backupruntime.BackupRuntimeEncryptionAge {
-		era := uint64(point.KeyEra)
-		artifact.KeyEra = &era
 	}
 	count, digest := artifact.MetadataEvidence()
 	return count, digest, nil

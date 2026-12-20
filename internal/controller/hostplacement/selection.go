@@ -16,12 +16,19 @@ import (
 // preparing the work. Publication must compare Conditions atomically with its
 // writes. Assignment and Start still require their own executor authorization.
 type Snapshot struct {
-	Placement         workexecution.Placement
-	Identity          workexecution.Identity
-	ProcessGeneration [16]byte
-	Platform          hostbindings.Platform
-	ReadRevision      int64
-	Conditions        []keyvalue.Condition
+	Placement                          workexecution.Placement
+	Identity                           workexecution.Identity
+	ProcessGeneration                  [16]byte
+	BackingPostgresConnected           bool
+	BackingPostgresLogicalInterruption bool
+	BackingPostgresManaged             bool
+	BackingPostgresManagedRollback     bool
+	ManagedPostgresAdoption            bool
+	BackingPostgresRuntimeChange       bool
+	BackingMySQLDirect                 bool
+	Platform                           hostbindings.Platform
+	ReadRevision                       int64
+	Conditions                         []keyvalue.Condition
 }
 
 type Resolver struct {
@@ -110,11 +117,18 @@ func (resolver *Resolver) Resolve(
 		)
 	}
 	return Snapshot{
-		Placement:         workexecution.Placement{Executor: workexecution.Agent, HostID: hostID},
-		Identity:          executor.Identity,
-		ProcessGeneration: executor.ProcessGeneration,
-		Platform:          platform.Record,
-		ReadRevision:      revision,
+		Placement:                          workexecution.Placement{Executor: workexecution.Agent, HostID: hostID},
+		Identity:                           executor.Identity,
+		ProcessGeneration:                  executor.ProcessGeneration,
+		BackingPostgresConnected:           executor.BackingPostgresConnected,
+		BackingPostgresLogicalInterruption: executor.BackingPostgresLogicalInterruption,
+		BackingPostgresManaged:             executor.BackingPostgresManaged,
+		BackingPostgresManagedRollback:     executor.AllowsManagedPostgresRollback(),
+		ManagedPostgresAdoption:            executor.AllowsManagedPostgresAdoption(),
+		BackingPostgresRuntimeChange:       executor.AllowsPostgresRuntimeChange(),
+		BackingMySQLDirect:                 executor.BackingMySQLDirect,
+		Platform:                           platform.Record,
+		ReadRevision:                       revision,
 		Conditions: append(binding.Conditions,
 			keyvalue.Condition{Key: executorKey, ModRevision: value.ModRevision},
 			keyvalue.Condition{Key: hostbindings.PlatformKey(hostID), ModRevision: platform.Revision}),

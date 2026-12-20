@@ -69,7 +69,7 @@ func validBackupRuntimeLifecycle(createdAt time.Time, updatedAt time.Time) bool 
 }
 
 func validBackupOperationKind(kind BackupOperationKind) bool {
-	return kind == BackupOperationBackup || kind == BackupOperationRestore ||
+	return kind == BackupOperationBackup || kind == BackupOperationRestore || kind == BackupOperationBackingChange ||
 		kind == BackupOperationRotation ||
 		kind == BackupOperationPrune ||
 		kind == BackupOperationDeletion

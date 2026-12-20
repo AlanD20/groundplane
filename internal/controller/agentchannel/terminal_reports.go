@@ -99,6 +99,15 @@ func (server *Server) dispatchTerminalReport(
 	message *agentpb.AgentMessage,
 ) (*agentpb.ControllerMessage, error) {
 	switch payload := message.Payload.(type) {
+	case *agentpb.AgentMessage_BackingChangeCompletionRequest:
+		if server.backingChangeGrants == nil || server.maintenance {
+			return nil, errs.New(errs.KindStateConflict, "Backing Service restore terminal result owner is unavailable")
+		}
+		ack, err := server.backingChangeGrants.CompleteBackingChange(ctx, authorization, payload.BackingChangeCompletionRequest)
+		if err != nil {
+			return nil, err
+		}
+		return &agentpb.ControllerMessage{Payload: &agentpb.ControllerMessage_BackingChangeCompletionAck{BackingChangeCompletionAck: ack}}, nil
 	case *agentpb.AgentMessage_PublicIngressResultRequest:
 		return server.reportPublicIngress(ctx, authorization, payload.PublicIngressResultRequest)
 	case *agentpb.AgentMessage_RemoteImageResultRequest:

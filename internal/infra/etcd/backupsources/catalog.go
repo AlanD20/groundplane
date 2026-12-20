@@ -350,6 +350,9 @@ func validateBackupSourceHierarchy(
 	if err := hierarchyrecord.ValidateProject(project.Record); err != nil {
 		return err
 	}
+	if kind == core.BackupSourceInstance {
+		return errs.New(errs.KindValidationFailed, "consumer backup source catalog cannot register an instance")
+	}
 	probe := backuppolicy.BackupSourceRecord{
 		ID: ids.New(ids.KindBackupSource), EnvironmentID: environment.Record.ID,
 		Kind: kind, TargetID: targetID, CreatedAt: time.Now().UTC(),

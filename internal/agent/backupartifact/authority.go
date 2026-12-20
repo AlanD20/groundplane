@@ -85,6 +85,15 @@ func (authority *Authority) artifact(prepared *agentpb.BackupArtifactPrepared) (
 		artifact.SourceFormat = backupobject.SourceFormatMySQLLogical
 		artifact.SourceServerVersion = archive.SourceServerVersion
 		artifact.BackupToolVersion = archive.BackupToolVersion
+	case authority.capture.GetInstance() != nil:
+		format, evidence, err := executionplan.BackupInstanceArchiveForObject(prepared.GetInstance())
+		if err != nil {
+			return backupobject.Artifact{}, err
+		}
+		artifact.SourceFormat = format
+		artifact.Instance = evidence
+		artifact.SourceServerVersion = evidence.SourceServerVersion
+		artifact.BackupToolVersion = evidence.BackupToolVersion
 	case authority.capture.GetConfig() != nil:
 		artifact.SourceFormat = backupobject.SourceFormatEnvironmentConfig
 	case authority.capture.GetVolume() != nil:
@@ -117,6 +126,9 @@ func (authority *Authority) artifact(prepared *agentpb.BackupArtifactPrepared) (
 }
 
 func preparedSourceMatches(prepared *agentpb.BackupArtifactPrepared, capture *agentpb.BackupCaptureAuthority) bool {
+	if prepared.GetInstance() != nil || capture.GetInstance() != nil {
+		return executionplan.BackupInstancePreparedMatchesCapture(prepared, capture)
+	}
 	return prepared.GetPostgres() != nil && capture.GetPostgres() != nil ||
 		prepared.GetMysql() != nil && capture.GetMysql() != nil ||
 		prepared.GetConfig() != nil && capture.GetConfig() != nil ||

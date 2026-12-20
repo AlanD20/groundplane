@@ -58,6 +58,11 @@ func (c *Client) runSession(
 		ChannelSchema:       agentprotocol.SchemaVersion,
 		ProcessGeneration:   append([]byte(nil), c.processGeneration[:]...),
 	}
+	catalogObserver, err := c.postgresCatalog.openConnection(authenticate)
+	if err != nil {
+		clear(authToken)
+		return false, err
+	}
 	message := &agentpb.AgentMessage{Payload: &agentpb.AgentMessage_Authenticate{Authenticate: authenticate}}
 	if err := stream.Send(message); err != nil {
 		clear(authToken)
@@ -92,8 +97,12 @@ func (c *Client) runSession(
 	native.ingressFailureDiagnostics = supportsIngressFailureDiagnostics(stream)
 	operatorSessions := c.openOperatorSessions(streamCtx, stream)
 	defer operatorSessions.close()
-	if err := c.replayWorkJournal(streamCtx, stream); err != nil {
-		return agentChannelTransportResult(ctx, err, "agent: replay retained native results", false)
+	retry, err := c.replayWorkJournal(streamCtx, stream)
+	if streamCtx.Err() != nil {
+		return false, nil
+	}
+	if retry || err != nil {
+		return retry, err
 	}
 
 	pullInterval := time.Duration(config.PullIntervalSeconds) * time.Second
@@ -150,12 +159,17 @@ func (c *Client) runSession(
 
 	ticker := time.NewTicker(pullInterval)
 	defer ticker.Stop()
-	received := make(chan receiveResult, 1)
+	// Hand off a received secret to the session before relinquishing ownership.
+	// If teardown wins, receiveNext clears the frame before returning.
+	received := make(chan receiveResult)
 	images := newImageSession(streamCtx, c.images)
 	defer images.close()
 	monitoring := newMonitoringSession(c.monitoring)
 	defer monitoring.Close()
-	observations := newObservationSession(hostServiceObserver{service: c.observer, ingress: c.ingressObservation})
+	observations := newObservationSession(hostServiceObserver{
+		service: c.observer, ingress: c.ingressObservation, postgresCatalog: catalogObserver.bind(native.identity, c.processGeneration),
+		hostID: native.identity.HostID, volumeRoot: c.volumeRoot,
+	})
 	defer observations.Close()
 	backingAccess := newBackingAccessSession(c.backingAccess)
 	defer backingAccess.Close()
@@ -254,9 +268,13 @@ func (c *Client) runSession(
 		case sessionReceived:
 			result := event.received
 			if result.err != nil {
+				clearMySQLPrivateDelivery(result.message)
+				clearInterruptedPostgresDeliveries(result.message)
 				return agentChannelTransportResult(ctx, result.err, "agent: receive Controller message", true)
 			}
 			if err := c.processOwnership.Check(); err != nil {
+				clearMySQLPrivateDelivery(result.message)
+				clearInterruptedPostgresDeliveries(result.message)
 				return false, err
 			}
 			if handled, err := c.handleExecutionQuiescence(
@@ -293,7 +311,7 @@ func (c *Client) runSession(
 				receiveNext(streamCtx, stream, received)
 				continue
 			}
-			if handled, err := native.accept(result.message); handled {
+			if handled, err := acceptNativeWorkResponse(native, releases, result.message); handled {
 				if err != nil {
 					return false, err
 				}
@@ -376,25 +394,8 @@ func (c *Client) runSession(
 				receiveNext(streamCtx, stream, received)
 				continue
 			}
-			if assignment := result.message.GetBackupWorkAssignment(); assignment != nil {
-				if staging == nil || !staging.ready || staging.reinspect.Load() {
-					return false, errs.New(errs.KindStateConflict, "Backup assignment requires reconciled staging")
-				}
-				if err := releases.submitBackup(assignment, c.availableWorkCapacity(), staging.runtime); err != nil {
-					return false, err
-				}
-				receiveNext(streamCtx, stream, received)
-				continue
-			}
-			if assignment := result.message.GetBackupRecoveryAssignment(); assignment != nil {
-				if staging == nil || !staging.ready || staging.reinspect.Load() {
-					return false, errs.New(errs.KindStateConflict, "Backup recovery requires reconciled staging")
-				}
-				if err := releases.submitBackupRecovery(
-					assignment,
-					c.availableWorkCapacity(),
-					staging.runtime,
-				); err != nil {
+			if handled, err := c.submitStagedWork(result.message, releases, staging); handled {
+				if err != nil {
 					return false, err
 				}
 				receiveNext(streamCtx, stream, received)

@@ -1,6 +1,7 @@
 package environmentprojection
 
 import (
+	"github.com/AlanD20/groundplane/internal/common/backingprovision"
 	"github.com/AlanD20/groundplane/internal/core"
 	componentrecord "github.com/AlanD20/groundplane/internal/infra/etcd/components"
 	entryrecord "github.com/AlanD20/groundplane/internal/infra/etcd/entries"
@@ -51,6 +52,7 @@ type EnvironmentComposeProjection struct {
 	RenderGeneration               uint64                                       `json:"render_generation"`
 	ComposeArtifact                []byte                                       `json:"compose_artifact"`
 	BackingRuntime                 *BackingRuntimeReceipt                       `json:"backing_runtime,omitempty"`
+	ManagedPostgresProvision       *backingprovision.ManagedPostgresProvision   `json:"managed_postgres_provision,omitempty"`
 	NormalizedCompose              []byte                                       `json:"normalized_compose"`
 	RuntimeFiles                   []core.BlueprintFile                         `json:"runtime_files,omitempty"`
 	ServiceExtensions              map[string]core.ServiceExtensionSpec         `json:"service_extensions,omitempty"`

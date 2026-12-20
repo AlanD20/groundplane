@@ -22,13 +22,7 @@ func (executor *Executor) ExecuteBackupConsumer(
 	if err != nil {
 		return nil, err
 	}
-	deadline := input.Consumer.Attempt.Deadline
-	if sourceDeadline := time.Unix(0, int64(input.Consumer.Source.StepDeadlineUnixNano)); sourceDeadline.Before(
-		deadline,
-	) {
-		deadline = sourceDeadline
-	}
-	bounded, cancel := context.WithDeadline(ctx, deadline)
+	bounded, cancel := context.WithDeadline(ctx, input.Deadline)
 	defer cancel()
 	if input.Inspection {
 		var stop context.CancelFunc

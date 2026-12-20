@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/AlanD20/groundplane/internal/common/backupsecret"
 	attachrecord "github.com/AlanD20/groundplane/internal/infra/etcd/attachments"
+	backingrecords "github.com/AlanD20/groundplane/internal/infra/etcd/backingservices"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupplanning"
 	backuppolicy "github.com/AlanD20/groundplane/internal/infra/etcd/backuppolicy"
 	backupruntime "github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
@@ -12,6 +13,7 @@ import (
 	deletionrecord "github.com/AlanD20/groundplane/internal/infra/etcd/deletions"
 	hierarchyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/servicefactauthority"
 	servicerecord "github.com/AlanD20/groundplane/internal/infra/etcd/services"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
@@ -111,6 +113,9 @@ func (reader *Reader) planDynamicKeys(
 		position = dynamic.add(backuppolicy.BackupSourceKey(restored.Point.SourceID))
 		sourceIDs[restored.Point.SourceID], dynamic.sources[restored.Point.SourceID] = position, position
 		dynamic.points[restored.Point.ID] = dynamic.add(backupruntime.BackupRecoveryPointKey(restored.Point.ID))
+		if postgres := restored.CurrentTarget.Postgres; postgres != nil {
+			planPostgresDatabaseSecretKeys(dynamic, &postgres.Source)
+		}
 	} else if evidence.Dispatch != nil {
 		environmentID = evidence.Dispatch.EnvironmentID
 		if len(steps) != len(evidence.Dispatch.RecoveryPointIDs) {
@@ -181,6 +186,9 @@ func (reader *Reader) planDynamicKeys(
 			dynamic.add(hierarchyrecord.ProjectKey(snapshot.BackingProjectID))
 			dynamic.add(hierarchyrecord.EnvironmentKey(snapshot.BackingEnvironmentID))
 			dynamic.add(blueprints.EnvironmentBlueprintHeadKey(snapshot.BackingEnvironmentID))
+			if postgres := source.Snapshot.Postgres; postgres != nil {
+				planPostgresDatabaseSecretKeys(dynamic, postgres)
+			}
 		case backupruntime.BackupRuntimeSourceVolume:
 			snapshot := source.Snapshot.Volume
 			if snapshot == nil {
@@ -197,11 +205,32 @@ func (reader *Reader) planDynamicKeys(
 			}
 			// The target environment is already part of the common evidence.
 			dynamic.add(hierarchyrecord.EnvironmentKey(environmentID))
+		case backupruntime.BackupRuntimeSourceInstance:
+			if err := planInstanceCaptureKeys(dynamic, source); err != nil {
+				return "", nil, nil, err
+			}
 		default:
 			return "", nil, nil, errs.New(errs.KindInternal, "backup source kind is corrupt")
 		}
 	}
 	return environmentID, connectorIDs, sourceIDs, nil
+}
+
+func planPostgresDatabaseSecretKeys(
+	dynamic *backupSecretDynamicRead,
+	postgres *backupruntime.BackupPostgresSourceSnapshot,
+) {
+	dynamic.add(backingrecords.ManagedPostgresInstallationKey(postgres.BackingProjectID))
+	if postgres.ManagedPrimaryRevision > 0 {
+		dynamic.add(
+			servicefactauthority.Key(
+				servicefactauthority.BackingRuntime,
+				postgres.BackingEnvironmentID,
+				postgres.BackingServiceID,
+			),
+		)
+		dynamic.add(servicerecord.ServiceRuntimeKey(postgres.BackingServiceID))
+	}
 }
 
 func (reader *Reader) readFixed(

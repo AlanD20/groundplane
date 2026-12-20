@@ -152,11 +152,30 @@ func (record *attemptRecord) applyTerminalReceipt(
 			record.Resolver.Failure = slices.Clone(failure)
 		}
 	case "backing_completion":
+		if request.GetBackingProvisionCompletionRequest().GetManagedPostgres() != nil {
+			if record.ManagedPostgresProvision == nil || terminal.Outcome != workexecution.Succeeded {
+				return conflict()
+			}
+			record.ManagedPostgresProvision.Receipt = &terminal
+			return nil
+		}
 		if record.Backing == nil || record.Backing.Failure != nil {
 			return conflict()
 		}
 		record.Backing.Completion = &terminal
+	case backingChangeCompletion:
+		if record.BackingChangePostgres == nil || terminal.Outcome != workexecution.Succeeded {
+			return conflict()
+		}
+		record.BackingChangePostgres.Receipt = &terminal
 	case "backing_failure":
+		if record.ManagedPostgresProvision != nil {
+			if terminal.Outcome == workexecution.Succeeded {
+				return conflict()
+			}
+			record.ManagedPostgresProvision.Receipt = &terminal
+			return nil
+		}
 		if record.Backing == nil || record.Backing.Failure == nil {
 			return conflict()
 		}
@@ -164,6 +183,10 @@ func (record *attemptRecord) applyTerminalReceipt(
 			failure,
 		)
 	case "backing_recovery":
+		if record.ManagedPostgresProvision != nil {
+			record.ManagedPostgresProvision.Receipt = &terminal
+			return nil
+		}
 		if record.BackingRecovery == nil {
 			return conflict()
 		}

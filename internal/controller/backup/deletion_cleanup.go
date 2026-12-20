@@ -63,7 +63,7 @@ func (service *DeletionCleanup) Execute(
 				if execution.IsRecovery() {
 					return errs.New(errs.KindStateConflict, "backup cleanup requires its previously selected object")
 				}
-				artifact, err := backupObjectArtifact(point)
+				artifact, err := backupruntime.BackupObjectArtifact(point)
 				if err != nil {
 					return err
 				}

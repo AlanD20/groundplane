@@ -75,6 +75,12 @@ func (runtime *Runtime) ExecuteProcedure(
 	if err := adapterprocedure.Validate(procedure); err != nil {
 		return StepResult{}, err
 	}
+	if procedure.ManagedPrimary != nil {
+		return StepResult{}, errs.New(
+			errs.KindStateConflict,
+			"Managed PostgreSQL requires a captured native credential command",
+		)
+	}
 	compiled, err := runtime.compiler(procedure)
 	defer clearSteps(compiled)
 	if err != nil {

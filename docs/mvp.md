@@ -95,8 +95,11 @@ rename must not move data, rewrite descendants or retain old-label aliases.
 Project display-name editing is separate from slug rename. Project description
 is supplied at creation; Tenant description may be edited.
 
-A backing Environment has no instance-wide Backup Policy. Backups belong to
-consumer Environments. Destroy removes runtime while retaining desired state and
+A consumer Environment owns its database Backup Policy. A managed database
+Backing Service owns its instance Backup Policy and recovery history. Recovery
+and changes to the database runtime preserve the Backing Service identity and
+settle on one writable primary. See [Backing Service recovery](features/backups.md#backing-service-recovery).
+Destroy removes runtime while retaining desired state and
 data; it is not permanent Backing deletion. Delete permanently removes an unused
 Backing Service and its owned hierarchy, including persistent data. Consumer
 Attaches block deletion and must be removed separately. The Console requires
@@ -325,7 +328,9 @@ before Task publication; replicated blue-green is rejected. Rolling supports
 at most one extra candidate. A ready candidate receives traffic before the old
 replica drains and is removed. The configurable per-replica budget cannot extend
 the Task deadline. Overlapping application versions must support shared data;
-GP does not reverse database migrations. Managed Backing Services use recreate.
+GP does not reverse database migrations. PostgreSQL and MySQL Backing Service
+changes follow their reviewed database change plan and selected connection mode.
+Other Backing Services use recreate.
 Saving desired Service settings does not change running processes. Deploy and
 Blueprint Apply must honor each affected Service's declared release strategy;
 an incompatible disruptive change is rejected, never silently recreated.
@@ -336,6 +341,11 @@ retention and recovery. PostgreSQL or MySQL Attach, Environment config and Volum
 accepted source kinds. Valkey recovery still needs a safe source/artifact decision;
 reject unsupported sources before Task publication. Backup/Restore requires
 separate qualification; hosting evidence does not declare it complete.
+
+Backing Service recovery adds instance capture and replacement under a stable
+service identity. A managed switchover qualifies real database traffic, fencing,
+and restart recovery. These requirements are independent of the existing
+Environment Restore qualification.
 
 Applicable CI, generated artifacts, security and surface parity remain release
 requirements. The [QA matrix](qa-matrix.md) owns behavioral cases; historical

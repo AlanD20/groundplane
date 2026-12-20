@@ -15,15 +15,17 @@ import (
 // member attempts, without reserving an executor slot or inventing a work item.
 // Members of the same Task still acquire their ordinary exclusive work claims.
 type TaskReservation struct {
-	TaskID string              `json:"task_id"`
-	Intent workexecution.Input `json:"intent"`
-	Claim  workexecution.Claim `json:"claim"`
+	TaskID  string              `json:"task_id"`
+	Intent  workexecution.Input `json:"intent"`
+	Claim   workexecution.Claim `json:"claim"`
+	Backing bool                `json:"backing,omitempty"`
 }
 
 type TaskReservationSnapshot struct {
 	Claim    workexecution.Claim
 	Owner    *TaskReservation
 	Revision int64
+	backing  *backingTaskReservationSnapshot
 }
 
 func TaskReservationKey(claim workexecution.Claim) string {
@@ -63,6 +65,12 @@ func PrepareAcceptedTaskReservation(
 	task workexecution.Task,
 	claim workexecution.Claim,
 ) (Change, error) {
+	return prepareAcceptedTaskReservation(accepted, task, claim, false)
+}
+
+func prepareAcceptedTaskReservation(accepted TaskSnapshot, task workexecution.Task, claim workexecution.Claim,
+	backing bool,
+) (Change, error) {
 	if accepted.Revision <= 0 || accepted.Task.Validate() != nil || !accepted.Task.PendingPreparation() ||
 		accepted.Task.Stop != nil || accepted.Task.PublicationComplete ||
 		accepted.Task.ID != task.ID || accepted.Task.Actor != task.Actor || accepted.Task.Scope != task.Scope ||
@@ -76,7 +84,7 @@ func PrepareAcceptedTaskReservation(
 			"Task reservation must promote its exact unstarted accepted action",
 		)
 	}
-	reservation := TaskReservation{TaskID: task.ID, Intent: task.Intent, Claim: claim}
+	reservation := TaskReservation{TaskID: task.ID, Intent: task.Intent, Claim: claim, Backing: backing}
 	if err := reservation.validate(); err != nil {
 		return Change{}, err
 	}
@@ -108,15 +116,23 @@ func (repository *Repository) readTaskReservations(
 	if task.Scope.EnvironmentID == "" {
 		return nil, nil
 	}
-	claim := workexecution.Claim{ScopeID: task.Scope.EnvironmentID}
-	keys := []string{TaskReservationKey(claim)}
+	return repository.readReservationClaims(ctx, []workexecution.Claim{{ScopeID: task.Scope.EnvironmentID}}, revision)
+}
+
+func (repository *Repository) readReservationClaims(ctx context.Context, claims []workexecution.Claim,
+	revision int64,
+) ([]TaskReservationSnapshot, error) {
+	keys := make([]string, len(claims))
+	for index, claim := range claims {
+		keys[index] = TaskReservationKey(claim)
+	}
 	read, err := repository.read(ctx, keys, revision)
 	if err != nil {
 		return nil, err
 	}
 	defer keyvalue.ClearValues(read.Values)
 	snapshots := make([]TaskReservationSnapshot, len(keys))
-	for index := range keys {
+	for index, claim := range claims {
 		snapshot := TaskReservationSnapshot{Claim: claim}
 		if value := read.Values[index]; value != nil {
 			reservation, err := recordcodec.Decode[TaskReservation](
@@ -185,37 +201,52 @@ func taskReservationConditions(
 	item workexecution.Item,
 	snapshots []TaskReservationSnapshot,
 ) ([]keyvalue.Condition, error) {
+	if item.TaskID != task.ID {
+		return nil, invalid("assignment Task reservation evidence is incomplete")
+	}
+	if item.Operation == workexecution.BackingChange {
+		return backingTaskReservationConditions(task, snapshots)
+	}
 	count := 0
 	if task.Scope.EnvironmentID != "" {
 		count = 1
 	}
-	if len(snapshots) != count || item.TaskID != task.ID {
+	if len(snapshots) != count {
 		return nil, invalid("assignment Task reservation evidence is incomplete")
 	}
 	conditions := make([]keyvalue.Condition, len(snapshots))
 	for index, snapshot := range snapshots {
-		if snapshot.Claim != (workexecution.Claim{ScopeID: task.Scope.EnvironmentID}) ||
-			snapshot.Revision < 0 ||
-			(snapshot.Owner == nil) != (snapshot.Revision == 0) {
-			return nil, invalid("Task reservation snapshot is invalid")
+		condition, err := taskReservationCondition(
+			task,
+			workexecution.Claim{ScopeID: task.Scope.EnvironmentID},
+			snapshot,
+		)
+		if err != nil {
+			return nil, err
 		}
-		if owner := snapshot.Owner; owner != nil {
-			if owner.validate() != nil || owner.Claim != snapshot.Claim {
-				return nil, corrupt()
-			}
-			if owner.TaskID != task.ID || owner.Intent != task.Intent {
-				return nil, errs.New(
-					errs.KindResourceInUse,
-					"another Task reserves this execution resource",
-				)
-			}
-		}
-		conditions[index] = keyvalue.Condition{
-			Key:         TaskReservationKey(snapshot.Claim),
-			ModRevision: snapshot.Revision,
-		}
+		conditions[index] = condition
 	}
 	return conditions, nil
+}
+
+func taskReservationCondition(task workexecution.Task, expected workexecution.Claim,
+	snapshot TaskReservationSnapshot,
+) (keyvalue.Condition, error) {
+	if snapshot.Claim != expected || snapshot.Revision < 0 || (snapshot.Owner == nil) != (snapshot.Revision == 0) {
+		return keyvalue.Condition{}, invalid("Task reservation snapshot is invalid")
+	}
+	if owner := snapshot.Owner; owner != nil {
+		if owner.validate() != nil || owner.Claim != snapshot.Claim {
+			return keyvalue.Condition{}, corrupt()
+		}
+		if owner.TaskID != task.ID || owner.Intent != task.Intent {
+			return keyvalue.Condition{}, errs.New(
+				errs.KindResourceInUse,
+				"another Task reserves this execution resource",
+			)
+		}
+	}
+	return keyvalue.Condition{Key: TaskReservationKey(snapshot.Claim), ModRevision: snapshot.Revision}, nil
 }
 
 // Resource exclusion ends in the SAME transaction as settled Task completion.
@@ -230,19 +261,39 @@ func (repository *Repository) prepareTaskReservationRelease(
 		return Change{}, invalid("Task reservation release requires fully settled published work")
 	}
 	index := taskReservationIndexKey(task.Task.ID)
-	read, err := repository.read(ctx, []string{index}, 0)
+	keys := []string{index}
+	if canReserveBackingTask(task.Task) {
+		keys = append(keys, backingTaskReservationKey(task.Task.ID))
+	}
+	read, err := repository.read(ctx, keys, 0)
 	if err != nil {
 		return Change{}, err
 	}
 	defer keyvalue.ClearValues(read.Values)
+	if len(keys) == 2 && read.Values[1] != nil {
+		if read.Values[0] == nil {
+			return Change{}, corrupt()
+		}
+		return repository.prepareBackingTaskReservationRelease(
+			ctx,
+			task,
+			read.Values[0],
+			read.Values[1],
+			read.ReadRevision,
+		)
+	}
+	var ordinaryBackingGuard []keyvalue.Condition
+	if len(keys) == 2 {
+		ordinaryBackingGuard = []keyvalue.Condition{{Key: keys[1]}}
+	}
 	if read.Values[0] == nil {
-		return Change{Conditions: []keyvalue.Condition{{Key: index}}}, nil
+		return Change{Conditions: append([]keyvalue.Condition{{Key: index}}, ordinaryBackingGuard...)}, nil
 	}
 	reservation, err := recordcodec.Decode[TaskReservation](
 		read.Values[0].Value,
 		"execution_task_reservation",
 	)
-	if err != nil || reservation.validate() != nil || reservation.TaskID != task.Task.ID ||
+	if err != nil || reservation.validate() != nil || reservation.Backing || reservation.TaskID != task.Task.ID ||
 		reservation.Intent != task.Task.Intent || reservation.Claim.ScopeID != task.Task.Scope.EnvironmentID {
 		return Change{}, corrupt()
 	}
@@ -273,6 +324,7 @@ func (repository *Repository) prepareTaskReservationRelease(
 			{Type: keyvalue.MutationDelete, Key: index},
 		},
 	}
+	change.Conditions = append(change.Conditions, ordinaryBackingGuard...)
 	for _, key := range reservationAncestorKeys(task.Task) {
 		change.Mutations = append(
 			change.Mutations,

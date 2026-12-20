@@ -5,7 +5,10 @@ import { BackingServicesTable } from "@/features/backing-service/backing-service
 
 import { NetworkRange } from "@/components/common/network-range";
 import { FormSection } from "@/components/ui/form-section";
-import type { BackingHooks } from "@/features/backing-service/api";
+import type {
+  BackingConnectionMode,
+  BackingHooks,
+} from "@/features/backing-service/api";
 import { BackingHookFields } from "@/features/backing-service/hook-fields";
 import { useAdapterCatalog } from "@/features/backing-service/use-adapter-catalog";
 
@@ -72,6 +75,10 @@ export default function PlatformBackingServicesPage() {
   const versions = catalogAdapter?.versions ?? [];
   const selectedVersion =
     version || (versions.length === 1 ? versions[0].version : "");
+  const supportsManagedConnection =
+    adapter === "postgres" && selectedVersion === "16";
+  const [connectionMode, setConnectionMode] =
+    useState<BackingConnectionMode>("direct");
   const versionSpec = versions.find((item) => item.version === selectedVersion);
   const imagePattern = versionSpec
     ? new RegExp(versionSpec.image_pattern)
@@ -154,6 +161,7 @@ export default function PlatformBackingServicesPage() {
         name: name.trim(),
         description: description.trim() || undefined,
         ...createFields,
+        connection_mode: supportsManagedConnection ? connectionMode : undefined,
         resources:
           memory.trim() || cpus
             ? {
@@ -181,6 +189,7 @@ export default function PlatformBackingServicesPage() {
       setHooks({});
       setHookError(null);
       setAuthentication("");
+      setConnectionMode("direct");
       setMemory("");
       setCpus("");
       setVolumeSlug("");
@@ -286,6 +295,7 @@ export default function PlatformBackingServicesPage() {
                     return;
                   setAdapter(value);
                   setVersion("");
+                  setConnectionMode("direct");
                   setImage("");
                   setHooks({});
                   setHookError(null);
@@ -305,6 +315,7 @@ export default function PlatformBackingServicesPage() {
                   value={selectedVersion}
                   onValueChange={(value) => {
                     setVersion(value);
+                    setConnectionMode("direct");
                     setImage("");
                   }}
                   placeholder={
@@ -317,6 +328,27 @@ export default function PlatformBackingServicesPage() {
                     label: item.version,
                   }))}
                 />
+              </div>
+            )}
+            {supportsManagedConnection && (
+              <div className="flex flex-col gap-1.5 sm:col-span-2">
+                <Label htmlFor="backing-connection-mode">Connection mode</Label>
+                <Select
+                  id="backing-connection-mode"
+                  value={connectionMode}
+                  onValueChange={(value) => {
+                    if (value === "direct" || value === "managed")
+                      setConnectionMode(value);
+                  }}
+                  options={[
+                    { value: "direct", label: "Direct" },
+                    { value: "managed", label: "Managed switchover" },
+                  ]}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Managed switchover adds a private proxy so applications keep
+                  the same endpoint when the primary changes.
+                </p>
               </div>
             )}
             {adapter === "valkey" && (

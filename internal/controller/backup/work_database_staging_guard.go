@@ -3,6 +3,7 @@ package backup
 import (
 	"encoding/hex"
 
+	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupwork"
@@ -50,9 +51,13 @@ func attachDatabaseRecoveryGuard(
 	if guard.DatabaseService == nil {
 		return invalidCaptureStaging()
 	}
+	workloadID := serviceID
+	if primary := executionplan.BackupManagedPostgresPrimary(step); primary != nil {
+		workloadID = primary.ServiceId
+	}
 	for _, artifact := range source.Input.Artifacts {
 		for _, service := range artifact.Services {
-			if service.ServiceId == serviceID && service.ComposeName == guard.DatabaseService.CurrentName {
+			if service.ServiceId == workloadID && service.ComposeName == guard.DatabaseService.CurrentName {
 				if guard.DatabaseArtifact != nil {
 					return invalidCaptureStaging()
 				}

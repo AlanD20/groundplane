@@ -36,7 +36,7 @@ type DownloadResult struct {
 // not announce format validation or authorize any live mutation. Interrupted
 // partial files remain owned by Stage for startup classification.
 func Download(ctx context.Context, input DownloadInput) (DownloadResult, error) {
-	if ctx == nil || input.Authority == nil || input.Authority.restore == nil || input.Stage == nil ||
+	if ctx == nil || input.Authority == nil || input.Authority.encryptionAuthority() == nil || input.Stage == nil ||
 		input.Store == nil {
 		return DownloadResult{}, invalidRestore()
 	}
@@ -45,7 +45,8 @@ func Download(ctx context.Context, input DownloadInput) (DownloadResult, error) 
 	}
 	object := input.Authority.object
 	if object.Artifact.Encryption == backupobject.EncryptionAge {
-		if _, err := ageinfra.IdentityRecipient(input.Identity, input.Authority.restore.Encryption.RecipientSha256); err != nil {
+		recipient := input.Authority.encryptionAuthority().GetRecipientSha256()
+		if _, err := ageinfra.IdentityRecipient(input.Identity, recipient); err != nil {
 			return DownloadResult{}, err
 		}
 	} else if len(input.Identity) != 0 || input.Source != nil && input.Source != input.Stored {

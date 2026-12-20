@@ -56,6 +56,14 @@ func validateBackupSourceCheckpoint(
 	if err := validateBackupWorkCheckpointPayload(request); err != nil {
 		return nil, err
 	}
+	if request.GetInstanceContainerObserved() != nil &&
+		!backupInstanceObservationMatches(request.GetInstanceContainerObserved(), step) ||
+		request.GetInstanceCaptureStart() != nil &&
+			(step.GetCapture().GetInstance() == nil || request.GetInstanceCaptureStart().PointId != step.GetCapture().PointId) ||
+		request.GetArtifactPrepared() != nil && (step.GetCapture().GetInstance() != nil || request.GetArtifactPrepared().GetInstance() != nil) &&
+			!BackupInstancePreparedMatchesCapture(request.GetArtifactPrepared(), step.GetCapture()) {
+		return nil, invalidBackupCheckpoint("instance report does not match captured authority")
+	}
 	return proto.CloneOf(request), nil
 }
 
@@ -104,6 +112,10 @@ func validateBackupSourceCheckpointAck(
 	if err := ValidateBackupSourceResumes([]*agentpb.BackupStepResume{ack.Source},
 		[]*agentpb.BackupStepAuthority{input.Steps[ack.SourceOrdinal]}); err != nil {
 		return nil, err
+	}
+	if observed := ack.Source.GetCapture().GetInstanceObserved(); observed != nil &&
+		!backupInstanceObservationMatchesService(observed, &agentpb.BackupPlanScope{Services: input.Services}) {
+		return nil, invalidBackupCheckpoint("instance observation differs from the sealed Service fact")
 	}
 	var sequence uint64
 	var fence *agentpb.CheckpointFence

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/AlanD20/groundplane/internal/infra/etcd/attachments"
+	backingrecords "github.com/AlanD20/groundplane/internal/infra/etcd/backingservices"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/blueprints"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
@@ -82,6 +83,11 @@ func Read(
 			return nil, err
 		}
 	}
+	if postgres := record.CurrentTarget.Postgres; postgres != nil {
+		expected[backingrecords.ManagedPostgresInstallationKey(target.backingProjectID)] = keyExpectation{
+			revision: postgres.Source.ManagedPrimaryRevision,
+		}
+	}
 	serviceSnapshots := append(
 		[]backupruntime.BackupRestoreDatabaseServiceSnapshot{target.databaseService},
 		target.consumers...,
@@ -148,7 +154,7 @@ func Read(
 	for index, key := range keys {
 		value := read.Values[index]
 		proof := expected[key]
-		if value == nil || value.Key != key || value.ModRevision != proof.revision {
+		if etcdstore.RevisionOf(value) != proof.revision || value != nil && value.Key != key {
 			return nil, conflict()
 		}
 		if proof.sha256 != "" {

@@ -42,13 +42,25 @@ type RecoveryReport struct {
 func (report RecoveryReport) Validate(attempt workexecution.Attempt, source Recovery, layout Layout) error {
 	active := attempt
 	active.FinishedAt, active.Outcome, active.Result = nil, "", nil
-	if source.ValidateFor(active, layout) != nil || report.AttemptID != attempt.ID ||
-		report.ForwardID != source.Forward.ID || report.Failure != source.Evidence || report.Input != attempt.Input ||
-		report.ServiceID != layout.ServiceID || report.ObservedAt.IsZero() || report.ObservedAt.Location() != time.UTC ||
+	if err := source.ValidateFor(active, layout); err != nil {
+		return err
+	}
+	return report.validateCaptured(attempt, source.Forward, source.Failure, source.Evidence, layout.ServiceID)
+}
+
+func (report RecoveryReport) validateCaptured(attempt, forward workexecution.Attempt, failure Failure,
+	evidence workexecution.Input, serviceID string,
+) error {
+	if report.AttemptID != attempt.ID || report.ForwardID != forward.ID || report.Failure != evidence ||
+		report.Input != attempt.Input ||
+		report.ServiceID != serviceID ||
+		report.ObservedAt.IsZero() ||
+		report.ObservedAt.Location() != time.UTC ||
 		report.ObservedAt.Before(
 			attempt.AssignedAt,
-		) || attempt.StartedAt != nil && report.ObservedAt.Before(*attempt.StartedAt) ||
-		report.ObservedAt.Before(source.Failure.RecordedAt) ||
+		) ||
+		attempt.StartedAt != nil && report.ObservedAt.Before(*attempt.StartedAt) ||
+		report.ObservedAt.Before(failure.RecordedAt) ||
 		attempt.FinishedAt != nil && report.ObservedAt.After(*attempt.FinishedAt) {
 		return invalid("backing creation cleanup report differs from its actual captured failure and assignment")
 	}
@@ -77,6 +89,27 @@ func EncodeRecoveryReport(
 	if err := report.Validate(attempt, source, layout); err != nil {
 		return nil, workexecution.Input{}, err
 	}
+	return encodeRecoveryReport(attempt, report)
+}
+
+func EncodeManagedPostgresRecoveryReport(
+	attempt workexecution.Attempt,
+	source ManagedPostgresRecovery,
+	plan ManagedPostgresProvision,
+	report RecoveryReport,
+) ([]byte, workexecution.Input, error) {
+	active := attempt
+	active.FinishedAt, active.Outcome, active.Result = nil, "", nil
+	if err := source.ValidateFor(active, plan); err != nil {
+		return nil, workexecution.Input{}, err
+	}
+	if err := report.validateCaptured(attempt, source.Forward, source.Failure, source.Evidence, plan.ServiceID); err != nil {
+		return nil, workexecution.Input{}, err
+	}
+	return encodeRecoveryReport(attempt, report)
+}
+
+func encodeRecoveryReport(attempt workexecution.Attempt, report RecoveryReport) ([]byte, workexecution.Input, error) {
 	raw, err := json.Marshal(report)
 	if err != nil {
 		return nil, workexecution.Input{}, invalid("backing creation cleanup report cannot be encoded")
@@ -102,6 +135,26 @@ func DecodeRecoveryReport(
 	layout Layout,
 	raw []byte,
 ) (RecoveryReport, workexecution.Input, error) {
+	return decodeRecoveryReport(raw, func(report RecoveryReport) ([]byte, workexecution.Input, error) {
+		return EncodeRecoveryReport(attempt, source, layout, report)
+	})
+}
+
+func DecodeManagedPostgresRecoveryReport(
+	attempt workexecution.Attempt,
+	source ManagedPostgresRecovery,
+	plan ManagedPostgresProvision,
+	raw []byte,
+) (RecoveryReport, workexecution.Input, error) {
+	return decodeRecoveryReport(raw, func(report RecoveryReport) ([]byte, workexecution.Input, error) {
+		return EncodeManagedPostgresRecoveryReport(attempt, source, plan, report)
+	})
+}
+
+func decodeRecoveryReport(
+	raw []byte,
+	encode func(RecoveryReport) ([]byte, workexecution.Input, error),
+) (RecoveryReport, workexecution.Input, error) {
 	if len(raw) == 0 || len(raw) > MaximumProgressBytes {
 		return RecoveryReport{}, workexecution.Input{}, invalid(
 			"backing creation cleanup report is missing or oversized",
@@ -111,7 +164,7 @@ func DecodeRecoveryReport(
 	if err != nil {
 		return RecoveryReport{}, workexecution.Input{}, invalid("backing creation cleanup report is malformed")
 	}
-	canonical, evidence, err := EncodeRecoveryReport(attempt, source, layout, report)
+	canonical, evidence, err := encode(report)
 	if err != nil || !bytes.Equal(canonical, raw) {
 		return RecoveryReport{}, workexecution.Input{}, invalid(
 			"backing creation cleanup report differs from its canonical evidence",

@@ -37,8 +37,18 @@ func (stub *recoveryPointEnvironmentReaderStub) GetEnvironment(
 }
 
 type recoveryPointRepositoryStub struct {
-	requests []testbackupruntime.BackupRecoveryPointPageRequest
-	pages    []testbackupruntime.BackupRecoveryPointPage
+	requests        []testbackupruntime.BackupRecoveryPointPageRequest
+	pages           []testbackupruntime.BackupRecoveryPointPage
+	backingProjects []string
+}
+
+func (stub *recoveryPointRepositoryStub) ListVerifiedBackingRecoveryPoints(
+	ctx context.Context,
+	projectID string,
+	request testbackupruntime.BackupRecoveryPointPageRequest,
+) (testbackupruntime.BackupRecoveryPointPage, error) {
+	stub.backingProjects = append(stub.backingProjects, projectID)
+	return stub.ListVerifiedRecoveryPointsByEnvironment(ctx, "", request)
 }
 
 func (stub *recoveryPointRepositoryStub) ListVerifiedRecoveryPointsByEnvironment(

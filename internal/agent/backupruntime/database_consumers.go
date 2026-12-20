@@ -14,13 +14,71 @@ func databaseStopConsumers(ctx context.Context, consumers BackupConsumers, assig
 	sourceOrdinal uint32, resume *agentpb.BackupRestoreResume,
 	publisher *checkpointdelivery.BackupSource, attempted *bool,
 ) error {
-	if consumers == nil || publisher == nil || attempted == nil {
+	if consumers == nil || attempted == nil {
 		return errs.New(errs.KindInternal, "database consumer runtime is unavailable")
 	}
-	for ordinal, serviceID := range assignment.Input.Steps[sourceOrdinal].ConsumerServiceIds {
-		_, _, err := executionplan.BackupConsumer(assignment.Input.EnvironmentId, assignment.Input.Services,
-			assignment.Input.Artifacts, assignment.Input.Steps[sourceOrdinal], serviceID)
-		fact := volumeServiceFact(assignment, serviceID)
+	return stopDatabaseConsumerSet(ctx, assignment.GetInput(), sourceOrdinal, resume, publisher, databaseStopCommands{
+		observe: func(ctx context.Context, serviceID string) (*agentpb.ObservedProject, [sha256.Size]byte, error) {
+			return consumers.Observe(ctx, assignment, sourceOrdinal, serviceID)
+		},
+		stop: func(ctx context.Context, serviceID string) (*agentpb.ObservedProject, [sha256.Size]byte, error) {
+			*attempted = true
+			return consumers.Execute(ctx, assignment, sourceOrdinal, serviceID,
+				agentpb.BackupConsumerOperation_BACKUP_CONSUMER_OPERATION_STOP)
+		},
+	})
+}
+
+func databaseStopRecoveryConsumers(ctx context.Context, host *BackupConsumerHost,
+	assignment *agentpb.BackupRecoveryAssignment, resume *agentpb.BackupRestoreResume,
+	publisher *checkpointdelivery.BackupSource,
+) error {
+	if host == nil || len(assignment.GetInput().GetSteps()) != 1 ||
+		assignment.Input.Steps[0].GetRestore().GetPostgres() == nil ||
+		resume.GetPhase() != agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_TARGET_MUTATION ||
+		resume.GetApplyStart() == nil {
+		return invalidDatabaseStaging()
+	}
+	return stopDatabaseConsumerSet(ctx, assignment.Input, 0, resume, publisher, databaseStopCommands{
+		observe: func(ctx context.Context, serviceID string) (*agentpb.ObservedProject, [sha256.Size]byte, error) {
+			return host.RunRecovery(ctx, assignment, 0, serviceID,
+				agentpb.BackupConsumerOperation_BACKUP_CONSUMER_OPERATION_UNSPECIFIED, true)
+		},
+		stop: func(ctx context.Context, serviceID string) (*agentpb.ObservedProject, [sha256.Size]byte, error) {
+			return host.RunRecovery(ctx, assignment, 0, serviceID,
+				agentpb.BackupConsumerOperation_BACKUP_CONSUMER_OPERATION_STOP, false)
+		},
+		resumeIntent: publisher.PostgresServiceProgress,
+	})
+}
+
+type databaseStopCommands struct {
+	observe      func(context.Context, string) (*agentpb.ObservedProject, [sha256.Size]byte, error)
+	stop         func(context.Context, string) (*agentpb.ObservedProject, [sha256.Size]byte, error)
+	resumeIntent func(context.Context, *agentpb.BackupPostgresServiceProgress) error
+}
+
+func stopDatabaseConsumerSet(ctx context.Context, input *agentpb.BackupWorkInput, sourceOrdinal uint32,
+	resume *agentpb.BackupRestoreResume, publisher *checkpointdelivery.BackupSource, commands databaseStopCommands,
+) error {
+	if input == nil || uint64(sourceOrdinal) >= uint64(len(input.Steps)) ||
+		publisher == nil || commands.observe == nil || commands.stop == nil {
+		return errs.New(errs.KindInternal, "database consumer runtime is unavailable")
+	}
+	step := input.Steps[sourceOrdinal]
+	stopPhase := agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_TARGET_PREPARATION
+	if step.GetRestore().GetPostgres() != nil {
+		stopPhase = agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_TARGET_MUTATION
+	}
+	var stopped uint32
+	var pendingIntent *agentpb.BackupPostgresServiceProgress
+	if resume.GetPhase() == stopPhase {
+		stopped = resume.GetDatabaseProgress().GetStoppedConsumers()
+		pendingIntent = databaseServiceProgress(resume)
+	}
+	for ordinal, serviceID := range step.GetConsumerServiceIds() {
+		_, _, err := executionplan.BackupConsumer(input.EnvironmentId, input.Services, input.Artifacts, step, serviceID)
+		fact := backupServiceFact(input, serviceID)
 		if fact == nil || fact.PriorRuntimeIntent == nil {
 			return invalidDatabaseStaging()
 		}
@@ -28,15 +86,11 @@ func databaseStopConsumers(ctx context.Context, consumers BackupConsumers, assig
 		if err != nil {
 			return err
 		}
-		observed, digest, err := consumers.Observe(ctx, assignment, sourceOrdinal, serviceID)
+		observed, digest, err := commands.observe(ctx, serviceID)
 		if err != nil {
 			return err
 		}
-		progress := databaseServiceProgress(resume)
-		if progress != nil && resume.Phase == agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_TARGET_PREPARATION &&
-			(uint32(ordinal) < progress.ServiceCursor || uint32(ordinal) == progress.ServiceCursor &&
-				(progress.Phase == agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_STOPPED ||
-					progress.Phase == agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_NOT_RUNNING)) {
+		if uint32(ordinal) < stopped {
 			if volumeObservedRunning(observed, serviceID) {
 				return invalidDatabaseStaging()
 			}
@@ -46,40 +100,39 @@ func databaseStopConsumers(ctx context.Context, consumers BackupConsumers, assig
 			if volumeObservedRunning(observed, serviceID) {
 				return invalidDatabaseStaging()
 			}
-			if err := publishDatabaseService(ctx, assignment.Input.Steps[sourceOrdinal], publisher, uint32(ordinal), serviceID,
+			if err := publishDatabaseService(ctx, step, publisher, uint32(ordinal), serviceID,
 				agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_NOT_RUNNING, digest); err != nil {
 				return err
 			}
 			continue
 		}
-		pending := progress != nil &&
-			resume.Phase == agentpb.BackupRestorePhase_BACKUP_RESTORE_PHASE_TARGET_PREPARATION &&
-			progress.ServiceCursor == uint32(ordinal) &&
-			progress.ServiceId == serviceID &&
-			progress.Phase == agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_STOP_INTENT
+		pending := pendingIntent != nil && pendingIntent.ServiceCursor == uint32(ordinal) &&
+			pendingIntent.ServiceId == serviceID &&
+			pendingIntent.Phase == agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_STOP_INTENT
 		if !pending {
 			if !volumeAllRunning(observed, serviceID) {
 				return invalidDatabaseStaging()
 			}
-			if err := publishDatabaseService(ctx, assignment.Input.Steps[sourceOrdinal], publisher, uint32(ordinal), serviceID,
+			if err := publishDatabaseService(ctx, step, publisher, uint32(ordinal), serviceID,
 				agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_STOP_INTENT, digest); err != nil {
 				return err
 			}
 		}
 		if volumeObservedRunning(observed, serviceID) {
-			*attempted = true
-			_, digest, err = consumers.Execute(
-				ctx,
-				assignment,
-				sourceOrdinal,
-				serviceID,
-				agentpb.BackupConsumerOperation_BACKUP_CONSUMER_OPERATION_STOP,
-			)
+			if pending && commands.resumeIntent != nil {
+				if err := commands.resumeIntent(ctx, pendingIntent); err != nil {
+					return err
+				}
+			}
+			observed, digest, err = commands.stop(ctx, serviceID)
 			if err != nil {
 				return err
 			}
+			if volumeObservedRunning(observed, serviceID) {
+				return invalidDatabaseStaging()
+			}
 		}
-		if err := publishDatabaseService(ctx, assignment.Input.Steps[sourceOrdinal], publisher, uint32(ordinal), serviceID,
+		if err := publishDatabaseService(ctx, step, publisher, uint32(ordinal), serviceID,
 			agentpb.BackupServicePhase_BACKUP_SERVICE_PHASE_STOPPED, digest); err != nil {
 			return err
 		}

@@ -70,7 +70,7 @@ func (service *BackupOrphanReconciliationService) Tick(ctx context.Context, afte
 			current.Record.State != backupruntime.BackupOrphanInspect {
 			return next, false, nil
 		}
-		artifact, err := backupObjectArtifact(backupOrphanSnapshot(current.Record))
+		artifact, err := backupruntime.BackupObjectArtifact(backupOrphanSnapshot(current.Record))
 		if err != nil {
 			return next, false, err
 		}
@@ -114,15 +114,9 @@ func (service *BackupOrphanReconciliationService) Tick(ctx context.Context, afte
 				if at.Before(current.Record.Target.CreatedAt) {
 					at = current.Record.Target.CreatedAt
 				}
-				point := backupruntime.BackupRecoveryPointRecord{
-					BackupRecoveryPointSnapshot: backupruntime.BackupRecoveryPointSnapshot{
-						BackupRecoveryPointTargetSnapshot: current.Record.Target,
-						Evidence:                          current.Record.Evidence, Object: identity, Postgres: current.Record.Postgres,
-						MySQL: current.Record.MySQL, ConfigArchive: current.Record.ConfigArchive,
-						VolumeArchive:   current.Record.VolumeArchive,
-						PostgresArchive: current.Record.PostgresArchive, MySQLArchive: current.Record.MySQLArchive,
-					}, VerifiedAt: at,
-				}
+				snapshot := backupOrphanSnapshot(current.Record)
+				snapshot.Object = identity
+				point := backupruntime.BackupRecoveryPointRecord{BackupRecoveryPointSnapshot: snapshot, VerifiedAt: at}
 				sweep := backupruntime.BackupRetentionSweepRecord{
 					SourceID: point.SourceID, TriggerRecoveryPointID: point.ID,
 					Keep:         current.Record.Reconciliation.RetentionKeep,
@@ -182,6 +176,6 @@ func backupOrphanSnapshot(orphan backupruntime.BackupOrphanRecord) backupruntime
 		Evidence:                          orphan.Evidence, Object: orphan.Object, Postgres: orphan.Postgres,
 		MySQL: orphan.MySQL, ConfigArchive: orphan.ConfigArchive,
 		VolumeArchive: orphan.VolumeArchive, PostgresArchive: orphan.PostgresArchive,
-		MySQLArchive: orphan.MySQLArchive,
+		MySQLArchive: orphan.MySQLArchive, Instance: orphan.Instance, InstanceArchive: orphan.InstanceArchive,
 	}
 }

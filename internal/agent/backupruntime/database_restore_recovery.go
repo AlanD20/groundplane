@@ -28,6 +28,10 @@ func (executor *Executor) continueDatabaseRestore(ctx context.Context, assignmen
 	if err != nil {
 		return nil, err
 	}
+	host, err := NewBackupConsumerHost(executor.journal, executor.helper, attempt.Executor, executor.ownership)
+	if err != nil {
+		return nil, err
+	}
 	step := assignment.Input.Steps[0]
 	progress := cursor.GetRestore().GetDatabaseProgress()
 	if progress == nil ||
@@ -36,7 +40,7 @@ func (executor *Executor) continueDatabaseRestore(ctx context.Context, assignmen
 		case progress != nil && cursor.GetRestore().ApplyStart == nil && cursor.GetRestore().MysqlApplyStart == nil:
 			err = publisher.DatabaseConsumerRecovery(ctx, step.GetRestore().PointId)
 		case step.GetRestore().GetPostgres() != nil && cursor.GetRestore().ApplyStart != nil:
-			err = provePostgresRecovery(ctx, assignment, cursor.GetRestore(), publisher)
+			err = provePostgresRecovery(ctx, host, assignment, cursor.GetRestore(), publisher)
 		case step.GetRestore().GetMysql() != nil && cursor.GetRestore().MysqlApplyStart != nil:
 			err = proveMySQLRecovery(ctx, assignment, cursor.GetRestore(), publisher)
 		default:
@@ -52,10 +56,6 @@ func (executor *Executor) continueDatabaseRestore(ctx context.Context, assignmen
 		if err != nil {
 			return nil, err
 		}
-	}
-	host, err := NewBackupConsumerHost(executor.journal, executor.helper, attempt.Executor, executor.ownership)
-	if err != nil {
-		return nil, err
 	}
 	commands := databaseRecoveryCommands{
 		resumeIntent: func(ctx context.Context, value *agentpb.BackupPostgresServiceProgress) error {

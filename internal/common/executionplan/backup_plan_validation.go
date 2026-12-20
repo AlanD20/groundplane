@@ -91,6 +91,13 @@ func ValidateBackupInput(input BackupInput) error {
 				) {
 				return errs.New(errs.KindValidationFailed, "backup capture does not match its captured input")
 			}
+			if capture.GetInstance() != nil &&
+				(len(input.Steps) != 1 || len(input.Scope.Services) != 1 || len(input.Artifacts) != 1) {
+				return errs.New(
+					errs.KindValidationFailed,
+					"instance backup requires one backing runtime and one capture source",
+				)
+			}
 			if !bytes.HasPrefix(
 				[]byte(capture.Target.ObjectKey),
 				[]byte(capture.Target.Connector.Prefix+input.EnvironmentID+"/"),
@@ -201,7 +208,8 @@ func validateBackupStepAuthorityShape(step *agentpb.BackupStepAuthority) error {
 	valid := false
 	switch operation := step.Operation.(type) {
 	case *agentpb.BackupStepAuthority_Capture:
-		valid = operation != nil && validBackupCaptureAuthority(operation.Capture)
+		valid = operation != nil && validBackupCaptureAuthority(operation.Capture) &&
+			(operation.Capture.GetInstance() == nil || len(step.ConsumerServiceIds) == 0)
 	case *agentpb.BackupStepAuthority_Prune:
 		valid = operation != nil && validBackupPruneAuthority(operation.Prune) && len(step.ConsumerServiceIds) == 0
 	case *agentpb.BackupStepAuthority_Restore:

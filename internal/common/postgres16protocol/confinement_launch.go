@@ -47,7 +47,7 @@ func (intent ConfinementLaunchIntent) Validate(authority ConfinementReleaseAutho
 	if err != nil || intent.ClientFile.SHA256 != clientSHA256 {
 		return invalidConfinement("postgres helper launch client release is invalid")
 	}
-	if !validArguments(intent.Arguments) || !validClientArguments(intent.Operation, intent.Arguments) ||
+	if !validArguments(intent.Arguments) || !validClientArguments(intent.Operation, intent.Nonce, intent.Arguments) ||
 		!validEnvironment(intent.Environment) {
 		return invalidConfinement("postgres helper launch vectors are invalid")
 	}

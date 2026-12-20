@@ -115,6 +115,12 @@ func (repository *InputRepository) prepareDetachRemoval(ctx context.Context, vie
 		keyvalue.ClearMutationValues(change.Mutations)
 		return workqueue.Change{}, err
 	}
+	change.Conditions, err = detachEnvironmentConditions(ctx, repository.store, current.Record, view.ReadRevision,
+		append(change.Conditions, fence.TransactionConditions()...), false)
+	if err != nil {
+		keyvalue.ClearMutationValues(change.Mutations)
+		return workqueue.Change{}, err
+	}
 	epoch, err := fence.EpochRewriteMutation()
 	if err != nil {
 		keyvalue.ClearMutationValues(change.Mutations)
@@ -129,7 +135,6 @@ func (repository *InputRepository) prepareDetachRemoval(ctx context.Context, vie
 		return workqueue.Change{}, err
 	}
 	// Transfer the epoch value buffers into the returned atomic fragment.
-	change.Conditions = append(change.Conditions, fence.TransactionConditions()...)
 	change.Conditions = append(change.Conditions, ancestry.Conditions()...)
 	change.Mutations = append(change.Mutations, ancestry.Mutations()...)
 	change.Mutations = append(change.Mutations, epoch)

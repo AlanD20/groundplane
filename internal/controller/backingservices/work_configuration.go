@@ -68,10 +68,17 @@ func (service *WorkReports) LoadBackingProvisionFile(
 	ctx context.Context,
 	authorization agentregistration.WorkAuthorization,
 	request *agentpb.BackingProvisionFileRequest,
-) (delivery *agentpb.BackingProvisionFileDelivery, resultErr error) {
+) (*agentpb.BackingProvisionFileDelivery, error) {
 	if request == nil || executionplan.RejectUnknown(request) != nil ||
 		entrymaterialization.ValidateDesiredDestination(request.Destination) != nil {
 		return nil, invalidBackingDelivery()
+	}
+	if request.ManagedPostgresProvision {
+		return service.loadManagedPostgresProvisionFile(ctx, authorization, request)
+	}
+	if stage, err := executionplan.ManagedPostgresRestoreConfigurationStepID(request.GetAttempt().GetWorkItemId()); err == nil &&
+		stage == request.StageId {
+		return service.loadManagedPostgresRestoreFile(ctx, authorization, request)
 	}
 	selection, err := service.activeDelivery(
 		ctx,
@@ -100,12 +107,25 @@ func (service *WorkReports) LoadBackingProvisionFile(
 	if err != nil {
 		return nil, err
 	}
+	return service.deliverCapturedBackingFile(ctx, request, files[index], expected, procedure.Configuration,
+		metadata, func() error { return service.grantDelivery(ctx, selection) })
+}
+
+func (service *WorkReports) deliverCapturedBackingFile(
+	ctx context.Context,
+	request *agentpb.BackingProvisionFileRequest,
+	record taskmaterialization.Record,
+	expected entrymaterialization.Header,
+	configuration *agentpb.WorkConfigurationReference,
+	metadata *agentpb.MaterializeFile,
+	authorize func() error,
+) (delivery *agentpb.BackingProvisionFileDelivery, resultErr error) {
 	header, source, err := service.files.OpenCapturedFile(
 		ctx,
-		procedure.TaskId,
+		expected.TaskID(),
 		request.StageId,
-		procedure.RenderGeneration,
-		files[index],
+		expected.Generation(),
+		record,
 	)
 	if source != nil {
 		defer func() {
@@ -142,11 +162,11 @@ func (service *WorkReports) LoadBackingProvisionFile(
 			"captured backing configuration transfer differs from its metadata",
 		)
 	}
-	if err := service.grantDelivery(ctx, selection); err != nil {
+	if err := authorize(); err != nil {
 		return nil, err
 	}
 	delivery = &agentpb.BackingProvisionFileDelivery{Attempt: proto.CloneOf(request.Attempt), StageId: request.StageId,
-		Configuration: proto.CloneOf(procedure.Configuration), File: proto.CloneOf(metadata), Content: content}
+		Configuration: proto.CloneOf(configuration), File: proto.CloneOf(metadata), Content: content}
 	transferred = true
 	return delivery, nil
 }

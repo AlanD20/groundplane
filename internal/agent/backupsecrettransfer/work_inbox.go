@@ -23,6 +23,7 @@ type WorkInbox struct {
 
 type workSecrets struct {
 	input    *agentpb.BackupWorkInput
+	instance *instanceRestoreSecretSource
 	attempt  *agentpb.WorkAttemptIdentity
 	recovery bool
 	identity workexecution.Identity
@@ -132,7 +133,13 @@ func (inbox *WorkInbox) Accept(ctx context.Context, transfer *agentpb.BackupWork
 		if slot.state != backupSecretAwaitingHeader {
 			return failWorkSecret(slot, "Backup credential stream received a duplicate header")
 		}
-		validator, err := executionplan.NewBackupWorkSecretValidator(transfer, work.input, work.identity)
+		var validator *executionplan.BackupWorkSecretValidator
+		if work.instance == nil {
+			validator, err = executionplan.NewBackupWorkSecretValidator(transfer, work.input, work.identity)
+		} else {
+			validator, err = executionplan.NewBackingInstanceRestoreSecretValidator(transfer, work.identity,
+				work.instance.plan, work.instance.effect, work.instance.encoded)
+		}
 		if err != nil {
 			return failWorkSecret(slot, "Backup credential header does not match captured input")
 		}
@@ -216,7 +223,7 @@ func (inbox *WorkInbox) selectLocked(attempt *agentpb.WorkAttemptIdentity, ordin
 	purpose agentpb.BackupSecretSlotPurpose,
 ) (*workSecrets, *workSecretSlot, error) {
 	work := inbox.attempts[attempt.AttemptId]
-	if work == nil || !proto.Equal(work.attempt, attempt) || uint64(ordinal) >= uint64(len(work.input.Steps)) {
+	if work == nil || !proto.Equal(work.attempt, attempt) || work.slots[ordinal] == nil {
 		return nil, nil, errs.New(errs.KindStateConflict, "Backup credential attempt or source is not registered")
 	}
 	if !time.Now().Before(work.sourceDeadline(ordinal)) {
@@ -231,7 +238,7 @@ func (inbox *WorkInbox) selectLocked(attempt *agentpb.WorkAttemptIdentity, ordin
 }
 
 func (work *workSecrets) sourceDeadline(ordinal uint32) time.Time {
-	if work.recovery {
+	if work.recovery || work.instance != nil {
 		return work.deadline
 	}
 	return minDeadline(work.deadline, time.Unix(0, int64(work.input.Steps[ordinal].StepDeadlineUnixNano)))

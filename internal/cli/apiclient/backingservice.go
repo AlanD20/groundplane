@@ -33,6 +33,10 @@ func (c *Client) CreateBackingService(
 	if input.AdapterVersion != "" {
 		body.AdapterVersion = &input.AdapterVersion
 	}
+	if input.ConnectionMode != "" {
+		connectionMode := generated.BackingServiceCreateConnectionMode(input.ConnectionMode)
+		body.ConnectionMode = &connectionMode
+	}
 	if input.Image != "" {
 		body.Image = &input.Image
 	}
@@ -252,8 +256,13 @@ func backingServiceFromGenerated(item generated.BackingService) apiTypes.Backing
 	if item.Authentication != nil {
 		authentication = *item.Authentication
 	}
+	mode := ""
+	if item.ConnectionMode != nil {
+		mode = string(*item.ConnectionMode)
+	}
 	return apiTypes.BackingService{
 		Authentication: authentication,
+		ConnectionMode: mode,
 		ProjectID:      item.ProjectId, EnvironmentID: item.EnvironmentId, ServiceID: item.ServiceId,
 		BackingNetworkID: item.BackingNetworkId,
 	}

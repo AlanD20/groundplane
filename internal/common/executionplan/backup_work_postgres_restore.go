@@ -27,19 +27,19 @@ func advancePostgresRestore(state *agentpb.BackupRestoreResume, step *agentpb.Ba
 		state.Checkpoint = &agentpb.BackupRestoreResume_PostgresContainerObserved{PostgresContainerObserved: value}
 	case report.GetPostgresServiceProgress() != nil:
 		value := report.GetPostgresServiceProgress()
-		if progress.PostgresObserved == nil || (state.ApplyStart != nil && progress.PostgresVerified == nil) {
+		if state.ApplyStart == nil {
 			return invalid()
 		}
 		if err := advanceDatabaseConsumer(progress, step, services, value.ServiceCursor, value.ServiceId,
-			value.Phase, value.ObservationSha256, progress.PostgresVerified != nil || progress.ConsumersOnly); err != nil {
+			value.Phase, value.ObservationSha256, progress.PostgresVerified != nil); err != nil {
 			return err
 		}
 		state.Cursor.ServiceCursor = value.ServiceCursor
 		state.Checkpoint = &agentpb.BackupRestoreResume_PostgresServiceProgress{PostgresServiceProgress: value}
 	case report.GetPostgresRestoreApplyStart() != nil:
 		value, observed := report.GetPostgresRestoreApplyStart(), progress.PostgresObserved
-		if !validBackupPostgresApply(value) || observed == nil || state.ApplyStart != nil ||
-			int(progress.StoppedConsumers) != len(step.ConsumerServiceIds) || value.PointId != restore.PointId ||
+		if !validBackupPostgresApply(value) || observed == nil || state.GetPostgresContainerObserved() == nil ||
+			state.ApplyStart != nil || progress.StoppedConsumers != 0 || value.PointId != restore.PointId ||
 			value.ContainerId != observed.ContainerId || !bytes.Equal(value.RepositoryDigest, observed.RepositoryDigest) ||
 			!bytes.Equal(value.ExpectedLabelsSha256, observed.ObservedLabelsSha256) ||
 			value.SourceSizeBytes != restore.ExpectedEvidence.SourceSizeBytes ||
@@ -52,6 +52,7 @@ func advancePostgresRestore(state *agentpb.BackupRestoreResume, step *agentpb.Ba
 	case report.GetPostgresRestoreVerified() != nil:
 		value := report.GetPostgresRestoreVerified()
 		if state.ApplyStart == nil || progress.PostgresVerified != nil || value.PointId != restore.PointId ||
+			int(progress.StoppedConsumers) != len(step.ConsumerServiceIds) ||
 			value.ContainerId != state.ApplyStart.ContainerId || !proto.Equal(value.Evidence, restore.ExpectedEvidence) ||
 			!backupCheckpointDigest(value.VerificationSha256) {
 			return invalid()

@@ -54,6 +54,13 @@ func ExecuteReleaseStartup(
 	if err := bounded.Err(); err != nil {
 		return result, err
 	}
+	socket, err := capturedPostgresSocket(artifacts.Candidate)
+	if err != nil {
+		return result, err
+	}
+	if err := ensurePostgresSocketVolume(bounded, taskRunner, socket, false); err != nil {
+		return result, err
+	}
 	prior := &agentpb.ComposeArtifact{ProjectName: artifacts.Candidate.ProjectName}
 	var proxy *agentpb.ComposeService
 	if artifacts.Prior != nil {

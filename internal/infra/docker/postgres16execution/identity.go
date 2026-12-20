@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
@@ -25,7 +26,7 @@ var protectedPaths = []string{
 	postgres16protocol.PSQLPath,
 	postgres16protocol.StateDirectoryPath,
 	postgres16protocol.ManagedReleaseManifestPath,
-	"/var/run/postgresql",
+	postgres16protocol.SocketDirectory,
 	"/run/postgresql",
 	"/proc",
 	"/dev/null",
@@ -33,7 +34,7 @@ var protectedPaths = []string{
 
 func (executor *Executor) attest(ctx context.Context, expected Container) error {
 	if !validDockerID(expected.ID) || expected.Name == "" || expected.NetworkMode == "" ||
-		len(expected.Labels) == 0 || !validExpectedMounts(expected.Mounts) ||
+		len(expected.Labels) == 0 || !validExpectedMounts(expected) ||
 		expected.ImageID != executor.databaseImageID {
 		return errs.New(errs.KindValidationFailed, "managed PostgreSQL container authority is invalid")
 	}
@@ -65,6 +66,12 @@ func (executor *Executor) attest(ctx context.Context, expected Container) error 
 		!sameMounts(observed.Mounts, expected.Mounts) {
 		return errs.New(errs.KindStateConflict, "managed PostgreSQL container identity changed")
 	}
+	if !expected.StartedAt.IsZero() {
+		startedAt, err := time.Parse(time.RFC3339Nano, observed.State.StartedAt)
+		if err != nil || !startedAt.Equal(expected.StartedAt) {
+			return errs.New(errs.KindStateConflict, "managed PostgreSQL container start changed")
+		}
+	}
 	if observed.ImageManifestDescriptor != nil {
 		descriptor := observed.ImageManifestDescriptor
 		if descriptor.Size <= 0 ||
@@ -72,6 +79,17 @@ func (executor *Executor) attest(ctx context.Context, expected Container) error 
 				(descriptor.Platform.OS != executor.manifest.OS ||
 					descriptor.Platform.Architecture != executor.manifest.Architecture) {
 			return errs.New(errs.KindStateConflict, "managed PostgreSQL container manifest changed")
+		}
+	}
+	for _, item := range expected.Mounts {
+		if item.Destination != postgres16protocol.SocketDirectory {
+			continue
+		}
+		volume, err := executor.engine.VolumeInspect(ctx, item.Name, client.VolumeInspectOptions{})
+		if err != nil || volume.Volume.Name != item.Name || volume.Volume.Driver != "local" ||
+			volume.Volume.Scope != "local" || volume.Volume.Mountpoint != item.Source || len(volume.Volume.Options) != 0 ||
+			!expected.Socket.MatchesDockerLabels(volume.Volume.Labels) {
+			return errs.New(errs.KindStateConflict, "managed PostgreSQL socket volume changed")
 		}
 	}
 	return nil
@@ -106,18 +124,27 @@ func labelsMatch(observed, expected map[string]string) bool {
 	return true
 }
 
-func validExpectedMounts(mounts []Mount) bool {
-	seen := make(map[string]struct{}, len(mounts))
-	for _, item := range mounts {
-		if !validMountPath(item.Destination) || mountShadowsProtected(item.Destination) && !validToolingMount(item) {
+func validExpectedMounts(expected Container) bool {
+	seen := make(map[string]struct{}, len(expected.Mounts))
+	var dataName string
+	for _, item := range expected.Mounts {
+		if !validMountPath(item.Destination) || mountShadowsProtected(item.Destination) &&
+			!validToolingMount(item) && !validSocketMount(item, expected.Socket) {
 			return false
 		}
 		if _, exists := seen[item.Destination]; exists {
 			return false
 		}
 		seen[item.Destination] = struct{}{}
+		if item.Destination == postgresDataPath && item.Type == mount.TypeVolume {
+			dataName = item.Name
+		}
 	}
-	return true
+	_, hasSocket := seen[postgres16protocol.SocketDirectory]
+	if !hasSocket {
+		return expected.Socket == (postgres16protocol.SocketVolume{})
+	}
+	return socketMatchesSelection(expected.Socket, expected.Labels, dataName)
 }
 
 func sameMounts(observed []container.MountPoint, expected []Mount) bool {
@@ -136,7 +163,6 @@ func sameMounts(observed []container.MountPoint, expected []Mount) bool {
 		seen[item.Destination] = struct{}{}
 		claim, ok := byDestination[item.Destination]
 		if !ok || !validMountPath(item.Destination) ||
-			mountShadowsProtected(item.Destination) && !validToolingMount(claim) ||
 			claim.Type != item.Type ||
 			claim.Name != item.Name ||
 			claim.Source != item.Source ||
@@ -159,13 +185,28 @@ func validToolingMount(value Mount) bool {
 		filepath.Dir(value.Source) == postgres16protocol.HostToolsRoot && validDockerID(filepath.Base(value.Source))
 }
 
+func socketMatchesSelection(socket postgres16protocol.SocketVolume, labels map[string]string, dataName string) bool {
+	return socket.Validate() == nil && socket.EnvironmentID == labels["com.groundplane.environment-id"] &&
+		socket.ServiceID == labels["com.groundplane.service-id"] && socket.ProjectName() == labels["com.docker.compose.project"] &&
+		socket.DockerName() != dataName &&
+		(socket.DataVolumeID == "" || dataName == "gp_vol_"+strings.ToLower(socket.DataVolumeID))
+}
+
+func validSocketMount(value Mount, socket postgres16protocol.SocketVolume) bool {
+	if value.Destination != postgres16protocol.SocketDirectory || value.Type != mount.TypeVolume ||
+		value.Driver != "local" || !value.RW || !validMountPath(value.Source) {
+		return false
+	}
+	return socket.Validate() == nil && value.Name == socket.DockerName()
+}
+
 func mountShadowsProtected(destination string) bool {
 	if destination == "/" {
 		return true
 	}
 	for _, protected := range protectedPaths {
 		if destination == protected || strings.HasPrefix(protected, destination+"/") ||
-			protected == postgres16protocol.StateDirectoryPath &&
+			(protected == postgres16protocol.StateDirectoryPath || protected == postgres16protocol.SocketDirectory || protected == "/run/postgresql") &&
 				strings.HasPrefix(destination, protected+"/") {
 			return true
 		}

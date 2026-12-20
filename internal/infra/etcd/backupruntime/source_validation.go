@@ -18,6 +18,9 @@ func validateBackupPostgresSnapshot(snapshot BackupPostgresSourceSnapshot) error
 	if _, err := postgres16protocol.DecodeManagedReleaseIndex([]byte(snapshot.ManagedReleaseIndex)); err != nil {
 		return invalidBackupRuntimeRecord("postgres source release authority is invalid")
 	}
+	if _, err := snapshot.ManagedCommandPrimary(); err != nil {
+		return err
+	}
 	if recordcodec.ValidateID(ids.KindEnvironment, snapshot.ConsumerEnvironmentID) != nil ||
 		recordcodec.ValidateID(
 			ids.KindAttach,
@@ -112,6 +115,11 @@ func validateBackupSourceIdentity(
 		if recordcodec.ValidateID(ids.KindEnvironment, targetID) != nil ||
 			format != BackupRuntimeFormatConfig {
 			return invalidBackupRuntimeRecord("config backup source identity is invalid")
+		}
+	case BackupRuntimeSourceInstance:
+		if recordcodec.ValidateID(ids.KindService, targetID) != nil ||
+			(format != BackupRuntimeFormatPostgresInstance && format != BackupRuntimeFormatMySQLInstance) {
+			return invalidBackupRuntimeRecord("instance backup source identity is invalid")
 		}
 	default:
 		return invalidBackupRuntimeRecord("backup source kind is invalid")

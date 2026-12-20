@@ -110,11 +110,11 @@ func (host *BackingHost) ExecuteProvisionCommand(ctx context.Context, input atta
 	if err := host.ownership.Check(); err != nil {
 		return attachexecution.ProvisionCommandResult{}, err
 	}
-	containerID, err := host.adapter.BackingContainer(ctx, input.Provision.BackingServiceId)
-	if err != nil {
-		return attachexecution.ProvisionCommandResult{}, err
-	}
 	if hook := input.Provision.GetCustomAttach(); hook != nil {
+		containerID, err := host.adapter.BackingContainer(ctx, input.Provision.BackingServiceId)
+		if err != nil {
+			return attachexecution.ProvisionCommandResult{}, err
+		}
 		if err := host.adapter.VerifyBackingContainer(ctx, containerID, input.Provision.BackingServiceId); err != nil {
 			return attachexecution.ProvisionCommandResult{}, err
 		}
@@ -149,8 +149,14 @@ func (host *BackingHost) ExecuteProvisionCommand(ctx context.Context, input atta
 				clear(procedure.Password)
 			}
 		}()
+		procedure := procedures[progress.Completed]
+		hostID := input.Attempt.Executor.HostID
+		containerID, err := host.adapter.CapturedProcedureContainer(ctx, procedure, hostID)
+		if err != nil {
+			return attachexecution.ProvisionCommandResult{}, err
+		}
 		recorder := commandRecorder{journal: host.journal, input: input, ownership: host.ownership}
-		if err := host.adapter.ExecuteCapturedProcedure(ctx, procedures[progress.Completed], containerID, host.commands, recorder); err != nil {
+		if err := host.adapter.ExecuteCapturedProcedure(ctx, procedure, containerID, hostID, host.commands, recorder); err != nil {
 			return attachexecution.ProvisionCommandResult{}, err
 		}
 	}

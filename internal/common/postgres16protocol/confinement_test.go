@@ -113,6 +113,7 @@ func TestConfinementGateStatusSequenceValidation(t *testing.T) {
 // Rationale: every operation has one exact client argv; accepting even one
 // alternate switch, SQL program, or executable name would recreate a generic gate.
 func TestConfinementClientArgumentsAreExact(t *testing.T) {
+	baseIntent := testConfinementIntent(t)
 	tests := []struct {
 		operation Operation
 		arguments []string
@@ -154,9 +155,9 @@ func TestConfinementClientArgumentsAreExact(t *testing.T) {
 		{
 			OperationRestoreApply,
 			[]string{
-				"pg_restore", "--clean", "--if-exists", "--no-owner", "--no-acl", "--exit-on-error",
+				"pg_restore", "--no-owner", "--no-acl", "--exit-on-error",
 				"--single-transaction", "--host=/var/run/postgresql", "--username=postgres", "--no-password",
-				"--role=role_012345", "--dbname=app_012345",
+				"--role=role_012345", "--dbname=" + RestoreCandidateName(baseIntent.Nonce),
 			},
 		},
 		{
@@ -165,7 +166,7 @@ func TestConfinementClientArgumentsAreExact(t *testing.T) {
 		},
 	}
 	for _, test := range tests {
-		intent := testConfinementIntent(t)
+		intent := baseIntent
 		intent.Operation = test.operation
 		clientPath, err := ClientPath(test.operation)
 		if err != nil {
@@ -179,6 +180,13 @@ func TestConfinementClientArgumentsAreExact(t *testing.T) {
 		intent.Arguments = byteArguments(test.arguments)
 		if err := intent.Validate(testConfinementRelease(t)); err != nil {
 			t.Fatalf("operation %d: exact argv rejected: %v", test.operation, err)
+		}
+		if test.operation == OperationRestoreApply {
+			wrongNonce := intent
+			wrongNonce.Nonce[0] ^= 0x80
+			if err := wrongNonce.Validate(testConfinementRelease(t)); err == nil {
+				t.Fatal("restore candidate for a different nonce accepted")
+			}
 		}
 		intent.Arguments[0] = append(intent.Arguments[0], 'x')
 		if err := intent.Validate(testConfinementRelease(t)); err == nil {

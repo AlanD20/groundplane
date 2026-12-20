@@ -63,7 +63,8 @@ func DecodeAssignment(
 	message *agentpb.BackingProvisionAssignment,
 	identity workexecution.Identity,
 ) (Assignment, error) {
-	if message == nil || proto.Size(message) > MaximumInputBytes+2*MaximumProgressBytes+4096 ||
+	if message == nil || message.ManagedPostgres != nil ||
+		proto.Size(message) > MaximumInputBytes+2*MaximumProgressBytes+4096 ||
 		executionplan.RejectUnknown(message) != nil {
 		return Assignment{}, invalid("backing creation assignment is missing or oversized")
 	}

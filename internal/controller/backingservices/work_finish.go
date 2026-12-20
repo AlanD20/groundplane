@@ -77,6 +77,16 @@ func (owner *Work) PrepareFinish(
 		if _, err := owner.records.ReadRecoveryResult(ctx, resume); err != nil {
 			return workqueue.Change{}, err
 		}
+	} else if input.Managed != nil && latest.Attempt.Result.ID == latest.Attempt.Input.ID {
+		if resume.Checkpoint.Record == nil {
+			return workqueue.Change{}, errs.New(errs.KindStateConflict, "Managed PostgreSQL completion lost its installation checkpoint")
+		}
+		_, receipt, err := owner.records.ReadManagedPostgresCompleted(ctx, latest.Attempt, *resume.Checkpoint.Record, finished.ReadRevision)
+		if err != nil {
+			return workqueue.Change{}, err
+		}
+		change.Conditions = append(change.Conditions, receipt,
+			keyvalue.Condition{Key: workqueue.CheckpointKey(latest.Attempt.ID), ModRevision: resume.Checkpoint.Revision})
 	} else if latest.Attempt.Result.ID == latest.Attempt.Input.ID {
 		_, receipt, err := owner.records.ReadCompleted(ctx, latest.Attempt, finished.ReadRevision)
 		if err != nil {

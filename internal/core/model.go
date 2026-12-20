@@ -468,22 +468,21 @@ type Route struct {
 	Exposure        string `yaml:"exposure"                   json:"exposure"` // "public" | "internal"
 }
 
-// BackupSource selects what a backup run backs up. The canonical source
-// kinds are attach, volume, and config; an attach resolves its adapter from
-// the referenced backing service. See mvp.md, "Backup", and blueprint.md,
-// "x-gp-backup".
+// BackupSourceKind identifies the scope of a captured artifact. Instance is
+// reserved for policies owned by managed database Backing Services.
 type BackupSourceKind string
 
 const (
-	BackupSourceAttach BackupSourceKind = "attach"
-	BackupSourceVolume BackupSourceKind = "volume"
-	BackupSourceConfig BackupSourceKind = "config" // this environment's env entries only — never backing environments
+	BackupSourceAttach   BackupSourceKind = "attach"
+	BackupSourceVolume   BackupSourceKind = "volume"
+	BackupSourceConfig   BackupSourceKind = "config" // this environment's env entries only — never backing environments
+	BackupSourceInstance BackupSourceKind = "instance"
 )
 
 type BackupSource struct {
 	ID   string           `yaml:"id"            json:"id"` // spt_<ulid>
 	Kind BackupSourceKind `yaml:"kind"          json:"kind"`
-	Ref  string           `yaml:"ref,omitempty" json:"ref,omitempty"` // attach id/name or volume name; unused for config
+	Ref  string           `yaml:"ref,omitempty" json:"ref,omitempty"` // attach, volume, or backing Service reference
 }
 
 // BackupPolicy is per-environment, toggleable off, with fully selectable

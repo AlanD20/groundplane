@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 
+	"github.com/AlanD20/groundplane/internal/app/controllerbackup"
 	"github.com/AlanD20/groundplane/internal/app/gitdeliveryplatform"
 	"github.com/AlanD20/groundplane/internal/app/hostplatform"
 	"github.com/AlanD20/groundplane/internal/app/operatorchatplatform"
@@ -146,9 +148,16 @@ func newControllerHTTPComposition(
 	if err != nil {
 		return nil, fmt.Errorf("controller: initialize GitHub deployment and Runner access: %w", err)
 	}
-	acceptedPreparations := append(dependencies.acceptedPreparations, edgeChecks.AcceptedPreparations()...)
-	acceptedPreparations = append(acceptedPreparations, dnsChecks.AcceptedPreparations()...)
-	acceptedPreparations = append(acceptedPreparations, backingChecks.AcceptedPreparations()...)
+	backingRestore, err := controllerbackup.NewBackingRestore(dependencies.store, bootstrap.config,
+		dependencies.dataServices.backupRuntimeRecords, dependencies.agentRuntime.Registry, authority.intentCoordinator,
+		authority.acceptedActions, authority.idempotency, dependencies.execution.attachFactValues.ResolveBackupIdentity,
+		dependencies.execution.planResolver.SelectServiceProxyImageForPlatform)
+	if err != nil {
+		return nil, fmt.Errorf("controller: initialize Backing Service restore: %w", err)
+	}
+	acceptedPreparations := slices.Concat(dependencies.acceptedPreparations, edgeChecks.AcceptedPreparations(),
+		dnsChecks.AcceptedPreparations(), backingChecks.AcceptedPreparations(), backingRestore.Preparations,
+		backingRestore.DatabaseReplacementPreparations)
 	publicIngress, err := publicingressplatform.NewController(
 		bootstrap.publicIngress, bootstrap.componentCatalog, dependencies.store, authority.releaseLedger,
 		authority.acceptedActions, authority.idempotency, authority.intentCoordinator, bootstrap.logger,
@@ -392,38 +401,44 @@ func newControllerHTTPComposition(
 		Runners:                 dependencies.authority.runnerRecords,
 		RunnerProvisioning:      dependencies.runner.provisioning,
 		RunnerChecks:            dependencies.runner.checks, RunnerSoftware: dependencies.runner.software,
-		RunnerMutations:       dependencies.runner.mutations,
-		RunnerRemovals:        dependencies.runner.removals,
-		BackupPolicies:        dependencies.backup.policies,
-		BackupPolicyMutations: dependencies.backup.policies,
-		RecoveryPoints:        dependencies.backup.points,
-		RecoveryPointRemover:  dependencies.backup.retention,
-		BackupRuns:            dependencies.backup.runs,
-		BackupRestores:        dependencies.backup.restores,
-		BackupRestorePreviews: dependencies.backup.restores,
-		BackupKeyMutations:    dependencies.backup.keys,
-		BackupKeyExports:      dependencies.backup.keys,
-		Volumes:               dependencies.dataServices.volumeReads,
-		VolumeMutations:       dependencies.volumeMutations,
-		EnvironmentMutations:  dependencies.hierarchy.environmentMutations,
-		EnvironmentChanges:    dependencies.hierarchy.environmentChanges,
-		EnvironmentBlueprints: dependencies.environmentBlueprints,
-		HierarchyDeletions:    dependencies.hierarchyDeletions,
-		AttachMutations:       dependencies.attachMutations,
-		AttachFacts:           dependencies.execution.attachFactReads,
-		BackingChecks:         backingChecks,
-		EdgeChecks:            edgeChecks,
-		DNSChecks:             dnsChecks,
-		EnvironmentDNS:        environmentDNS,
-		TaskMutations:         taskMutations,
-		TaskAborts:            taskAborts,
-		TaskInspection:        taskInspection,
-		TaskAlerts:            alerts,
-		AgentTaskWake:         dependencies.agentRuntime.Registry.WakeTaskDispatch,
-		TenantMutations:       dependencies.hierarchy.tenantMutations,
-		TenantChanges:         dependencies.hierarchy.tenantChanges,
-		Console:               dependencies.bootstrap.console.Assets,
-		Logs:                  serviceReads.Logs,
+		RunnerMutations:        dependencies.runner.mutations,
+		RunnerRemovals:         dependencies.runner.removals,
+		BackupPolicies:         dependencies.backup.policies,
+		BackupPolicyMutations:  dependencies.backup.policies,
+		BackingBackupPolicies:  dependencies.backup.policies,
+		BackingInstanceRestore: backingRestore.Routes, BackingPostgresRollback: backingRestore.Rollback,
+		BackingDatabaseReplacement:   backingRestore.DatabaseReplacement,
+		BackingPostgresRuntimeChange: backingRestore.RuntimeChange,
+		ManagedPostgresAdoption:      backingRestore.ManagedAdoption,
+		RecoveryPoints:               dependencies.backup.points,
+		BackingRecoveryPoints:        dependencies.backup.points,
+		RecoveryPointRemover:         dependencies.backup.retention,
+		BackupRuns:                   dependencies.backup.runs,
+		BackupRestores:               dependencies.backup.restores,
+		BackupRestorePreviews:        dependencies.backup.restores,
+		BackupKeyMutations:           dependencies.backup.keys,
+		BackupKeyExports:             dependencies.backup.keys,
+		Volumes:                      dependencies.dataServices.volumeReads,
+		VolumeMutations:              dependencies.volumeMutations,
+		EnvironmentMutations:         dependencies.hierarchy.environmentMutations,
+		EnvironmentChanges:           dependencies.hierarchy.environmentChanges,
+		EnvironmentBlueprints:        dependencies.environmentBlueprints,
+		HierarchyDeletions:           dependencies.hierarchyDeletions,
+		AttachMutations:              dependencies.attachMutations,
+		AttachFacts:                  dependencies.execution.attachFactReads,
+		BackingChecks:                backingChecks,
+		EdgeChecks:                   edgeChecks,
+		DNSChecks:                    dnsChecks,
+		EnvironmentDNS:               environmentDNS,
+		TaskMutations:                taskMutations,
+		TaskAborts:                   taskAborts,
+		TaskInspection:               taskInspection,
+		TaskAlerts:                   alerts,
+		AgentTaskWake:                dependencies.agentRuntime.Registry.WakeTaskDispatch,
+		TenantMutations:              dependencies.hierarchy.tenantMutations,
+		TenantChanges:                dependencies.hierarchy.tenantChanges,
+		Console:                      dependencies.bootstrap.console.Assets,
+		Logs:                         serviceReads.Logs,
 	}
 	options = publicIngress.WithServiceMove(options, remote, serviceReads.Services, dependencies.releaseOperations)
 	server := handlers.New(dependencies.store, dependencies.bootstrap.logger, options)

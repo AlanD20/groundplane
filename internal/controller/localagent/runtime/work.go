@@ -20,6 +20,7 @@ type localAgentWork struct {
 	agents         *agentregistration.Repository
 	sessions       *agentchannel.Registry
 	qualifyRemoval func(context.Context, workqueue.View, workexecution.Attempt) (bool, error)
+	qualifyBacking func(context.Context, workqueue.View, workexecution.Attempt, workexecution.Identity) (bool, error)
 }
 
 func NewWork(
@@ -27,11 +28,18 @@ func NewWork(
 	agents *agentregistration.Repository,
 	sessions *agentchannel.Registry,
 	qualifyRemoval func(context.Context, workqueue.View, workexecution.Attempt) (bool, error),
+	qualifyBacking func(context.Context, workqueue.View, workexecution.Attempt, workexecution.Identity) (bool, error),
 ) (*localAgentWork, error) {
 	if queue == nil || agents == nil || sessions == nil {
 		return nil, errs.New(errs.KindInternal, "Agent maintenance requires native execution and host binding storage")
 	}
-	return &localAgentWork{queue: queue, agents: agents, sessions: sessions, qualifyRemoval: qualifyRemoval}, nil
+	return &localAgentWork{
+		queue:          queue,
+		agents:         agents,
+		sessions:       sessions,
+		qualifyRemoval: qualifyRemoval,
+		qualifyBacking: qualifyBacking,
+	}, nil
 }
 
 func validateWorkBound(maximum int32) error {

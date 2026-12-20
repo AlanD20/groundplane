@@ -32,11 +32,27 @@ func (repository *PolicyRepository) GetBackupPolicyProjection(
 	return repository.repository.GetBackupPolicyProjection(ctx, environmentID)
 }
 
+func (repository *PolicyRepository) GetBackingBackupPolicyProjection(
+	ctx context.Context,
+	projectID string,
+) (backupqueries.BackupPolicyProjection, error) {
+	return repository.repository.GetBackingBackupPolicyProjection(ctx, projectID)
+}
+
 func (repository *PolicyRepository) PrepareBackupPolicyReplacement(
 	ctx context.Context,
 	input backuppolicy.BackupPolicyReplacementInput,
 ) (backuppolicymutations.PreparedBackupPolicyReplacement, bool, error) {
 	prepared, err := repository.repository.PrepareBackupPolicyReplacement(ctx, input)
+	return prepared, prepared.RequiresInitialKey(), err
+}
+
+func (repository *PolicyRepository) PrepareBackingBackupPolicyReplacement(
+	ctx context.Context,
+	projectID string,
+	input backuppolicy.BackupPolicyReplacementInput,
+) (backuppolicymutations.PreparedBackupPolicyReplacement, bool, error) {
+	prepared, err := repository.repository.PrepareBackingBackupPolicyReplacement(ctx, projectID, input)
 	return prepared, prepared.RequiresInitialKey(), err
 }
 

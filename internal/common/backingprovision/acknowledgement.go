@@ -41,6 +41,32 @@ func DecodeCompletionAck(attempt workexecution.Attempt, layout Layout, progress 
 func DecodeFailureAck(attempt workexecution.Attempt, layout Layout, reason FailureReason,
 	ack *agentpb.BackingProvisionFailureAck,
 ) (workexecution.Attempt, Failure, error) {
+	return decodeFailureAck(
+		attempt,
+		reason,
+		ack,
+		func(terminal workexecution.Attempt, raw []byte, evidence workexecution.Input) (Failure, error) {
+			return DecodeFailure(terminal, layout, raw, evidence)
+		},
+	)
+}
+
+func DecodeManagedPostgresFailureAck(attempt workexecution.Attempt, plan ManagedPostgresProvision, reason FailureReason,
+	ack *agentpb.BackingProvisionFailureAck,
+) (workexecution.Attempt, Failure, error) {
+	return decodeFailureAck(
+		attempt,
+		reason,
+		ack,
+		func(terminal workexecution.Attempt, raw []byte, evidence workexecution.Input) (Failure, error) {
+			return DecodeManagedPostgresFailure(terminal, plan, raw, evidence)
+		},
+	)
+}
+
+func decodeFailureAck(attempt workexecution.Attempt, reason FailureReason, ack *agentpb.BackingProvisionFailureAck,
+	decode func(workexecution.Attempt, []byte, workexecution.Input) (Failure, error),
+) (workexecution.Attempt, Failure, error) {
 	if ack == nil || executionplan.RejectUnknown(ack) != nil {
 		return workexecution.Attempt{}, Failure{}, invalid("backing creation failure acknowledgement is invalid")
 	}
@@ -48,7 +74,7 @@ func DecodeFailureAck(attempt workexecution.Attempt, layout Layout, reason Failu
 	if err != nil {
 		return workexecution.Attempt{}, Failure{}, err
 	}
-	failure, err := DecodeFailure(terminal, layout, ack.Failure, *terminal.Result)
+	failure, err := decode(terminal, ack.Failure, *terminal.Result)
 	if err != nil || failure.Reason != reason || !failure.RecordedAt.Equal(*terminal.FinishedAt) ||
 		terminal.Outcome != workexecution.Failed && terminal.Outcome != workexecution.Cancelled &&
 			terminal.Outcome != workexecution.Superseded {

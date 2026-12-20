@@ -143,6 +143,8 @@ func validBackupArtifactPrepared(value *agentpb.BackupArtifactPrepared) bool {
 		return archive != nil && validBackupCheckpointConfigArchive(archive.Config, value.Evidence)
 	case *agentpb.BackupArtifactPrepared_Volume:
 		return archive != nil && validBackupCheckpointVolumeArchive(archive.Volume, value.Evidence)
+	case *agentpb.BackupArtifactPrepared_Instance:
+		return archive != nil && validBackupCheckpointInstanceArchive(archive.Instance, value.Evidence) && !value.Finals.GetSameInode()
 	default:
 		return false
 	}

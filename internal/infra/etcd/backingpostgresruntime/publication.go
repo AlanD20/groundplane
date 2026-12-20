@@ -17,13 +17,9 @@ type RuntimeReader interface {
 }
 
 func PrepareAcknowledgement(ctx context.Context, storage RuntimeReader,
-	runtimeValue []byte, revision int64,
+	runtime serviceruntimerecord.Record, revision int64,
 ) ([]etcdstore.Condition, []etcdstore.Mutation, error) {
-	runtime, err := releases.DecodeReleaseRecord[serviceruntimerecord.Record](
-		runtimeValue,
-		"service-acknowledged-runtime",
-	)
-	if err != nil || serviceruntimerecord.Validate(runtime) != nil {
+	if serviceruntimerecord.Validate(runtime) != nil {
 		return nil, nil, releases.CorruptReleaseRecord()
 	}
 	artifact := &agentpb.ComposeArtifact{}
@@ -32,7 +28,8 @@ func PrepareAcknowledgement(ctx context.Context, storage RuntimeReader,
 	}
 	managed := false
 	for _, workload := range artifact.Services {
-		managed = managed || workload.PostgresToolsImage != ""
+		managed = managed ||
+			workload.GetServiceId() == runtime.Runtime.ServiceID && workload.GetPostgresToolsImage() != ""
 	}
 	if !managed {
 		return nil, nil, nil
@@ -46,10 +43,15 @@ func PrepareAcknowledgement(ctx context.Context, storage RuntimeReader,
 		return nil, nil, releases.CorruptReleaseRecord()
 	}
 	defer etcdstore.ClearValues(read.Values)
-	prior, err := Decode(read.Values[0].Value)
+	row := read.Values[0]
+	if row.Key != key || row.ModRevision <= 0 || row.ModRevision > revision {
+		return nil, nil, releases.CorruptReleaseRecord()
+	}
+	prior, err := Decode(row.Value)
 	if err != nil {
 		return nil, nil, err
 	}
+	defer clear(prior.Artifact)
 	next, err := FromDeployment(prior, runtime)
 	if err != nil {
 		return nil, nil, err
@@ -58,6 +60,6 @@ func PrepareAcknowledgement(ctx context.Context, storage RuntimeReader,
 	if err != nil {
 		return nil, nil, err
 	}
-	return []etcdstore.Condition{{Key: key, ModRevision: read.Values[0].ModRevision}},
+	return []etcdstore.Condition{{Key: key, ModRevision: row.ModRevision}},
 		[]etcdstore.Mutation{{Type: etcdstore.MutationPut, Key: key, Value: encoded}}, nil
 }

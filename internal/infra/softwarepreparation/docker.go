@@ -172,8 +172,12 @@ func (operation *dockerOperation) buildController(
 	sourceDirectory string,
 	source ResolvedSource,
 	version string,
-	catalog []byte,
+	postgresCatalog, mysqlCatalog []byte,
 ) (string, controllerDigests, error) {
+	mysqlTool, err := selectMySQLShell(mysqlCatalog, source.Platform)
+	if err != nil {
+		return "", controllerDigests{}, err
+	}
 	if err := operation.ensureBuilder(ctx); err != nil {
 		return "", controllerDigests{}, err
 	}
@@ -188,14 +192,15 @@ func (operation *dockerOperation) buildController(
 		"--build-arg", "VERSION=" + version,
 		"--build-arg", "SOURCE_KIND=" + string(source.SourceKind),
 		"--build-arg", "SOURCE_COMMIT=" + source.ResolvedSHA,
-		"--build-arg", "POSTGRES16_RELEASE_BASE64=" + base64.StdEncoding.EncodeToString(catalog),
+		"--build-arg", "POSTGRES16_RELEASE_BASE64=" + base64.StdEncoding.EncodeToString(postgresCatalog),
+		"--build-arg", "MYSQL84_RELEASE_BASE64=" + base64.StdEncoding.EncodeToString(mysqlCatalog),
 		"--build-arg", "SOURCE_DATE_EPOCH=" + strconv.FormatInt(source.CommitTime.Unix(), 10),
 		"--output", "type=local,dest=" + payload,
 	}
 	if source.Selection == SelectionAll {
 		arguments = append(arguments, "--target", "source-payload")
 	}
-	_, err := operation.runIn(ctx, buildTimeout, sourceDirectory, append(arguments, ".")...)
+	_, err = operation.runIn(ctx, buildTimeout, sourceDirectory, append(arguments, ".")...)
 	if err != nil {
 		return "", controllerDigests{}, err
 	}
@@ -207,6 +212,7 @@ func (operation *dockerOperation) buildController(
 	if err != nil {
 		return "", controllerDigests{}, err
 	}
+	digests.mysqlTool = mysqlTool
 	tag, err := operation.packageController(ctx, payload, source, version, digests)
 	return tag, digests, err
 }

@@ -85,10 +85,18 @@ func (service *WorkReports) activeDelivery(ctx context.Context, authorization ag
 }
 
 func (service *WorkReports) grantDelivery(ctx context.Context, selection backingDelivery) error {
-	if !time.Now().Before(selection.input.Assignment.Attempt.Deadline) {
+	return service.authorizeCapturedFileRead(ctx, selection.input.Assignment.Attempt.Deadline, selection.guards)
+}
+
+func (service *WorkReports) authorizeCapturedFileRead(
+	ctx context.Context,
+	deadline time.Time,
+	guards []keyvalue.Condition,
+) error {
+	if !time.Now().Before(deadline) {
 		return invalidBackingDelivery()
 	}
-	current, err := service.queue.AuthorizeRead(ctx, selection.guards)
+	current, err := service.queue.AuthorizeRead(ctx, guards)
 	if err != nil {
 		return err
 	}

@@ -18,9 +18,23 @@ type EnvironmentResponse =
   operations["environment.show"]["responses"][200]["content"]["application/json"];
 type BackingServicePageResponse =
   operations["backing-service.list"]["responses"][200]["content"]["application/json"];
-type BackingServiceResponse = NonNullable<
-  BackingServicePageResponse["items"]
->[number];
+type BackingServiceResponse =
+  operations["backing-service.show"]["responses"][200]["content"]["application/json"];
+
+export async function readBackingProject(
+  projectId: string,
+  signal?: AbortSignal,
+): Promise<Project> {
+  const facade = await controllerRequest<BackingServiceResponse>(
+    `/backing-services/${encodeURIComponent(projectId)}`,
+    200,
+    { signal },
+  );
+  if (facade.project_id !== projectId) {
+    throw new Error("The Controller returned a different Backing Service.");
+  }
+  return readBackingProjectResources(facade, signal);
+}
 export async function listAllBackingProjects(
   tenantProjects: Project[],
   tenants: Tenant[],
@@ -40,56 +54,64 @@ export async function listAllBackingProjects(
     cursor = page.next_cursor ?? "";
   } while (cursor);
   return Promise.all(
-    facades.map(async (facade) => {
-      const [
-        projectResponse,
-        environmentResponse,
-        serviceResponse,
-        zones,
-        entries,
-        volumes,
-      ] = await Promise.all([
-        controllerRequest<ProjectShowResponse>(
-          `/projects/${encodeURIComponent(facade.project_id)}`,
-          200,
-          { signal },
-        ),
-        controllerRequest<EnvironmentResponse>(
-          `/environments/${encodeURIComponent(facade.environment_id)}`,
-          200,
-          { signal },
-        ),
-        controllerRequest<ServiceShowResponse>(
-          `/services/${encodeURIComponent(facade.service_id)}`,
-          200,
-          { signal },
-        ),
-        listAllZones(facade.environment_id, signal),
-        listAllEntries(facade.environment_id, signal),
-        listAllVolumes(controllerRequest, facade.environment_id, signal),
-      ]);
-      const service = {
-        ...serviceFromAPI(serviceResponse),
-        authentication: facade.authentication,
-      };
-      const environment = {
-        ...environmentFromAPI(environmentResponse),
-        zones,
-        services: [service],
-        entries,
-        volumes,
-        routes: [],
-        attaches: [],
-        components: [],
-        backup: undefined,
-      };
-      const project = projectFromAPI(projectResponse);
-      return {
-        ...project,
-        environments: [environment],
-        status: environment.status,
-        consumers: backingConsumers(facade.project_id, tenantProjects, tenants),
-      };
-    }),
+    facades.map(async (facade) => ({
+      ...(await readBackingProjectResources(facade, signal)),
+      consumers: backingConsumers(facade.project_id, tenantProjects, tenants),
+    })),
   );
+}
+
+async function readBackingProjectResources(
+  facade: BackingServiceResponse,
+  signal?: AbortSignal,
+): Promise<Project> {
+  const [
+    projectResponse,
+    environmentResponse,
+    serviceResponse,
+    zones,
+    entries,
+    volumes,
+  ] = await Promise.all([
+    controllerRequest<ProjectShowResponse>(
+      `/projects/${encodeURIComponent(facade.project_id)}`,
+      200,
+      { signal },
+    ),
+    controllerRequest<EnvironmentResponse>(
+      `/environments/${encodeURIComponent(facade.environment_id)}`,
+      200,
+      { signal },
+    ),
+    controllerRequest<ServiceShowResponse>(
+      `/services/${encodeURIComponent(facade.service_id)}`,
+      200,
+      { signal },
+    ),
+    listAllZones(facade.environment_id, signal),
+    listAllEntries(facade.environment_id, signal),
+    listAllVolumes(controllerRequest, facade.environment_id, signal),
+  ]);
+  const service = {
+    ...serviceFromAPI(serviceResponse),
+    authentication: facade.authentication,
+  };
+  const environment = {
+    ...environmentFromAPI(environmentResponse),
+    zones,
+    services: [service],
+    entries,
+    volumes,
+    routes: [],
+    attaches: [],
+    components: [],
+    backup: undefined,
+  };
+  const project = projectFromAPI(projectResponse);
+  return {
+    ...project,
+    environments: [environment],
+    status: environment.status,
+    backingConnectionMode: facade.connection_mode,
+  };
 }

@@ -98,7 +98,28 @@ func (repository *InputRepository) DetachCaptureAdmission(
 	if capture.Revision <= 0 {
 		return workqueue.Change{}, errs.New(errs.KindStateConflict, "Detach inputs have not been captured")
 	}
-	change := workqueue.Change{Conditions: capture.Conditions}
+	source := capture.Input.Snapshot.Source
+	primary, err := source.ManagedCommandPrimary()
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	if primary != nil && primary.HostId != view.Item.Item.Placement.HostID {
+		return workqueue.Change{}, errs.New(
+			errs.KindStateConflict,
+			"Detach backing PostgreSQL primary belongs to another host",
+		)
+	}
+	primaryConditions, err := ManagedPostgresPrimaryConditions(ctx, repository.store, source, view.ReadRevision)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	capture.Conditions = append(capture.Conditions, primaryConditions...)
+	conditions, err := detachEnvironmentConditions(ctx, repository.store, source.Attach,
+		view.ReadRevision, capture.Conditions, true)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	change := workqueue.Change{Conditions: conditions}
 	if capture.Capture.Pins == nil {
 		return change, nil
 	}

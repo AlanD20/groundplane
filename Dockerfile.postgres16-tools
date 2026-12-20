@@ -9,6 +9,26 @@ ARG TARGETARCH
 RUN test "$BUILDARCH" = "$TARGETARCH" \
     && case "$TARGETARCH" in amd64|arm64) ;; *) exit 1 ;; esac \
     && apk add --no-cache build-base linux-headers openssl-dev patchelf lddtree
+
+# PostgreSQL 16 runs pg_waldump via the distro shell while checking the WAL.
+# Keep the shell and its loader outside the tooling path mounted on database containers.
+RUN --mount=type=bind,from=postgres,source=/,target=/source-runtime \
+    set -eu; mkdir -p /toolbox/bin /toolbox/etc /toolbox/var/run/postgresql /out \
+    && lddtree -R /source-runtime/ -l /bin/busybox > /out/shell-libraries \
+    && tail -n +2 /out/shell-libraries | while read -r library; do \
+         path=${library#/source-runtime}; \
+         case "$path" in /lib/*|/usr/lib/*) ;; *) exit 1 ;; esac; \
+         mkdir -p "/toolbox$(dirname "$path")"; \
+         cp -L "/source-runtime$path" "/toolbox$path"; \
+       done \
+    && cp -L /source-runtime/bin/busybox /toolbox/bin/sh \
+    && chmod 0755 /toolbox/bin/sh \
+    && ln /toolbox/bin/sh /toolbox/bin/cat \
+    && ln /toolbox/bin/sh /toolbox/bin/fsync \
+    && printf 'postgres:x:70:70:PostgreSQL backup client:/nonexistent:/sbin/nologin\n' > /toolbox/etc/passwd \
+    && printf 'postgres:x:70:\n' > /toolbox/etc/group \
+    && chroot /toolbox /bin/sh -ec 'command -v cat; command -v fsync'
+
 COPY --from=toolchain /usr/local/go /usr/local/go
 ENV PATH=/usr/local/go/bin:$PATH \
     CGO_ENABLED=0 GOMAXPROCS=2 GOTOOLCHAIN=go1.26.7 \
@@ -19,7 +39,9 @@ RUN set -eu; mkdir -p /out/opt/groundplane/postgres16/bin /out/opt/groundplane/p
     && cc -std=c11 -O2 -Wall -Wextra -Werror -D_FORTIFY_SOURCE=2 \
         -fstack-protector-strong -fPIE -pie \
         -o /out/opt/groundplane/postgres16/client-gate cmd/postgres16-gate/main.c -lcrypto \
-    && cp /usr/local/bin/pg_dump /usr/local/bin/pg_restore /usr/local/bin/psql /out/opt/groundplane/postgres16/bin/ \
+    && cp /usr/local/bin/pg_dump /usr/local/bin/pg_restore /usr/local/bin/psql \
+        /usr/local/bin/pg_basebackup /usr/local/bin/pg_verifybackup /usr/local/bin/pg_waldump \
+        /out/opt/groundplane/postgres16/bin/ \
     && for executable in /out/opt/groundplane/postgres16/client-gate /out/opt/groundplane/postgres16/bin/*; do \
          lddtree -l "$executable" > /out/libraries \
          && tail -n +2 /out/libraries | while read -r library; do \
@@ -51,6 +73,7 @@ RUN set -eu; mkdir -p /out/opt/groundplane/postgres16/bin /out/opt/groundplane/p
 
 FROM scratch
 ARG GP_IMAGE_TAG
+COPY --from=build /toolbox/ /
 COPY --from=build /out/opt/ /opt/
 LABEL org.opencontainers.image.source="https://github.com/AlanD20/groundplane" \
       com.groundplane.image-tag="${GP_IMAGE_TAG}" \

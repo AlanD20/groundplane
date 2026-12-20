@@ -47,12 +47,27 @@ func NewSubmitter(payloads *Payloads, queue *workqueue.Repository,
 }
 
 func Submit[T any](ctx context.Context, submitter *Submitter, submission Submission, input T,
+) (idempotency.IdempotencyResponse, error) {
+	return submit(ctx, submitter, submission, input, nil)
+}
+
+type acceptedPublication func(context.Context, idempotency.IdempotencyMarker, ...workqueue.Change) (etcd.IdempotencyTransactionResult, error)
+
+func submit[T any](
+	ctx context.Context,
+	submitter *Submitter,
+	submission Submission,
+	input T,
+	publish acceptedPublication,
 ) (acceptedResponse idempotency.IdempotencyResponse, failure error) {
 	if submitter == nil {
 		return idempotency.IdempotencyResponse{}, errs.New(
 			errs.KindInternal,
 			"accepted action submission dependencies are required",
 		)
+	}
+	if publish == nil {
+		publish = submitter.replay.PublishAcceptedAction
 	}
 	reference, payload, err := Seal(ctx, submitter.payloads, submission.Task.ID, submission.Kind, input)
 	if err != nil {
@@ -139,7 +154,7 @@ func Submit[T any](ctx context.Context, submitter *Submitter, submission Submiss
 	if err := recordTaskCandidate(ctx, submission.Locator.Key, task); err != nil {
 		return idempotency.IdempotencyResponse{}, err
 	}
-	result, err := submitter.replay.PublishAcceptedAction(
+	result, err := publish(
 		ctx,
 		marker,
 		accepted,

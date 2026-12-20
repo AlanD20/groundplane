@@ -96,7 +96,9 @@ type Server struct {
 	runnerSoftware          RunnerSoftware
 	backupPolicies          BackupPolicyReader
 	backupPolicyMutations   BackupPolicyMutator
+	backingBackupPolicies   BackingBackupPolicyService
 	recoveryPoints          RecoveryPointReader
+	backingRecoveryPoints   BackingRecoveryPointReader
 	recoveryPointRemover    RecoveryPointRemover
 	backupRuns              BackupRunMutator
 	backupRestores          BackupRestorer
@@ -128,109 +130,116 @@ type Server struct {
 }
 
 type Options struct {
-	OperatorChat               OperatorChatOptions
-	OnHTTPReady                func()
-	MutationAdmission          MutationAdmission
-	StorageAdmission           StorageAdmission
-	Host                       HostReader
-	HostTerminals              *hostterminal.Manager
-	ServiceTerminals           *serviceterminal.Service
-	ControllerConfig           NativeConfigStore
-	RemoteAgentSetup           RemoteAgentSetup
-	TaskAlerts                 *taskalerts.Service
-	EtcdConfig                 NativeConfigStore
-	EtcdConfigApplier          EtcdConfigApplier
-	ControllerUpdates          ControllerUpdater
-	SoftwarePreparer           SoftwarePreparer
-	SoftwareActivator          SoftwareActivator
-	SoftwareReleases           SoftwareReleaseReader
-	Images                     ImageFetcher
-	Agents                     AgentReader
-	AgentMutations             AgentMutator
-	Tenants                    TenantReader
-	TenantMutations            TenantMutator
-	TenantChanges              TenantChanger
-	Projects                   ProjectReader
-	ProjectMutations           ProjectMutator
-	ProjectChanges             ProjectChanger
-	BackingServices            BackingServiceReader
-	BackingServiceMutations    BackingServiceMutator
-	Components                 ComponentReader
-	ComponentMutations         ComponentMutator
-	Environments               *environmentcapability.Reader
-	Services                   ServiceReader
-	ServiceObservations        ServiceObserver
-	ServiceMutations           ServiceMutator
-	ReleaseGroups              ReleaseGroupReader
-	ReleaseGroupMutations      ReleaseGroupMutator
-	Releases                   ReleaseReader
-	ReleaseOperations          ReleaseOperator
-	ServiceMoves               ServiceMover
-	ServiceMoveReviews         ServiceMoveReviewer
-	Zones                      ZoneReader
-	ZoneMutations              ZoneMutator
-	Routes                     RouteReader
-	RouteMutations             RouteMutator
-	Scripts                    ScriptReader
-	ScriptMutations            ScriptMutator
-	Entries                    EntryReader
-	EntryMutations             EntryMutator
-	Secrets                    SecretReader
-	SecretMutations            SecretMutator
-	SecretDeletions            SecretDeleter
-	Connectors                 ConnectorReader
-	ConnectorMutations         ConnectorMutator
-	ConnectorDeletions         ConnectorDeleter
-	ConnectorChecks            ConnectorChecker
-	Runners                    RunnerReader
-	RunnerProvisioning         RunnerProvisioner
-	RunnerMutations            RunnerMutator
-	RunnerRemovals             RunnerRemover
-	RunnerChecks               RunnerChecker
-	RunnerSoftware             RunnerSoftware
-	BackupPolicies             BackupPolicyReader
-	BackupPolicyMutations      BackupPolicyMutator
-	RecoveryPoints             RecoveryPointReader
-	BackupRuns                 BackupRunMutator
-	RecoveryPointRemover       RecoveryPointRemover
-	BackupRestores             BackupRestorer
-	BackupRestorePreviews      BackupRestorePreviewer
-	BackupKeyMutations         BackupKeyMutator
-	BackupKeyExports           BackupKeyExporter
-	Volumes                    VolumeReader
-	VolumeMutations            VolumeMutator
-	EnvironmentMutations       EnvironmentMutator
-	EnvironmentChanges         EnvironmentChanger
-	EnvironmentBlueprints      EnvironmentBlueprintService
-	HierarchyDeletions         HierarchyDeletionService
-	AttachMutations            AttachMutator
-	AttachFacts                AttachFactReader
-	BackingChecks              BackingChecker
-	EdgeChecks                 EdgeChecker
-	DNSChecks                  DNSChecker
-	EnvironmentDNS             EnvironmentDNSService
-	TaskMutations              TaskRetrier
-	TaskAborts                 TaskAborter
-	TaskInspection             *taskinspection.Service
-	ControllerTaskWake         func()
-	AgentTaskWake              func()
-	Console                    ConsoleAssets
-	Logs                       *servicelogs.Service
-	Monitoring                 MonitoringReader
-	RunnerListener             *RunnerListener
-	RunnerRegistryListener     *RunnerListener
-	ManagedGitRegistryListener *RunnerListener
-	GitHubWebhookListener      *RunnerListener
-	HostIdentity               func(context.Context) (string, error)
-	GitDelivery                GitDeliveryOperator
-	GitHubAppRegistration      GitHubAppRegistrationOperator
-	GitGroupRuns               GitGroupRunOperator
-	ProjectPreview             ProjectPreviewOperator
-	PublicIngress              PublicIngressOperator
-	RemoteHosts                RemoteHostOperator
-	RemoteImages               RemoteImageFetcher
-	RunnerScopedMigration      RunnerScopedMigrationOperator
-	RunnerCLIGrants            RunnerCLIGrantOperator
+	OperatorChat                 OperatorChatOptions
+	OnHTTPReady                  func()
+	MutationAdmission            MutationAdmission
+	StorageAdmission             StorageAdmission
+	Host                         HostReader
+	HostTerminals                *hostterminal.Manager
+	ServiceTerminals             *serviceterminal.Service
+	ControllerConfig             NativeConfigStore
+	RemoteAgentSetup             RemoteAgentSetup
+	TaskAlerts                   *taskalerts.Service
+	EtcdConfig                   NativeConfigStore
+	EtcdConfigApplier            EtcdConfigApplier
+	ControllerUpdates            ControllerUpdater
+	SoftwarePreparer             SoftwarePreparer
+	SoftwareActivator            SoftwareActivator
+	SoftwareReleases             SoftwareReleaseReader
+	Images                       ImageFetcher
+	Agents                       AgentReader
+	AgentMutations               AgentMutator
+	Tenants                      TenantReader
+	TenantMutations              TenantMutator
+	TenantChanges                TenantChanger
+	Projects                     ProjectReader
+	ProjectMutations             ProjectMutator
+	ProjectChanges               ProjectChanger
+	BackingServices              BackingServiceReader
+	BackingServiceMutations      BackingServiceMutator
+	Components                   ComponentReader
+	ComponentMutations           ComponentMutator
+	Environments                 *environmentcapability.Reader
+	Services                     ServiceReader
+	ServiceObservations          ServiceObserver
+	ServiceMutations             ServiceMutator
+	ReleaseGroups                ReleaseGroupReader
+	ReleaseGroupMutations        ReleaseGroupMutator
+	Releases                     ReleaseReader
+	ReleaseOperations            ReleaseOperator
+	ServiceMoves                 ServiceMover
+	ServiceMoveReviews           ServiceMoveReviewer
+	Zones                        ZoneReader
+	ZoneMutations                ZoneMutator
+	Routes                       RouteReader
+	RouteMutations               RouteMutator
+	Scripts                      ScriptReader
+	ScriptMutations              ScriptMutator
+	Entries                      EntryReader
+	EntryMutations               EntryMutator
+	Secrets                      SecretReader
+	SecretMutations              SecretMutator
+	SecretDeletions              SecretDeleter
+	Connectors                   ConnectorReader
+	ConnectorMutations           ConnectorMutator
+	ConnectorDeletions           ConnectorDeleter
+	ConnectorChecks              ConnectorChecker
+	Runners                      RunnerReader
+	RunnerProvisioning           RunnerProvisioner
+	RunnerMutations              RunnerMutator
+	RunnerRemovals               RunnerRemover
+	RunnerChecks                 RunnerChecker
+	RunnerSoftware               RunnerSoftware
+	BackupPolicies               BackupPolicyReader
+	BackupPolicyMutations        BackupPolicyMutator
+	BackingBackupPolicies        BackingBackupPolicyService
+	BackingInstanceRestore       BackingInstanceRestoreOptions
+	BackingDatabaseReplacement   BackingDatabaseReplacementOptions
+	BackingPostgresRollback      BackingPostgresRollbackOperator
+	BackingPostgresRuntimeChange BackingPostgresRuntimeChangeOperator
+	ManagedPostgresAdoption      BackingPostgresManagedAdoptionOperator
+	RecoveryPoints               RecoveryPointReader
+	BackingRecoveryPoints        BackingRecoveryPointReader
+	BackupRuns                   BackupRunMutator
+	RecoveryPointRemover         RecoveryPointRemover
+	BackupRestores               BackupRestorer
+	BackupRestorePreviews        BackupRestorePreviewer
+	BackupKeyMutations           BackupKeyMutator
+	BackupKeyExports             BackupKeyExporter
+	Volumes                      VolumeReader
+	VolumeMutations              VolumeMutator
+	EnvironmentMutations         EnvironmentMutator
+	EnvironmentChanges           EnvironmentChanger
+	EnvironmentBlueprints        EnvironmentBlueprintService
+	HierarchyDeletions           HierarchyDeletionService
+	AttachMutations              AttachMutator
+	AttachFacts                  AttachFactReader
+	BackingChecks                BackingChecker
+	EdgeChecks                   EdgeChecker
+	DNSChecks                    DNSChecker
+	EnvironmentDNS               EnvironmentDNSService
+	TaskMutations                TaskRetrier
+	TaskAborts                   TaskAborter
+	TaskInspection               *taskinspection.Service
+	ControllerTaskWake           func()
+	AgentTaskWake                func()
+	Console                      ConsoleAssets
+	Logs                         *servicelogs.Service
+	Monitoring                   MonitoringReader
+	RunnerListener               *RunnerListener
+	RunnerRegistryListener       *RunnerListener
+	ManagedGitRegistryListener   *RunnerListener
+	GitHubWebhookListener        *RunnerListener
+	HostIdentity                 func(context.Context) (string, error)
+	GitDelivery                  GitDeliveryOperator
+	GitHubAppRegistration        GitHubAppRegistrationOperator
+	GitGroupRuns                 GitGroupRunOperator
+	ProjectPreview               ProjectPreviewOperator
+	PublicIngress                PublicIngressOperator
+	RemoteHosts                  RemoteHostOperator
+	RemoteImages                 RemoteImageFetcher
+	RunnerScopedMigration        RunnerScopedMigrationOperator
+	RunnerCLIGrants              RunnerCLIGrantOperator
 }
 
 func New(store etcdstore.Store, logger *slog.Logger, options Options) *Server {
@@ -310,7 +319,9 @@ func New(store etcdstore.Store, logger *slog.Logger, options Options) *Server {
 		runnerChecks:               options.RunnerChecks, runnerSoftware: options.RunnerSoftware,
 		backupPolicies:        options.BackupPolicies,
 		backupPolicyMutations: options.BackupPolicyMutations,
+		backingBackupPolicies: options.BackingBackupPolicies,
 		recoveryPoints:        options.RecoveryPoints,
+		backingRecoveryPoints: options.BackingRecoveryPoints,
 		recoveryPointRemover:  options.RecoveryPointRemover,
 		backupRuns:            options.BackupRuns,
 		backupRestores:        options.BackupRestores,
@@ -372,7 +383,14 @@ func New(store etcdstore.Store, logger *slog.Logger, options Options) *Server {
 	s.registerConnectors()
 	s.registerRunners()
 	s.registerBackupPolicies()
+	s.registerBackingBackupPolicies()
+	s.registerBackingInstanceRestore(options.BackingInstanceRestore)
+	s.registerBackingDatabaseReplacement(options.BackingDatabaseReplacement)
+	s.registerBackingPostgresRollback(options.BackingPostgresRollback)
+	s.registerBackingPostgresRuntimeChange(options.BackingPostgresRuntimeChange)
+	s.registerBackingPostgresManagedAdoption(options.ManagedPostgresAdoption)
 	s.registerRecoveryPoints()
+	s.registerBackingRecoveryPoints()
 	s.registerBackupRuns()
 	s.registerRecoveryPointRemoval()
 	s.registerBackupRestore()

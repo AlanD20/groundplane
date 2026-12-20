@@ -6,6 +6,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	backingpostgresrelease "github.com/AlanD20/groundplane/internal/infra/etcd/backingpostgresrelease"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backingprovisionwork"
+	backingrecords "github.com/AlanD20/groundplane/internal/infra/etcd/backingservices"
 	backupruntime "github.com/AlanD20/groundplane/internal/infra/etcd/backupruntime"
 	blueprints "github.com/AlanD20/groundplane/internal/infra/etcd/blueprints"
 	componentrecord "github.com/AlanD20/groundplane/internal/infra/etcd/components"
@@ -17,7 +18,6 @@ import (
 	idempotencyrecord "github.com/AlanD20/groundplane/internal/infra/etcd/idempotency"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	networkreservations "github.com/AlanD20/groundplane/internal/infra/etcd/networkreservations"
-	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
 	scriptrecord "github.com/AlanD20/groundplane/internal/infra/etcd/scripts"
 	secretrecord "github.com/AlanD20/groundplane/internal/infra/etcd/secrets"
 	servicerecord "github.com/AlanD20/groundplane/internal/infra/etcd/services"
@@ -35,25 +35,26 @@ const (
 // facade. The repository publishes every public member and its first desired
 // revision in one transaction so readers can never observe a partial facade.
 type BackingServiceCreation struct {
-	VolumeRoot      string
-	Stage           etcdstore.Versioned[BackingServiceCreationStage]
-	PoolRegistry    etcdstore.Versioned[networkreservations.EnvironmentPoolRegistry]
-	Project         hierarchyrecord.ProjectRecord
-	Environment     hierarchyrecord.EnvironmentRecord
-	Components      []componentrecord.Record
-	Zone            zonerecord.Record
-	Service         servicerecord.ServiceRecord
-	Secrets         []secretrecord.Record
-	SecretValues    []secretrecord.StoredValue
-	Entries         []entryrecord.Record
-	EntryValues     []entryrecord.EntryValueGeneration
-	Claim           blueprints.EnvironmentBlueprintStageClaim
-	Revision        blueprints.EnvironmentDesiredRevisionIdentity
-	Projection      projectionrecord.EnvironmentComposeProjection
-	Task            workexecution.Task
-	Work            backingprovisionwork.Publication
-	PostgresRelease *backingpostgresrelease.Record
-	Marker          idempotencyrecord.IdempotencyMarker
+	VolumeRoot       string
+	Stage            etcdstore.Versioned[BackingServiceCreationStage]
+	PoolRegistry     etcdstore.Versioned[networkreservations.EnvironmentPoolRegistry]
+	ManagedPlacement *backingrecords.ManagedPostgresPlacement
+	Project          hierarchyrecord.ProjectRecord
+	Environment      hierarchyrecord.EnvironmentRecord
+	Components       []componentrecord.Record
+	Zone             zonerecord.Record
+	Service          servicerecord.ServiceRecord
+	Secrets          []secretrecord.Record
+	SecretValues     []secretrecord.StoredValue
+	Entries          []entryrecord.Record
+	EntryValues      []entryrecord.EntryValueGeneration
+	Claim            blueprints.EnvironmentBlueprintStageClaim
+	Revision         blueprints.EnvironmentDesiredRevisionIdentity
+	Projection       projectionrecord.EnvironmentComposeProjection
+	Task             workexecution.Task
+	Work             backingprovisionwork.Publication
+	PostgresRelease  *backingpostgresrelease.Record
+	Marker           idempotencyrecord.IdempotencyMarker
 }
 
 // PrepareBackingServiceCreation atomically creates one backing facade and
@@ -65,12 +66,6 @@ func (repository *HierarchyRepository) PrepareBackingServiceCreation(
 	creation BackingServiceCreation,
 ) (workqueue.Change, error) {
 	if err := validateBackingServiceCreation(ctx, creation); err != nil {
-		return workqueue.Change{}, err
-	}
-	previewGuard, err := networkreservations.NewPlanner(repository.store).GuardOrdinaryEnvironmentPool(
-		ctx, creation.Environment.ID, creation.Environment.NetworkPool, creation.PoolRegistry.ReadRevision,
-	)
-	if err != nil {
 		return workqueue.Change{}, err
 	}
 	name, err := repository.store.Get(ctx, hierarchyrecord.ProjectSlugKey(creation.Project))
@@ -95,6 +90,11 @@ func (repository *HierarchyRepository) PrepareBackingServiceCreation(
 	if host.Binding.HostID != item.Placement.HostID {
 		return workqueue.Change{}, errs.New(errs.KindStateConflict, "backing creation target host changed")
 	}
+	plannedNetworks, err := repository.prepareBackingCreationNetworks(ctx, creation, host.Binding)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
+	defer etcdstore.ClearMutationValues(plannedNetworks.Mutations)
 	configuration, err := creation.Work.ConfigurationConditions(ctx, host.ReadRevision)
 	if err != nil {
 		return workqueue.Change{}, err
@@ -159,18 +159,6 @@ func (repository *HierarchyRepository) PrepareBackingServiceCreation(
 		return workqueue.Change{}, err
 	}
 	defer clear(scriptSetValue)
-	poolRegistryValue, err := recordcodec.Encode("environment_pool_registry", creation.PoolRegistry.Record)
-	if err != nil {
-		return workqueue.Change{}, err
-	}
-	defer clear(poolRegistryValue)
-	zoneRegistryValue, err := recordcodec.Encode("zone_pool_registry", networkreservations.ZonePoolRegistry{
-		Reservations: map[string]string{creation.Zone.Desired.ID: creation.Zone.Desired.Subnet},
-	})
-	if err != nil {
-		return workqueue.Change{}, err
-	}
-	defer clear(zoneRegistryValue)
 	serviceValue, err := servicerecord.EncodeServiceRuntimeRecord(
 		servicerecord.NewServiceRuntimeRecord(creation.Service),
 	)
@@ -243,7 +231,8 @@ func (repository *HierarchyRepository) PrepareBackingServiceCreation(
 	if err != nil {
 		return workqueue.Change{}, err
 	}
-	conditions := append(backingServiceCreationConditions(creation, publication, creationStageKey), previewGuard)
+	conditions := backingServiceCreationConditions(creation, publication, creationStageKey)
+	conditions = append(conditions, plannedNetworks.Conditions...)
 	conditions = append(conditions, identityPublication.conditions...)
 	conditions = append(conditions, creation.Work.Change.Conditions...)
 	conditions = append(conditions, host.Conditions...)
@@ -308,12 +297,6 @@ func (repository *HierarchyRepository) PrepareBackingServiceCreation(
 			Type:  etcdstore.MutationPut,
 			Key:   scriptrecord.ScriptSetActiveKey(creation.Environment.ID),
 			Value: scriptSetValue,
-		},
-		{Type: etcdstore.MutationPut, Key: networkreservations.EnvironmentPoolRegistryKey, Value: poolRegistryValue},
-		{
-			Type:  etcdstore.MutationPut,
-			Key:   networkreservations.ZonePoolRegistryKey(creation.Environment.ID),
-			Value: zoneRegistryValue,
 		},
 		{
 			Type:  etcdstore.MutationPut,
@@ -395,6 +378,7 @@ func (repository *HierarchyRepository) PrepareBackingServiceCreation(
 		)
 	}
 	mutations = append(mutations, identityPublication.mutations...)
+	mutations = append(mutations, plannedNetworks.Mutations...)
 	mutations = append(mutations, creation.Work.Change.Mutations...)
 	conditions, err = resourcePublicationConditions(conditions)
 	if err != nil {

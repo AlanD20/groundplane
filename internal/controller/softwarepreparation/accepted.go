@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
+	"github.com/AlanD20/groundplane/internal/common/mysql84protocol"
 	"github.com/AlanD20/groundplane/internal/common/postgres16protocol"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/controller/acceptedaction"
@@ -44,6 +45,16 @@ func (service *Service) prepareAccepted(ctx context.Context, accepted workqueue.
 			return taskdependencies.Prepared{}, errs.Wrap(errs.KindInternal, err)
 		}
 		input.ControllerCatalogSHA256 = sha256Value(input.ControllerToolCatalog)
+		mysql, err := mysql84protocol.CompiledRelease()
+		if err == nil {
+			input.ControllerMySQLShellCatalog, err = json.Marshal(mysql)
+			if err != nil {
+				return taskdependencies.Prepared{}, errs.Wrap(errs.KindInternal, err)
+			}
+			input.ControllerMySQLShellSHA256 = sha256Value(input.ControllerMySQLShellCatalog)
+		} else if kind, _ := errs.KindOf(err); kind != errs.KindStrategyNotImplemented {
+			return taskdependencies.Prepared{}, err
+		}
 	}
 	capture := preparationrecord.Capture{TaskID: task.ID, CreatedAt: at, Input: input,
 		WorkItemID: ids.DeriveAt(ids.KindWorkItem, task.CreatedAt, task.ID, "software-preparation"),

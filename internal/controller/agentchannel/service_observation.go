@@ -12,6 +12,7 @@ import (
 
 type observationCommand struct {
 	executorGeneration uint64
+	hostID             string
 	process            [16]byte
 	request            *agentpb.ObserveServices
 	ctx                context.Context
@@ -49,17 +50,38 @@ func (r *Registry) observeServices(
 	ctx context.Context, agentID string, executorGeneration uint64, process [16]byte,
 	targets []*agentpb.ServiceObservationTarget, ingress *agentpb.ObservePublicIngress,
 ) (*agentpb.ServiceObservationResult, error) {
-	if ctx == nil || r == nil {
+	return r.observeServiceRequest(ctx, agentID, "", "", executorGeneration, process,
+		&agentpb.ObserveServices{Targets: targets, PublicIngress: ingress})
+}
+
+func (r *Registry) observeServiceRequest(
+	ctx context.Context, agentID, hostID, volumeRoot string, executorGeneration uint64, process [16]byte,
+	request *agentpb.ObserveServices,
+) (*agentpb.ServiceObservationResult, error) {
+	if ctx == nil || r == nil || request == nil {
 		return nil, errs.New(errs.KindInternal, "service observation context and registry are required")
 	}
-	ctx, cancel := context.WithTimeout(ctx, serviceobservation.Timeout)
+	catalog := request.GetPostgresRecoveryCatalog() != nil
+	backingPredecessor := catalog || request.GetManagedPostgresRestorePredecessor() != nil
+	ctx, cancel := context.WithTimeout(ctx, serviceobservation.RequestTimeout(request))
 	defer cancel()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	request := &agentpb.ObserveServices{RequestId: ids.NewULID(), Targets: targets, PublicIngress: ingress}
+	request.RequestId = ids.NewULID()
 	if err := serviceobservation.ValidateRequest(request); err != nil {
 		return nil, err
+	}
+	targets, ingress := request.Targets, request.PublicIngress
+	if backingPredecessor && hostID == "" {
+		return nil, errs.New(errs.KindValidationFailed, "PostgreSQL predecessor observation requires the captured Host")
+	}
+	if (backingPredecessor || len(targets) == 1 && serviceobservation.BackingGenerationProbe(targets[0]) != nil) &&
+		(executorGeneration == 0 || process == [16]byte{}) {
+		return nil, errs.New(
+			errs.KindValidationFailed,
+			"Backing Service generation observation requires a captured Agent process",
+		)
 	}
 	r.mu.Lock()
 	state := r.agents[agentID]
@@ -69,7 +91,8 @@ func (r *Registry) observeServices(
 			return nil, err
 		}
 		if !r.observationSessionCurrentLocked(agentID, state) ||
-			!state.matchesObservation(agentID, executorGeneration, process, ingress) {
+			!state.matchesObservation(agentID, executorGeneration, process, ingress) ||
+			hostID != "" && state.workExecutor.HostID != hostID {
 			r.mu.Unlock()
 			return nil, observationUnavailable()
 		}
@@ -94,8 +117,11 @@ func (r *Registry) observeServices(
 		r.mu.Lock()
 	}
 	remote := state.remotePeer
+	recheckRemote := ingress != nil || backingPredecessor && remote != nil
+	catalogReader, catalogExecutor := r.catalogArtifacts, state.workExecutor
+	catalogRecipient := state.processAuthentication.PostgresCatalogRecipient
 	command := &observationCommand{
-		ctx: ctx, request: proto.CloneOf(request), executorGeneration: executorGeneration, process: process,
+		ctx: ctx, request: proto.CloneOf(request), executorGeneration: executorGeneration, hostID: hostID, process: process,
 		result: make(chan observationReply, 1), released: make(chan struct{}),
 	}
 	state.activeObservation = command
@@ -109,10 +135,36 @@ func (r *Registry) observeServices(
 		close(command.released)
 		r.mu.Unlock()
 	}()
-	if ingress != nil {
+	if recheckRemote {
 		if _, err := remote.current(ctx); err != nil {
 			return nil, observationUnavailable()
 		}
+	}
+	if catalog && catalogReader != nil {
+		protected, err := sealPostgresCatalogDelivery(
+			ctx,
+			catalogReader,
+			catalogExecutor,
+			process,
+			catalogRecipient,
+			volumeRoot,
+			request,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if recheckRemote {
+			if _, err := remote.current(ctx); err != nil {
+				return nil, observationUnavailable()
+			}
+		}
+		r.mu.Lock()
+		if !r.observationCurrentLocked(agentID, state, command) || !r.auxiliaryAllowedLocked(agentID, state) {
+			r.mu.Unlock()
+			return nil, observationUnavailable()
+		}
+		command.request = protected
+		r.mu.Unlock()
 	}
 	select {
 	case state.observationCommands <- command:
@@ -124,7 +176,8 @@ func (r *Registry) observeServices(
 	select {
 	case reply := <-command.result:
 		r.mu.Lock()
-		current := r.observationCurrentLocked(agentID, state, command)
+		current := r.observationCurrentLocked(agentID, state, command) &&
+			(!backingPredecessor || r.auxiliaryAllowedLocked(agentID, state))
 		r.mu.Unlock()
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -132,7 +185,7 @@ func (r *Registry) observeServices(
 		if !current {
 			return nil, observationUnavailable()
 		}
-		if ingress != nil && reply.err == nil {
+		if recheckRemote && reply.err == nil {
 			if _, err := remote.current(ctx); err != nil {
 				return nil, observationUnavailable()
 			}
@@ -166,20 +219,31 @@ func (s *Session) observationCommandCurrent(ctx context.Context, command *observ
 
 func (s *Session) acceptObservationResult(ctx context.Context, message *agentpb.AgentMessage) {
 	s.registry.mu.Lock()
-	defer s.registry.mu.Unlock()
 	active := s.state.activeObservation
 	result := message.GetServiceObservationResult()
 	if ctx.Err() != nil || !s.registry.observationCurrentLocked(s.agentID, s.state, active) || result == nil ||
 		result.RequestId != active.request.RequestId {
+		s.registry.mu.Unlock()
 		return
 	}
-	err := serviceobservation.ValidateResult(active.request, result)
-	if proto.Size(message) > serviceobservation.MaximumEnvelopeBytes || len(message.ProtoReflect().GetUnknown()) != 0 {
+	request := active.request
+	s.registry.mu.Unlock()
+	var err error
+	if proto.Size(message) > serviceobservation.ResultEnvelopeLimit(request) ||
+		len(message.ProtoReflect().GetUnknown()) != 0 {
 		err = errs.New(errs.KindValidationFailed, "invalid service observation envelope")
+	} else {
+		err = serviceobservation.ValidateResult(request, result)
 	}
 	reply := observationReply{err: err}
 	if err == nil {
 		reply.result = proto.CloneOf(result)
+	}
+	s.registry.mu.Lock()
+	defer s.registry.mu.Unlock()
+	if ctx.Err() != nil || !s.registry.observationCurrentLocked(s.agentID, s.state, active) ||
+		active.request != request {
+		return
 	}
 	select {
 	case active.result <- reply:

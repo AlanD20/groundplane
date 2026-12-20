@@ -30,7 +30,8 @@ func validBackupPostgresObservation(value *agentpb.BackupPostgresContainerObserv
 	return value != nil && backupCheckpointServiceID(value.ServiceId) && backupCheckpointHexID(value.ContainerId) &&
 		backupCheckpointDigest(value.RepositoryDigest) && value.ObservedLabelCount > 0 &&
 		backupCheckpointDigest(value.ObservedLabelsSha256) && backupCheckpointDigest(value.ObservationSha256) &&
-		backupCheckpointDigest(value.DatabaseImageIdSha256)
+		backupCheckpointDigest(value.DatabaseImageIdSha256) &&
+		(value.DatabaseStartedAt == nil || value.DatabaseStartedAt.CheckValid() == nil && value.DatabaseStartedAt.Seconds > 0)
 }
 
 func validBackupPostgresDump(value *agentpb.BackupPostgresDumpStart) bool {

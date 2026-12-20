@@ -2,6 +2,7 @@ package hostplatform
 
 import (
 	"github.com/AlanD20/groundplane/internal/controller/agentmanagement"
+	"github.com/AlanD20/groundplane/internal/controller/backingservices"
 	"github.com/AlanD20/groundplane/internal/controller/backup"
 	"github.com/AlanD20/groundplane/internal/controller/backupkey"
 	"github.com/AlanD20/groundplane/internal/controller/releasegroup"
@@ -46,6 +47,7 @@ import (
 // channel wiring consume these same instances; there is no second execution path.
 type workOwners struct {
 	backupReports             *backup.AgentWork
+	instanceRestore           *backingservices.InstanceRestoreWork
 	keyRotations              *backupkey.Work
 	scripts                   *scriptwork.Service
 	connections               *connectionWork
@@ -141,7 +143,7 @@ func (platform *Platform) newWorkOwners(
 	if err != nil {
 		return nil, err
 	}
-	backupReports, keyRotations, err := platform.newBackupWork(queue, dependencies, diagnostics)
+	backupReports, keyRotations, instanceRestore, err := platform.newBackupWork(queue, dependencies, diagnostics)
 	if err != nil {
 		return nil, err
 	}
@@ -378,6 +380,7 @@ func (platform *Platform) newWorkOwners(
 		dependencies,
 		diagnostics,
 		directReleases,
+		instanceRestore,
 	)
 	if err != nil {
 		return nil, err
@@ -393,6 +396,7 @@ func (platform *Platform) newWorkOwners(
 
 	return &workOwners{
 		backupReports:             backupReports,
+		instanceRestore:           instanceRestore,
 		keyRotations:              keyRotations,
 		scripts:                   scripts,
 		connections:               connections,

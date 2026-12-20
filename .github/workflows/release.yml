@@ -99,6 +99,7 @@ jobs:
           if [[ "$SCOPE" != agent ]]; then
             bash scripts/repo-env.sh python3 scripts/release_postgres16.py \
               --base-image "$POSTGRES16_BASE" --image "$IMAGE_ROOT-postgres16-tools:v$VERSION-$ARCH"
+            bash scripts/repo-env.sh python3 scripts/release_mysql84.py --image "$IMAGE_ROOT-mysql84-tools:v$VERSION-$ARCH"
             make runner-image-smoke VERSION="$VERSION" RUNNER_IMAGE="$IMAGE_ROOT-runner:v$VERSION-$ARCH"
             docker push "$IMAGE_ROOT-runner:v$VERSION-$ARCH"
             docker image inspect "$IMAGE_ROOT-runner:v$VERSION-$ARCH" \
@@ -152,11 +153,18 @@ jobs:
           if [[ -n "$AGENT_IMAGE" ]]; then docker manifest inspect "$AGENT_IMAGE" > /dev/null; fi
           if [[ -n "$RUNNER_IMAGE" ]]; then docker manifest inspect "$RUNNER_IMAGE" > /dev/null; fi
           if [[ -n "$POSTGRES16_IMAGE" ]]; then docker manifest inspect "$POSTGRES16_IMAGE" > /dev/null; fi
+          if [[ -f .tmp/release-images/mysql84-release.json ]]; then
+            jq -r '.image, .images[].repository_digest' .tmp/release-images/mysql84-release.json | while IFS= read -r image; do
+              docker manifest inspect "$image" > /dev/null
+            done
+          fi
       - uses: actions/upload-artifact@v7
         if: needs.version.outputs.scope != 'agent'
         with:
-          name: postgres16-release
-          path: .tmp/release-images/postgres16-release.json
+          name: database-tool-releases
+          path: |
+            .tmp/release-images/postgres16-release.json
+            .tmp/release-images/mysql84-release.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
@@ -203,12 +211,12 @@ jobs:
           node-version-file: .node-version
       - uses: actions/download-artifact@v8
         with:
-          name: postgres16-release
+          name: database-tool-releases
           path: .tmp/release-images
       - name: Build native bundle with the pinned npm version
         run: |
           bash scripts/repo-env.sh npm install --global "$(node -p 'require("./console/package.json").packageManager')"
-          args=(--version "$VERSION" --runner-image "$RUNNER_IMAGE" --postgres16-release .tmp/release-images/postgres16-release.json)
+          args=(--version "$VERSION" --runner-image "$RUNNER_IMAGE" --postgres16-release .tmp/release-images/postgres16-release.json --mysql84-release .tmp/release-images/mysql84-release.json)
           if [[ -n "$AGENT_IMAGE" ]]; then args+=(--agent-image "$AGENT_IMAGE"); else args+=(--controller-only); fi
           bash scripts/repo-env.sh python3 scripts/release_bundle.py "${args[@]}"
           cd .tmp/releases

@@ -113,6 +113,11 @@ const (
 	OperationEvidence                Operation = 12
 	OperationRetire                  Operation = 13
 	OperationRecoveryInventory       Operation = 14
+	OperationRestorePrepare          Operation = 15
+	OperationRestoreGrants           Operation = 16
+	OperationRestorePromote          Operation = 17
+	OperationRestoreCleanup          Operation = 18
+	OperationRestoreStatus           Operation = 19
 )
 
 type Request struct {
@@ -121,6 +126,7 @@ type Request struct {
 	DeadlineUnixNano uint64
 	Database         string
 	Role             string
+	RestoreNonce     Nonce
 	SourceSize       uint64
 	SourceSHA256     Digest
 	RequestSHA256    Digest
@@ -293,6 +299,9 @@ func (request Request) Arguments() ([]string, error) {
 			request.Database,
 			request.Role,
 		)
+	case OperationRestorePrepare, OperationRestoreGrants, OperationRestorePromote,
+		OperationRestoreCleanup, OperationRestoreStatus:
+		arguments = append(arguments, request.Database, request.Role, request.RestoreNonce.String())
 	default:
 		return nil, invalid("postgres helper run operation is invalid")
 	}
@@ -312,6 +321,10 @@ func (request Request) DockerExecCommand() ([]string, error) {
 func (request Request) Validate() error {
 	if request.Nonce == (Nonce{}) || request.DeadlineUnixNano == 0 {
 		return invalid("postgres helper request identity is invalid")
+	}
+	swap := request.Operation.restoreSwap()
+	if swap != (request.RestoreNonce != (Nonce{})) || request.Nonce == request.RestoreNonce {
+		return invalid("postgres helper restore identity is invalid")
 	}
 	if request.Operation == OperationEvidence || request.Operation == OperationRetire {
 		if request.RequestSHA256 == (Digest{}) || request.Database != "" || request.Role != "" ||
@@ -343,8 +356,8 @@ func (request Request) Validate() error {
 	needsDatabase := request.Operation == OperationServerVersion || request.Operation == OperationDump ||
 		request.Operation == OperationTerminateDBConnections ||
 		request.Operation == OperationAssertZeroDBConnections ||
-		request.Operation == OperationRestoreApply || request.Operation == OperationPostRestoreVerify
-	needsRole := request.Operation == OperationDump || request.Operation == OperationRestoreApply
+		request.Operation == OperationRestoreApply || request.Operation == OperationPostRestoreVerify || swap
+	needsRole := request.Operation == OperationDump || request.Operation == OperationRestoreApply || swap
 	needsSource := request.Operation == OperationRestoreList || request.Operation == OperationRestoreApply
 	if needsDatabase != (request.Database != "") ||
 		needsDatabase && !postgresidentity.ValidGenerated(request.Database) {
@@ -364,7 +377,11 @@ func (request Request) Validate() error {
 }
 
 func (operation Operation) ValidRun() bool {
-	return operation >= OperationProbePGDump && operation <= OperationPostRestoreVerify
+	return operation >= OperationProbePGDump && operation <= OperationPostRestoreVerify || operation.restoreSwap()
+}
+
+func (operation Operation) restoreSwap() bool {
+	return operation >= OperationRestorePrepare && operation <= OperationRestoreStatus
 }
 
 func (operation Operation) String() string {
@@ -386,7 +403,7 @@ func (operation Operation) String() string {
 	case OperationAssertZeroDBConnections:
 		return "assert-zero-db-connections"
 	case OperationRestoreApply:
-		return "restore-apply"
+		return "restore-apply-candidate"
 	case OperationPostRestoreVerify:
 		return "post-restore-verify"
 	case OperationStop:
@@ -397,6 +414,16 @@ func (operation Operation) String() string {
 		return "retire"
 	case OperationRecoveryInventory:
 		return "recovery-inventory"
+	case OperationRestorePrepare:
+		return "restore-prepare"
+	case OperationRestoreGrants:
+		return "restore-grants"
+	case OperationRestorePromote:
+		return "restore-promote"
+	case OperationRestoreCleanup:
+		return "restore-cleanup"
+	case OperationRestoreStatus:
+		return "restore-status"
 	default:
 		return ""
 	}
@@ -409,7 +436,8 @@ func ClientPath(operation Operation) (string, error) {
 	case OperationProbePGRestore, OperationRestoreList, OperationRestoreApply:
 		return PGRestorePath, nil
 	case OperationProbePSQL, OperationServerVersion, OperationTerminateDBConnections,
-		OperationAssertZeroDBConnections, OperationPostRestoreVerify:
+		OperationAssertZeroDBConnections, OperationPostRestoreVerify, OperationRestorePrepare,
+		OperationRestoreGrants, OperationRestorePromote, OperationRestoreCleanup, OperationRestoreStatus:
 		return PSQLPath, nil
 	default:
 		return "", invalid("postgres helper operation has no client path")
@@ -423,7 +451,8 @@ func ProfileFor(operation Operation) (FDProfile, error) {
 		profile.Stdin = FDReadOnlyDevNull
 		profile.Stdout = FDValidatedResult
 	case OperationServerVersion, OperationTerminateDBConnections, OperationAssertZeroDBConnections,
-		OperationPostRestoreVerify:
+		OperationPostRestoreVerify, OperationRestorePrepare, OperationRestoreGrants,
+		OperationRestorePromote, OperationRestoreCleanup, OperationRestoreStatus:
 		profile.Stdin = FDReadOnlyDevNull
 		profile.Stdout = FDValidatedResult
 	case OperationDump:
@@ -445,7 +474,9 @@ func PolicyFor(operation Operation) (StreamPolicy, error) {
 		policy.OutputLimit = ProbeStdoutLimitBytes
 		policy.StderrLimit = ProbeStderrLimitBytes
 	case OperationServerVersion,
-		OperationTerminateDBConnections, OperationAssertZeroDBConnections, OperationPostRestoreVerify:
+		OperationTerminateDBConnections, OperationAssertZeroDBConnections, OperationPostRestoreVerify,
+		OperationRestorePrepare, OperationRestoreGrants, OperationRestorePromote,
+		OperationRestoreCleanup, OperationRestoreStatus:
 		policy.OutputLimit = DiagnosticLimitBytes
 	case OperationDump:
 		policy.Output = OutputArtifact

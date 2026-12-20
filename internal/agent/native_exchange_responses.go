@@ -1,18 +1,34 @@
 package agent
 
 import (
+	"encoding/hex"
 	"fmt"
 
 	"github.com/AlanD20/groundplane/internal/common/backingprovision"
 	"github.com/AlanD20/groundplane/internal/common/componentexecution"
 	"github.com/AlanD20/groundplane/internal/common/entryexecution"
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
+	"github.com/AlanD20/groundplane/internal/common/postgrescandidateaccess"
 	"github.com/AlanD20/groundplane/internal/common/releaseexecution"
 	"github.com/AlanD20/groundplane/internal/common/removalexecution"
 	"github.com/AlanD20/groundplane/pkg/errs"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/protobuf/proto"
 )
+
+func acceptNativeWorkResponse(
+	exchange *nativeExchange,
+	workers *executionWorkers,
+	message *agentpb.ControllerMessage,
+) (bool, error) {
+	if handled, err := workers.rejectManagedPostgresRollbackServingRecovery(message); handled {
+		return true, err
+	}
+	if handled, err := workers.rejectInterruptedManagedPostgresFence(message); handled {
+		return true, err
+	}
+	return exchange.accept(message)
+}
 
 func (exchange *nativeExchange) accept(message *agentpb.ControllerMessage) (bool, error) {
 	if message.GetWorkReportRejection() != nil {
@@ -80,6 +96,275 @@ func (exchange *nativeExchange) accept(message *agentpb.ControllerMessage) (bool
 			ack.SourceOrdinal,
 			ack.CheckpointSequence,
 		)
+	case message.GetBackingChangeEffectGrant() != nil:
+		grant := message.GetBackingChangeEffectGrant()
+		identity, kind, executionID = grant.GetAttempt(), backingChangeGrantKind, string(grant.GetEffect())
+	case message.GetBackingChangeLaunchAck() != nil:
+		ack := message.GetBackingChangeLaunchAck()
+		if ack.GetLaunch() == nil && (!ack.GetLookup() || ack.GetLaunchRevision() != 0) ||
+			ack.GetLaunch() != nil && ack.GetLaunchRevision() <= ack.GetGrantRevision() {
+			return true, invalidBackingChangeLaunch()
+		}
+		var err error
+		kind, executionID, err = backingChangeLaunchResponseKey(
+			ack.GetLookup(), ack.GetEffectSequence(), ack.GetGrantRevision(), ack.GetLaunch(),
+		)
+		if err != nil {
+			return true, err
+		}
+		identity = ack.GetAttempt()
+	case message.GetBackingChangeMysqlLoaderAck() != nil:
+		ack := message.GetBackingChangeMysqlLoaderAck()
+		var err error
+		kind, executionID, err = mySQLLoaderAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity = ack.GetAttempt()
+	case message.GetBackingChangeMysqlHandoffAck() != nil:
+		ack := message.GetBackingChangeMysqlHandoffAck()
+		route, err := mySQLHandoffAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity, kind, executionID = ack.GetAttempt(), mysqlHandoffKind, route
+	case message.GetBackingChangeMysqlDormantAck() != nil:
+		ack := message.GetBackingChangeMysqlDormantAck()
+		var err error
+		kind, executionID, err = mySQLDormantAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity = ack.GetAttempt()
+	case message.GetBackingChangeMysqlFenceCandidateDelivery() != nil:
+		delivery := message.GetBackingChangeMysqlFenceCandidateDelivery()
+		route, err := mySQLFenceCandidateDeliveryRoute(delivery)
+		if err != nil {
+			return true, err
+		}
+		identity, kind, executionID = delivery.GetScope().GetAttempt(), mysqlFenceCandidateKind, route
+	case message.GetBackingChangeMysqlFenceActionAck() != nil:
+		ack := message.GetBackingChangeMysqlFenceActionAck()
+		route, err := executionplan.MySQLFenceActionRoute(ack.GetRequest())
+		if err != nil {
+			return true, err
+		}
+		identity, kind, executionID = ack.GetRequest().
+			GetScope().
+			GetAttempt(),
+			mySQLFenceActionKind(
+				ack.GetRequest(),
+			), route
+	case message.GetBackingChangeMysqlFenceReceiptAck() != nil:
+		ack := message.GetBackingChangeMysqlFenceReceiptAck()
+		route, err := executionplan.MySQLFenceReceiptAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity, kind, executionID = ack.GetScope().GetAttempt(), mysqlFenceReceiptKind, route
+	case message.GetBackingChangeMysqlFinalDataDelivery() != nil:
+		delivery := message.GetBackingChangeMysqlFinalDataDelivery()
+		route, err := executionplan.MySQLFinalDataScopeRoute(delivery.GetScope())
+		if err != nil {
+			return true, err
+		}
+		identity, kind, executionID = delivery.GetScope().GetAttempt(), mysqlFinalDataDeliveryKind, route
+	case message.GetBackingChangeMysqlFinalDataAck() != nil:
+		ack := message.GetBackingChangeMysqlFinalDataAck()
+		route, err := executionplan.MySQLFinalDataAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity, kind, executionID = ack.GetScope().GetAttempt(), mysqlFinalDataAckKind, route
+	case message.GetBackingChangeMysqlCandidateStartAck() != nil:
+		ack := message.GetBackingChangeMysqlCandidateStartAck()
+		responseKind, route, err := executionplan.MySQLCandidateStartAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity, kind, executionID = ack.GetAttempt(), responseKind, route
+	case message.GetBackingChangeMysqlCandidateStartedAck() != nil:
+		ack := message.GetBackingChangeMysqlCandidateStartedAck()
+		route, err := executionplan.MySQLCandidateStartedAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity, kind, executionID = ack.GetAttempt(), executionplan.MySQLCandidateStartedExchangeKind, route
+	case message.GetBackingChangeMysqlDirectEndpointAck() != nil:
+		ack := message.GetBackingChangeMysqlDirectEndpointAck()
+		route, err := executionplan.MySQLDirectEndpointAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity, kind, executionID = ack.GetAttempt(), executionplan.MySQLDirectEndpointExchangeKind, route
+	case message.GetBackingChangeMysqlServingAck() != nil:
+		ack := message.GetBackingChangeMysqlServingAck()
+		route, err := executionplan.MySQLServingAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity, kind, executionID = ack.GetAttempt(), executionplan.MySQLServingExchangeKind, route
+	case message.GetBackingChangeMysqlPrivateAccessAck() != nil:
+		ack := message.GetBackingChangeMysqlPrivateAccessAck()
+		request := ack.GetAccepted()
+		route, err := executionplan.MySQLPrivateAccessRoute(request)
+		if err != nil {
+			executionplan.ClearMySQLPrivateAccessAck(ack)
+			return true, err
+		}
+		if err := executionplan.OpenMySQLPrivateAccessAck(ack, request); err != nil {
+			executionplan.ClearMySQLPrivateAccessAck(ack)
+			return true, err
+		}
+		identity, kind, executionID = request.GetScope().
+			GetAttempt(),
+			executionplan.MySQLPrivateAccessExchangeKind, route
+	case message.GetBackingChangeMysqlBootstrapDelivery() != nil:
+		delivery := message.GetBackingChangeMysqlBootstrapDelivery()
+		_, route, err := executionplan.MySQLBootstrapRoute(delivery.GetRequest())
+		if err != nil || !executionplan.ValidMySQLBootstrapPassword(delivery.GetPassword()) {
+			executionplan.ClearMySQLBootstrapDelivery(delivery)
+			return true, invalidMySQLBootstrapDelivery()
+		}
+		identity = delivery.GetRequest().GetScope().GetAttempt()
+		kind, executionID = mysqlBootstrapDeliveryKind, route
+	case message.GetBackingChangeMysqlServingRootDelivery() != nil:
+		delivery := message.GetBackingChangeMysqlServingRootDelivery()
+		_, route, err := executionplan.MySQLServingRootRoute(delivery.GetRequest())
+		if err != nil || !executionplan.ValidMySQLServingRootPassword(delivery.GetPassword()) {
+			executionplan.ClearMySQLServingRootDelivery(delivery)
+			return true, invalidMySQLServingRootDelivery()
+		}
+		identity = delivery.GetRequest().GetScope().GetScope().GetAttempt()
+		kind, executionID = mysqlServingRootKind, route
+	case message.GetBackingChangePostgresAccessReviewDelivery() != nil:
+		delivery := message.GetBackingChangePostgresAccessReviewDelivery()
+		route, err := postgrescandidateaccess.ReviewRequestRoute(delivery.GetRequest())
+		if err != nil || len(delivery.GetReview()) == 0 ||
+			len(delivery.GetReview()) > postgrescandidateaccess.MaximumReviewBytes {
+			return true, invalidPostgresCandidatePassword()
+		}
+		identity, kind, executionID = delivery.GetRequest().GetScope().GetAttempt(), postgresCandidateReviewKind, route
+	case message.GetBackingChangePostgresPasswordDelivery() != nil:
+		delivery := message.GetBackingChangePostgresPasswordDelivery()
+		_, _, binding, err := postgrescandidateaccess.PasswordRequestBinding(delivery.GetRequest())
+		if err != nil || len(delivery.GetCiphertext()) == 0 ||
+			len(delivery.GetCiphertext()) > postgrescandidateaccess.MaximumPasswordCiphertextBytes {
+			clear(delivery.GetCiphertext())
+			return true, invalidPostgresCandidatePassword()
+		}
+		identity, kind, executionID = delivery.GetRequest().
+			GetCandidate().
+			GetScope().
+			GetAttempt(),
+			postgresCandidatePasswordKind, hex.EncodeToString(
+				binding[:],
+			)
+	case message.GetBackingChangePostgresAccessProofAck() != nil:
+		ack := message.GetBackingChangePostgresAccessProofAck()
+		route, err := postgrescandidateaccess.AccessProofRequestRoute(ack.GetRequest())
+		if err != nil || len(ack.GetProof()) > postgrescandidateaccess.MaximumProofBytes {
+			return true, invalidPostgresCandidatePassword()
+		}
+		identity, kind, executionID = ack.GetRequest().
+			GetCandidate().
+			GetScope().
+			GetAttempt(),
+			postgresCandidateProofKind, route
+	case message.GetBackingChangePostgresServingAccessDelivery() != nil,
+		message.GetBackingChangePostgresServingPasswordDelivery() != nil,
+		message.GetBackingChangePostgresServingAccessAck() != nil:
+		var err error
+		identity, kind, executionID, err = postgresServingAccessResponseRoute(message, exchange.identity)
+		if err != nil {
+			clear(message.GetBackingChangePostgresServingPasswordDelivery().GetCiphertext())
+			return true, err
+		}
+	case message.GetBackingChangePostgresRecoveryAck() != nil:
+		ack := message.GetBackingChangePostgresRecoveryAck()
+		var err error
+		kind, executionID, err = postgresRecoveryAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity = ack.GetAttempt()
+	case message.GetBackingChangePostgresShutdownAck() != nil:
+		ack := message.GetBackingChangePostgresShutdownAck()
+		var err error
+		kind, executionID, err = postgresShutdownAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity = ack.GetAttempt()
+	case message.GetBackingChangePostgresDormantAck() != nil:
+		ack := message.GetBackingChangePostgresDormantAck()
+		var err error
+		kind, executionID, err = postgresDormantAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity = ack.GetAttempt()
+	case message.GetBackingChangePostgresVerifyAck() != nil:
+		ack := message.GetBackingChangePostgresVerifyAck()
+		var err error
+		kind, executionID, err = postgresVerifyAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity = ack.GetAttempt()
+	case message.GetBackingChangePostgresFenceActionAck() != nil:
+		ack := message.GetBackingChangePostgresFenceActionAck()
+		var err error
+		kind, executionID, err = postgresFenceActionAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity = ack.GetAdmitted().GetAttempt()
+	case message.GetBackingChangePostgresFenceReceiptAck() != nil:
+		ack := message.GetBackingChangePostgresFenceReceiptAck()
+		var err error
+		kind, executionID, err = postgresFenceReceiptAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity = ack.GetAccepted().GetAttempt()
+	case message.GetBackingChangePostgresFinalDataAck() != nil:
+		ack := message.GetBackingChangePostgresFinalDataAck()
+		var err error
+		kind, executionID, err = postgresFinalDataAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity = ack.GetAccepted().GetAttempt()
+	case message.GetBackingChangePostgresStartAck() != nil:
+		ack := message.GetBackingChangePostgresStartAck()
+		var err error
+		kind, executionID, err = postgresStartAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity = ack.GetAdmitted().GetAttempt()
+	case message.GetBackingChangePostgresRunningAck() != nil:
+		ack := message.GetBackingChangePostgresRunningAck()
+		var err error
+		kind, executionID, err = postgresRunningAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity = ack.GetAccepted().GetAttempt()
+	case message.GetBackingChangePostgresServingAck() != nil:
+		ack := message.GetBackingChangePostgresServingAck()
+		var err error
+		kind, executionID, err = postgresServingAckRoute(ack)
+		if err != nil {
+			return true, err
+		}
+		identity = ack.GetAccepted().GetAttempt()
+	case message.GetBackingChangeCompletionAck() != nil:
+		identity, kind = message.GetBackingChangeCompletionAck().
+			GetAccepted().
+			GetAttempt(),
+			backingChangeCompletion
 	case message.GetEntryConfigurationManifest() != nil:
 		manifest := message.GetEntryConfigurationManifest()
 		identity, kind, executionID = manifest.Attempt, "entry_configuration", manifest.StageId
@@ -208,17 +493,17 @@ func (exchange *nativeExchange) accept(message *agentpb.ControllerMessage) (bool
 		identity, kind = message.GetReleaseHookDelivery().Attempt, "hook"
 		executionID = message.GetReleaseHookDelivery().GetRun().GetScriptExecutionId()
 	default:
-		return false, nil
+		var matched bool
+		var err error
+		identity, kind, executionID, matched, err = backingExtendedCheckpointRoute(message)
+		if !matched || err != nil {
+			return matched, err
+		}
 	}
 	exchange.mu.Lock()
 	defer exchange.mu.Unlock()
 	fail := func() (bool, error) {
-		backingprovision.ClearPrivateDelivery(message)
-		entryexecution.ClearConfigurationDelivery(message.GetEntryConfigurationFileDelivery())
-		componentexecution.ClearConfigurationDelivery(message.GetComponentConfigurationFileDelivery())
-		releaseexecution.ClearHookDelivery(message.GetReleaseHookDelivery())
-		releaseexecution.ClearConfigurationDelivery(message.GetReleaseConfigurationFileDelivery())
-		removalexecution.ClearConfigurationDelivery(message.GetServiceRemovalConfigurationFileDelivery())
+		clearAbandonedNativeResponse(message)
 		return true, errs.New(errs.KindStateConflict, "native work response does not match a pending request")
 	}
 	if identity == nil || executionplan.RejectUnknown(message) != nil {
@@ -244,14 +529,58 @@ func (exchange *nativeExchange) accept(message *agentpb.ControllerMessage) (bool
 	}
 	delete(exchange.pending, key)
 	if waiter.abandoned {
-		backingprovision.ClearPrivateDelivery(message)
-		entryexecution.ClearConfigurationDelivery(message.GetEntryConfigurationFileDelivery())
-		componentexecution.ClearConfigurationDelivery(message.GetComponentConfigurationFileDelivery())
-		releaseexecution.ClearHookDelivery(message.GetReleaseHookDelivery())
-		releaseexecution.ClearConfigurationDelivery(message.GetReleaseConfigurationFileDelivery())
-		removalexecution.ClearConfigurationDelivery(message.GetServiceRemovalConfigurationFileDelivery())
+		clearAbandonedNativeResponse(message)
 		return true, nil
 	}
 	waiter.response <- nativeResponse{message: message}
 	return true, nil
+}
+
+func clearAbandonedNativeResponse(message *agentpb.ControllerMessage) {
+	executionplan.ClearInterruptedManagedPostgresFenceShutdownAck(
+		message.GetBackingChangeManagedPostgresFenceShutdownAck(),
+	)
+	executionplan.ClearManagedPostgresRollbackShutdownTakeoverAck(
+		message.GetBackingChangeManagedPostgresRollbackShutdownTakeoverAck(),
+	)
+	executionplan.ClearManagedPostgresRollbackFencedRecoveryAck(
+		message.GetBackingChangeManagedPostgresRollbackFencedRecoveryAck(),
+	)
+	executionplan.ClearManagedPostgresRollbackOriginalRecoveryAck(
+		message.GetBackingChangeManagedPostgresRollbackOriginalRecoveryAck(),
+	)
+	executionplan.ClearManagedPostgresRollbackStartTakeoverAck(
+		message.GetBackingChangeManagedPostgresRollbackStartTakeoverAck(),
+	)
+	executionplan.ClearManagedPostgresRollbackStartedRecoveryAck(
+		message.GetBackingChangeManagedPostgresRollbackStartedRecoveryAck(),
+	)
+	executionplan.ClearManagedPostgresRollbackSwitchTakeoverAck(
+		message.GetBackingChangeManagedPostgresRollbackSwitchTakeoverAck(),
+	)
+	executionplan.ClearManagedPostgresRollbackSwitchRecoveryAck(
+		message.GetBackingChangeManagedPostgresRollbackSwitchRecoveryAck(),
+	)
+	executionplan.ClearManagedPostgresRollbackPolicyTakeoverAck(
+		message.GetBackingChangeManagedPostgresRollbackPolicyTakeoverAck(),
+	)
+	executionplan.ClearManagedPostgresRollbackServingGrant(
+		message.GetBackingChangeManagedPostgresRollbackServingGrant(),
+	)
+	executionplan.ClearManagedPostgresRollbackSwitchGrant(message.GetBackingChangeManagedPostgresRollbackSwitchGrant())
+	executionplan.ClearManagedPostgresRollbackEnableGrant(message.GetBackingChangeManagedPostgresRollbackEnableGrant())
+	executionplan.ClearManagedPostgresRollbackOriginalArtifactDelivery(
+		message.GetBackingChangeManagedPostgresRollbackOriginalArtifactDelivery(),
+	)
+	executionplan.ClearManagedPostgresRestartDelivery(message.GetBackingChangeManagedPostgresRestartDelivery())
+	clear(message.GetBackingChangePostgresPasswordDelivery().GetCiphertext())
+	clear(message.GetBackingChangePostgresServingPasswordDelivery().GetCiphertext())
+	executionplan.ClearPostgresRollbackInspectionDelivery(message.GetBackingChangePostgresRollbackInspectionDelivery())
+	clearMySQLPrivateDelivery(message)
+	backingprovision.ClearPrivateDelivery(message)
+	entryexecution.ClearConfigurationDelivery(message.GetEntryConfigurationFileDelivery())
+	componentexecution.ClearConfigurationDelivery(message.GetComponentConfigurationFileDelivery())
+	releaseexecution.ClearHookDelivery(message.GetReleaseHookDelivery())
+	releaseexecution.ClearConfigurationDelivery(message.GetReleaseConfigurationFileDelivery())
+	removalexecution.ClearConfigurationDelivery(message.GetServiceRemovalConfigurationFileDelivery())
 }

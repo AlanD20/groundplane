@@ -66,7 +66,26 @@ func verify(
 	return preferCleanupError(verificationErr, materializer.close(context.WithoutCancel(ctx)))
 }
 
-func (materializer *materializer) verify(ctx context.Context, header entrymaterialization.Header) (result error) {
+func (materializer *materializer) verify(ctx context.Context, header entrymaterialization.Header) error {
+	return materializer.verifyFile(ctx, verificationFile{
+		destination: header.Destination(), uid: header.UID(), gid: header.GID(),
+		mode: uint32(
+			header.Mode(),
+		), length: header.Length(), digest: header.Digest(), absent: header.OutputKind().Removes(),
+	})
+}
+
+type verificationFile struct {
+	destination string
+	uid, gid    uint32
+	mode        uint32
+	length      uint64
+	digest      entrymaterialization.Digest
+	absent      bool
+	readFlags   uint64
+}
+
+func (materializer *materializer) verifyFile(ctx context.Context, expected verificationFile) (result error) {
 	rootFD, err := materializer.duplicateRoot(ctx)
 	if err != nil {
 		return err
@@ -80,13 +99,13 @@ func (materializer *materializer) verify(ctx context.Context, header entrymateri
 			"close verification root",
 		)
 	}()
-	components := strings.Split(header.Destination(), "/")
+	components := strings.Split(expected.destination, "/")
 	parentFD, missing, err := materializer.openExistingParents(ctx, rootFD, components[:len(components)-1])
 	if err != nil {
 		return err
 	}
 	if missing {
-		return verificationPresence(header, false)
+		return verificationPresence(expected.absent, false)
 	}
 	defer func() {
 		result = closeBeforeReturn(
@@ -98,10 +117,11 @@ func (materializer *materializer) verify(ctx context.Context, header entrymateri
 		)
 	}()
 	fd, err := materializer.ops.openat2(parentFD, components[len(components)-1], &unix.OpenHow{
-		Flags: unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW | unix.O_NONBLOCK, Resolve: beneathPolicy,
+		Flags:   unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW | unix.O_NONBLOCK | expected.readFlags,
+		Resolve: beneathPolicy,
 	})
 	if errors.Is(err, unix.ENOENT) {
-		return verificationPresence(header, false)
+		return verificationPresence(expected.absent, false)
 	}
 	if err != nil {
 		return wrapSystemError("open verification file", err)
@@ -115,18 +135,18 @@ func (materializer *materializer) verify(ctx context.Context, header entrymateri
 	if before.Mode&unix.S_IFMT != unix.S_IFREG || before.Nlink != 1 {
 		return internalError("verification target is not an exclusively owned regular file")
 	}
-	if err := verificationPresence(header, true); err != nil {
+	if err := verificationPresence(expected.absent, true); err != nil {
 		return err
 	}
-	if before.Uid != header.UID() || before.Gid != header.GID() ||
-		before.Mode&0o7777 != uint32(header.Mode()) || before.Size < 0 || uint64(before.Size) != header.Length() {
+	if before.Uid != expected.uid || before.Gid != expected.gid ||
+		before.Mode&0o7777 != expected.mode || before.Size < 0 || uint64(before.Size) != expected.length {
 		return configurationMismatch()
 	}
 	hasher := materializer.ops.newHasher()
 	defer hasher.Destroy()
 	buffer := make([]byte, contentBufferSize)
 	defer clear(buffer)
-	reader := io.LimitReader(file, int64(header.Length())+1)
+	reader := io.LimitReader(file, int64(expected.length)+1)
 	var length uint64
 	for {
 		if err := contextError(ctx); err != nil {
@@ -152,12 +172,12 @@ func (materializer *materializer) verify(ctx context.Context, header entrymateri
 	if err := unix.Fstat(fd, &after); err != nil {
 		return wrapSystemError("reinspect verification file", err)
 	}
-	if !sameVerificationStat(before, after) || length != header.Length() || !hasher.Verify(header.Digest()) {
+	if !sameVerificationStat(before, after) || length != expected.length || !hasher.Verify(expected.digest) {
 		return configurationMismatch()
 	}
 	// Verify the destination still names the descriptor we read, not an inode
 	// atomically replaced while it was being hashed.
-	pathFD, err := openPathAt(ctx, materializer.ops, parentFD, components[len(components)-1])
+	pathFD, err := openPathAt(ctx, materializer.ops, rootFD, expected.destination)
 	if err != nil {
 		if errors.Is(err, unix.ENOENT) {
 			return configurationMismatch()
@@ -182,8 +202,8 @@ func sameVerificationStat(left, right unix.Stat_t) bool {
 		left.Mtim == right.Mtim && left.Ctim == right.Ctim
 }
 
-func verificationPresence(header entrymaterialization.Header, present bool) error {
-	if present == header.OutputKind().Removes() {
+func verificationPresence(absent, present bool) error {
+	if present == absent {
 		return configurationMismatch()
 	}
 	return nil

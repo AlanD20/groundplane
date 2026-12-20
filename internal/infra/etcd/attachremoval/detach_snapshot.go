@@ -68,9 +68,6 @@ func ReadDetachSnapshot(
 			result.Clear()
 		}
 	}()
-	if err := RequireTerminal(source); err != nil {
-		return DetachSnapshot{}, err
-	}
 	bindings, err := attachrecord.LoadEnvironmentAttachesAtRevision(ctx, store, source.Attach.EnvironmentID, revision)
 	if err != nil {
 		return DetachSnapshot{}, err

@@ -57,6 +57,16 @@ func (repository *BackupPolicyRepository) ReplaceBackupPolicyProtected(
 			"backup policy replacement exceeds the atomic transaction limit",
 		)
 	}
+	if prepared.IsBackingService() {
+		// Backing policy has no authored Blueprint representation. The same
+		// transaction records its scoped replay evidence and source identity.
+		mutationPlan, err := NewIdempotencyMutationPlan(plan.Conditions(), plan.Mutations(),
+			func(_ int64, values []*etcdstore.KeyValue) error { return plan.ClassifyConflict(values) })
+		if err != nil {
+			return IdempotencyTransactionResult{}, err
+		}
+		return idempotency.Apply(ctx, marker, mutationPlan)
+	}
 	policy := prepared.Projection()
 	publication, err := prepareDirectDesiredProjectionPublication(ctx, repository.store, policy.EnvironmentID, marker,
 		func(input *core.BlueprintDesiredInput, projection *projectionrecord.EnvironmentComposeProjection) error {

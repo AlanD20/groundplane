@@ -43,6 +43,8 @@ func PrepareDatabaseRestoreCheckpoint(current BackupRestoreRecord,
 	case *agentpb.BackupWorkCheckpointRequest_PostgresContainerObserved:
 		value := event.PostgresContainerObserved
 		if value == nil || current.State != BackupRestoreArtifactVerified || progress.ContainerID != "" ||
+			value.ContainerId == "" ||
+			current.CurrentTarget.Postgres == nil ||
 			value.ServiceId != current.CurrentTarget.Postgres.Source.BackingServiceID {
 			return BackupRestoreRecord{}, invalidBackupRuntimeRecord("PostgreSQL Restore container observation is out of order")
 		}
@@ -63,25 +65,20 @@ func PrepareDatabaseRestoreCheckpoint(current BackupRestoreRecord,
 		progress.ObservedLabelsSHA256 = hex.EncodeToString(value.ObservedLabelsSha256)
 	case *agentpb.BackupWorkCheckpointRequest_PostgresServiceProgress:
 		value := event.PostgresServiceProgress
-		if value == nil || progress.ContainerID == "" {
-			return BackupRestoreRecord{}, invalidBackupRuntimeRecord("PostgreSQL Restore Service progress lacks observed database")
+		if value == nil || current.CurrentTarget.Postgres == nil || !progress.ApplyStarted {
+			return BackupRestoreRecord{}, invalidBackupRuntimeRecord("PostgreSQL Restore Service progress precedes apply")
 		}
-		if !progress.ApplyStarted {
-			if err := advanceDatabaseRestoreStop(&next, databaseServiceCheckpoint{
-				cursor: value.ServiceCursor, serviceID: value.ServiceId, phase: value.Phase,
-			}); err != nil {
+		checkpoint := databaseServiceCheckpoint{cursor: value.ServiceCursor, serviceID: value.ServiceId, phase: value.Phase}
+		if progress.RestoreVerificationSHA256 == "" {
+			if err := advanceDatabaseRestoreStop(&next, checkpoint); err != nil {
 				return BackupRestoreRecord{}, err
 			}
-		} else {
-			if err := advanceDatabaseRestoreRecovery(&next, databaseServiceCheckpoint{
-				cursor: value.ServiceCursor, serviceID: value.ServiceId, phase: value.Phase,
-			}); err != nil {
-				return BackupRestoreRecord{}, err
-			}
+		} else if err := advanceDatabaseRestoreRecovery(&next, checkpoint); err != nil {
+			return BackupRestoreRecord{}, err
 		}
 	case *agentpb.BackupWorkCheckpointRequest_MysqlServiceProgress:
 		value := event.MysqlServiceProgress
-		if value == nil || progress.ContainerID == "" {
+		if value == nil || current.CurrentTarget.MySQL == nil || progress.ContainerID == "" {
 			return BackupRestoreRecord{}, invalidBackupRuntimeRecord("MySQL Restore Service progress lacks observed database")
 		}
 		checkpoint := databaseServiceCheckpoint{cursor: value.ServiceCursor, serviceID: value.ServiceId, phase: value.Phase}
@@ -94,8 +91,8 @@ func PrepareDatabaseRestoreCheckpoint(current BackupRestoreRecord,
 		}
 	case *agentpb.BackupWorkCheckpointRequest_PostgresRestoreApplyStart:
 		value := event.PostgresRestoreApplyStart
-		if value == nil || current.State != BackupRestoreConsumersStopped || progress.ApplyStarted ||
-			progress.StopCursor != current.ServiceCount || value.PointId != current.Point.ID ||
+		if value == nil || current.CurrentTarget.Postgres == nil || current.State != BackupRestoreArtifactVerified ||
+			progress.ContainerID == "" || value.PointId != current.Point.ID ||
 			value.ContainerId != progress.ContainerID ||
 			hex.EncodeToString(value.RepositoryDigest) != progress.ObservedRepositoryDigest ||
 			hex.EncodeToString(value.ExpectedLabelsSha256) != progress.ObservedLabelsSHA256 ||
@@ -111,8 +108,8 @@ func PrepareDatabaseRestoreCheckpoint(current BackupRestoreRecord,
 		next.MutationStarted, next.State = true, BackupRestoreRestoring
 	case *agentpb.BackupWorkCheckpointRequest_MysqlRestoreApplyStart:
 		value := event.MysqlRestoreApplyStart
-		if value == nil || current.State != BackupRestoreConsumersStopped || progress.ApplyStarted ||
-			progress.StopCursor != current.ServiceCount || value.PointId != current.Point.ID ||
+		if value == nil || current.CurrentTarget.MySQL == nil || current.State != BackupRestoreConsumersStopped ||
+			progress.ApplyStarted || progress.StopCursor != current.ServiceCount || value.PointId != current.Point.ID ||
 			value.ContainerId != progress.ContainerID ||
 			hex.EncodeToString(value.ImageReferenceSha256) != progress.ObservedRepositoryDigest ||
 			hex.EncodeToString(value.ExpectedLabelsSha256) != progress.ObservedLabelsSHA256 ||
@@ -128,11 +125,12 @@ func PrepareDatabaseRestoreCheckpoint(current BackupRestoreRecord,
 		next.MutationStarted, next.State = true, BackupRestoreRestoring
 	case *agentpb.BackupWorkCheckpointRequest_PostgresRestoreVerified:
 		value := event.PostgresRestoreVerified
-		if value == nil || current.State != BackupRestoreRestoring || !progress.ApplyStarted ||
+		if value == nil || current.CurrentTarget.Postgres == nil || current.State != BackupRestoreRestoring ||
+			!progress.ApplyStarted || progress.StopCursor != current.ServiceCount ||
 			progress.RestoreVerificationSHA256 != "" || value.PointId != current.Point.ID ||
-			value.ContainerId != progress.ContainerID ||
+			value.ContainerId != progress.ContainerID || len(value.VerificationSha256) == 0 ||
 			!BackupArtifactEvidenceMatchesWire(current.Point.Evidence, value.Evidence) {
-			return BackupRestoreRecord{}, invalidBackupRuntimeRecord("PostgreSQL Restore verification does not prove the spent apply")
+			return BackupRestoreRecord{}, invalidBackupRuntimeRecord("PostgreSQL Restore verification lacks cutover authority")
 		}
 		progress.RestoreVerificationSHA256 = hex.EncodeToString(value.VerificationSha256)
 		if current.ServiceCount == 0 {
@@ -140,8 +138,8 @@ func PrepareDatabaseRestoreCheckpoint(current BackupRestoreRecord,
 		}
 	case *agentpb.BackupWorkCheckpointRequest_MysqlRestoreVerified:
 		value := event.MysqlRestoreVerified
-		if value == nil || current.State != BackupRestoreRestoring || !progress.ApplyStarted ||
-			progress.RestoreVerificationSHA256 != "" || value.PointId != current.Point.ID ||
+		if value == nil || current.CurrentTarget.MySQL == nil || current.State != BackupRestoreRestoring ||
+			!progress.ApplyStarted || progress.RestoreVerificationSHA256 != "" || value.PointId != current.Point.ID ||
 			value.ContainerId != progress.ContainerID ||
 			!BackupArtifactEvidenceMatchesWire(current.Point.Evidence, value.Evidence) {
 			return BackupRestoreRecord{}, invalidBackupRuntimeRecord("MySQL Restore verification does not prove the spent apply")
@@ -200,8 +198,12 @@ func databaseRestoreConsumers(record *BackupRestoreRecord) []BackupRestoreDataba
 func advanceDatabaseRestoreStop(next *BackupRestoreRecord, value databaseServiceCheckpoint) error {
 	progress := next.DatabaseProgress
 	consumers := databaseRestoreConsumers(next)
-	if next.State != BackupRestoreArtifactVerified && next.State != BackupRestoreConsumersStopped ||
-		progress.StopCursor >= next.ServiceCount ||
+	stopping := next.State == BackupRestoreArtifactVerified || next.State == BackupRestoreConsumersStopped
+	if next.CurrentTarget.Postgres != nil {
+		stopping = next.State == BackupRestoreRestoring && progress.ApplyStarted &&
+			progress.RestoreVerificationSHA256 == ""
+	}
+	if !stopping || progress.StopCursor >= next.ServiceCount ||
 		value.cursor != progress.StopCursor || int(progress.StopCursor) >= len(consumers) ||
 		value.serviceID != consumers[progress.StopCursor].ServiceID {
 		return invalidBackupRuntimeRecord("PostgreSQL Restore stop cursor changed")
@@ -234,7 +236,9 @@ func advanceDatabaseRestoreStop(next *BackupRestoreRecord, value databaseService
 		return invalidBackupRuntimeRecord("PostgreSQL Restore recovery phase preceded apply")
 	}
 	progress.StopPhase, progress.StopServiceID = value.phase, value.serviceID
-	next.State = BackupRestoreConsumersStopped
+	if next.CurrentTarget.MySQL != nil {
+		next.State = BackupRestoreConsumersStopped
+	}
 	return nil
 }
 

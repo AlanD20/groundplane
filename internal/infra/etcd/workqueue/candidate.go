@@ -175,13 +175,18 @@ func (repository *Repository) ReadCandidate(
 			Revision: executorRead.Values[0].ModRevision,
 		},
 	}
-	request.Reservations, err = repository.readTaskReservations(
-		ctx,
-		view.Task.Task,
-		view.ReadRevision,
-	)
+	if item.Operation == workexecution.BackingChange {
+		request.Reservations, err = repository.readBackingTaskReservations(ctx, view.Task.Task, view.ReadRevision)
+	} else {
+		request.Reservations, err = repository.readTaskReservations(ctx, view.Task.Task, view.ReadRevision)
+	}
 	if err != nil {
 		return Candidate{}, err
+	}
+	if item.Operation == workexecution.BackingChange {
+		if _, err := backingTaskReservationConditions(view.Task.Task, request.Reservations); err != nil {
+			return Candidate{}, err
+		}
 	}
 	for _, reservation := range request.Reservations {
 		if owner := reservation.Owner; owner != nil &&

@@ -24,6 +24,8 @@ type RemovalAuthority struct {
 	ConsumerNetworkID       string              `json:"consumer_network_id,omitempty"`
 	ConsumerServiceID       string              `json:"consumer_service_id,omitempty"`
 	ConsumerCandidateSHA256 string              `json:"consumer_candidate_sha256,omitempty"`
+	ManagedPrimarySHA256    string              `json:"managed_primary_sha256,omitempty"`
+	ManagedPrimaryHostID    string              `json:"managed_primary_host_id,omitempty"`
 }
 
 func (input RemovalInput) Authority() (RemovalAuthority, error) {
@@ -33,6 +35,9 @@ func (input RemovalInput) Authority() (RemovalAuthority, error) {
 	authority := RemovalAuthority{Source: workexecution.Input{ID: input.Removal.CapturedSource.InputId,
 		SHA256: hex.EncodeToString(input.Removal.CapturedSource.Sha256)}, AttachID: input.Removal.AttachId,
 		BackingServiceID: input.Removal.BackingServiceId, Commands: input.CommandCount(), Custom: input.Removal.GetCustomDetach() != nil}
+	if primary := input.Removal.GetCredential().GetManagedPrimary(); primary != nil {
+		authority.ManagedPrimarySHA256, authority.ManagedPrimaryHostID = ManagedPrimaryAuthority(primary)
+	}
 	if consumer := input.Removal.Consumer; consumer != nil {
 		raw, err := (proto.MarshalOptions{Deterministic: true}).Marshal(consumer)
 		if err != nil {
@@ -62,6 +67,14 @@ func (authority RemovalAuthority) Validate(attempt workexecution.Attempt) error 
 		authority.Commands == 0 ||
 		authority.Commands > MaximumGrants+2 {
 		return invalid("Attach removal journal authority is invalid")
+	}
+	if !validManagedPrimaryAuthority(
+		authority.ManagedPrimarySHA256,
+		authority.ManagedPrimaryHostID,
+		authority.Custom,
+		attempt,
+	) {
+		return invalid("Attach removal Managed PostgreSQL authority belongs to a different host")
 	}
 	if authority.HasConsumer {
 		if ids.Validate(ids.KindNetwork, authority.ConsumerNetworkID) != nil ||

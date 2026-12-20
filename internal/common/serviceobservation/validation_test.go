@@ -2,11 +2,57 @@ package serviceobservation
 
 import (
 	"math"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
+
+func TestManagedRestoreVersionProbeUsesCapturedPhysicalTarget(t *testing.T) {
+	request := observationRequest()
+	target := request.Targets[0]
+	logicalID := ids.New(ids.KindService)
+	target.ReleaseId, target.Slot, target.RuntimeRole = "", "", "backing"
+	primary := &agentpb.ManagedPostgresCommandPrimary{
+		HostId:           ids.New(ids.KindHost),
+		ContainerId:      strings.Repeat("a", 64),
+		ServiceId:        target.ServiceId,
+		ProjectId:        ids.New(ids.KindProject),
+		EnvironmentId:    target.EnvironmentId,
+		ImageId:          "sha256:" + strings.Repeat("b", 64),
+		PlanId:           target.Workloads[0].PlanId,
+		RenderGeneration: target.Workloads[0].RenderGeneration,
+		StartedAt:        timestamppb.New(time.Now().UTC()),
+	}
+	target.DatabaseProbe = &agentpb.DatabaseVersionProbe{
+		Authority: &agentpb.BackupStepAuthority{Operation: &agentpb.BackupStepAuthority_Restore{
+			Restore: &agentpb.BackupRestoreAuthority{Source: &agentpb.BackupRestoreAuthority_Postgres{
+				Postgres: &agentpb.BackupPostgresRestoreAuthority{
+					DatabaseServiceId: logicalID,
+					ManagedPrimary:    primary,
+				},
+			}},
+		}},
+		Services:  []*agentpb.BackupServiceFact{{ServiceId: logicalID}},
+		Artifacts: []*agentpb.ComposeArtifact{{OwnerId: target.EnvironmentId}},
+	}
+	if err := ValidateRequest(request); err != nil {
+		t.Fatal(err)
+	}
+	logical := proto.CloneOf(request)
+	logical.Targets[0].ServiceId = logicalID
+	if err := ValidateRequest(logical); err == nil {
+		t.Fatal("the logical service was accepted as the physical preflight target")
+	}
+	target.Workloads[0].RenderGeneration++
+	if err := ValidateRequest(request); err == nil {
+		t.Fatal("the preflight could target a different render generation")
+	}
+}
 
 func observationRequest() *agentpb.ObserveServices {
 	return &agentpb.ObserveServices{

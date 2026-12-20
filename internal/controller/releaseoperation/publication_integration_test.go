@@ -25,6 +25,7 @@ import (
 	domain "github.com/AlanD20/groundplane/internal/core/release"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/acceptedactions"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/entries"
 	testenvironmentprojection "github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 	testhierarchy "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/hostbindings"
@@ -43,14 +44,14 @@ import (
 // store supplies persistence only, not the publisher's result. This does not run
 // Agent effects, prepare the later complete graph or settle applied runtime.
 func TestPublishFirstBlueGreenCommitsTaskAndCandidateAuthority(t *testing.T) {
-	testPublishFirstBlueGreen(t, false, false)
+	testPublishFirstBlueGreen(t, false, false, false)
 }
 
 // Rationale: an Entry edit can seal an Attach network into its projection before
 // a later Detach removes that membership. A new Release must capture the current
 // Attach set, not revive membership from the earlier desired artifact.
 func TestPublishReleaseDropsDetachedNetworkFromEarlierProjection(t *testing.T) {
-	testPublishFirstBlueGreen(t, true, false)
+	testPublishFirstBlueGreen(t, true, false, false)
 }
 
 // Rationale: SVC-06/H31 requires explicit first Deploy to retain profile-disabled
@@ -58,12 +59,12 @@ func TestPublishReleaseDropsDetachedNetworkFromEarlierProjection(t *testing.T) {
 func TestPublishFirstBlueGreenPreservesProfileDisabledService(t *testing.T) {
 	for _, attached := range []bool{false, true} {
 		t.Run(fmt.Sprintf("attached=%t", attached), func(t *testing.T) {
-			testPublishFirstBlueGreen(t, attached, true)
+			testPublishFirstBlueGreen(t, attached, true, false)
 		})
 	}
 }
 
-func testPublishFirstBlueGreen(t *testing.T, detachedNetwork, profileDisabled bool) {
+func testPublishFirstBlueGreen(t *testing.T, detachedNetwork, profileDisabled, scopedEntry bool) {
 	t.Helper()
 	ctx := context.Background()
 	store := &directPublicationStore{values: make(map[string]*testkeyvalue.KeyValue)}
@@ -134,6 +135,23 @@ func testPublishFirstBlueGreen(t *testing.T, detachedNetwork, profileDisabled bo
 			ID: "net_01ARZ3NDEKTSV4RRFFQ69G5FAV", Name: oldNetwork,
 		}}
 	}
+	var entryInputs []entries.Record
+	if scopedEntry {
+		entry, err := entries.NewRecord(environmentID, core.EnvEntry{
+			ID: ids.New(ids.KindEnvEntry), Kind: core.EntryKindEnv, Key: "QA_MARKER",
+			Source: core.EntrySource{Kind: core.SourceLiteral}, Exposure: []string{"api"}, Secret: true,
+		}, ids.New(ids.KindConfig))
+		if err != nil {
+			t.Fatal(err)
+		}
+		entryInputs = []entries.Record{entry}
+		projected, err := testcomposerender.ProjectEnvironmentEntries(projectInput, environmentID, volumeDir,
+			[]testcomposeidentity.Resource{{ID: serviceID, Name: "api"}}, entryInputs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		projectInput = projected.Project
+	}
 	artifact, err := testcomposerender.RenderCompose(testcomposerender.ComposeRenderInput{
 		Project:             projectInput,
 		ArtifactID:          ids.New(ids.KindConfig),
@@ -172,6 +190,7 @@ func testPublishFirstBlueGreen(t *testing.T, detachedNetwork, profileDisabled bo
 		RenderGeneration:  1,
 		ComposeArtifact:   artifactBytes,
 		NormalizedCompose: normalized,
+		Entries:           entryInputs,
 		Components:        releaseOperationProxyProjection(environmentID).Components,
 		DesiredServices: []testservices.EnvironmentServiceProjection{
 			{EnvironmentID: environmentID, Desired: desired},
@@ -312,6 +331,9 @@ func testPublishFirstBlueGreen(t *testing.T, detachedNetwork, profileDisabled bo
 		now:         time.Now,
 		timeout:     time.Hour,
 	}
+	if scopedEntry {
+		producer.entryFileValues = publicationEntryFiles{t: t, entry: entryInputs[0]}
+	}
 	planning := testreleasequeries.ReleasePlanningService{
 		Service: testkeyvalue.Versioned[testservices.ServiceRecord]{
 			Record:   testservices.ServiceRecord{EnvironmentID: environmentID, Desired: desired},
@@ -413,6 +435,9 @@ func testPublishFirstBlueGreen(t *testing.T, detachedNetwork, profileDisabled bo
 		preparation.Intent.PriorServingReleaseID != "" || preparation.Intent.CandidateWorkload.LocalImageID != "sha256:"+strings.Repeat("a", 64) ||
 		preparation.Intent.CandidateWorkload.RequestedReference != "api:first" {
 		t.Fatalf("first native publication lost image or initial-absence authority: %v", err)
+	}
+	if scopedEntry {
+		proveRequiredEntryFiles(t, store, preparation.Configuration)
 	}
 	render := captured.Record.Render
 	selected, _, found := proxyImage.Select(runtime.GOOS, runtime.GOARCH)

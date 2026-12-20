@@ -83,6 +83,8 @@ func preparationStage(key string) (string, string, error) {
 		return "Build Agent image", "Build the captured source revision for the selected host architecture", nil
 	case "software_release_import":
 		return "Import published release", "Verify the captured component release checksums and immutable artifact identities", nil
+	case "software_mysql_shell":
+		return "Prepare MySQL instance tools", "Install and verify the release's native MySQL Shell image by digest", nil
 	case "software_console_publish":
 		return "Stage Console bundle", "Verify the Console bundle identity and stage its assets for activation", nil
 	case "software_agent_publish":

@@ -27,6 +27,16 @@ func (state *Staging) DatabaseCapture(ctx context.Context, assignment *agentpb.B
 	if mysql := step.GetCapture().GetMysql(); mysql != nil {
 		maximum = mysql.MaxPlaintextBytes
 	}
+	if instance := step.GetCapture().GetInstance(); instance != nil {
+		maximum = instance.GetStaging().GetMaxPlaintextBytes()
+		if prepared := resume.GetPreparedArtifact(); prepared != nil &&
+			!executionplan.BackupInstancePreparedMatchesCapture(prepared, step.GetCapture()) {
+			return CaptureStage{}, errs.New(
+				errs.KindStateConflict,
+				"retained instance evidence differs from the capture authority",
+			)
+		}
+	}
 	if maximum == 0 || maximum > backupformat.MaxStoredBytes {
 		return CaptureStage{}, errs.New(errs.KindStateConflict, "Database capture size limit is invalid")
 	}
@@ -108,6 +118,9 @@ func (state *Staging) DatabaseCapture(ctx context.Context, assignment *agentpb.B
 			"Started database capture has no retained source; refusing to repeat the dump",
 		)
 	}
+	// An instance writer is bound to a separate private engine directory. If
+	// its start is acknowledged but the archive has not yet been published,
+	// resume may create an archive from that exact stopped writer's tree.
 	// A format limit is not a size estimate. Reserve writes as the dump grows.
 	stage, err := state.stager.Prepare(ctx, ids, backupstage.ExclusiveUnknown())
 	if err != nil {

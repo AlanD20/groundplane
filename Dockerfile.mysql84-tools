@@ -1,0 +1,32 @@
+# Oracle Linux 9-slim OCI index with linux/amd64 and linux/arm64/v8 children.
+FROM oraclelinux:9-slim@sha256:27f0856e1f5e4b3ce0e8e558d0853b1e358a62216f325fef2e45e8cde57a0252
+ARG TARGETARCH
+# Mount verified inputs only for installation so no RPMs enter image layers.
+RUN --mount=type=bind,source=.,target=/gp-inputs \
+    set -eu; cd /gp-inputs; \
+    case "$TARGETARCH" in \
+      amd64) shell_sha=c1404fe4d38ed526c5f073bc151c23820b919a4134c1109a98b9bc2855b7b61a; systemd_sha=ffefc0a4ae1c77a4a10b61dc49635fcca1742a8feb92e648f6c77378ee563161; locale_sha=c2e94cb5f2f7528c0965cd5889eece7f9b17959065c37051ae4f584fd2f644fb; rpm_arch=x86_64 ;; \
+      arm64) shell_sha=9f5924a2ef98725ab9f1f9832230c2afc77eb6782099e6997bf19b0dda5f767b; systemd_sha=d060231d22998c8ed98e0c3cce3b3af38e9a5606c2b6ecf32293359df9cc28af; locale_sha=9b4c804bff82d66ccff1723102c836e8b6f8d918ea0aa5a45c401c156c513cef; rpm_arch=aarch64 ;; \
+      *) exit 1 ;; \
+    esac; \
+    test "$(rpm --eval '%{_arch}')" = "$rpm_arch"; \
+    printf '%s  %s\n' \
+      a4bcd9f16a53cc763f87b9955dbcdced33c7aa90296b157eb6ceef0f156f4327 mysql-key.asc \
+      "$shell_sha" shell.rpm "$systemd_sha" systemd-libs.rpm "$locale_sha" locale-en.rpm | sha256sum --check; \
+    rpm --import mysql-key.asc; \
+    shell_signature=$(rpmkeys --checksig --verbose shell.rpm); \
+    systemd_signature=$(rpmkeys --checksig --verbose systemd-libs.rpm); \
+    locale_signature=$(rpmkeys --checksig --verbose locale-en.rpm); \
+    printf '%s\n' "$shell_signature" | grep -qi 'RSA/SHA256 Signature, key ID a8d3785c: OK'; \
+    printf '%s\n' "$systemd_signature" | grep -qi 'RSA/SHA256 Signature, key ID 8d8b756f: OK'; \
+    printf '%s\n' "$locale_signature" | grep -qi 'RSA/SHA256 Signature, key ID 8d8b756f: OK'; \
+    rpm -Uvh systemd-libs.rpm locale-en.rpm shell.rpm; \
+    test "$(LC_ALL=en_US.UTF-8 locale charmap)" = UTF-8; \
+    test "$(rpm -q --queryformat '%{VERSION}-%{RELEASE}.%{ARCH}' mysql-shell)" = "8.4.10-1.el9.$rpm_arch"
+
+# The Agent supplies its own closed command when it starts this tool image.
+USER 65532:65532
+ENTRYPOINT ["/usr/bin/mysqlsh"]
+LABEL org.opencontainers.image.source="https://github.com/AlanD20/groundplane" \
+      org.opencontainers.image.title="Groundplane MySQL 8.4 instance backup tools" \
+      com.groundplane.mysql-shell-version="8.4.10"

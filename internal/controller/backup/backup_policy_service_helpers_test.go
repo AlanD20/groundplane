@@ -106,22 +106,25 @@ type backupPolicyTestIdempotency struct {
 	prepareCalls int
 	existing     bool
 	response     testidempotency.IdempotencyResponse
+	intent       idempotentintent.CanonicalIntentV1
+	locator      testidempotency.IdempotencyLocator
 }
 
 func (service *backupPolicyTestIdempotency) Prepare(
-	context.Context, string,
-
-	apiTypes.BackupPolicyReplacementRequest,
+	_ context.Context,
+	intent idempotentintent.CanonicalIntentV1,
 ) (backupPolicyEvidence, error) {
 	service.prepareCalls++
+	service.intent = intent
 	return backupPolicyEvidence{}, nil
 }
 
 func (service *backupPolicyTestIdempotency) ResolveExisting(
-	context.Context, testidempotency.IdempotencyLocator,
-
-	backupPolicyEvidence,
+	_ context.Context,
+	locator testidempotency.IdempotencyLocator,
+	_ backupPolicyEvidence,
 ) (idempotentintent.Resolution, bool, error) {
+	service.locator = locator
 	return idempotentintent.Resolution{Response: service.response}, service.existing, nil
 }
 

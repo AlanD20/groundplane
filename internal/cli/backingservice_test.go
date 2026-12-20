@@ -72,6 +72,25 @@ func TestBackingServiceCreateSendsValkeyAuthentication(t *testing.T) {
 	}
 }
 
+func TestBackingServiceCreateSendsPostgresConnectionMode(t *testing.T) {
+	t.Parallel()
+
+	server := exactRequestServer(
+		t,
+		http.MethodPost,
+		"/api/v1/backing-services",
+		`{"adapter":"postgres","adapter_version":"16","connection_mode":"managed","name":"Shared PostgreSQL","network_pool":"10.20.0.0/16","slug":"shared-postgres","zone":{"internal":true,"name":"data","subnet":"10.20.1.0/24"}}`,
+		http.StatusAccepted,
+		`{"task_id":"task_01ARZ3NDEKTSV4RRFFQ69G5FAV"}`,
+	)
+	defer server.Close()
+
+	executeNoun(t, newBackingServiceCmd(), server.URL, Scope{}, "create", "shared-postgres",
+		"--name", "Shared PostgreSQL", "--adapter", "postgres", "--adapter-version", "16",
+		"--connection-mode", "managed", "--network-pool", "10.20.0.0/16",
+		"--zone-name", "data", "--zone-subnet", "10.20.1.0/24", "--zone-internal")
+}
+
 // QA: BACK-05, UI-01; local CLI rendering only, not cross-surface parity or stored instance policy.
 // Rationale: Backing-service reads must expose the explicit immutable Valkey mode
 // instead of omitting it or inferring it from an adapter or Attach.

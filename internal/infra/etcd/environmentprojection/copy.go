@@ -13,6 +13,11 @@ func CloneEnvironmentComposeProjection(source EnvironmentComposeProjection) Envi
 	clone.BlueprintRequirements = source.BlueprintRequirements.Clone()
 	clone.ComposeArtifact = append([]byte(nil), source.ComposeArtifact...)
 	clone.BackingRuntime = CloneBackingRuntimeReceipt(source.BackingRuntime)
+	if source.ManagedPostgresProvision != nil {
+		plan := *source.ManagedPostgresProvision
+		plan.Environment = append([]byte(nil), plan.Environment...)
+		clone.ManagedPostgresProvision = &plan
+	}
 	clone.NormalizedCompose = append([]byte(nil), source.NormalizedCompose...)
 	if source.RuntimeFiles != nil {
 		clone.RuntimeFiles = make([]core.BlueprintFile, len(source.RuntimeFiles))

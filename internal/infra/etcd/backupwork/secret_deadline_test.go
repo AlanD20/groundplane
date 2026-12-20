@@ -82,6 +82,11 @@ func (*credentialInputReadProbe) failure() error {
 	return errs.New(errs.KindStorageUnavailable, "captured input read reached")
 }
 
+func (store *credentialInputReadProbe) Get(context.Context, string) (*keyvalue.GetResult, error) {
+	store.calls++
+	return nil, store.failure()
+}
+
 func (store *credentialInputReadProbe) GetMany(
 	context.Context,
 	keyvalue.GetManyRequest,

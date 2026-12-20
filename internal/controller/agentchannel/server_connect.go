@@ -403,11 +403,7 @@ func (s *Server) connect(stream agentpb.AgentChannel_ConnectServer, remote *remo
 				if !staging.ready && ready.GetStagingReady() {
 					return status.Error(codes.FailedPrecondition, "Agent startup staging is not reconciled")
 				}
-				reportedReadiness = workdispatch.AgentReadiness{
-					Staging: ready.GetStagingReady(), PublicIngress: ready.GetPublicIngressReady(),
-					RemoteImage:    ready.GetRemoteImageReady(),
-					RemoteGitImage: remote != nil && ready.GetRemoteImageReady() && ready.GetRemoteGitImageReady(),
-				}
+				reportedReadiness = reportedAgentReadiness(ready, remote != nil)
 				originReady, err := s.recordReadyWork(session, authorization.Generation, ready)
 				if err != nil {
 					return taskStoreStatus(err)
@@ -482,8 +478,8 @@ func (s *Server) connect(stream agentpb.AgentChannel_ConnectServer, remote *remo
 				continue
 			}
 
-			if request := result.message.GetBackupWorkSecretRequest(); request != nil {
-				if err := s.deliverBackupWorkSecrets(stream, session, authorization.Generation, request); err != nil {
+			if handled, err := s.respondToBackupWorkSecret(stream, session, authorization.Generation, result.message); handled {
+				if err != nil {
 					return taskStoreStatus(err)
 				}
 				continue

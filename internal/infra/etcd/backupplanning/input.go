@@ -20,6 +20,7 @@ const (
 // The repository derives durable resource and encrypted-slot evidence.
 type ManualBackupRunInput struct {
 	EnvironmentID      string
+	BackingProjectID   string
 	TaskID             string
 	OperationID        string
 	PlanID             string
@@ -29,11 +30,34 @@ type ManualBackupRunInput struct {
 	ScheduledAt        *time.Time
 	ResolveConfig      BackupConfigSnapshotResolver
 	ResolveServiceFact BackupServiceFactResolver
+	ResolveInstance    BackupInstanceSourceResolver
 }
 
+type BackupInstanceSourceInput struct {
+	ProjectID     string
+	EnvironmentID string
+	ServiceID     string
+	Adapter       string
+	ReadRevision  int64
+}
+
+// BackupInstanceSourceEvidence selects an applied runtime and its closed
+// adapter authority. Live container observations are sealed by Agent work.
+type BackupInstanceSourceEvidence struct {
+	Authority              *agentpb.BackupInstanceCaptureAuthority
+	Fact                   *agentpb.BackupServiceFact
+	Artifact               *agentpb.ComposeArtifact
+	ManagedPrimaryRevision int64
+	PlacementGuards        []etcdstore.Condition
+}
+
+type BackupInstanceSourceResolver func(context.Context, BackupInstanceSourceInput) (BackupInstanceSourceEvidence, error)
+
 type BackupDatabaseIdentity struct {
-	Database string
-	Role     string
+	Database      string
+	Role          string
+	GrantAttachID string
+	GrantDatabase string
 }
 
 // BackupDatabaseIdentityResolver opens only the fixed-revision encrypted facts

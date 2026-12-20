@@ -33,8 +33,14 @@ type Record struct {
 	ToolsImage          string                                       `json:"tools_image"`
 	CatalogSHA256       string                                       `json:"catalog_sha256"`
 	Provisioning        *environmentprojection.BackingRuntimeReceipt `json:"provisioning,omitempty"`
+	ManagedAdoption     *environmentprojection.BackingRuntimeReceipt `json:"managed_adoption,omitempty"`
 	Deployment          *serviceruntimerecord.Acknowledgement        `json:"deployment,omitempty"`
 	DeploymentReleaseID string                                       `json:"deployment_release_id,omitempty"`
+	Restore             *environmentprojection.BackingRuntimeReceipt `json:"restore,omitempty"`
+	Rollback            *environmentprojection.BackingRuntimeReceipt `json:"rollback,omitempty"`
+	ManagedRollback     *environmentprojection.BackingRuntimeReceipt `json:"managed_rollback,omitempty"`
+	RuntimeChange       *environmentprojection.BackingRuntimeReceipt `json:"runtime_change,omitempty"`
+	Restoral            *Restoral                                    `json:"restoral,omitempty"`
 }
 
 func Key(environmentID, serviceID string) string {
@@ -119,7 +125,7 @@ func Select(record Record) (*agentpb.ComposeArtifact, *agentpb.ComposeService, e
 		return nil, nil, invalid()
 	}
 	for _, service := range artifact.Services {
-		if service.ServiceId == record.ServiceID {
+		if service.ServiceId == record.physicalServiceID() {
 			return artifact, service, nil
 		}
 	}
@@ -127,11 +133,18 @@ func Select(record Record) (*agentpb.ComposeArtifact, *agentpb.ComposeService, e
 }
 
 func Validate(record Record) error {
+	authorities := 0
+	for _, present := range []bool{record.Provisioning != nil, record.ManagedAdoption != nil, record.Deployment != nil, record.Restore != nil,
+		record.Rollback != nil, record.ManagedRollback != nil, record.RuntimeChange != nil} {
+		if present {
+			authorities++
+		}
+	}
 	if ids.Validate(ids.KindEnvironment, record.EnvironmentID) != nil ||
 		ids.Validate(ids.KindService, record.ServiceID) != nil ||
 		!workloadimage.LocalIDValid(record.LocalImageID) ||
 		!recordcodec.ValidSHA256(record.CatalogSHA256) ||
-		(record.Provisioning == nil) == (record.Deployment == nil) {
+		authorities != 1 {
 		return invalid()
 	}
 	if _, err := postgres16protocol.ToolsDirectory(record.ToolsImage); err != nil {
@@ -141,9 +154,10 @@ func Validate(record Record) error {
 	if proto.Unmarshal(record.Artifact, artifact) != nil || artifact.OwnerId != record.EnvironmentID {
 		return invalid()
 	}
+	physicalID := record.physicalServiceID()
 	var selected *agentpb.ComposeService
 	for _, service := range artifact.Services {
-		if service.ServiceId == record.ServiceID {
+		if service.ServiceId == physicalID {
 			if selected != nil {
 				return invalid()
 			}
@@ -159,22 +173,69 @@ func Validate(record Record) error {
 		if proof.ServiceID != record.ServiceID || proof.LocalImageID != record.LocalImageID ||
 			proof.ManagedReleaseSHA256 != record.CatalogSHA256 || proof.AcknowledgedAt.IsZero() ||
 			proof.AcknowledgedAt.Location() != time.UTC || record.DeploymentReleaseID != "" ||
-			environmentprojection.ValidateBackingProvisioningReceipt(
-				*proof,
-			) != nil || hex.EncodeToString(digest[:]) != proof.ArtifactSHA256 {
+			hex.EncodeToString(digest[:]) != proof.ArtifactSHA256 {
 			return invalid()
 		}
-		workload, err := backingruntimefact.Workload(
-			artifact,
-			record.ServiceID,
-			proof.Attempt.Input.ID,
-			proof.RenderGeneration,
-		)
-		if err != nil {
+		if proof.ManagedProvision != nil {
+			if _, _, err := environmentprojection.SelectManagedPostgresProvisionRuntime(*proof, record.Artifact); err != nil {
+				return err
+			}
+		} else {
+			if environmentprojection.ValidateBackingProvisioningReceipt(*proof) != nil {
+				return invalid()
+			}
+			workload, err := backingruntimefact.Workload(artifact, record.ServiceID, proof.Attempt.Input.ID, proof.RenderGeneration)
+			if err != nil {
+				return err
+			}
+			if !backingruntimefact.MatchesObservation(proof.Observation, artifact, workload) {
+				return invalid()
+			}
+		}
+	} else if record.ManagedAdoption != nil {
+		proof := record.ManagedAdoption
+		if proof.ServiceID != record.ServiceID || proof.LocalImageID != record.LocalImageID ||
+			proof.ManagedReleaseSHA256 != record.CatalogSHA256 || record.DeploymentReleaseID != "" {
+			return invalid()
+		}
+		if _, _, err := environmentprojection.SelectBackingManagedPostgresAdoptionRuntime(*proof, record.Artifact); err != nil {
 			return err
 		}
-		if !backingruntimefact.MatchesObservation(proof.Observation, artifact, workload) {
+	} else if record.RuntimeChange != nil {
+		proof := record.RuntimeChange
+		if proof.ServiceID != record.ServiceID || proof.LocalImageID != record.LocalImageID ||
+			proof.ManagedReleaseSHA256 != record.CatalogSHA256 || record.DeploymentReleaseID != "" {
 			return invalid()
+		}
+		if _, _, err := environmentprojection.SelectBackingPostgresRuntimeChange(*proof, record.Artifact); err != nil {
+			return err
+		}
+	} else if record.ManagedRollback != nil {
+		proof := record.ManagedRollback
+		if proof.ServiceID != record.ServiceID || proof.LocalImageID != record.LocalImageID ||
+			proof.ManagedReleaseSHA256 != record.CatalogSHA256 || record.DeploymentReleaseID != "" {
+			return invalid()
+		}
+		if _, _, err := environmentprojection.SelectBackingManagedPostgresRollbackRuntime(*proof, record.Artifact); err != nil {
+			return err
+		}
+	} else if record.Rollback != nil {
+		proof := record.Rollback
+		if proof.ServiceID != record.ServiceID || proof.LocalImageID != record.LocalImageID ||
+			proof.ManagedReleaseSHA256 != record.CatalogSHA256 || record.DeploymentReleaseID != "" {
+			return invalid()
+		}
+		if _, _, err := environmentprojection.SelectBackingRollbackRuntime(*proof, record.Artifact); err != nil {
+			return err
+		}
+	} else if record.Restore != nil {
+		proof := record.Restore
+		if proof.ServiceID != record.ServiceID || proof.LocalImageID != record.LocalImageID ||
+			proof.ManagedReleaseSHA256 != record.CatalogSHA256 || record.DeploymentReleaseID != "" {
+			return invalid()
+		}
+		if _, _, err := environmentprojection.SelectBackingRestoreRuntime(*proof, record.Artifact); err != nil {
+			return err
 		}
 	} else {
 		if selected.ImageReference != record.LocalImageID || selected.Role != agentpb.ComposeServiceRole_COMPOSE_SERVICE_ROLE_RECREATE_SINGLETON {
@@ -188,7 +249,30 @@ func Validate(record Record) error {
 			return err
 		}
 	}
+	if record.Restoral != nil && validateRestoral(record, artifact, selected) != nil {
+		return invalid()
+	}
 	return nil
+}
+
+func (record Record) physicalServiceID() string {
+	if record.ManagedAdoption != nil && record.ManagedAdoption.ManagedAdoption != nil {
+		return record.ManagedAdoption.ManagedAdoption.Topology.Primary.ServiceID
+	}
+	if record.Provisioning != nil && record.Provisioning.ManagedProvision != nil {
+		return record.Provisioning.ManagedProvision.Topology.Primary.ServiceID
+	}
+	if record.Restore != nil && record.Restore.Restore != nil && record.Restore.Restore.ManagedEndpoint != nil {
+		return record.Restore.Restore.ManagedEndpoint.CandidateServiceID
+	}
+	if record.ManagedRollback != nil && record.ManagedRollback.ManagedRollback != nil {
+		return record.ManagedRollback.ManagedRollback.Assignment.Original.Primary.ServiceID
+	}
+	if record.RuntimeChange != nil && record.RuntimeChange.RuntimeChange != nil &&
+		record.RuntimeChange.RuntimeChange.ManagedEndpoint != nil {
+		return record.RuntimeChange.RuntimeChange.ManagedEndpoint.CandidateServiceID
+	}
+	return record.ServiceID
 }
 
 func Encode(record Record) ([]byte, error) {

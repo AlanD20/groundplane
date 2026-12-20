@@ -232,6 +232,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backing-services/{project_id}/backup-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show the Backing Service backup policy */
+        get: operations["backing-service.backup.policy.show"];
+        /** Replace the Backing Service backup policy */
+        put: operations["backing-service.backup.policy.set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backing-services/{project_id}/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Back up the Backing Service instance */
+        post: operations["backing-service.backup.run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backing-services/{project_id}/database-replacements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace the PostgreSQL instance with the reviewed database and exclusions */
+        post: operations["backing-service.database-replacement.apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backing-services/{project_id}/database-replacements/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review replacement of a PostgreSQL instance from one database recovery point */
+        post: operations["backing-service.database-replacement.review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/backing-services/{project_id}/destroy": {
         parameters: {
             query?: never;
@@ -243,6 +312,159 @@ export interface paths {
         put?: never;
         /** backing-service.destroy */
         post: operations["backing-service.destroy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backing-services/{project_id}/postgres-managed-adoption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply reviewed Managed PostgreSQL adoption */
+        post: operations["backing-service.postgres-managed-adoption.apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backing-services/{project_id}/postgres-managed-adoption/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review adoption of a Direct PostgreSQL Backing Service */
+        post: operations["backing-service.postgres-managed-adoption.review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backing-services/{project_id}/recovery-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List verified Backing Service recovery points */
+        get: operations["backing-service.backup.points.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backing-services/{project_id}/restores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply the reviewed whole-instance Backing Service restore */
+        post: operations["backing-service.restore.apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backing-services/{project_id}/restores/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review a whole-instance Backing Service restore */
+        post: operations["backing-service.restore.review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backing-services/{project_id}/restores/{restore_task_id}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply the reviewed PostgreSQL rollback */
+        post: operations["backing-service.restore.rollback.apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backing-services/{project_id}/restores/{restore_task_id}/rollback/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review rollback of a PostgreSQL restore or runtime change */
+        post: operations["backing-service.restore.rollback.review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backing-services/{project_id}/runtime-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply the reviewed PostgreSQL runtime change */
+        post: operations["backing-service.runtime-change.apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backing-services/{project_id}/runtime-changes/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review a PostgreSQL Backing Service runtime change */
+        post: operations["backing-service.runtime-change.review"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3191,6 +3413,48 @@ export interface components {
             image_pattern: string;
             version: string;
         };
+        BackingBackupPolicy: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingBackupPolicy.json
+             */
+            readonly $schema?: string;
+            age_recipient?: string;
+            connector_id?: string;
+            enabled: boolean;
+            /** @enum {string} */
+            encryption?: "age";
+            /** @description Five-field UTC cron expression. */
+            frequency?: string;
+            /** Format: int64 */
+            keep?: number;
+            /** Format: date-time */
+            key_created_at?: string;
+            /** Format: int64 */
+            key_era?: number;
+            /** Format: date-time */
+            key_rotated_at?: string;
+            /** Format: date-time */
+            next_run_at: string | null;
+            source_id?: string;
+        };
+        BackingBackupPolicyReplacementRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingBackupPolicyReplacementRequest.json
+             */
+            readonly $schema?: string;
+            connector_id?: string;
+            enabled: boolean;
+            /** @enum {string} */
+            encryption?: "age";
+            /** @description Five-field UTC cron expression. */
+            frequency?: string;
+            /** Format: int64 */
+            keep?: number;
+        };
         BackingCheckConfiguration: {
             agent_id: string;
             attach_id: string;
@@ -3265,6 +3529,75 @@ export interface components {
             mount_path: string;
             slug: string;
         };
+        BackingDatabaseReplacementApplyRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingDatabaseReplacementApplyRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs */
+            after?: string[] | null;
+            approval_sha256: string;
+            /** @description Set to true to confirm the reviewed databases and consumer access excluded from the replacement */
+            confirm_exclusions: boolean;
+            exclusions_id: string;
+            exclusions_sha256: string;
+            recovery_point_id: string;
+            review_id: string;
+            source_environment_id: string;
+            source_id: string;
+        };
+        BackingDatabaseReplacementImpact: {
+            /** @enum {string} */
+            change: "restore_from_point" | "remove";
+            database: string;
+            excluded_consumer_attach_ids: string[];
+            in_current_inventory: boolean;
+            retained_consumer_attach_ids: string[];
+        };
+        BackingDatabaseReplacementReview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingDatabaseReplacementReview.json
+             */
+            readonly $schema?: string;
+            affected_consumers: components["schemas"]["BackingInstanceRestoreConsumer"][];
+            apply_available: boolean;
+            approval_sha256: string;
+            backing_project_id: string;
+            backing_service_id: string;
+            candidate_image: string;
+            candidate_volume_id: string;
+            databases: components["schemas"]["BackingDatabaseReplacementImpact"][];
+            exclusions_id: string;
+            exclusions_sha256: string;
+            /** @description The reviewed Direct replacement requires a maintenance cutover */
+            maintenance: boolean;
+            /** @enum {string} */
+            mode: "direct" | "managed";
+            prior_volume_id: string;
+            recovery_format: string;
+            recovery_point_id: string;
+            review_id: string;
+            selected_database: string;
+            source_environment_id: string;
+            source_id: string;
+            source_project_id: string;
+            source_tenant_id: string;
+        };
+        BackingDatabaseReplacementReviewRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingDatabaseReplacementReviewRequest.json
+             */
+            readonly $schema?: string;
+            recovery_point_id: string;
+            source_environment_id: string;
+            source_id: string;
+        };
         BackingHookConfiguration: {
             after_start?: components["schemas"]["BackingHookDefinition"];
             attach?: components["schemas"]["BackingHookDefinition"];
@@ -3289,9 +3622,290 @@ export interface components {
             secret_ref?: string;
             value?: string;
         };
+        BackingInstanceRestoreApplyRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingInstanceRestoreApplyRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs */
+            after?: string[] | null;
+            approval_sha256: string;
+            recovery_point_id: string;
+            review_id: string;
+            /** @description Optional PostgreSQL replacement runtime settings */
+            settings?: components["schemas"]["BackingPostgresRuntimeChangeSettings"];
+        };
+        BackingInstanceRestoreConsumer: {
+            attach_id: string;
+            environment_id: string;
+            project_id: string;
+            service_id: string;
+            tenant_id: string;
+        };
+        BackingInstanceRestoreReview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingInstanceRestoreReview.json
+             */
+            readonly $schema?: string;
+            affected_consumers: components["schemas"]["BackingInstanceRestoreConsumer"][];
+            approval_sha256: string;
+            backing_project_id: string;
+            backing_service_id: string;
+            candidate_image: string;
+            candidate_volume_id: string;
+            config?: components["schemas"]["BackingPostgresRuntimeChangeConfigDiff"];
+            /** @description The reviewed Direct restore requires a maintenance cutover */
+            maintenance: boolean;
+            /** @enum {string} */
+            mode: "direct" | "managed";
+            primary_absent: boolean;
+            prior_volume_id?: string;
+            recovery_format: string;
+            recovery_point_id: string;
+            review_id: string;
+            source_server_version: string;
+        };
+        BackingInstanceRestoreReviewRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingInstanceRestoreReviewRequest.json
+             */
+            readonly $schema?: string;
+            recovery_point_id: string;
+            /** @description Optional PostgreSQL replacement runtime settings */
+            settings?: components["schemas"]["BackingPostgresRuntimeChangeSettings"];
+        };
         BackingMonitoring: {
             consumers: components["schemas"]["PageMonitoringScope"];
             runtime: components["schemas"]["ServiceMonitoring"];
+        };
+        BackingPostgresAdditionalVolume: {
+            read_only: boolean;
+            target: string;
+            volume_id: string;
+        };
+        BackingPostgresManagedAdoptionApplyRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingPostgresManagedAdoptionApplyRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs */
+            after?: string[] | null;
+            approval_sha256: string;
+            review_id: string;
+        };
+        BackingPostgresManagedAdoptionReview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingPostgresManagedAdoptionReview.json
+             */
+            readonly $schema?: string;
+            apply_available: boolean;
+            approval_sha256: string;
+            backing_project_id: string;
+            connections_reconnect_at_cutover: boolean;
+            /** Format: int64 */
+            consumer_count: number;
+            /** Format: date-time */
+            expires_at: string;
+            proxy_image: string;
+            review_id: string;
+            stable_alias: string;
+            upstream_subnet: string;
+        };
+        BackingPostgresRollbackApplyRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingPostgresRollbackApplyRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs */
+            after?: string[] | null;
+            approval_sha256: string;
+            /** @description Explicit consent to discard replacement writes. Must match the reviewed choice */
+            discard_candidate_writes: boolean;
+            review_id: string;
+        };
+        BackingPostgresRollbackReview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingPostgresRollbackReview.json
+             */
+            readonly $schema?: string;
+            /** @description Whether Apply is available for this rollback */
+            apply_available: boolean;
+            approval_sha256: string;
+            backing_project_id: string;
+            /** @description A durable write grant means the replacement may have accepted writes */
+            candidate_may_have_written: boolean;
+            candidate_volume_id: string;
+            discard_candidate_writes: boolean;
+            original_blueprint_id: string;
+            original_volume_id: string;
+            /** @description Task ID of the published PostgreSQL restore or runtime change */
+            restore_task_id: string;
+            review_id: string;
+        };
+        BackingPostgresRollbackReviewRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingPostgresRollbackReviewRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Request a review that may discard writes accepted by the replacement */
+            discard_candidate_writes?: boolean;
+        };
+        BackingPostgresRuntimeChangeApplyRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingPostgresRuntimeChangeApplyRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Additional Backing Service Volume mounts. Omit to keep the current mounts or send an empty list to clear them. */
+            additional_volumes?: components["schemas"]["BackingPostgresAdditionalVolume"][];
+            /** @description Whole Tasks that must fully settle successfully before this action prepares; at most 16 immutable Task IDs */
+            after?: string[] | null;
+            approval_sha256: string;
+            /** @description Ordered command arguments; omission preserves the command and an empty list clears the override */
+            command?: string[];
+            /**
+             * Format: double
+             * @description CPU limit; omission preserves the configured limit
+             */
+            cpus?: number;
+            /** @description Pinned PostgreSQL 16 image; omission preserves the configured image */
+            image?: string;
+            /** @description Must match the reviewed maintenance choice */
+            maintenance: boolean;
+            /** @description Memory limit; omission preserves the configured limit */
+            memory?: string;
+            review_id: string;
+        };
+        BackingPostgresRuntimeChangeConfig: {
+            /** Format: double */
+            cpus: number;
+            image: string;
+            /** Format: int64 */
+            memory_bytes: number;
+            mounts: components["schemas"]["BackingPostgresRuntimeChangeMount"][];
+        };
+        BackingPostgresRuntimeChangeConfigDiff: {
+            current: components["schemas"]["BackingPostgresRuntimeChangeConfig"];
+            proposed: components["schemas"]["BackingPostgresRuntimeChangeConfig"];
+            startup: components["schemas"]["BackingPostgresRuntimeChangeStartupDiff"];
+        };
+        BackingPostgresRuntimeChangeMount: {
+            /** @enum {string} */
+            kind: "data" | "socket" | "tools" | "volume";
+            read_only: boolean;
+            target: string;
+            volume_id?: string;
+        };
+        BackingPostgresRuntimeChangeReview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingPostgresRuntimeChangeReview.json
+             */
+            readonly $schema?: string;
+            affected_consumers: components["schemas"]["BackingInstanceRestoreConsumer"][];
+            apply_available: boolean;
+            approval_sha256: string;
+            backing_project_id: string;
+            backing_service_id: string;
+            candidate_volume_id: string;
+            config: components["schemas"]["BackingPostgresRuntimeChangeConfigDiff"];
+            connections_reconnect_at_cutover: boolean;
+            environment_id: string;
+            maintenance: boolean;
+            /** @enum {string} */
+            mode: "direct" | "managed";
+            prior_volume_id: string;
+            review_id: string;
+            rollback_requires_write_decision: boolean;
+        };
+        BackingPostgresRuntimeChangeReviewRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/BackingPostgresRuntimeChangeReviewRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Additional Backing Service Volume mounts. Omit to keep the current mounts or send an empty list to clear them. */
+            additional_volumes?: components["schemas"]["BackingPostgresAdditionalVolume"][];
+            /** @description Ordered command arguments; omission preserves the command and an empty list clears the override */
+            command?: string[];
+            /**
+             * Format: double
+             * @description CPU limit; omission preserves the configured limit
+             */
+            cpus?: number;
+            /** @description Pinned PostgreSQL 16 image; omission preserves the configured image */
+            image?: string;
+            /** @description Acknowledge the maintenance cutover required in Direct mode */
+            maintenance: boolean;
+            /** @description Memory limit; omission preserves the configured limit */
+            memory?: string;
+        };
+        BackingPostgresRuntimeChangeSettings: {
+            /** @description Additional Backing Service Volume mounts. Omit to keep the current mounts or send an empty list to clear them. */
+            additional_volumes?: components["schemas"]["BackingPostgresAdditionalVolume"][];
+            /** @description Ordered command arguments; omission preserves the command and an empty list clears the override */
+            command?: string[];
+            /**
+             * Format: double
+             * @description CPU limit; omission preserves the configured limit
+             */
+            cpus?: number;
+            /** @description Pinned PostgreSQL 16 image; omission preserves the configured image */
+            image?: string;
+            /** @description Memory limit; omission preserves the configured limit */
+            memory?: string;
+        };
+        BackingPostgresRuntimeChangeStartupDiff: {
+            command_changed: boolean;
+            entrypoint_changed: boolean;
+            healthcheck_changed: boolean;
+            user_changed: boolean;
+            working_directory_changed: boolean;
+        };
+        BackingRecoveryPoint: {
+            capture?: components["schemas"]["RecoveryPointCapture"];
+            connector_bucket: string;
+            connector_endpoint: string;
+            connector_id: string;
+            connector_prefix: string;
+            /** Format: date-time */
+            created_at: string;
+            database: components["schemas"]["RecoveryPointDatabase"];
+            encrypted: boolean;
+            id: string;
+            /** Format: int64 */
+            key_era?: number;
+            /** Format: int64 */
+            size_bytes: number;
+            source_id: string;
+            /** @enum {string} */
+            source_kind: "instance";
+            /** @enum {string} */
+            status: "verified";
+            target_id: string;
+        };
+        BackingRecoveryPointPage: {
+            items: components["schemas"]["BackingRecoveryPoint"][] | null;
+            next_cursor?: string;
         };
         BackingService: {
             /**
@@ -3302,6 +3916,11 @@ export interface components {
             readonly $schema?: string;
             authentication?: string;
             backing_network_id: string;
+            /**
+             * @description Installed PostgreSQL 16 connection mode
+             * @enum {string}
+             */
+            connection_mode?: "direct" | "managed";
             environment_id: string;
             project_id: string;
             service_id: string;
@@ -3322,6 +3941,11 @@ export interface components {
              * @enum {string}
              */
             authentication?: "username_password" | "password" | "none";
+            /**
+             * @description Direct is the default. Managed selects a stable proxy endpoint and is available for PostgreSQL 16.
+             * @enum {string}
+             */
+            connection_mode?: "direct" | "managed";
             /** @description Optional initial persistent Volume for Custom only; managed adapters own their storage layout. */
             custom_volume?: components["schemas"]["BackingCustomVolume"];
             description?: string;
@@ -7334,6 +7958,11 @@ export interface components {
              */
             readonly $schema?: string;
             preparation?: components["schemas"]["TaskPreparation"];
+            /**
+             * @description Completed PostgreSQL runtime change that can be reviewed for rollback
+             * @enum {string}
+             */
+            rollback_kind?: "postgres_runtime_change";
             task: components["schemas"]["TaskSummary"];
             work: components["schemas"]["ExecutionPageTaskWork"];
         };
@@ -8453,6 +9082,240 @@ export interface operations {
             };
         };
     };
+    "backing-service.backup.policy.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackingBackupPolicy"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "backing-service.backup.policy.set": {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackingBackupPolicyReplacementRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackingBackupPolicy"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "backing-service.backup.run": {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TaskRunAfterRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskAccepted"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "backing-service.database-replacement.apply": {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackingDatabaseReplacementApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskAccepted"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "backing-service.database-replacement.review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackingDatabaseReplacementReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackingDatabaseReplacementReview"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     "backing-service.destroy": {
         parameters: {
             query?: never;
@@ -8482,6 +9345,529 @@ export interface operations {
             };
             /** @description Error */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "backing-service.postgres-managed-adoption.apply": {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackingPostgresManagedAdoptionApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskAccepted"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "backing-service.postgres-managed-adoption.review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackingPostgresManagedAdoptionReview"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "backing-service.backup.points.list": {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackingRecoveryPointPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "backing-service.restore.apply": {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackingInstanceRestoreApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskAccepted"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "backing-service.restore.review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackingInstanceRestoreReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackingInstanceRestoreReview"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "backing-service.restore.rollback.apply": {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                project_id: string;
+                /** @description Task ID of the published PostgreSQL restore or runtime change */
+                restore_task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackingPostgresRollbackApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskAccepted"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "backing-service.restore.rollback.review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                /** @description Task ID of the published PostgreSQL restore or runtime change */
+                restore_task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackingPostgresRollbackReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackingPostgresRollbackReview"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "backing-service.runtime-change.apply": {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackingPostgresRuntimeChangeApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskAccepted"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "backing-service.runtime-change.review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackingPostgresRuntimeChangeReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackingPostgresRuntimeChangeReview"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

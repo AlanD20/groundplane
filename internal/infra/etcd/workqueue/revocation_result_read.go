@@ -10,6 +10,34 @@ import (
 	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
 )
 
+// UnassignedRevocationConditions binds the generic zero-attempt proof to an
+// operation-owned aggregate cleanup. The caller must retain all comparisons
+// until it settles the public Task and releases its operation-specific fences.
+func (repository *Repository) UnassignedRevocationConditions(
+	ctx context.Context,
+	view View,
+) ([]keyvalue.Condition, error) {
+	item, task := view.Item.Item, view.Task.Task
+	if view.ReadRevision <= 0 || view.Item.Revision <= 0 || task.Stop == nil ||
+		item.Outcome != task.Stop.Outcome || item.Result == nil || item.Result.ID != revocationResultID(item) {
+		return nil, corrupt()
+	}
+	if err := repository.validateRevocationResult(ctx, view.Task, view.Item, view.ReadRevision); err != nil {
+		return nil, err
+	}
+	key := revocationResultKey(item.ID)
+	read, err := repository.read(ctx, []string{key}, view.ReadRevision)
+	if err != nil {
+		return nil, err
+	}
+	defer keyvalue.ClearValues(read.Values)
+	if read.Values[0] == nil || read.Values[0].Key != key || read.Values[0].ModRevision != view.Item.Revision {
+		return nil, corrupt()
+	}
+	return []keyvalue.Condition{{Key: key, ModRevision: view.Item.Revision},
+		{Key: AttemptIndexPrefix(item.ID), Prefix: true}}, nil
+}
+
 func (repository *Repository) validateRevocationResult(ctx context.Context, task TaskSnapshot,
 	snapshot ItemSnapshot, revision int64,
 ) error {

@@ -12,6 +12,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/controller/backupkey"
 	requestidempotency "github.com/AlanD20/groundplane/internal/controller/idempotency"
 	"github.com/AlanD20/groundplane/internal/controller/secretvalue"
+	"github.com/AlanD20/groundplane/internal/controller/workloadseal"
 	ageinfra "github.com/AlanD20/groundplane/internal/infra/age"
 	"github.com/AlanD20/groundplane/internal/infra/etcd"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backupscheduling"
@@ -49,6 +50,7 @@ func NewFoundation(
 	intentProtector *secretvalue.Protector,
 	controllerKey *ageinfra.ControllerKey,
 	accepted *acceptedaction.Submitter,
+	images workloadseal.Resolver,
 ) (*Foundation, error) {
 	backupPolicyIdempotency, err := backupcapability.NewDurableBackupPolicyIdempotency(intentCoordinator, idempotency)
 	if err != nil {
@@ -74,11 +76,16 @@ func NewFoundation(
 	if err != nil {
 		return nil, initializationError("initialize recovery point reads", err)
 	}
+	mysqlTools, err := backupcapability.NewCompiledMySQLInstanceToolSelector(store, images)
+	if err != nil {
+		return nil, initializationError("initialize MySQL instance backup tools", err)
+	}
 	backupRunRepository, err := backupcapability.NewDurableBackupRunRepository(
 		backupRuntimeRecords,
 		attachFactValues.ResolveBackupIdentity,
 		store,
 		intentProtector,
+		mysqlTools,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("controller: initialize backup run repository: %w", err)

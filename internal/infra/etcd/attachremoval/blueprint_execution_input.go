@@ -46,6 +46,10 @@ func (repository *InputRepository) PrepareBlueprintInput(ctx context.Context, vi
 	}
 	guards = append(guards, sources...)
 	guards = append(guards, input.Snapshot.ConsumerConditions()...)
+	guards, err = detachEnvironmentConditions(ctx, repository.store, source.Attach, view.ReadRevision, guards, true)
+	if err != nil {
+		return workqueue.Change{}, err
+	}
 	idle, err := backingchecks.RequireAttachIdle(ctx, repository.store, source.Attach.ID, view.ReadRevision)
 	if err != nil {
 		return workqueue.Change{}, err

@@ -35,6 +35,8 @@ type Input struct {
 	HookInputs             *taskconfiguration.BackingHookEncryptedInputs `json:"hook_inputs,omitempty"`
 	HookInputSet           *taskconfiguration.TaskBackingHookInputSet    `json:"hook_input_set,omitempty"`
 	HookOperationID        string                                        `json:"hook_operation_id,omitempty"`
+	ManagedPrimary         []byte                                        `json:"managed_primary,omitempty"`
+	ManagedPrimaryRevision int64                                         `json:"managed_primary_revision,omitempty"`
 }
 
 func FrozenPrefix(operationID string) string {
@@ -54,6 +56,9 @@ func Validate(input Input) error {
 		input.Backing.Desired.ID != input.Attach.BackingServiceID || input.Backing.EnvironmentID != input.Attach.BackingEnvironmentID ||
 		input.Backing.BackingNetworkID != input.Attach.BackingNetworkID {
 		return errs.New(errs.KindValidationFailed, "Attach cleanup input is invalid")
+	}
+	if _, err := input.ManagedCommandPrimary(); err != nil {
+		return err
 	}
 	if input.Facts == nil {
 		if input.FactsRevision != 0 {

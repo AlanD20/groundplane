@@ -57,6 +57,7 @@ func (owner *AgentWork) resumePreparedCapture(ctx context.Context, identity work
 		return nil, nil, invalidCaptureStaging()
 	}
 	for index, file := range expected {
+		file.Partial = entry.Files[index].Partial
 		if !proto.Equal(file, entry.Files[index]) {
 			return nil, nil, invalidCaptureStaging()
 		}

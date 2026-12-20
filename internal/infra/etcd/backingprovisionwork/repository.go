@@ -25,12 +25,12 @@ func PreparePublication(input Input) (workqueue.Change, error) {
 	if err != nil {
 		return workqueue.Change{}, err
 	}
-	procedure, err := input.Procedure()
+	_, item, err := input.Work()
 	if err != nil {
 		clear(value)
 		return workqueue.Change{}, err
 	}
-	key := InputKey(procedure.WorkItemId)
+	key := InputKey(item.ID)
 	return workqueue.Change{Conditions: []keyvalue.Condition{{Key: key}},
 		Mutations: []keyvalue.Mutation{{Type: keyvalue.MutationPut, Key: key, Value: value}}}, nil
 }

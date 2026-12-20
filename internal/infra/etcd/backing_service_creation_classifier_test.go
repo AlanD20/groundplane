@@ -1,19 +1,101 @@
 package etcd
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 	"github.com/AlanD20/groundplane/internal/core"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/backingservices"
 	testblueprints "github.com/AlanD20/groundplane/internal/infra/etcd/blueprints"
 	testcomponents "github.com/AlanD20/groundplane/internal/infra/etcd/components"
 	testenvironmentprojection "github.com/AlanD20/groundplane/internal/infra/etcd/environmentprojection"
 	testhierarchy "github.com/AlanD20/groundplane/internal/infra/etcd/hierarchy"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/hostbindings"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/networkreservations"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/recordcodec"
 	testservices "github.com/AlanD20/groundplane/internal/infra/etcd/services"
+	"github.com/AlanD20/groundplane/internal/infra/etcd/workqueue"
 	testzones "github.com/AlanD20/groundplane/internal/infra/etcd/zones"
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
+
+func TestManagedBackingCreationUsesTheReservedTwoNetworkRegistry(t *testing.T) {
+	const (
+		projectID = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+		envID     = "env_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+		clientID  = "net_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+		privateID = "net_01ARZ3NDEKTSV4RRFFQ69G5FAW"
+		hostID    = "host_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	)
+	environment := testhierarchy.EnvironmentRecord{ID: envID, ProjectID: projectID, NetworkPool: "10.40.1.0/24"}
+	client := testzones.Record{
+		EnvironmentID: envID,
+		Desired: core.Zone{ID: clientID, Name: "clients", Subnet: "10.40.1.0/25",
+			OwnerID: projectID, OwnerKind: core.ZoneOwnerBackingProject},
+	}
+	upstream := testzones.Record{
+		EnvironmentID: envID,
+		Desired: core.Zone{ID: privateID, Name: "upstream", Subnet: "10.40.1.128/29",
+			Internal: true, OwnerID: projectID, OwnerKind: core.ZoneOwnerBackingProject},
+	}
+	pools, err := recordcodec.Encode("environment_pool_registry", networkreservations.EnvironmentPoolRegistry{
+		Reservations: map[string]string{envID: environment.NetworkPool},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	zones, err := recordcodec.Encode("zone_pool_registry", networkreservations.ZonePoolRegistry{
+		Reservations: map[string]string{clientID: client.Desired.Subnet, privateID: upstream.Desired.Subnet},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	poolKey, zoneKey := networkreservations.EnvironmentPoolRegistryKey, networkreservations.ZonePoolRegistryKey(envID)
+	const image = "postgres:16-alpine"
+	host := hostbindings.Binding{HostID: hostID}
+	placement := backingservices.ManagedPostgresPlacement{
+		Placement:    workexecution.Placement{Executor: workexecution.Agent, HostID: hostID},
+		Environment:  environment,
+		Networks:     networkreservations.ManagedPostgresNetworks{Consumer: client, Upstream: upstream},
+		Images:       backingservices.ManagedPostgresPlacementImages{Host: host, PostgresReference: image},
+		ReadRevision: 17,
+		Change: workqueue.Change{Conditions: []keyvalue.Condition{{Key: poolKey, ModRevision: 15}, {Key: zoneKey}},
+			Mutations: []keyvalue.Mutation{
+				{Type: keyvalue.MutationPut, Key: poolKey, Value: pools},
+				{Type: keyvalue.MutationPut, Key: zoneKey, Value: zones},
+			}},
+	}
+	creation := BackingServiceCreation{
+		Project:          testhierarchy.ProjectRecord{ID: projectID},
+		Environment:      environment,
+		Zone:             client,
+		Service:          testservices.ServiceRecord{Desired: core.Service{Image: image}},
+		ManagedPlacement: &placement,
+	}
+	if err := validateManagedBackingCreationNetworks(creation); err != nil {
+		t.Fatal(err)
+	}
+	change, err := (&HierarchyRepository{}).prepareBackingCreationNetworks(t.Context(), creation, host)
+	if err != nil || len(change.Mutations) != 2 ||
+		!slices.Contains(change.Conditions, keyvalue.Condition{Key: poolKey, ModRevision: 15}) ||
+		!slices.ContainsFunc(
+			change.Conditions,
+			func(guard keyvalue.Condition) bool { return strings.HasSuffix(guard.Key, "/"+privateID) },
+		) {
+		t.Fatalf("creation lost the atomic network reservation and guards: %v", err)
+	}
+	keyvalue.ClearMutationValues(change.Mutations)
+	if err := validateManagedBackingCreationNetworks(creation); err != nil {
+		t.Fatalf("preparing the transaction changed the sealed placement: %v", err)
+	}
+	placement.Change.Mutations[1].Key = poolKey
+	if err := validateManagedBackingCreationNetworks(creation); err == nil {
+		t.Fatal("creation accepted two writes to the pool registry in place of its private network reservation")
+	}
+}
 
 func TestValidateBackingServiceComponentsRejectsNonEmpty(t *testing.T) {
 	t.Parallel()

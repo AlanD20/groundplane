@@ -21,6 +21,7 @@ func (ledger *ReleaseLedger) PrepareReleaseWorkConfiguration(
 	configurationID string,
 	generation uint64,
 	changes []taskmaterialization.Record,
+	selectRequired func(runtimeconfiguration.Snapshot) ([]taskmaterialization.Record, error),
 ) (runtimeconfiguration.WorkCapture, error) {
 	if ledger == nil || ledger.store == nil || work.Item.Item.Operation != workexecution.Release {
 		return runtimeconfiguration.WorkCapture{}, errs.New(
@@ -31,6 +32,10 @@ func (ledger *ReleaseLedger) PrepareReleaseWorkConfiguration(
 	sources, err := runtimeconfiguration.New(ledger.store)
 	if err != nil {
 		return runtimeconfiguration.WorkCapture{}, err
+	}
+	if selectRequired != nil {
+		return sources.CaptureReleaseWork(ctx, work.Task.Task, work.Item.Item, work.ReadRevision,
+			configurationID, generation, changes, selectRequired)
 	}
 	return sources.CaptureWork(
 		ctx,

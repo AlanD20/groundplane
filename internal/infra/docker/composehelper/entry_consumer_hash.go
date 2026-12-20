@@ -19,18 +19,20 @@ func entryConsumerHash(ctx context.Context, taskRunner runner.Runner, artifact *
 		return runner.Result{}, err
 	}
 	defer clear(input)
+	prefix := []string{"compose", "--project-name", artifact.ProjectName,
+		"--project-directory", composeProjectDirectory(artifact), "--file", "-"}
 	resolved, err := runEntryCommand(ctx, taskRunner, runner.RunCmdOpts{
-		Name: DockerExecutable,
-		Args: []string{"compose", "--project-name", artifact.ProjectName,
-			"--project-directory", composeProjectDirectory(artifact), "--file", "-",
-			"config", "--format", "json"},
+		Name:  DockerExecutable,
+		Args:  append(prefix, "config", "--format", "json"),
 		Stdin: input, CaptureLimitBytes: 2 * executionplan.MaximumPlanBytes,
 	})
 	if err != nil {
 		return runner.Result{}, err
 	}
 	defer clear(resolved.Stdout)
-	model := &agentpb.ComposeArtifact{ProjectName: artifact.ProjectName,
-		AuthorizedVolumeDir: artifact.AuthorizedVolumeDir, CanonicalYaml: resolved.Stdout}
-	return runEntryCompose(ctx, taskRunner, model, "config", "--hash", service)
+	// Compose escapes literal dollars in its rendered configuration so it can
+	// be loaded again. Forward the resolved model without another escaping pass.
+	return runEntryCommand(ctx, taskRunner, runner.RunCmdOpts{
+		Name: DockerExecutable, Args: append(prefix, "config", "--hash", service), Stdin: resolved.Stdout,
+	})
 }
