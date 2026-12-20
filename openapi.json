@@ -14788,6 +14788,14 @@
             "format": "date-time",
             "type": "string"
           },
+          "proxy_status": {
+            "enum": [
+              "running",
+              "unhealthy",
+              "unavailable"
+            ],
+            "type": "string"
+          },
           "replicas": {
             "$ref": "#/components/schemas/ServiceReplicaCounts"
           },

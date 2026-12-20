@@ -2,9 +2,11 @@ package serviceobservation
 
 import (
 	"context"
+	"time"
+
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	servicerecord "github.com/AlanD20/groundplane/internal/infra/etcd/services"
-	"time"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	wire "github.com/AlanD20/groundplane/internal/common/serviceobservation"
@@ -30,6 +32,7 @@ type Observation struct {
 }
 
 type Snapshot struct {
+	ProxyStatus           string
 	ObservedAt, ExpiresAt time.Time
 	ServingReleaseID      string
 	ExpectedReplicas      uint32
@@ -77,11 +80,25 @@ func (observer *Observer) Observe(
 			continue
 		}
 		sources[index] = captured
-		targets, ordinals = append(targets, captured.target), append(ordinals, index)
+		// Keep the logical Service ID for monitoring and storage rechecks.
+		target := captured.target
+		if captured.physicalID != "" && captured.physicalID != target.ServiceId {
+			target = proto.CloneOf(target)
+			target.ServiceId = captured.physicalID
+		}
+		targets, ordinals = append(targets, target), append(ordinals, index)
 		replicas = append(replicas, captured.expected)
 	}
 	if len(targets) == 0 || ctx.Err() != nil {
 		return observations
+	}
+	proxyRows := make(map[int]int)
+	for _, index := range ordinals {
+		if proxy := sources[index].backingProxy; proxy != nil {
+			proxyRows[index] = len(targets)
+			targets = append(targets, proxy)
+			replicas = append(replicas, 1)
+		}
 	}
 	rows, err := observer.observeTargets(ctx, agentID, targets, replicas)
 	if err != nil {
@@ -115,12 +132,25 @@ func (observer *Observer) Observe(
 		if sources[index].target.ProxyComposeName != "" {
 			state = wire.SummarizeProxy(counts, sources[index].expected, rows[ordinal].ProxyState)
 		}
+		var proxyStatus string
+		if position, ok := proxyRows[index]; ok {
+			proxyStatus = "unavailable"
+			if proxyCounts := rows[position].GetReplicas(); proxyCounts != nil {
+				switch wire.Summarize(proxyCounts, 1) {
+				case wire.Running, wire.Healthy:
+					proxyStatus = "running"
+				case wire.Unavailable:
+				default:
+					proxyStatus = "unhealthy"
+				}
+			}
+		}
 		observations[index] = Observation{
 			State: state,
 			Snapshot: &Snapshot{
 				ObservedAt: started.UTC(), ExpiresAt: started.Add(wire.Freshness).UTC(),
 				ServingReleaseID: sources[index].target.ReleaseId, ExpectedReplicas: sources[index].expected, Replicas: counts,
-				Containers: rows[ordinal].Containers,
+				Containers: rows[ordinal].Containers, ProxyStatus: proxyStatus,
 			},
 		}
 	}

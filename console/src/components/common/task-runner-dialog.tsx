@@ -47,6 +47,7 @@ export function TaskRunnerDialog({
   onDispatch,
   runAfter = false,
   variant = "dialog",
+  dialogClassName,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -68,6 +69,7 @@ export function TaskRunnerDialog({
   // "inline" for operations with inputs (deploy, rollback), "dialog"
   // for plain confirmations (restore, run, start/stop/destroy).
   variant?: "dialog" | "inline" | "embedded";
+  dialogClassName?: string;
 }) {
   const { abortTask, getTask, watchTaskEvents } = useStore();
   const [after, setAfter] = useState<string[]>([]);
@@ -466,7 +468,7 @@ export function TaskRunnerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className={dialogClassName}>
         <ResourceFormDialogBody>{Body}</ResourceFormDialogBody>
       </DialogContent>
     </Dialog>

@@ -27,6 +27,11 @@ export type BlueprintFilePart = {
   content: File
 }
 
+export type BlueprintBundleFile = {
+  path: string
+  content: File
+}
+
 export type BlueprintApplyRequest = {
   manifest: BlueprintBundleManifest
   parts: BlueprintFilePart[]
@@ -72,7 +77,7 @@ function isWellFormedUnicode(value: string) {
   return true
 }
 
-function validatePath(path: string) {
+export function validateBlueprintPath(path: string) {
   if (!path) return 'Path is required.'
   if (!isWellFormedUnicode(path) || path.includes('\0')) return 'Path must be valid NUL-free UTF-8.'
   if (textEncoder.encode(path).byteLength > BLUEPRINT_BUNDLE_LIMITS.pathBytes) {
@@ -96,17 +101,16 @@ async function sha256(file: File) {
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export async function inspectBlueprintFiles(selected: File[], directorySelection: boolean) {
-  const totalBytes = selected.reduce((sum, file) => sum + file.size, 0)
+export async function inspectBlueprintBundleFiles(selected: readonly BlueprintBundleFile[]) {
+  const totalBytes = selected.reduce((sum, file) => sum + file.content.size, 0)
   const hashable =
     selected.length <= BLUEPRINT_BUNDLE_LIMITS.files &&
     totalBytes <= BLUEPRINT_BUNDLE_LIMITS.totalBytes &&
-    selected.every((file) => file.size <= BLUEPRINT_BUNDLE_LIMITS.fileBytes)
+    selected.every((file) => file.content.size <= BLUEPRINT_BUNDLE_LIMITS.fileBytes)
 
   const inspected = await Promise.all(
-    selected.map(async (content) => {
-      const path = selectedPath(content, directorySelection)
-      const pathError = validatePath(path)
+    selected.map(async ({ content, path }) => {
+      const pathError = validateBlueprintPath(path)
       return {
         content,
         path,
@@ -121,6 +125,12 @@ export async function inspectBlueprintFiles(selected: File[], directorySelection
   return inspected
     .sort(byPath)
     .map((file, index) => ({ ...file, part: `file-${String(index + 1).padStart(6, '0')}` }))
+}
+
+export function inspectBlueprintFiles(selected: File[], directorySelection: boolean) {
+  return inspectBlueprintBundleFiles(
+    selected.map((content) => ({ path: selectedPath(content, directorySelection), content })),
+  )
 }
 
 export function validateBlueprintSelection(

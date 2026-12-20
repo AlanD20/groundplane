@@ -7,6 +7,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Boxes, ExternalLink, Terminal } from "lucide-react";
+import type { ReactNode } from "react";
 import type { ServiceObservation } from "./service-observation";
 import { ContainerShellButton } from "@/features/host-terminal/container-shell-button";
 
@@ -15,11 +16,13 @@ export function ServiceContainers({
   serviceId,
   serviceName,
   onOpenLogs,
+  summary,
 }: {
   observation: ServiceObservation;
   serviceId: string;
   serviceName: string;
   onOpenLogs?: () => void;
+  summary?: ReactNode;
 }) {
   const table = useTableView(
     observation.state === "unavailable" ? [] : observation.containers,
@@ -34,7 +37,12 @@ export function ServiceContainers({
   );
   return (
     <ResourcePanel
-      title="Containers"
+      title={
+        <span className="flex items-center gap-2">
+          <Boxes aria-hidden className="size-4 shrink-0" />
+          Containers
+        </span>
+      }
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <ContainerShellButton
@@ -86,7 +94,7 @@ export function ServiceContainers({
                       {item.name}
                     </span>
                   </span>
-                  <span className="flex flex-wrap items-center justify-end gap-2">
+                  <span className="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-auto sm:justify-end">
                     <Badge
                       variant={
                         item.state === "running"
@@ -122,7 +130,7 @@ export function ServiceContainers({
                   key={item.id}
                   variant="ghost"
                   size="content"
-                  className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-none p-4 first:rounded-t-xl last:rounded-b-xl"
+                  className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-none p-4 first:rounded-t-xl last:rounded-b-xl sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,max-content)]"
                   aria-label={`Open logs for ${item.name}`}
                   onClick={onOpenLogs}
                 >
@@ -131,7 +139,7 @@ export function ServiceContainers({
               ) : (
                 <div
                   key={item.id}
-                  className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 p-4"
+                  className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 p-4 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,max-content)]"
                 >
                   {content}
                 </div>
@@ -141,6 +149,7 @@ export function ServiceContainers({
           <TablePagination table={table} />
         </div>
       )}
+      {summary}
     </ResourcePanel>
   );
 }

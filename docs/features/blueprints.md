@@ -21,7 +21,7 @@ the saved view and the draft. Folding changes presentation only. A selected
 Service Apply from the Environment editor keeps the draft so unapplied edits
 remain available.
 
-On a Service's **Configuration report**, choose **Edit Service Blueprint** to
+Choose **View Blueprint** on a Service’s Overview, then **Edit Service Blueprint** to
 edit only that Service's YAML. GP merges it into the saved Environment Blueprint
 and validates the complete document with Apply fixed to that Service. Other
 Services and shared resources are preserved; change them from the Environment
@@ -29,6 +29,34 @@ editor. Review the proposed changes before confirming Apply. After a successful
 Apply, the Service editor reloads the saved result unless you have newer edits.
 The Tenant, Project and Environment must already exist. For a first Blueprint,
 start with the [complete example](../blueprint.md#start-with-one-service).
+
+### Console files and review
+
+Import YAML, a folder, ZIP, TAR or compressed TAR (.tar.gz or .tgz).
+For an Environment with several YAML files, select the root document. Include
+only required companion files. Review their relative paths before validation
+because the Controller receives the bundle when you validate it. Service and
+Backing Service imports take a single YAML document. Inspect the proposed
+changes against the saved settings and confirm the intended scope before Apply.
+Select Compose layers in order and supply non-secret
+interpolation values in the Environment draft. Re-enter these choices when
+importing an archive. Use **Refresh** to reload saved settings and discard a local draft.
+
+YAML downloads contain just the document. ZIP and TAR downloads include
+the draft’s companion files. The Controller exports normalized desired state,
+so refreshing cannot recover the original local files.
+
+### Backing Service settings
+
+Open **View Blueprint** from a Backing Service overview. This Console YAML
+view describes one Backing Service. It uses the PostgreSQL 16 runtime change
+workflow and cannot be applied as an Environment Blueprint. Other adapters
+are read-only here. Keep identity, adapter, network and protected storage
+settings unchanged. Omitted overrides retain their current settings.
+Review the replacement primary, settings and affected consumers before
+approving the change. See [Backing Services](backing-services.md).
+
+### CLI bundles
 
 For an existing Environment, export its desired configuration into a dedicated
 bundle directory:

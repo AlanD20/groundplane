@@ -31,7 +31,7 @@ func (observer *Observer) observeTargets(
 			Payload: &agentpb.ControllerMessage_ObserveServices{ObserveServices: request},
 		}
 		end, expected := start, uint64(0)
-		for end < len(targets) {
+		for end < len(targets) && end-start < wire.MaximumTargets {
 			if end > start && expected+uint64(replicas[end]) > maximumObservedReplicasPerExchange {
 				break
 			}

@@ -1,16 +1,16 @@
 import { ServiceMetadata } from "@/features/service/service-metadata";
 import { ResourceLookupState } from "@/components/common/resource-lookup-state";
-import { DetailRow } from "@/components/common/detail-row";
 import { PageHeader } from "@/components/common/page-header";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import { ServiceSettings } from "@/features/service/service-settings";
-import { CopyButton } from "@/components/common/copy-button";
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 import { ManagedImageUpdate } from "./managed-image-update";
 import { Button } from "@/components/ui/button";
-import { backingDestinations } from "@/features/service/workspace-navigation";
+import {
+  backingDestination,
+  type BackingDestination,
+} from "@/features/service/workspace-navigation";
 import { LogStream } from "@/features/logs/log-viewer";
-import { ServiceContainers } from "@/features/service/service-containers";
 import { ServiceMonitoring } from "@/features/monitoring/service-monitoring";
 import { currentServiceObservation } from "@/features/service/service-observation";
 import { ServiceStateBadges } from "@/features/service/service-runtime-actions";
@@ -21,26 +21,22 @@ import {
   ArrowLeft,
   ArrowUpCircle,
   Database,
+  FileCode2,
   Power,
   PowerOff,
   Trash2,
 } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ServiceTab } from "./service-tab";
 import { ProjectNameDialog } from "@/features/project/project-name-dialog";
 
 import { BackupsTab } from "./backing-backups";
 import { ConnectionsTab } from "./backing-connections";
-import { DesiredStateTab } from "./backing-desired-state";
+import { BackingBlueprint } from "./backing-blueprint";
+import { BackingOverview } from "./backing-overview";
 import { BackingPostgresManagedAdoption } from "./backing-postgres-managed-adoption";
-import { BackingPostgresRuntimeChange } from "./backing-postgres-runtime-change";
-import {
-  applyBackingPostgresRuntimeChange,
-  reviewBackingPostgresRuntimeChange,
-} from "./api";
+import { BackingPostgresRuntimeForm } from "./backing-postgres-runtime-form";
 
-type PlatformTab = (typeof backingDestinations)[number]["key"];
 const redeployLabel = "Redeploy";
 
 export default function BackingServiceDetailPage() {
@@ -52,11 +48,8 @@ export default function BackingServiceDetailPage() {
   const [search, setSearch] = useSearchParams();
   const [updatingImage, setUpdatingImage] = useState(false);
   const [editingName, setEditingName] = useState(false);
-  const requested = search.get("tab");
-  const tab =
-    backingDestinations.find((item) => item.key === requested)?.key ??
-    "overview";
-  const setTab = (value: PlatformTab) =>
+  const tab = backingDestination(search);
+  const setTab = (value: BackingDestination) =>
     setSearch((current) => {
       const next = new URLSearchParams(current);
       next.set("tab", value);
@@ -94,17 +87,20 @@ export default function BackingServiceDetailPage() {
   }
 
   const adapter = store.adapters.find((a) => a.key === svc.adapter);
+  const adapterLabel = adapter?.label ?? svc.adapter ?? "Backing Service";
+  const workloadLabel = [adapterLabel, svc.adapterVersion]
+    .filter(Boolean)
+    .join(" ");
   const runtimeRunning = svc.runtimeIntent === "running";
-  const runtimeChangeSupported =
+  const supportsPostgresRuntimeChange =
     svc.adapter === "postgres" && svc.adapterVersion === "16";
-  const runtimeChangeUnavailable =
-    g.deletionTaskId || env.deletionTaskId
-      ? "This Backing Service is being deleted."
-      : env.provisioningState !== "ready"
-        ? "Available once Backing Service provisioning succeeds."
-        : !runtimeRunning
-          ? "Start this Backing Service before reviewing a runtime change."
-          : null;
+  const canAdoptManaged =
+    supportsPostgresRuntimeChange &&
+    g.backingConnectionMode === "direct" &&
+    runtimeRunning &&
+    env.provisioningState === "ready" &&
+    !g.deletionTaskId &&
+    !env.deletionTaskId;
   const actionLabel =
     pendingAction === "deploy"
       ? redeployLabel
@@ -121,13 +117,6 @@ export default function BackingServiceDetailPage() {
     svc.observation,
     observationRefresh.now,
   );
-  const port =
-    adapter?.urlScheme === "redis"
-      ? 6379
-      : adapter?.urlScheme === "pgsql"
-        ? 5432
-        : undefined;
-
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -135,19 +124,27 @@ export default function BackingServiceDetailPage() {
         eyebrow="Backing Service"
         description={
           <>
-            {adapter?.label ?? svc.adapter ?? "Backing service"} · Platform /{" "}
-            {env.name}
+            {workloadLabel} · Platform / {env.name}
             {g.description ? ` · ${g.description}` : ""}
           </>
         }
         icon={<Database />}
         meta={
-          <>
+          tab === "overview" ? undefined : (
             <ServiceStateBadges service={svc} now={observationRefresh.now} />
-          </>
+          )
         }
         actions={
           <>
+            {tab === "blueprint" ? (
+              <Button variant="outline" onClick={() => setTab("overview")}>
+                <ArrowLeft /> Back to overview
+              </Button>
+            ) : tab !== "overview" ? (
+              <Button variant="outline" onClick={() => setTab("blueprint")}>
+                <FileCode2 /> View Blueprint
+              </Button>
+            ) : null}
             <Button variant="outline" onClick={() => setEditingName(true)}>
               Edit name
             </Button>
@@ -196,12 +193,7 @@ export default function BackingServiceDetailPage() {
       )}
 
       <div className="min-w-0 space-y-5">
-        {tab === "logs" && (
-          <h2 className="text-lg font-semibold">
-            {backingDestinations.find((item) => item.key === tab)?.label}
-          </h2>
-        )}
-        {tab === "monitoring" && svc && (
+        {tab === "monitoring" && (
           <ServiceMonitoring
             service={svc}
             now={observationRefresh.now}
@@ -212,113 +204,22 @@ export default function BackingServiceDetailPage() {
           />
         )}
         {tab === "overview" && (
-          <div className="space-y-5 pt-5">
-            <div className="grid items-start gap-5 lg:grid-cols-2">
-              <ResourcePanel
-                title="Connect to this service"
-                actions={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setTab("connections")}
-                  >
-                    Connection details
-                  </Button>
-                }
-              >
-                <DetailRow
-                  label="Internal host"
-                  value={
-                    <span className="inline-flex items-center gap-2 break-all">
-                      {svc.serviceName ?? svc.name}
-                      <CopyButton
-                        value={svc.serviceName ?? svc.name}
-                        label="Copy internal host"
-                      />
-                    </span>
-                  }
-                />
-                {port && <DetailRow label="Port" value={String(port)} />}
-                {g.backingConnectionMode && (
-                  <DetailRow
-                    label="Connection mode"
-                    value={
-                      g.backingConnectionMode === "managed"
-                        ? "Managed"
-                        : "Direct"
-                    }
-                  />
-                )}
-              </ResourcePanel>
-              <ResourcePanel
-                title="Connected applications"
-                actions={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setTab("connections")}
-                  >
-                    View all ({g.consumers?.length ?? 0})
-                  </Button>
-                }
-              >
-                {(g.consumers ?? []).slice(0, 3).map((consumer) => (
-                  <Button
-                    key={consumer.attachId}
-                    variant="ghost"
-                    size="content"
-                    className="flex w-full items-center justify-between gap-3 px-0 py-2 text-left"
-                    onClick={() => setTab("connections")}
-                  >
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium">
-                        {consumer.service}
-                      </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {consumer.project} / {consumer.environment}
-                      </span>
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {consumer.database || "Network access"}
-                    </span>
-                  </Button>
-                ))}
-                {!g.consumers?.length && (
-                  <p className="text-sm text-muted-foreground">
-                    No applications connected. Add a backing connection from an
-                    application's Environment.
-                  </p>
-                )}
-              </ResourcePanel>
-            </div>
-            <ServiceContainers
-              serviceId={svc.id}
-              serviceName={g.name}
-              observation={observation}
-              onOpenLogs={() => setTab("logs")}
-            />
-            <ResourcePanel title="Persistent storage">
-              {env.volumes.length ? (
-                env.volumes.map((volume) => (
-                  <DetailRow
-                    key={volume.id}
-                    label={volume.slug}
-                    value="Retained when runtime stops or is destroyed"
-                  />
-                ))
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  No managed Volumes.
-                </p>
-              )}
-            </ResourcePanel>
-          </div>
+          <BackingOverview
+            g={g}
+            env={env}
+            svc={svc}
+            adapterLabel={workloadLabel}
+            observation={observation}
+            now={observationRefresh.now}
+            onOpenConnections={() => setTab("connections")}
+            onOpenLogs={() => setTab("logs")}
+            onOpenBlueprint={() => setTab("blueprint")}
+          />
         )}
         {tab === "logs" && (
-          <div className="mt-6">
-            {tab === "logs" && (
-              <LogStream target={{ kind: "service", id: svc.id }} />
-            )}
+          <div className="space-y-5">
+            <h2 className="text-lg font-semibold">Logs</h2>
+            <LogStream target={{ kind: "service", id: svc.id }} />
           </div>
         )}
         {tab === "service" && (
@@ -327,51 +228,24 @@ export default function BackingServiceDetailPage() {
               This instance is shared. Changes can affect every connected
               application.
             </p>
-            {runtimeChangeSupported &&
-              !runtimeChangeUnavailable &&
-              g.backingConnectionMode === "direct" && (
-                <ResourcePanel title="Managed PostgreSQL endpoint">
-                  <BackingPostgresManagedAdoption
-                    key={g.id}
-                    projectId={g.id}
-                    name={g.name}
-                    onSettled={() => store.refreshBackingService(g.id, env.id)}
-                  />
-                </ResourcePanel>
-              )}
-            {runtimeChangeSupported && (
+            {canAdoptManaged && (
+              <ResourcePanel title="Managed PostgreSQL endpoint">
+                <BackingPostgresManagedAdoption
+                  key={g.id}
+                  projectId={g.id}
+                  name={g.name}
+                  onSettled={() => store.refreshBackingService(g.id, env.id)}
+                />
+              </ResourcePanel>
+            )}
+            {supportsPostgresRuntimeChange && (
               <ResourcePanel title="PostgreSQL runtime change">
-                {runtimeChangeUnavailable ? (
-                  <p className="text-sm text-muted-foreground">
-                    {runtimeChangeUnavailable}
-                  </p>
-                ) : (
-                  <BackingPostgresRuntimeChange
-                    projectId={g.id}
-                    serviceId={svc.id}
-                    environmentId={env.id}
-                    name={g.name}
-                    mode={g.backingConnectionMode}
-                    volumeInventory={{
-                      mounts: svc.mounts,
-                      volumes: env.volumes,
-                    }}
-                    current={{
-                      image: svc.image,
-                      cpus: svc.resources.cpus
-                        ? Number(svc.resources.cpus)
-                        : undefined,
-                      memory: svc.resources.mem,
-                    }}
-                    review={(body, signal) =>
-                      reviewBackingPostgresRuntimeChange(g.id, body, signal)
-                    }
-                    apply={(body, key, signal) =>
-                      applyBackingPostgresRuntimeChange(g.id, body, key, signal)
-                    }
-                    onSettled={() => store.refreshBackingService(g.id, env.id)}
-                  />
-                )}
+                <BackingPostgresRuntimeForm
+                  key={`${g.id}/${env.id}/${svc.id}/${g.backingConnectionMode}`}
+                  project={g}
+                  environment={env}
+                  service={svc}
+                />
               </ResourcePanel>
             )}
             <ServiceSettings
@@ -488,12 +362,7 @@ export default function BackingServiceDetailPage() {
             sections={["network"]}
           />
         )}
-        {tab === "report" && (
-          <div className="space-y-5">
-            <ServiceTab env={env} svc={svc} />
-            <DesiredStateTab g={g} env={env} svc={svc} />
-          </div>
-        )}
+        {tab === "blueprint" && <BackingBlueprint g={g} env={env} svc={svc} />}
       </div>
       {pendingAction && (
         <TaskRunnerDialog

@@ -4,6 +4,8 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/AlanD20/groundplane/internal/common/backingchange"
+
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/infra/etcd/backingpostgresruntime"
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
@@ -89,6 +91,7 @@ func capturePostgres(ctx context.Context, releases Releases,
 		service.ReadRevision,
 	)
 	if err != nil || !found || applied.ReadRevision != service.ReadRevision || applied.Revision <= 0 ||
+		applied.Record.ServiceID != service.Record.Desired.ID || applied.Record.EnvironmentID != service.Record.EnvironmentID ||
 		applied.Revision > service.ReadRevision {
 		return source{}, false
 	}
@@ -101,8 +104,33 @@ func capturePostgres(ctx context.Context, releases Releases,
 		return source{}, false
 	}
 	return source{target: target, expected: workload.ExpectedReplicas,
+		physicalID: workload.ServiceId, backingProxy: postgresProxyTarget(applied.Record),
 		runtimeRevision: servicerecord.ServiceRuntimeRevision(service), projectionRevision: applied.Revision,
 		monitoringArtifact: artifact, monitoringArtifactVolumes: true}, true
+}
+
+// The runtime record is validated by Select. Each publication carries the
+// installed listener identity separately from the replaceable primary.
+func postgresProxyTarget(record backingpostgresruntime.Record) *agentpb.ServiceObservationTarget {
+	var proxy backingchange.ManagedEndpointProxy
+	switch {
+	case record.Provisioning != nil && record.Provisioning.ManagedProvision != nil:
+		proxy = record.Provisioning.ManagedProvision.Topology.Proxy
+	case record.ManagedAdoption != nil:
+		proxy = record.ManagedAdoption.ManagedAdoption.Topology.Proxy
+	case record.Restore != nil && record.Restore.Restore.ManagedEndpoint != nil:
+		proxy = record.Restore.Restore.ManagedEndpoint.Proxy
+	case record.ManagedRollback != nil:
+		proxy = record.ManagedRollback.ManagedRollback.Assignment.Original.Proxy
+	case record.RuntimeChange != nil && record.RuntimeChange.RuntimeChange.ManagedEndpoint != nil:
+		proxy = record.RuntimeChange.RuntimeChange.ManagedEndpoint.Proxy
+	default:
+		return nil
+	}
+	return &agentpb.ServiceObservationTarget{EnvironmentId: record.EnvironmentID, ServiceId: proxy.ServiceID,
+		RuntimeRole: "backing", Workloads: []*agentpb.ServiceWorkloadObservation{{
+			ComposeName: proxy.ComposeName, PlanId: proxy.AppliedPlanID, RenderGeneration: proxy.RenderGeneration,
+		}}}
 }
 
 // postgresObservationTarget preserves the labels on the selected Docker

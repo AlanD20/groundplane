@@ -40,6 +40,7 @@ import {
 import {
   serviceDestination,
   serviceDestinations,
+  backingDestination,
   backingDestinations,
 } from "@/features/service/workspace-navigation";
 import { useStore } from "@/lib/store";
@@ -209,9 +210,7 @@ export function Sidebar({
       label: "All backing services",
       href: "/platform/backing-services",
     };
-    const selected =
-      backingDestinations.find((entry) => entry.key === search.get("tab"))
-        ?.key ?? "overview";
+    const selected = backingDestination(search);
     groups = [
       {
         label: `Backing Service · ${backing?.name ?? parts[2]}`,

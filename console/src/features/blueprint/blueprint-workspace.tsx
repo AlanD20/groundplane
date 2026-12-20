@@ -1,42 +1,12 @@
-import { TaskRunAfterSelector } from "@/features/task/task-run-after-selector";
-import {
-  BlueprintTaskReview,
-  validExpectedBlueprintRevision,
-} from "./blueprint-task-review";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowRight, FileCode2, Pencil } from "lucide-react";
 import { FormActions } from "@/components/common/form-actions";
-("use client");
-
-import {
-  serviceBlueprintDocument,
-  mergeServiceBlueprint,
-} from "./service-document";
-
-import { Input } from "@/components/ui/input";
-import { createTaskDetailRefresh } from "@/features/task/task-detail-refresh";
-import { subscribeTerminalTasks } from "@/features/task/task-observation";
+import { TaskLink } from "@/components/common/task-link";
+import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 import {
   workspaceSectionClassName,
   editorFooterClassName,
 } from "@/components/common/workspace-section";
-import { TaskLink } from "@/components/common/task-link";
-
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-} from "react";
-import {
-  Download,
-  FileCode2,
-  FileUp,
-  Pencil,
-  RefreshCw,
-  Upload,
-} from "lucide-react";
-import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
-import { CopyButton } from "@/components/common/copy-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -49,14 +19,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { BlueprintApplyAction } from "@/features/blueprint/blueprint-apply-action";
-import { BlueprintReview } from "@/features/blueprint/blueprint-review";
-import { BlueprintApplyScope } from "./blueprint-apply-scope";
+import { createTaskDetailRefresh } from "@/features/task/task-detail-refresh";
+import { subscribeTerminalTasks } from "@/features/task/task-observation";
+import { TaskRunAfterSelector } from "@/features/task/task-run-after-selector";
 import {
+  createBlueprintApplyRequest,
   createBlueprintTextApplyRequest,
+  inspectBlueprintBundleFiles,
+  validateBlueprintSelection,
   type BlueprintApplyRequest,
 } from "@/lib/blueprint-bundle";
 import { useStore } from "@/lib/store";
+import { newULID } from "@/lib/utils";
+import type { Environment } from "@/lib/types";
 import {
   type BlueprintDocumentResponse,
   type BlueprintValidationResponse,
@@ -64,17 +39,72 @@ import {
   resolvePendingBlueprintApply,
   settleBlueprintApply,
 } from "./api";
-import { newULID } from "@/lib/utils";
-import type { Environment } from "@/lib/types";
+import { BlueprintApplyScope } from "./blueprint-apply-scope";
+import {
+  BlueprintBundleConfiguration,
+  type BlueprintDraft,
+} from "./blueprint-bundle-configuration";
+import { BlueprintFileActions } from "./blueprint-file-actions";
+import type { BlueprintFileDocument } from "./blueprint-files";
+import {
+  BlueprintTaskReview,
+  validExpectedBlueprintRevision,
+} from "./blueprint-task-review";
+import {
+  mergeServiceBlueprint,
+  serviceBlueprintDocument,
+} from "./service-document";
+
+type SavedBlueprint = BlueprintDocumentResponse & {
+  file: BlueprintFileDocument;
+};
 
 type PreparedBlueprint = {
   request: BlueprintApplyRequest;
   validation: BlueprintValidationResponse | null;
   revision: string;
   key: string;
-  document: string;
-  service: string;
+  current: string;
+  draft: BlueprintDraft;
 };
+
+async function draftApplyRequest(
+  saved: SavedBlueprint,
+  draft: BlueprintDraft,
+  serviceName?: string,
+) {
+  if (serviceName) {
+    const document = mergeServiceBlueprint(
+      saved.document,
+      draft.document,
+      serviceName,
+    );
+    return createBlueprintTextApplyRequest(document);
+  }
+  const files = await inspectBlueprintBundleFiles([
+    {
+      path: draft.rootPath,
+      content: new File([draft.document], draft.rootPath, {
+        type: "application/yaml",
+      }),
+    },
+    ...(draft.companions ?? []),
+  ]);
+  const { rootPath, composeSources, interpolation } = draft;
+  const errors = validateBlueprintSelection(
+    files,
+    rootPath,
+    composeSources,
+    interpolation,
+  );
+  if (errors.length > 0) throw new Error(errors.join("\n"));
+  return createBlueprintApplyRequest(
+    files,
+    rootPath,
+    composeSources,
+    interpolation,
+  );
+}
 
 export function BlueprintWorkspace({
   environment,
@@ -87,30 +117,26 @@ export function BlueprintWorkspace({
 }) {
   const store = useStore();
   const { getBlueprint, getTask, watchTaskEvents } = store;
-  const fileInput = useRef<HTMLInputElement>(null);
-  const [importOpen, setImportOpen] = useState(false);
-  const [snapshot, setSnapshot] = useState<BlueprintDocumentResponse | null>(
-    null,
-  );
-  const [draft, setDraft] = useState("");
-  const [editing, setEditing] = useState(false);
+  const [snapshot, setSnapshot] = useState<SavedBlueprint | null>(null);
+  const [draft, setDraft] = useState<BlueprintDraft | null>(null);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [scope, setSelectedService] = useState("");
   const selectedService = serviceName ?? scope;
-  const [savedDocument, setSavedDocument] = useState("");
   const [error, setError] = useState("");
+  const errorAlert = useRef<HTMLParagraphElement>(null);
   const [after, setAfter] = useState<string[]>([]);
   const [afterLoading, setAfterLoading] = useState(false);
   const [prepared, setPrepared] = useState<PreparedBlueprint | null>(null);
   const submitted = useRef<{
     taskId: string;
-    document: string;
+    draft: BlueprintDraft;
     service: string;
+    after: string[];
   } | null>(null);
   const loadGeneration = useRef(0);
   const [savedChanged, setSavedChanged] = useState(false);
-  const [confirmRefresh, setConfirmRefresh] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [recovery, setRecovery] = useState(readBlueprintApplyRecovery);
   const pendingApply = recovery.pending;
   const pendingTaskId = pendingApply?.taskId;
@@ -121,6 +147,15 @@ export function BlueprintWorkspace({
   );
   const [resolveError, setResolveError] = useState("");
   const [resolving, setResolving] = useState(false);
+  const editorBusy = loading || working || prepared !== null;
+  const dirty =
+    draft !== null &&
+    (draft.document !== snapshot?.file.document ||
+      draft.rootPath !== snapshot?.file.rootPath ||
+      !!draft.companions?.length ||
+      draft.interpolation.length > 0 ||
+      scope !== "" ||
+      after.length > 0);
 
   useEffect(() => {
     if (!pendingTaskId) return;
@@ -180,6 +215,7 @@ export function BlueprintWorkspace({
 
   const load = useCallback(async () => {
     const generation = ++loadGeneration.current;
+    setWorking(false);
     setLoading(true);
     setError("");
     try {
@@ -188,10 +224,19 @@ export function BlueprintWorkspace({
       const displayed = serviceName
         ? serviceBlueprintDocument(current.document, serviceName)
         : current.document;
-      setSnapshot(current);
-      setSavedDocument(displayed);
-      setDraft(displayed);
-      setEditing(false);
+      setSnapshot({
+        ...current,
+        file: {
+          rootPath: serviceName
+            ? `${serviceName}.blueprint.yaml`
+            : "blueprint.yaml",
+          document: displayed,
+        },
+      });
+      setDraft(null);
+      setSelectedService("");
+      setAfter([]);
+      setAfterLoading(false);
       setSavedChanged(false);
     } catch (cause) {
       if (generation !== loadGeneration.current) return;
@@ -212,73 +257,63 @@ export function BlueprintWorkspace({
     };
   }, [load]);
 
-  const currentDraft = useRef({ draft, editing });
-  currentDraft.current = { draft, editing };
+  const currentDraft = useRef({ draft, selectedService, after });
+  currentDraft.current = { draft, selectedService, after };
   useEffect(
     () =>
       subscribeTerminalTasks(({ task }) => {
         if (task.scope.environment_id !== environment.id) return;
+        const submission = submitted.current;
         const ownCompletedApply =
-          task.id === submitted.current?.taskId &&
-          (!submitted.current.service || !!serviceName) &&
+          submission &&
+          task.id === submission.taskId &&
+          (!submission.service || !!serviceName) &&
           task.status === "succeeded" &&
-          submitted.current.document === currentDraft.current.draft;
-        if (!currentDraft.current.editing || ownCompletedApply) {
-          submitted.current = null;
+          submission.draft === currentDraft.current.draft &&
+          submission.service === currentDraft.current.selectedService &&
+          submission.after.join(" ") === currentDraft.current.after.join(" ");
+        if (task.id === submission?.taskId) submitted.current = null;
+        if (!currentDraft.current.draft || ownCompletedApply) {
           void load();
-        } else setSavedChanged(true);
+        } else {
+          setSavedChanged(true);
+        }
       }),
     [environment.id, load, serviceName],
   );
 
-  async function importDocument(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = "";
-    if (!file) return;
+  function openDraft(file: BlueprintFileDocument) {
+    setDraft({ ...file, id: newULID(), composeSources: [], interpolation: [] });
     setError("");
-    try {
-      setDraft(await file.text());
-      setEditing(true);
-    } catch {
-      setError("The Blueprint file could not be read.");
-    }
+    setSelectedService("");
+    setAfter([]);
+    setAfterLoading(false);
   }
 
-  function cancelEdit() {
-    setDraft(savedDocument);
-    setEditing(false);
+  function importDraft(file: BlueprintFileDocument) {
+    if (!snapshot)
+      throw new Error("Refresh the saved Blueprint before importing a draft.");
+    if (serviceName)
+      mergeServiceBlueprint(snapshot.document, file.document, serviceName);
+    openDraft(file);
+  }
+
+  function discardDraft() {
+    setDraft(null);
+    setSelectedService("");
+    setAfter([]);
+    setAfterLoading(false);
     setError("");
-  }
-
-  function exportDocument() {
-    if (!snapshot) return;
-    const url = URL.createObjectURL(
-      new Blob([savedDocument], { type: "application/yaml;charset=utf-8" }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${serviceName ?? environment.name}.blueprint.yaml`;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function refresh() {
-    if (editing && snapshot && draft !== savedDocument) {
-      setConfirmRefresh(true);
-      return;
-    }
-    void load();
+    setConfirmDiscard(false);
   }
 
   async function reviewDraft() {
-    if (!snapshot) return;
+    if (!snapshot || !draft || editorBusy || applyBlocked) return;
+    const generation = loadGeneration.current;
     setWorking(true);
     setError("");
     try {
-      const document = serviceName
-        ? mergeServiceBlueprint(snapshot.document, draft, serviceName)
-        : draft;
-      const request = await createBlueprintTextApplyRequest(document);
+      const request = await draftApplyRequest(snapshot, draft, serviceName);
       if (selectedService) request.manifest.service = selectedService;
       if (after.length) request.manifest.after = [...after];
       const validation = after.length
@@ -288,20 +323,23 @@ export function BlueprintWorkspace({
             request,
             snapshot.revision,
           );
+      if (generation !== loadGeneration.current) return;
       setPrepared({
         request,
         validation,
         revision: snapshot.revision,
         key: newULID(),
-        document: draft,
-        service: selectedService,
+        current: snapshot.file.document,
+        draft,
       });
     } catch (cause) {
+      if (generation !== loadGeneration.current) return;
       setError(
         cause instanceof Error ? cause.message : "Blueprint validation failed.",
       );
+      requestAnimationFrame(() => errorAlert.current?.focus());
     } finally {
-      setWorking(false);
+      if (generation === loadGeneration.current) setWorking(false);
     }
   }
 
@@ -309,71 +347,47 @@ export function BlueprintWorkspace({
     <>
       <Card>
         <CardHeader className="gap-4">
-          <div className="min-w-0">
-            <CardTitle className="flex items-center gap-2">
-              <FileCode2 className="size-4 text-primary" />{" "}
-              {serviceName ? "Service Blueprint" : "Blueprint"}
-            </CardTitle>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {serviceName
-                ? `Edit Compose YAML for ${serviceName}, then review and apply to this Service. Other Services and shared resources are kept unchanged.`
-                : "Edit the Environment’s Compose YAML, then review and apply changes to one Service or the entire Environment. Secret values stay private."}
-            </p>
-          </div>
-          <div
-            role="group"
-            aria-label="Blueprint file actions"
-            className="flex flex-wrap items-center gap-2"
-          >
-            {!serviceName && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 space-y-2">
+              <CardTitle className="flex items-center gap-2">
+                <FileCode2 className="size-4 shrink-0 text-primary" />
+                {serviceName ? "Service Blueprint" : "Environment Blueprint"}
+              </CardTitle>
+              {(snapshot || draft) && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {snapshot && (
+                    <Badge variant="outline">
+                      Revision {snapshot.revision}
+                    </Badge>
+                  )}
+                  {draft && <Badge>Local draft</Badge>}
+                </div>
+              )}
+            </div>
+            {!draft && (
               <Button
-                variant="outline"
                 size="sm"
-                disabled={applyBlocked}
-                onClick={() => setImportOpen(true)}
+                disabled={!snapshot || editorBusy}
+                onClick={() => {
+                  if (snapshot) openDraft(snapshot.file);
+                }}
               >
-                <FileUp /> Import bundle
+                <Pencil />{" "}
+                {serviceName ? "Edit Service Blueprint" : "Edit Blueprint"}
               </Button>
             )}
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!snapshot || loading}
-              onClick={() => fileInput.current?.click()}
-            >
-              <FileUp /> Import file
-            </Button>
-            <Input
-              ref={fileInput}
-              className="hidden"
-              type="file"
-              accept=".yaml,.yml,application/yaml,text/yaml,text/plain"
-              onChange={(event) => void importDocument(event)}
-            />
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!snapshot || loading}
-              onClick={exportDocument}
-              title="Download the saved Blueprint as YAML"
-            >
-              <Download /> Export YAML
-            </Button>
-            {snapshot && (
-              <CopyButton value={draft} label="Copy YAML" className="h-7" />
-            )}
           </div>
+          <BlueprintFileActions
+            saved={snapshot?.file ?? null}
+            draft={draft ?? undefined}
+            dirty={dirty}
+            disabled={editorBusy}
+            scope={serviceName ? "service" : "environment"}
+            onImport={importDraft}
+            onRefresh={load}
+          />
         </CardHeader>
         <CardContent className="space-y-3">
-          {!serviceName && (
-            <BlueprintApplyAction
-              environment={environment}
-              workspace={workspace}
-              open={importOpen}
-              onOpenChange={setImportOpen}
-              onIntentChange={refreshRecovery}
-            />
-          )}
           {recovery.error && (
             <p role="alert" className="text-sm text-destructive">
               Apply is unavailable: {recovery.error}
@@ -410,135 +424,151 @@ export function BlueprintWorkspace({
               )}
             </div>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Badge variant="outline">
-                revision {snapshot?.revision ?? "loading"}
-              </Badge>
-              {editing && <Badge>local draft</Badge>}
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={loading || working}
-                onClick={refresh}
-              >
-                <RefreshCw /> Refresh
-              </Button>
-              <Button
-                size="sm"
-                aria-expanded={editing}
-                disabled={!snapshot || loading || working}
-                onClick={() => (editing ? cancelEdit() : setEditing(true))}
-              >
-                <Pencil />{" "}
-                {serviceName ? "Edit Service Blueprint" : "Edit Blueprint"}
-              </Button>
-            </div>
-          </div>
           {savedChanged && (
             <p role="status" className="text-sm text-warning">
-              The saved configuration may have changed. Your draft is preserved;
-              refresh when ready to load the latest version.
+              A Task finished while you were editing. Refresh to load the latest
+              saved Blueprint, or export your draft to keep a copy.
             </p>
           )}
-          <div className={workspaceSectionClassName(editing, "space-y-4")}>
-            {serviceName ? (
-              <p className="text-sm">
-                <strong>Apply scope: {serviceName}</strong>
-                <br />
-                <span className="text-muted-foreground">
-                  Running workloads follow their release strategy; recreate
-                  causes downtime. Stopped Services stay stopped.
-                </span>
-              </p>
-            ) : (
-              <BlueprintApplyScope
-                environment={environment}
-                value={selectedService}
-                onChange={setSelectedService}
-                disabled={working || applyBlocked}
-              />
-            )}
-            <CodeEditor
-              id={
-                serviceName
-                  ? `service-blueprint-${serviceName}`
-                  : "environment-blueprint"
-              }
-              label={
-                serviceName
-                  ? `${serviceName} Blueprint YAML`
-                  : "Environment Blueprint YAML"
-              }
-              language="yaml"
-              value={loading && !snapshot ? "Loading Blueprint…" : draft}
-              readOnly={!editing || loading}
-              onValueChange={setDraft}
-            />
-            {editing && (
-              <>
-                <TaskRunAfterSelector
-                  value={after}
-                  onChange={setAfter}
-                  onBusyChange={setAfterLoading}
-                />
-                <FormActions
-                  onDiscard={cancelEdit}
-                  className={`${editorFooterClassName} flex flex-wrap justify-end gap-2`}
-                >
-                  <Button
-                    variant="outline"
-                    disabled={working}
-                    onClick={cancelEdit}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    disabled={
-                      working || afterLoading || !draft.trim() || applyBlocked
-                    }
-                    onClick={() => void reviewDraft()}
-                  >
-                    <Upload />
-                    {working
-                      ? "Validating…"
-                      : selectedService
-                        ? `Review ${selectedService} changes`
-                        : "Review Environment changes"}
-                  </Button>
-                </FormActions>
-              </>
-            )}
-          </div>
           {error && (
-            <p role="alert" className="text-sm text-destructive">
+            <p
+              ref={errorAlert}
+              role="alert"
+              tabIndex={-1}
+              className="whitespace-pre-wrap text-sm text-destructive"
+            >
               {error}
             </p>
           )}
-          <p className="text-xs text-muted-foreground">
-            Active Volumes and backing networks require a separate Remove
-            action.
-          </p>
+          {loading && !snapshot && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Loading Blueprint…
+            </p>
+          )}
+          {snapshot && (
+            <section
+              data-form-owner
+              aria-label={
+                serviceName
+                  ? "Service Blueprint editor"
+                  : "Environment Blueprint editor"
+              }
+              className={workspaceSectionClassName(!!draft, "space-y-4")}
+            >
+              {draft &&
+                (serviceName ? (
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium">
+                      Apply scope · {serviceName}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Running workloads follow their release strategy. Stopped
+                      Services stay stopped.
+                    </p>
+                  </div>
+                ) : (
+                  <BlueprintApplyScope
+                    environment={environment}
+                    value={selectedService}
+                    onChange={setSelectedService}
+                    disabled={editorBusy || applyBlocked}
+                  />
+                ))}
+              <CodeEditor
+                key={draft?.id ?? "saved"}
+                id={
+                  serviceName
+                    ? "service-blueprint-" + serviceName
+                    : "environment-blueprint"
+                }
+                label={(draft ?? snapshot.file).rootPath}
+                language="yaml"
+                scrollWithParent
+                value={draft?.document ?? snapshot.file.document}
+                readOnly={!draft}
+                disabled={editorBusy}
+                onValueChange={(document) => {
+                  setDraft((current) => current && { ...current, document });
+                  if (error) setError("");
+                }}
+              />
+              {draft && (
+                <>
+                  {!serviceName && (
+                    <BlueprintBundleConfiguration
+                      key={draft.id}
+                      draft={draft}
+                      onChange={setDraft}
+                      disabled={editorBusy}
+                    />
+                  )}
+                  <fieldset disabled={editorBusy}>
+                    <TaskRunAfterSelector
+                      key={draft.id}
+                      value={after}
+                      onChange={setAfter}
+                      onBusyChange={setAfterLoading}
+                    />
+                  </fieldset>
+                  <FormActions
+                    onDiscard={discardDraft}
+                    dirty={dirty}
+                    className={editorFooterClassName}
+                  >
+                    <Button
+                      variant="outline"
+                      disabled={editorBusy}
+                      onClick={() =>
+                        dirty ? setConfirmDiscard(true) : discardDraft()
+                      }
+                    >
+                      Discard draft
+                    </Button>
+                    <Button
+                      disabled={
+                        editorBusy ||
+                        afterLoading ||
+                        !draft.document.trim() ||
+                        applyBlocked
+                      }
+                      onClick={() => void reviewDraft()}
+                    >
+                      {working
+                        ? "Validating…"
+                        : selectedService
+                          ? "Review " + selectedService + " changes"
+                          : "Review Environment changes"}
+                      <ArrowRight />
+                    </Button>
+                  </FormActions>
+                </>
+              )}
+            </section>
+          )}
         </CardContent>
       </Card>
 
-      {prepared && snapshot && (
+      {prepared && (
         <TaskRunnerDialog
           open
           onOpenChange={(open) => {
-            if (open) return;
-            setPrepared(null);
+            if (!open) setPrepared(null);
           }}
-          title={`Apply Blueprint · ${serviceName ?? environment.name}`}
+          title={
+            "Apply Blueprint · " +
+            (prepared.request.manifest.service ?? environment.name)
+          }
           type="update"
           target={environment.id}
           workspace={workspace}
+          dialogClassName="max-w-3xl"
           review={
             <BlueprintTaskReview
               validation={prepared.validation}
               after={prepared.request.manifest.after ?? []}
+              current={prepared.current}
+              proposed={prepared.draft.document}
+              manifest={prepared.request.manifest}
               revision={prepared.revision}
               onRevisionChange={(revision) =>
                 setPrepared((current) =>
@@ -547,7 +577,11 @@ export function BlueprintWorkspace({
               }
             />
           }
-          startDisabled={!validExpectedBlueprintRevision(prepared.revision)}
+          startDisabled={
+            !validExpectedBlueprintRevision(prepared.revision) ||
+            !!recovery.error ||
+            (!!pendingApply && pendingApply.key !== prepared.key)
+          }
           startLabel="Confirm and apply"
           onDispatch={async () => {
             try {
@@ -559,8 +593,9 @@ export function BlueprintWorkspace({
               );
               submitted.current = {
                 taskId: accepted.task_id,
-                document: prepared.document,
-                service: prepared.service,
+                draft: prepared.draft,
+                service: prepared.request.manifest.service ?? "",
+                after: prepared.request.manifest.after ?? [],
               };
               return accepted.task_id;
             } finally {
@@ -570,25 +605,20 @@ export function BlueprintWorkspace({
           variant="dialog"
         />
       )}
-      <Dialog open={confirmRefresh} onOpenChange={setConfirmRefresh}>
+      <Dialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Discard local Blueprint changes?</DialogTitle>
             <DialogDescription>
-              Refresh loads the saved Blueprint and replaces your unsaved draft.
+              Your unsaved YAML and bundle settings will be discarded.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmRefresh(false)}>
+            <Button variant="outline" onClick={() => setConfirmDiscard(false)}>
               Keep editing
             </Button>
-            <Button
-              onClick={() => {
-                setConfirmRefresh(false);
-                void load();
-              }}
-            >
-              Discard and refresh
+            <Button variant="destructive" onClick={discardDraft}>
+              Discard draft
             </Button>
           </DialogFooter>
         </DialogContent>

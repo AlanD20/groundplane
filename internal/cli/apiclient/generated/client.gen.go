@@ -2782,6 +2782,27 @@ func (e ServiceMonitoringContainersStatus) Valid() bool {
 	}
 }
 
+// Defines values for ServiceObservationProxyStatus.
+const (
+	ServiceObservationProxyStatusRunning     ServiceObservationProxyStatus = "running"
+	ServiceObservationProxyStatusUnavailable ServiceObservationProxyStatus = "unavailable"
+	ServiceObservationProxyStatusUnhealthy   ServiceObservationProxyStatus = "unhealthy"
+)
+
+// Valid indicates whether the value is a known member of the ServiceObservationProxyStatus enum.
+func (e ServiceObservationProxyStatus) Valid() bool {
+	switch e {
+	case ServiceObservationProxyStatusRunning:
+		return true
+	case ServiceObservationProxyStatusUnavailable:
+		return true
+	case ServiceObservationProxyStatusUnhealthy:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ServiceObservationState.
 const (
 	ServiceObservationStateAbsent      ServiceObservationState = "absent"
@@ -8588,10 +8609,14 @@ type ServiceObservation struct {
 	ExpectedReplicas *int32                         `json:"expected_replicas,omitempty"`
 	ExpiresAt        *time.Time                     `json:"expires_at,omitempty"`
 	ObservedAt       *time.Time                     `json:"observed_at,omitempty"`
+	ProxyStatus      *ServiceObservationProxyStatus `json:"proxy_status,omitempty"`
 	Replicas         *ServiceReplicaCounts          `json:"replicas,omitempty"`
 	ServingReleaseId *string                        `json:"serving_release_id,omitempty"`
 	State            ServiceObservationState        `json:"state"`
 }
+
+// ServiceObservationProxyStatus defines model for ServiceObservation.ProxyStatus.
+type ServiceObservationProxyStatus string
 
 // ServiceObservationState defines model for ServiceObservation.State.
 type ServiceObservationState string

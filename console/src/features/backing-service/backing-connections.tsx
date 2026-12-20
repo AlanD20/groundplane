@@ -1,4 +1,5 @@
 import { InspectionWorkspace } from "@/components/common/inspection-workspace";
+import { DetailRow } from "@/components/common/detail-row";
 import { Disclosure } from "@/components/common/disclosure";
 import { describeHealthcheck } from "@/features/service/healthcheck";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,6 @@ import { RevealValue } from "@/components/common/reveal-value";
 import { useStore } from "@/lib/store";
 import type { ConsumerLink, Project } from "@/lib/types";
 import { valkeyAuthenticationDetails } from "@/lib/valkey-authentication";
-import { Row } from "./service-tab";
 
 // ---- Connections ----
 
@@ -223,7 +223,7 @@ export function ConnectionsTab({
                 )}
                 {adapter?.custom ? (
                   <div className="mt-2 flex flex-col gap-1.5 text-sm">
-                    <Row
+                    <DetailRow
                       label="Access"
                       value={
                         svc.hooks?.attach
@@ -232,7 +232,7 @@ export function ConnectionsTab({
                       }
                       mono
                     />
-                    <Row
+                    <DetailRow
                       label="Declared facts"
                       value={
                         svc.hooks?.facts?.map((fact) => fact.key).join(", ") ||
@@ -240,7 +240,7 @@ export function ConnectionsTab({
                       }
                       mono
                     />
-                    <Row
+                    <DetailRow
                       label="Reach at"
                       value={`${svc.serviceName ?? svc.name} on the network`}
                       mono
@@ -248,12 +248,12 @@ export function ConnectionsTab({
                   </div>
                 ) : (
                   <div className="mt-2 flex flex-col gap-1.5 text-sm">
-                    <Row label="Service" value={selected.service} mono />
+                    <DetailRow label="Service" value={selected.service} mono />
                     {adapter?.requires.database && (
-                      <Row label="Database" value={selected.database} mono />
+                      <DetailRow label="Database" value={selected.database} mono />
                     )}
-                    {exposesRole && <Row label="Role" value={selected.role} mono />}
-                    <Row
+                    {exposesRole && <DetailRow label="Role" value={selected.role} mono />}
+                    <DetailRow
                       label="Host"
                       value={`${svc.serviceName}:${adapter?.urlScheme === "redis" ? 6379 : adapter?.urlScheme === "mysql" ? 3306 : 5432}`}
                       mono

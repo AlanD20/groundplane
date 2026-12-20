@@ -112,6 +112,7 @@ async function readBackingProjectResources(
     ...project,
     environments: [environment],
     status: environment.status,
+    backingNetworkId: facade.backing_network_id,
     backingConnectionMode: facade.connection_mode,
   };
 }

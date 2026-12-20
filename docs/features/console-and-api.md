@@ -31,7 +31,7 @@ screens, **Open workspace navigation** opens the secondary menu.
 
 Opening a Service replaces Environment navigation with that Service’s destinations:
 Overview, Logs, Deployments, Variables & files, Storage, Backing connections,
-Runtime & image, Networking and Configuration report. Runtime, healthcheck,
+Runtime & image and Networking. Runtime, healthcheck,
 networking and custom lifecycle hooks use inline editors with Save/Cancel. Start/Stop and Deploy
 remain visible actions. Variables & files lists Entries exposed to the Service,
 including shared Entries; editing a shared Entry affects its full exposure.
@@ -49,8 +49,8 @@ Reveal, Hide and Copy
 use the shared value control and configured reveal confirmation.
 
 Overview shows runtime state, containers, deployment, addresses, storage and
-connections. The configuration report groups desired settings and links to their
-editors; generated Compose remains available. Logs opens recent output and follows
+connections. Choose **View Blueprint** for scoped YAML. Generated Compose
+is available from Runtime & image. Logs opens recent output and follows
 new lines, with container/output filters, search of loaded lines, wrapping, copy
 and Jump to latest. The viewer retains at most 1,000 lines; filtering does not
 search historical output outside this buffer.
@@ -73,8 +73,13 @@ Named disclosures retain encryption information and adapter steps.
 
 Backing Services open with internal connection information, connected
 applications, containers and persistent storage. Their sidebar separates Logs,
-Backing connections, consumer Backups & restore, Runtime & image, Networking and
-Configuration report. Consumer backup rows link to the owning Environment’s
+Backing connections, consumer Backups & restore, Runtime & image and Networking.
+Overview identifies the consumer Zone and the address to use from a connected
+Service. The private hostname belongs to the Backing Service and stays stable
+across a managed primary replacement. It is a network alias, not a public or
+CoreDNS record. Proxy status describes the observed container. Use **Test access**
+from the consumer to check connectivity and authentication. Choose **View
+Blueprint** for the [saved settings and change workflow](blueprints.md). Consumer backup rows link to the owning Environment’s
 recovery workflow. Runtime editors identify the shared impact, and Remove containers
 retains its explicit confirmation and data-retention explanation. Destinations
 are retained in the URL, including CoreDNS’s Overview, DNS records and Resolver

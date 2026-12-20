@@ -22,6 +22,7 @@ export type ServiceObservation =
       expectedReplicas: number;
       replicas: ServiceReplicaCounts;
       containers: ServiceContainerObservation[];
+      proxyStatus?: "running" | "unhealthy" | "unavailable";
     };
 
 const unavailableObservation: ServiceObservation = { state: "unavailable" };
@@ -124,6 +125,7 @@ export function serviceObservationFromAPI(
     expectedReplicas,
     replicas: { ...replicas },
     containers: [...(observation.containers ?? [])],
+    proxyStatus: observation.proxy_status,
   };
 }
 

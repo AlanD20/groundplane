@@ -20,7 +20,6 @@ export function BlueprintReview({
           : "Apply the complete Environment."}{" "}
         Running Services use the strategy shown below; recreate causes downtime.
       </p>
-      {validation.revision !== "0" && null}
       {removedEntries.length > 0 && (
         <p
           role="alert"
@@ -35,7 +34,7 @@ export function BlueprintReview({
         {changes.map((change) => (
           <div
             key={`${change.resource}:${change.key}:${change.action}`}
-            className="flex gap-2"
+            className="flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]"
           >
             <Badge variant="outline">{change.action}</Badge>
             {change.release_strategy && (

@@ -1,35 +1,39 @@
-import { ResourcePanel } from "@/components/common/resource-panel";
-import { healthcheckEnabled } from "./healthcheck";
-import { ImageReference } from "@/components/common/image-reference";
+import { ArrowRight, Cpu, FileCode2, Network } from "lucide-react";
 import { CopyButton } from "@/components/common/copy-button";
+import { ImageReference } from "@/components/common/image-reference";
+import { ResourcePanel } from "@/components/common/resource-panel";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import {
   DropdownMenu,
-  DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Badge } from "@/components/ui/badge";
 import { formatTimestamp } from "@/lib/format-timestamp";
-import type { Environment, Service } from "@/lib/types";
-import { currentServiceObservation, replicaTotal } from "./service-observation";
+import type { Environment, Route, Service } from "@/lib/types";
+import { healthcheckEnabled } from "./healthcheck";
 import { ServiceContainers } from "./service-containers";
+import { currentServiceObservation, replicaTotal } from "./service-observation";
 import type { ServiceDestination } from "./workspace-navigation";
 
 export function ServiceOverview({
   service,
   env,
-  now = Date.now(),
+  now,
   onOpenLogs,
   onOpenDeployments,
+  onOpenEnvironment,
   onNavigate,
 }: {
   service: Service;
   env: Environment;
-  now?: number;
-  onOpenLogs?: () => void;
-  onOpenDeployments?: () => void;
-  onNavigate?: (destination: ServiceDestination) => void;
+  now: number;
+  onOpenLogs: () => void;
+  onOpenDeployments: () => void;
+  onOpenEnvironment: () => void;
+  onNavigate: (destination: ServiceDestination) => void;
 }) {
   const observation = currentServiceObservation(service.observation, now);
   const releases = service.releaseLedger ?? [];
@@ -43,68 +47,211 @@ export function ServiceOverview({
   const routes = env.routes.filter(
     (route) => route.targetServiceId === service.id,
   );
-  const connections = env.attaches.filter(
+  const publicRouteCount = routes.filter(
+    (route) => route.exposure === "public",
+  ).length;
+  const connectionCount = env.attaches.filter(
     (attach) =>
       attach.serviceId === service.id || attach.service === service.name,
+  ).length;
+  const zones = service.zones.map(
+    (id) =>
+      env.zones.find((zone) => zone.id === id || zone.name === id)?.name ?? id,
   );
-  const health = !healthcheckEnabled(service.healthcheck)
-    ? "Not configured"
-    : observation.state === "healthy"
-      ? "Passing"
-      : observation.state === "unavailable"
-        ? "Not reported"
-        : observation.state === "stopped" || observation.state === "absent"
-          ? "Not running"
-          : observation.state;
+  const ports = [
+    ...new Set(service.expose.map((exposed) => exposed.replace(/\/tcp$/, ""))),
+  ];
+  const hasPorts = ports.length > 0;
+  const memoryLimit = service.resources.mem.replace(
+    /^(\d+)m(?:b)?$/i,
+    "$1 MiB",
+  );
+  const limits = [
+    memoryLimit && `${memoryLimit} RAM`,
+    Number(service.resources.cpus) > 0 && `${service.resources.cpus} CPU`,
+  ].filter(Boolean);
+
   return (
-    <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-3">
-        {[
-          ["Runtime", observation.state],
-          [
-            "Containers",
-            observation.state === "unavailable"
-              ? "Not reported"
-              : `${replicaTotal(observation.replicas)} / ${observation.expectedReplicas}`,
-          ],
-          ["Healthcheck", health],
-        ].map(([label, value]) => (
-          <div
-            key={label}
-            className="rounded-xl border border-border bg-card p-5"
-          >
-            <p className="text-sm text-muted-foreground">{label}</p>
-            <p className="mt-2 text-xl font-semibold capitalize">{value}</p>
-          </div>
-        ))}
-      </div>
-      {observation.state === "unavailable" && (
-        <p
-          role="status"
-          className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-sm"
-        >
-          A current Agent report is unavailable. Running state and container
-          health cannot be confirmed.
-        </p>
-      )}
-      <ResourcePanel
-        title={serving ? "Serving deployment" : "Deployment"}
-        actions={
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={onOpenLogs}>
-              View logs
+    <div className="space-y-4">
+      <Card>
+        <CardContent className="bg-linear-to-r from-accent/70 to-card">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <CardTitle className="mr-auto flex items-center gap-2">
+              <Network aria-hidden className="size-4 shrink-0 text-primary" />
+              <h2>{hasPorts ? "Service endpoint" : "Background worker"}</h2>
+            </CardTitle>
+            {hasPorts && <Badge variant="outline">Private</Badge>}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => onNavigate("network")}
+            >
+              Manage networking
             </Button>
+          </div>
+          {hasPorts ? (
+            <>
+              <ul className="divide-y divide-border">
+                {ports.map((exposed, index) => {
+                  const [port, protocol] = exposed.split("/");
+                  const address = port.includes("-")
+                    ? undefined
+                    : `${service.name}:${port}`;
+                  return (
+                    <li
+                      key={exposed}
+                      className="flex flex-wrap items-center gap-2 py-2 first:pt-0"
+                    >
+                      <code className="mr-auto min-w-0 break-all text-base font-medium md:text-lg">
+                        {address ?? `${service.name} · ports ${port}`}
+                        {protocol === "udp" && (
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            UDP
+                          </span>
+                        )}
+                      </code>
+                      {index === 0 && (
+                        <CopyButton
+                          className="border border-border bg-background px-2.5"
+                          value={service.name}
+                          label="Copy host"
+                        />
+                      )}
+                      {address && (
+                        <CopyButton
+                          className="border border-border bg-background px-2.5"
+                          value={address}
+                          label="Copy endpoint"
+                        />
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Configured address for Services in the same Zone.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-base font-medium md:text-lg">
+                No exposed ports
+              </p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                This Service has no configured incoming endpoint.
+              </p>
+            </>
+          )}
+        </CardContent>
+        <dl className="grid divide-y divide-border border-t border-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div className="min-w-0 px-5 py-4">
+            <dt className="text-xs text-muted-foreground">
+              {zones.length === 1 ? "Zone" : "Zones"}
+            </dt>
+            <dd className="mt-1 break-words font-semibold">
+              {zones.join(", ") || "None"}
+            </dd>
+          </div>
+          <div className="min-w-0 px-5 py-4">
+            <dt className="text-xs text-muted-foreground">Public routes</dt>
+            <dd className="mt-1 font-semibold">{publicRouteCount || "None"}</dd>
+          </div>
+          <div className="min-w-0 px-5 py-4">
+            <dt className="text-xs text-muted-foreground">
+              Backing connections
+            </dt>
+            <dd className="mt-1 flex flex-wrap items-center gap-x-3">
+              <span className="font-semibold">{connectionCount || "None"}</span>
+              <Button
+                variant="link"
+                size="sm"
+                onClick={() => onNavigate("connections")}
+              >
+                Manage connections
+              </Button>
+            </dd>
+          </div>
+        </dl>
+      </Card>
+
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <ServiceContainers
+          serviceId={service.id}
+          serviceName={service.name}
+          observation={observation}
+          onOpenLogs={onOpenLogs}
+          summary={
+            <div className="space-y-2 border-t border-border pt-3 text-sm text-muted-foreground">
+              {observation.state !== "unavailable" && (
+                <p>
+                  {replicaTotal(observation.replicas)} /{" "}
+                  {observation.expectedReplicas} containers
+                  {" · "}
+                  {healthcheckEnabled(service.healthcheck) ? (
+                    <span className="capitalize">{observation.state}</span>
+                  ) : (
+                    "No healthcheck configured"
+                  )}
+                </p>
+              )}
+              <p className="flex items-center gap-2">
+                <Cpu aria-hidden className="size-4 shrink-0" />
+                <span>Configured limits · {limits.join(" · ") || "None"}</span>
+              </p>
+            </div>
+          }
+        />
+        <Card>
+          <CardContent className="space-y-4">
+            <CardTitle className="flex items-center gap-2">
+              <FileCode2 aria-hidden className="size-4 shrink-0" />
+              <h2>Blueprint</h2>
+            </CardTitle>
+            <div className="space-y-1">
+              <p className="break-all font-mono text-xs">
+                services.{service.name}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Default release strategy ·{" "}
+                <span className="capitalize">{service.strategy}</span>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onNavigate("blueprint")}
+              >
+                View Blueprint <ArrowRight />
+              </Button>
+              <Button size="sm" variant="ghost" onClick={onOpenEnvironment}>
+                Environment overview
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {routes.length > 0 && (
+        <ResourcePanel title="HTTP addresses">
+          <div className="divide-y divide-border">
+            {routes.map((route) => (
+              <ServiceRoute key={route.id} route={route} />
+            ))}
+          </div>
+        </ResourcePanel>
+      )}
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <ResourcePanel
+          title={serving ? "Serving deployment" : "Deployment"}
+          actions={
             <Button variant="ghost" size="sm" onClick={onOpenDeployments}>
               Deployment history
             </Button>
-          </div>
-        }
-      >
-        <div className="min-w-0 space-y-3">
-          <ImageReference
-            value={serving ? serving.image : service.image}
-            details
-          />
+          }
+        >
+          <ImageReference value={serving?.image ?? service.image} details />
           <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
             {serving ? (
               <>
@@ -116,140 +263,31 @@ export function ServiceOverview({
             )}
             {latest && latest.id !== serving?.id && (
               <span>
-                Latest deployment: {latest.status} ·{" "}
+                Latest deployment · {latest.status} ·{" "}
                 {formatTimestamp(latest.when, "Time unavailable")}
               </span>
             )}
           </div>
-        </div>
-      </ResourcePanel>
-      <ResourcePanel
-        title="Networking"
-        actions={
-          onNavigate && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onNavigate("network")}
-            >
-              Manage networking
-            </Button>
-          )
-        }
-      >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <h3 className="text-sm font-medium">Network Zones</h3>
-            <div className="flex flex-wrap gap-2">
-              {service.zones.length ? (
-                service.zones.map((id) => (
-                  <Badge
-                    key={id}
-                    variant="primary"
-                    className="max-w-full whitespace-normal break-all"
-                  >
-                    {env.zones.find(
-                      (zone) => zone.id === id || zone.name === id,
-                    )?.name ?? id}
-                  </Badge>
-                ))
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  No Zones selected
-                </p>
-              )}
-            </div>
-          </div>
-          <div className="space-y-2">
-            <h3 className="text-sm font-medium">Exposed ports</h3>
-            <p className="font-mono text-sm [overflow-wrap:anywhere]">
-              {service.expose.join(", ") || "No exposed ports"}
-            </p>
-          </div>
-        </div>
-        <h3 className="border-t border-border pt-4 text-sm font-medium">
-          HTTP addresses
-        </h3>
-        {routes.length ? (
-          <div className="divide-y divide-border">
-            {routes.map((route) => (
-              <div
-                key={route.id}
-                className="flex min-w-0 flex-wrap items-center gap-3 py-3"
-              >
-                <span className="min-w-0 flex-1 break-all font-mono text-sm">
-                  {route.host}
-                  {route.path}
-                </span>
-                <Badge variant="muted">
-                  {route.exposure} · {route.status}
-                </Badge>
-                <CopyButton
-                  value={`${route.host}${route.path}`}
-                  label="Copy address"
-                />
-                {route.host && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      className={buttonVariants({
-                        variant: "outline",
-                        size: "sm",
-                      })}
-                    >
-                      Open address
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent>
-                      {(["https", "http"] as const).map((protocol) => (
-                        <DropdownMenuItem
-                          key={protocol}
-                          render={
-                            <a
-                              href={`${protocol}://${route.host}${route.path.replace(/\*$/, "")}`}
-                              target="_blank"
-                              rel="noreferrer"
-                            />
-                          }
-                        >
-                          Open with {protocol.toUpperCase()}
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            No HTTP routes point to this Service.
-          </p>
-        )}
-      </ResourcePanel>
-      <ServiceContainers
-        serviceId={service.id}
-        serviceName={service.name}
-        observation={observation}
-        onOpenLogs={onOpenLogs}
-      />
-      <div className="grid gap-5 lg:grid-cols-2">
+        </ResourcePanel>
         <ResourcePanel
           title="Storage"
           actions={
-            onNavigate && (
-              <Button
-                variant="link"
-                size="sm"
-                onClick={() => onNavigate("storage")}
-              >
-                Manage mounts
-              </Button>
-            )
+            <Button
+              variant="link"
+              size="sm"
+              onClick={() => onNavigate("storage")}
+            >
+              Manage mounts
+            </Button>
           }
         >
           {service.mounts.length ? (
-            service.mounts.map((mount, index) => (
-              <div key={index} className="rounded-lg border border-border p-3">
-                <p className="text-sm font-medium break-all">
+            service.mounts.map((mount) => (
+              <div
+                key={mount.mount}
+                className="rounded-lg border border-border p-3"
+              >
+                <p className="break-all text-sm font-medium">
                   {mount.type === "volume"
                     ? (env.volumes.find(
                         (volume) =>
@@ -269,41 +307,47 @@ export function ServiceOverview({
             </p>
           )}
         </ResourcePanel>
-        <ResourcePanel
-          title="Backing connections"
-          actions={
-            onNavigate && (
-              <Button
-                variant="link"
-                size="sm"
-                onClick={() => onNavigate("connections")}
-              >
-                Manage connections
-              </Button>
-            )
-          }
-        >
-          {connections.length ? (
-            connections.map((attach) => (
-              <div
-                key={attach.id}
-                className="rounded-lg border border-border p-3"
-              >
-                <p className="text-sm font-medium">{attach.name}</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {attach.database === "—"
-                    ? "Backing service connection"
-                    : attach.database}
-                </p>
-              </div>
-            ))
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              No backing services connected.
-            </p>
-          )}
-        </ResourcePanel>
       </div>
+    </div>
+  );
+}
+
+function ServiceRoute({ route }: { route: Route }) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+      <span className="min-w-0 flex-1 break-all font-mono text-sm">
+        {route.host}
+        {route.path}
+      </span>
+      <Badge variant="muted">
+        {route.exposure} · {route.status}
+      </Badge>
+      <CopyButton value={`${route.host}${route.path}`} label="Copy address" />
+      {route.host && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Open address
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            {(["https", "http"] as const).map((protocol) => (
+              <DropdownMenuItem
+                key={protocol}
+                render={
+                  <a
+                    href={`${protocol}://${route.host}${route.path.replace(/\*$/, "")}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  />
+                }
+              >
+                Open with {protocol.toUpperCase()}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   );
 }

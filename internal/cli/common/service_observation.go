@@ -103,6 +103,9 @@ func AddServiceObservationFields(fields map[string]any, observation ServiceObser
 	if observation.State == string(apiTypes.ServiceObservationUnavailable) {
 		return
 	}
+	if observation.Observation != nil && observation.Observation.ProxyStatus != "" {
+		fields["observation_proxy_status"] = observation.Observation.ProxyStatus
+	}
 	fields["observation_observed_at"] = observation.ObservedAt
 	fields["observation_expires_at"] = observation.ExpiresAt
 	if observation.ServingReleaseID != "" {

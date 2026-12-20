@@ -2,10 +2,11 @@ package serviceobservation
 
 import (
 	"context"
+	"time"
+
 	etcdstore "github.com/AlanD20/groundplane/internal/infra/etcd/keyvalue"
 	localagentrecord "github.com/AlanD20/groundplane/internal/infra/etcd/localagents"
 	servicerecord "github.com/AlanD20/groundplane/internal/infra/etcd/services"
-	"time"
 
 	wire "github.com/AlanD20/groundplane/internal/common/serviceobservation"
 
@@ -80,7 +81,7 @@ func publicObservation(observation Observation, now time.Time) api.ServiceObserv
 	return api.ServiceObservation{
 		State:      api.ServiceObservationState(observation.State),
 		ObservedAt: &snapshot.ObservedAt, ExpiresAt: &snapshot.ExpiresAt,
-		ServingReleaseID: releaseID, ExpectedReplicas: &snapshot.ExpectedReplicas,
+		ProxyStatus: snapshot.ProxyStatus, ServingReleaseID: releaseID, ExpectedReplicas: &snapshot.ExpectedReplicas,
 		Containers: containers,
 		Replicas: &api.ServiceReplicaCounts{
 			Running: counts.Running, Healthy: counts.Healthy, Starting: counts.Starting,

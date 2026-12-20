@@ -8,7 +8,12 @@ import { ReleaseHistoryRow } from "@/features/release/release-history-row";
 import { ServiceMetadata } from "@/features/service/service-metadata";
 import { ServiceStorage } from "@/features/service/service-storage";
 import { PageHeader } from "@/components/common/page-header";
-import { ResourcePanel } from "@/components/common/resource-panel";
+import {
+  AdvancedDetails,
+  ResourcePanel,
+} from "@/components/common/resource-panel";
+import { CopyButton } from "@/components/common/copy-button";
+import { DetailRow } from "@/components/common/detail-row";
 import {
   TablePagination,
   useTableView,
@@ -35,7 +40,7 @@ import {
   RollbackDialog,
 } from "@/features/release/environment-deploy-controls";
 import { EnvVarsCard } from "@/features/entry/environment-entries";
-import { ServiceConfiguration } from "@/features/service/service-configuration";
+import { BlueprintWorkspace } from "@/features/blueprint/blueprint-workspace";
 import { ServiceOverview } from "@/features/service/service-overview";
 import type { ServiceMoveReview } from "@/features/service/api";
 import { ServiceMoveForm } from "@/features/service/service-move-form";
@@ -59,6 +64,7 @@ import {
   ChevronDown,
   CirclePlay,
   CircleStop,
+  FileCode2,
   History,
   Trash2,
 } from "lucide-react";
@@ -203,6 +209,14 @@ export function ServiceWorkspace({
           }
           actions={
             <>
+              {tab !== "overview" && tab !== "blueprint" && (
+                <Button
+                  variant="outline"
+                  onClick={() => selectTab("blueprint")}
+                >
+                  <FileCode2 /> View Blueprint
+                </Button>
+              )}
               <Button
                 variant="outline"
                 disabled={!!openMove}
@@ -331,6 +345,9 @@ export function ServiceWorkspace({
                 onNavigate={selectTab}
                 onOpenLogs={() => selectTab("logs")}
                 onOpenDeployments={() => selectTab("releases")}
+                onOpenEnvironment={() =>
+                  setSearch({ view: "overview", panel: "overview" })
+                }
               />
             </div>
           )}
@@ -436,6 +453,24 @@ export function ServiceWorkspace({
                 workspace={params.tenant}
                 onSaved={() => setReload((value) => value + 1)}
               />
+              <AdvancedDetails title="Managed labels & generated export">
+                <DetailRow
+                  label="Managed"
+                  value="com.groundplane.managed=true"
+                  mono
+                />
+                <DetailRow
+                  label="Service label"
+                  value={`com.groundplane.service-id=${service.id}`}
+                  mono
+                />
+                {service.nativeCompose && (
+                  <CopyButton
+                    value={service.nativeCompose}
+                    label="Copy generated Compose"
+                  />
+                )}
+              </AdvancedDetails>
             </div>
           )}
           {tab === "storage" && (
@@ -451,12 +486,20 @@ export function ServiceWorkspace({
               />
             </div>
           )}
-          {tab === "report" && (
-            <div>
-              <ServiceConfiguration
-                env={env}
-                onNavigate={selectTab}
-                service={service}
+          {tab === "blueprint" && (
+            <div className="space-y-4">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => selectTab("overview")}
+              >
+                <ArrowLeft /> Back to Service overview
+              </Button>
+              <BlueprintWorkspace
+                key={service.id}
+                environment={env}
+                workspace={params.tenant}
+                serviceName={service.name}
               />
             </div>
           )}

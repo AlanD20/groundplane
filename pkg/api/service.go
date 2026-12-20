@@ -155,6 +155,8 @@ const (
 // ServiceObservation contains either unavailable alone or a complete serving
 // workload snapshot. Runtime intent and desired replica count remain separate.
 type ServiceObservation struct {
+	// ProxyStatus describes only the managed endpoint container, not client connectivity.
+	ProxyStatus      string                        `json:"proxy_status,omitempty"       enum:"running,unhealthy,unavailable"`
 	State            ServiceObservationState       `json:"state"                        enum:"unavailable,absent,failed,stopped,starting,healthy,running,degraded"`
 	ObservedAt       *time.Time                    `json:"observed_at,omitempty"`
 	ExpiresAt        *time.Time                    `json:"expires_at,omitempty"`

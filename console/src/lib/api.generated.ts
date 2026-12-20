@@ -7707,6 +7707,8 @@ export interface components {
             expires_at?: string;
             /** Format: date-time */
             observed_at?: string;
+            /** @enum {string} */
+            proxy_status?: "running" | "unhealthy" | "unavailable";
             replicas?: components["schemas"]["ServiceReplicaCounts"];
             serving_release_id?: string;
             /** @enum {string} */

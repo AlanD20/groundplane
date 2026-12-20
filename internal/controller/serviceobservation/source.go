@@ -50,6 +50,8 @@ type Releases interface {
 }
 
 type source struct {
+	physicalID                                                          string
+	backingProxy                                                        *agentpb.ServiceObservationTarget
 	target                                                              *agentpb.ServiceObservationTarget
 	expected                                                            uint32
 	runtimeRevision, projectionRevision, intentRevision, renderRevision int64
@@ -132,5 +134,6 @@ func (captured source) unchanged(current source) bool {
 		captured.projectionRevision == current.projectionRevision &&
 		captured.intentRevision == current.intentRevision && captured.renderRevision == current.renderRevision &&
 		captured.acknowledgedRuntimeRevision == current.acknowledgedRuntimeRevision &&
+		captured.physicalID == current.physicalID && proto.Equal(captured.backingProxy, current.backingProxy) &&
 		captured.expected == current.expected && proto.Equal(captured.target, current.target)
 }
