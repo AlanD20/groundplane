@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/backingcatalog"
 	"github.com/AlanD20/groundplane/internal/common/backingchange"
@@ -104,7 +105,7 @@ func reconcileDormantPostgresRestore(ctx context.Context, taskRunner runner.Runn
 		return DormantPostgresRestore{}, err
 	}
 	if len(ids) == 0 && recordedID == "" {
-		ids, err = createDormantPostgresRestore(ctx, taskRunner, spec)
+		ids, err = createDormantPostgresRestore(ctx, taskRunner, spec, hash)
 		if err != nil {
 			return DormantPostgresRestore{}, err
 		}
@@ -290,6 +291,7 @@ func createDormantPostgresRestore(
 	ctx context.Context,
 	taskRunner runner.Runner,
 	spec dormantPostgresSpec,
+	hash [sha256.Size]byte,
 ) ([]string, error) {
 	if err := verifyDormantPostgresImage(ctx, taskRunner, spec); err != nil {
 		return nil, err
@@ -309,6 +311,7 @@ func createDormantPostgresRestore(
 	if failure != nil {
 		return nil, foreignDormantPostgresRestore()
 	}
+	dispatchedAt := time.Now()
 	result, err := runEntryCompose(
 		ctx,
 		taskRunner,
@@ -327,7 +330,14 @@ func createDormantPostgresRestore(
 	if err != nil {
 		return nil, err
 	}
-	return listDormantPostgresContainers(ctx, taskRunner, spec)
+	ids, err := listDormantPostgresContainers(ctx, taskRunner, spec)
+	if err != nil || len(ids) != 1 {
+		return ids, err
+	}
+	if err := installNewDormantPostgresConfig(ctx, spec, ids[0], hash, dispatchedAt); err != nil {
+		return nil, err
+	}
+	return ids, nil
 }
 
 func dormantPostgresConfigHash(

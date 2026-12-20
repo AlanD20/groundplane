@@ -81,7 +81,7 @@ func CreateInterruptedPostgresReplicationServingCandidate(ctx context.Context, c
 					if err := ctx.Err(); err != nil {
 						return nil, err
 					}
-					return createDormantPostgresRestore(ctx, commands, spec)
+					return createDormantPostgresRestore(ctx, commands, spec, hash)
 				},
 				inspect: func(ctx context.Context, id string) (time.Time, error) {
 					return inspectPostgresReplicationServingCreated(
@@ -100,9 +100,15 @@ func CreateInterruptedPostgresReplicationServingCandidate(ctx context.Context, c
 				return err
 			}
 			candidate := executionplan.DormantBackingCandidate{
-				Input: input.Promotion.Intent.Standby.CandidateInput, ArtifactID: spec.artifact.GetArtifactId(), ContainerID: id,
-				LocalImageID: spec.image, ConfigSHA256: hash, DataVolumeID: input.Transferred.VolumeID, DataDockerName: spec.data.GetDockerName(),
-				DataDevice: input.Transferred.Data.Device, DataInode: input.Transferred.Data.Inode,
+				Input:          input.Promotion.Intent.Standby.CandidateInput,
+				ArtifactID:     spec.artifact.GetArtifactId(),
+				ContainerID:    id,
+				LocalImageID:   spec.image,
+				ConfigSHA256:   hash,
+				DataVolumeID:   input.Transferred.VolumeID,
+				DataDockerName: spec.data.GetDockerName(),
+				DataDevice:     input.Transferred.Data.Device,
+				DataInode:      input.Transferred.Data.Inode,
 			}
 			observation = executionplan.PostgresReplicationServingCreated{
 				GrantRevision:   grant.Revision,
@@ -167,7 +173,11 @@ func withInterruptedPostgresServingRuntime(
 				ConfirmPromoted: promotion.ConfirmPromoted,
 			}
 			spec, files, err := openPostgresReplicationServingRuntime(PostgresReplicationServingCreateInput{
-				Private: private, Transferred: input.Transferred, RuntimeInput: input.RuntimeInput, Managed: input.Managed, ManagedInput: input.ManagedInput,
+				Private:      private,
+				Transferred:  input.Transferred,
+				RuntimeInput: input.RuntimeInput,
+				Managed:      input.Managed,
+				ManagedInput: input.ManagedInput,
 			}, pair, target)
 			if err != nil {
 				return err
@@ -191,13 +201,32 @@ func withInterruptedPostgresServingRuntime(
 				if err := read(); err != nil {
 					return err
 				}
-				if err := attestPostgresReplicationServingConfiguration(ctx, commands, fence.Intent.Binding.Serving.NetworkID, target, spec, files); err != nil {
+				if err := attestPostgresReplicationServingConfiguration(
+					ctx,
+					commands,
+					fence.Intent.Binding.Serving.NetworkID,
+					target,
+					spec,
+					files,
+				); err != nil {
 					return err
 				}
-				if err := confirm(ctx, pginstancebackup.RestoreCandidateTransferAdopted, id, state == "created"); err != nil {
+				if err := confirm(
+					ctx,
+					pginstancebackup.RestoreCandidateTransferAdopted,
+					id,
+					state == "created",
+				); err != nil {
 					return err
 				}
-				if err := confirmPostgresReplicationVolumeConsumers(ctx, commands, spec.data.GetDockerName(), "", id, state); err != nil {
+				if err := confirmPostgresReplicationVolumeConsumers(
+					ctx,
+					commands,
+					spec.data.GetDockerName(),
+					"",
+					id,
+					state,
+				); err != nil {
 					return err
 				}
 				return read()

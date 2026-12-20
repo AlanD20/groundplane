@@ -57,7 +57,7 @@ func TestDormantPostgresRestoreRequiresNoProcessOrEndpointAndExactConfig(t *test
 }
 
 func TestDormantPostgresRestoreCreateLeavesServingContainerUnstarted(t *testing.T) {
-	spec, expected, _ := dormantPostgresFixture()
+	spec, expected, hash := dormantPostgresFixture()
 	created := false
 	commands := runner.NewFake()
 	commands.RunFunc = func(_ context.Context, options runner.RunCmdOpts) (runner.Result, error) {
@@ -90,7 +90,7 @@ func TestDormantPostgresRestoreCreateLeavesServingContainerUnstarted(t *testing.
 		created = true
 		return runner.Result{}, nil
 	}
-	ids, err := createDormantPostgresRestore(t.Context(), commands, spec)
+	ids, err := createDormantPostgresRestore(t.Context(), commands, spec, hash)
 	if err != nil || len(ids) != 1 || ids[0] != expected.ID {
 		t.Fatalf("dormant candidate creation returned %v, %v", ids, err)
 	}

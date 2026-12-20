@@ -11,6 +11,7 @@ import (
 
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/pkg/errs"
+	containerderrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 )
@@ -27,6 +28,28 @@ func RequiresInspection(expected executionplan.BackingPostgresTuning) bool {
 func Confirm(ctx context.Context, id string, actual container.InspectResponse,
 	expected executionplan.BackingPostgresTuning,
 ) (resultErr error) {
+	if !matchesSettings(id, actual, expected) {
+		return invalidSettings()
+	}
+	if expected.ConfigContent == "" {
+		return nil
+	}
+	docker, err := client.New(client.WithHost("unix:///var/run/docker.sock"))
+	if err != nil {
+		return errs.Wrap(errs.KindInternal, err)
+	}
+	defer func() { resultErr = errors.Join(resultErr, docker.Close()) }()
+	present, err := readConfig(ctx, docker, id, expected.ConfigContent)
+	if err != nil {
+		return err
+	}
+	if !present {
+		return invalidSettings()
+	}
+	return nil
+}
+
+func matchesSettings(id string, actual container.InspectResponse, expected executionplan.BackingPostgresTuning) bool {
 	command := expected.Command
 	if len(command) == 0 {
 		command = []string{"postgres"}
@@ -35,7 +58,7 @@ func Confirm(ctx context.Context, id string, actual container.InspectResponse,
 		!slices.Equal(actual.Config.Entrypoint, []string{"docker-entrypoint.sh"}) ||
 		expected.SharedMemoryBytes != 0 && actual.HostConfig.ShmSize != expected.SharedMemoryBytes ||
 		!slices.Equal(actual.Config.Cmd, command) {
-		return invalidSettings()
+		return false
 	}
 	health, want := actual.Config.Healthcheck, expected.Healthcheck
 	if want.Disable {
@@ -44,36 +67,39 @@ func Confirm(ctx context.Context, id string, actual container.InspectResponse,
 	if health == nil || !slices.Equal(health.Test, want.Test) || health.Interval != want.Interval ||
 		health.Timeout != want.Timeout || health.StartPeriod != want.StartPeriod ||
 		health.StartInterval != want.StartInterval || health.Retries != want.Retries {
-		return invalidSettings()
+		return false
 	}
 	if expected.ConfigContent == "" {
-		return nil
+		return true
 	}
 	target := executionplan.BackingPostgresConfigTarget
 	for _, mount := range actual.Mounts {
 		if mount.Destination == "/" || mount.Destination == target ||
 			strings.HasPrefix(target, mount.Destination+"/") ||
 			strings.HasPrefix(mount.Destination, target+"/") {
-			return invalidSettings()
+			return false
 		}
 	}
-	docker, err := client.New(client.WithHost("unix:///var/run/docker.sock"))
-	if err != nil {
-		return errs.Wrap(errs.KindInternal, err)
-	}
-	defer func() { resultErr = errors.Join(resultErr, docker.Close()) }()
-	copied, err := docker.CopyFromContainer(ctx, id, client.CopyFromContainerOptions{SourcePath: target})
-	if err != nil {
-		return errs.Wrap(errs.KindStateConflict, err)
-	}
-	if copied.Content == nil {
-		return invalidSettings()
-	}
-	return errors.Join(confirmConfigArchive(copied, expected.ConfigContent), copied.Content.Close())
+	return true
 }
 
-// Compose injects inline config as a root-owned regular file at create time.
-// Check the permission bits and exact file bytes before starting or reusing it.
+func readConfig(ctx context.Context, docker *client.Client, id, expected string) (bool, error) {
+	copied, err := docker.CopyFromContainer(ctx, id, client.CopyFromContainerOptions{
+		SourcePath: executionplan.BackingPostgresConfigTarget,
+	})
+	if containerderrdefs.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, errs.Wrap(errs.KindStateConflict, err)
+	}
+	if copied.Content == nil {
+		return false, invalidSettings()
+	}
+	return true, errors.Join(confirmConfigArchive(copied, expected), copied.Content.Close())
+}
+
+// Check the permission bits and exact file bytes before starting or reusing the container.
 func confirmConfigArchive(copied client.CopyFromContainerResult, expected string) error {
 	name, size := path.Base(executionplan.BackingPostgresConfigTarget), int64(len(expected))
 	if copied.Stat.Name != name || !copied.Stat.Mode.IsRegular() || copied.Stat.Mode.Perm() != 0o444 ||

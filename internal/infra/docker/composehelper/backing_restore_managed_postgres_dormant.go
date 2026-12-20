@@ -186,7 +186,7 @@ func runManagedPostgresRestoreDormancy(
 		); err != nil {
 			return zero, err
 		}
-		ids, err = createDormantPostgresRestore(ctx, commands, spec)
+		ids, err = createDormantPostgresRestore(ctx, commands, spec, hash)
 		if err != nil {
 			return zero, err
 		}

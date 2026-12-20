@@ -116,7 +116,7 @@ func CreatePostgresReplicationServingCandidate(
 			expire()
 			return zero, err
 		}
-		ids, err = createDormantPostgresRestore(launch, commands, spec)
+		ids, err = createDormantPostgresRestore(launch, commands, spec, hash)
 		expire()
 		if err != nil {
 			return zero, err
