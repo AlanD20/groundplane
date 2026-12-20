@@ -86,13 +86,17 @@ func inspectPostgresRestoreRuntime(ctx context.Context, taskRunner runner.Runner
 		DataDevice:   prepared.DataDevice,
 		DataInode:    prepared.DataInode,
 	}
-	if err := verifyDormantPostgresInode(spec.artifact.AuthorizedVolumeDir, spec.data.ComposeName, adopted); err != nil {
+	if err := verifyDormantPostgresInode(
+		spec.artifact.AuthorizedVolumeDir,
+		spec.data.ComposeName,
+		adopted,
+	); err != nil {
 		return postgresRestoreRuntime{}, err
 	}
 	if err := verifyDormantPostgresManagedVolume(ctx, taskRunner, spec); err != nil {
 		return postgresRestoreRuntime{}, err
 	}
-	if err := verifyPostgresAdditionalVolumeAttachments(ctx, taskRunner, spec, prepared.ContainerID); err != nil {
+	if err := verifyPostgresRestoreAttachments(ctx, taskRunner, spec, prepared.ContainerID); err != nil {
 		return postgresRestoreRuntime{}, err
 	}
 	network, err := inspectPostgresRestoreNetwork(ctx, taskRunner, spec)
@@ -116,7 +120,11 @@ func inspectPostgresRestoreRuntime(ctx context.Context, taskRunner runner.Runner
 		return postgresRestoreRuntime{}, foreignDormantPostgresRestore()
 	}
 	observed.SelectedNetwork = network
-	if err := verifyDormantPostgresInode(spec.artifact.AuthorizedVolumeDir, spec.data.ComposeName, adopted); err != nil {
+	if err := verifyDormantPostgresInode(
+		spec.artifact.AuthorizedVolumeDir,
+		spec.data.ComposeName,
+		adopted,
+	); err != nil {
 		return postgresRestoreRuntime{}, err
 	}
 	return observed, nil

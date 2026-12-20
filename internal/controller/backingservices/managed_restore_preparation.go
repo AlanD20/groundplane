@@ -173,8 +173,13 @@ func renderManagedPostgresCandidate(
 		return strings.Compare(left.Name, right.Name)
 	})
 	upstream := managedBackingUpstreamName(profile.Topology.UpstreamNetworkID)
-	project.Services = composetypes.Services{rendered.CandidateName: candidate}
 	project.Configs = nil
+	spec := profile.Topology.CandidateSpec
+	if spec.Healthcheck.Enabled() {
+		candidate.HealthCheck = instanceRestoreHealthcheck(spec.Healthcheck)
+	}
+	setPostgresTuning(project, &candidate, spec.ShmSizeMiB, spec.PostgresConfig)
+	project.Services = composetypes.Services{rendered.CandidateName: candidate}
 	project.Networks = composetypes.Networks{upstream: {External: true}}
 	return composerender.RenderCompose(composerender.ComposeRenderInput{
 		Project: project, ArtifactID: profile.CandidateArtifactID, ProjectOwnerKind: composerender.ComposeProjectOwnerBacking,

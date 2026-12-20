@@ -107,11 +107,15 @@ func dormantPostgresFixture() (dormantPostgresSpec, dormantPostgresContainer, [s
 		ExpectedLabels: []*agentpb.LabelPair{{Key: "com.groundplane.managed", Value: "true"}},
 	}
 	volume := &agentpb.ComposeVolume{DockerName: "gp_vol_replacement", ComposeName: "replacement-data"}
+	canonical := []byte("services:\n  replacement: {}\n")
+	yamlHash := sha256.Sum256(canonical)
 	spec := dormantPostgresSpec{
 		artifact: &agentpb.ComposeArtifact{
 			ProjectName:         socket.ProjectName(),
 			AuthorizedVolumeDir: "/var/lib/gp/platform/test/main",
-			CanonicalYaml:       []byte("services: {}\n"),
+			CanonicalYaml:       canonical,
+			YamlSha256:          yamlHash[:],
+			Services:            []*agentpb.ComposeService{service},
 			Volumes:             []*agentpb.ComposeVolume{volume},
 		},
 		service: service,

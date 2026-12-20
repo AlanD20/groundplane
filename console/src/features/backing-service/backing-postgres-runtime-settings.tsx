@@ -1,6 +1,7 @@
-import { useId, type ReactNode } from "react";
-import { CompactReference } from "@/components/common/compact-reference";
+import { useId, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CodeEditor } from "@/components/ui/code-editor";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -21,47 +22,79 @@ export type PostgresRuntimeSettings = Omit<
   BackingPostgresRuntimeChangeReviewRequest,
   "maintenance"
 >;
+
+const sharedMemory = {
+  key: "shm_size_mib",
+  label: "Shared memory size",
+  unit: "MiB",
+  max: 65536,
+} as const;
+const healthFields = [
+  { key: "health_interval_seconds", label: "Interval", unit: "s", max: 300 },
+  { key: "health_timeout_seconds", label: "Timeout", unit: "s", max: 300 },
+  {
+    key: "health_start_period_seconds",
+    label: "Start period",
+    unit: "s",
+    max: 300,
+  },
+  { key: "health_retries", label: "Retries", unit: "", max: 100 },
+] as const;
+export const numericFields = [sharedMemory, ...healthFields];
+type NumericField = (typeof numericFields)[number];
+
+export const configFields = [
+  { key: "parameters", label: "PostgreSQL parameters" },
+  { key: "config_file", label: "Managed postgresql.conf" },
+] as const;
+const supportedParameters = [
+  "autovacuum",
+  "checkpoint_completion_target",
+  "effective_cache_size",
+  "effective_io_concurrency",
+  "idle_in_transaction_session_timeout",
+  "jit",
+  "lock_timeout",
+  "log_min_duration_statement",
+  "maintenance_work_mem",
+  "random_page_cost",
+  "shared_buffers",
+  "statement_timeout",
+  "work_mem",
+];
+
 type Draft = {
   image: string;
   cpus: string;
   memory: string;
   memoryUnlimited?: boolean;
   command: string;
-};
+} & Partial<
+  Record<NumericField["key"] | (typeof configFields)[number]["key"], string>
+>;
 
 export const emptyPostgresRuntimeDraft: Draft = {
   image: "",
   cpus: "",
   memory: "",
+  memoryUnlimited: false,
   command: "",
 };
 
 type RuntimeConfig = BackingPostgresRuntimeChangeReview["config"]["current"];
-type RuntimeMount = RuntimeConfig["mounts"][number];
-
-const startupFlags = {
-  entrypoint_changed: "Entrypoint",
-  command_changed: "Command",
-  healthcheck_changed: "Health check",
-  working_directory_changed: "Working directory",
-  user_changed: "Container user",
-} as const satisfies Record<
-  keyof BackingPostgresRuntimeChangeReview["config"]["startup"],
-  string
->;
+export type PostgresRuntimeCurrentSettings = Partial<
+  Omit<RuntimeConfig, "mounts">
+> & { memory?: string };
 
 export function PostgresRuntimeSettingsFields({
   draft,
   current,
+  disabled,
   onEdit,
 }: {
   draft: Draft;
-  current?: {
-    image?: string;
-    cpus?: number;
-    memory?: string;
-    memory_bytes?: number;
-  };
+  current?: PostgresRuntimeCurrentSettings;
+  disabled?: boolean;
   onEdit: (patch: Partial<Draft>) => void;
 }) {
   const imageId = useId();
@@ -149,6 +182,36 @@ export function PostgresRuntimeSettingsFields({
           </label>
         </div>
       </div>
+      <div className="space-y-1.5">
+        <div className="grid items-start gap-3 sm:grid-cols-2">
+          <RuntimeNumberInput
+            field={sharedMemory}
+            value={draft.shm_size_mib}
+            current={current?.shm_size_mib}
+            onChange={(value) => onEdit({ shm_size_mib: value || undefined })}
+          />
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Enter 0 to use the default shared memory size.
+        </p>
+      </div>
+      <fieldset className="min-w-0 space-y-1.5">
+        <legend className="text-sm font-medium">Health check</legend>
+        <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {healthFields.map((field) => (
+            <RuntimeNumberInput
+              key={field.key}
+              field={field}
+              value={draft[field.key]}
+              current={current?.[field.key]}
+              onChange={(value) => onEdit({ [field.key]: value || undefined })}
+            />
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Enter 0 in a health check field to use its default.
+        </p>
+      </fieldset>
       <div className="grid gap-1.5">
         <Label htmlFor={commandId}>Startup command arguments</Label>
         <Textarea
@@ -156,7 +219,7 @@ export function PostgresRuntimeSettingsFields({
           aria-describedby={`${commandId}-hint`}
           rows={2}
           className="font-mono"
-          placeholder='["postgres", "-c", "max_connections=150"]'
+          placeholder='["postgres", "-c", "random_page_cost=1.5"]'
           spellCheck={false}
           value={draft.command}
           onChange={(event) => onEdit({ command: event.currentTarget.value })}
@@ -166,8 +229,187 @@ export function PostgresRuntimeSettingsFields({
           arguments or enter <code>[]</code> to clear the override.
         </p>
       </div>
+      <fieldset className="min-w-0 space-y-2">
+        <legend className="text-sm font-medium">Database configuration</legend>
+        <p className="text-xs text-muted-foreground">
+          Use each parameter name only once across both editors. The review
+          displays configuration values. Keep credentials in Secrets.
+        </p>
+        <details className="text-xs text-muted-foreground">
+          <summary className="w-fit cursor-pointer">
+            Supported parameters
+          </summary>
+          <ul className="mt-1 grid gap-x-4 gap-y-1 sm:grid-cols-2">
+            {supportedParameters.map((parameter) => (
+              <li key={parameter}>
+                <code className="break-all">{parameter}</code>
+              </li>
+            ))}
+          </ul>
+        </details>
+        {configFields.map(({ key, label }) => (
+          <RuntimeConfigEditor
+            key={key}
+            label={label}
+            value={draft[key]}
+            current={current?.[key]}
+            disabled={disabled}
+            onChange={(value) => onEdit({ [key]: value })}
+          >
+            {key === "parameters" ? (
+              <>
+                Enter one <code>name=value</code> per line, such as{" "}
+                <code>work_mem=4MB</code>.
+              </>
+            ) : (
+              <>
+                Enter assignments such as <code>shared_buffers = 128MB</code>.
+                Lines beginning with <code>#</code> are comments.
+              </>
+            )}
+          </RuntimeConfigEditor>
+        ))}
+      </fieldset>
     </>
   );
+}
+
+function RuntimeNumberInput({
+  field,
+  value,
+  current,
+  onChange,
+}: {
+  field: NumericField;
+  value?: string;
+  current?: number;
+  onChange: (value: string) => void;
+}) {
+  const { label, unit, max } = field;
+  return (
+    <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+      {label}
+      {unit && ` (${unit})`}
+      <Input
+        type="number"
+        min={0}
+        max={max}
+        step={1}
+        value={value ?? ""}
+        placeholder={
+          current === undefined
+            ? "Unchanged"
+            : current
+              ? String(current)
+              : "Default"
+        }
+        onChange={(event) => onChange(event.currentTarget.value)}
+      />
+    </label>
+  );
+}
+
+function RuntimeConfigEditor({
+  label,
+  value,
+  current,
+  disabled,
+  onChange,
+  children,
+}: {
+  label: string;
+  value?: string;
+  current?: string;
+  disabled?: boolean;
+  onChange: (value: string | undefined) => void;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const [open, setOpen] = useState(value !== undefined);
+  const error = value === undefined ? undefined : configTextError(value);
+  return (
+    <div className="min-w-0 space-y-2 rounded-lg border border-border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium">{label}</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-expanded={open}
+          aria-controls={`${id}-panel`}
+          aria-label={`${open ? "Hide" : "Edit"} ${label}`}
+          disabled={disabled}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "Hide editor" : "Edit"}
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground" aria-live="polite">
+        {value === undefined
+          ? "Keep current configuration"
+          : value === ""
+            ? "Clear the override"
+            : "Replace the override"}
+      </p>
+      <div id={`${id}-panel`} hidden={!open} className="space-y-2">
+        {open && (
+          <>
+            <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+              {children} Up to 8 KiB.
+            </p>
+            <CodeEditor
+              id={id}
+              label={label}
+              value={value ?? current ?? ""}
+              disabled={disabled}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? `${id}-hint ${id}-error` : `${id}-hint`}
+              onValueChange={(next) =>
+                onChange(next === (current ?? "") ? undefined : next)
+              }
+            />
+            {error && (
+              <p
+                id={`${id}-error`}
+                role="alert"
+                className="text-xs text-destructive"
+              >
+                {error}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={`Keep current ${label}`}
+                disabled={disabled || value === undefined}
+                onClick={() => onChange(undefined)}
+              >
+                Keep current
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={`Clear ${label} override`}
+                disabled={disabled || value === ""}
+                onClick={() => onChange("")}
+              >
+                Clear override
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function configTextError(value: string) {
+  if (value.includes("\0")) return "Remove any NUL characters.";
+  if (new TextEncoder().encode(value).length > 8192)
+    return "Limit the configuration to 8 KiB.";
 }
 
 export function parsePostgresRuntimeSettings(
@@ -194,6 +436,24 @@ export function parsePostgresRuntimeSettings(
     if (!Number.isFinite(cpus) || cpus < 0)
       throw new Error("Enter a nonnegative CPU limit.");
     body.cpus = cpus;
+  }
+  for (const { key, label, max } of numericFields) {
+    const input = draft[key];
+    if (!input?.trim()) continue;
+    const value = Number(input);
+    if (!Number.isInteger(value) || value < 0 || value > max) {
+      throw new Error(
+        `Enter a whole number from 0 to ${max} for ${label.toLowerCase()}.`,
+      );
+    }
+    body[key] = value;
+  }
+  for (const { key, label } of configFields) {
+    const value = draft[key];
+    if (value === undefined) continue;
+    const error = configTextError(value);
+    if (error) throw new Error(`${label}. ${error}`);
+    body[key] = value;
   }
   if (draft.command.trim()) {
     const message =
@@ -229,192 +489,9 @@ export function parsePostgresRuntimeSettings(
   return body;
 }
 
-export function PostgresRuntimeConfigDiff({
-  config,
-  volumeNames,
-}: {
-  config: BackingPostgresRuntimeChangeReview["config"];
-  volumeNames?: ReadonlyMap<string, string>;
-}) {
-  const startupChanges = (
-    Object.keys(startupFlags) as (keyof typeof startupFlags)[]
-  )
-    .filter((flag) => config.startup[flag])
-    .map((flag) => startupFlags[flag]);
-  const currentMounts = new Map(
-    config.current.mounts.map((mount) => [mount.target, mount]),
-  );
-  const proposedMounts = new Map(
-    config.proposed.mounts.map((mount) => [mount.target, mount]),
-  );
-  const mountTargets = [
-    ...new Set([...currentMounts.keys(), ...proposedMounts.keys()]),
-  ].sort();
-
-  return (
-    <section aria-label="Runtime configuration" className="space-y-2">
-      <div className="overflow-hidden rounded-lg border border-border">
-        <table
-          className="w-full table-fixed text-left text-sm"
-          aria-label="Current and proposed runtime configuration"
-        >
-          <thead className="border-b border-border bg-muted/40 text-xs">
-            <tr>
-              <th scope="col" className="w-1/4 p-2 sm:px-3">
-                Setting
-              </th>
-              <th scope="col" className="p-2 sm:px-3">
-                Current
-              </th>
-              <th scope="col" className="p-2 sm:px-3">
-                Proposed
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            <RuntimeComparisonRow
-              label="Image"
-              current={runtimeImage(config.current.image)}
-              proposed={runtimeImage(config.proposed.image)}
-              changed={config.current.image !== config.proposed.image}
-            />
-            <RuntimeComparisonRow
-              label="CPU limit"
-              current={
-                config.current.cpus
-                  ? `${config.current.cpus} cores`
-                  : "Unlimited"
-              }
-              proposed={
-                config.proposed.cpus
-                  ? `${config.proposed.cpus} cores`
-                  : "Unlimited"
-              }
-              changed={config.current.cpus !== config.proposed.cpus}
-            />
-            <RuntimeComparisonRow
-              label="Memory limit"
-              current={memoryLimit(config.current.memory_bytes)}
-              proposed={memoryLimit(config.proposed.memory_bytes)}
-              changed={
-                config.current.memory_bytes !== config.proposed.memory_bytes
-              }
-            />
-            {mountTargets.map((target) => {
-              const current = currentMounts.get(target);
-              const proposed = proposedMounts.get(target);
-              return (
-                <RuntimeComparisonRow
-                  key={target}
-                  label={<code className="break-all text-xs">{target}</code>}
-                  current={mountLabel(current, volumeNames)}
-                  proposed={mountLabel(proposed, volumeNames)}
-                  changed={
-                    current?.kind !== proposed?.kind ||
-                    current?.volume_id !== proposed?.volume_id ||
-                    current?.read_only !== proposed?.read_only
-                  }
-                />
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {startupChanges.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="font-medium">Startup changes</span>
-          <ul className="flex flex-wrap gap-1.5">
-            {startupChanges.map((change) => (
-              <li key={change} className="rounded-md bg-muted px-2 py-1">
-                {change}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </section>
-  );
-}
-
-function RuntimeComparisonRow({
-  label,
-  current,
-  proposed,
-  changed,
-}: {
-  label: ReactNode;
-  current: ReactNode;
-  proposed: ReactNode;
-  changed: boolean;
-}) {
-  return (
-    <tr className="align-top">
-      <th scope="row" className="p-2 font-medium sm:px-3">
-        {label}
-      </th>
-      <td className="p-2 break-words sm:px-3">{current}</td>
-      <td
-        className={
-          changed
-            ? "bg-accent/40 p-2 break-words sm:px-3"
-            : "p-2 break-words sm:px-3"
-        }
-      >
-        {changed && <span className="sr-only">Changed. </span>}
-        {proposed}
-      </td>
-    </tr>
-  );
-}
-
-function runtimeImage(image: string) {
-  if (!image) return "Unavailable";
-  const digest = isDigestReference(image) ? compactDigest(image) : null;
-  return (
-    <div className="min-w-0">
-      <code className="block break-all text-xs">
-        {imageReferenceLabel(image)}
-      </code>
-      {digest && (
-        <CompactReference
-          value={image}
-          label="image reference"
-          short={digest}
-          hideLabel
-        />
-      )}
-    </div>
-  );
-}
-
-function memoryLimit(bytes: number) {
+export function memoryLimit(bytes: number) {
   if (!bytes) return "Unlimited";
   if (bytes % 1024 ** 3 === 0) return `${bytes / 1024 ** 3} GiB`;
   if (bytes % 1024 ** 2 === 0) return `${bytes / 1024 ** 2} MiB`;
   return `${bytes.toLocaleString()} bytes`;
-}
-
-function mountLabel(
-  mount: RuntimeMount | undefined,
-  volumeNames?: ReadonlyMap<string, string>,
-) {
-  if (!mount) return <span className="text-muted-foreground">No mount</span>;
-  const kinds = {
-    data: "Data volume",
-    socket: "PostgreSQL socket",
-    tools: "PostgreSQL tools",
-    volume: "Additional volume",
-  };
-  return (
-    <div className="space-y-0.5 text-xs">
-      <div className="break-all">
-        {mount.volume_id
-          ? (volumeNames?.get(mount.volume_id) ?? mount.volume_id)
-          : kinds[mount.kind]}
-      </div>
-      <div className="text-muted-foreground">
-        {mount.read_only ? "Read-only" : "Read/write"}
-      </div>
-    </div>
-  );
 }

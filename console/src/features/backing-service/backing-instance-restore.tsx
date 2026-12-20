@@ -1,5 +1,7 @@
+import { PostgresRuntimeConfigDiff } from "./backing-postgres-runtime-diff";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, CircleAlert, Settings2 } from "lucide-react";
+import { FormDirty } from "@/components/common/form-actions";
 import {
   ResourceForm,
   ResourceFormFooter,
@@ -22,7 +24,6 @@ import { newULID } from "@/lib/utils";
 import {
   emptyPostgresRuntimeDraft,
   parsePostgresRuntimeSettings,
-  PostgresRuntimeConfigDiff,
   PostgresRuntimeSettingsFields,
 } from "./backing-postgres-runtime-settings";
 import {
@@ -225,6 +226,17 @@ export function BackingInstanceRestore({
   }
 
   if (editing) {
+    const changedMounts = mountDraft?.map(
+      ({ volume_id, target, read_only }) => ({
+        volume_id,
+        target,
+        read_only,
+      }),
+    );
+    const dirty =
+      JSON.stringify(draft) !== JSON.stringify(reviewedDraft.current) ||
+      JSON.stringify(changedMounts) !==
+        JSON.stringify(settings?.additional_volumes);
     return (
       <ResourceForm open onOpenChange={() => setEditing(false)}>
         <ResourceFormHeader>
@@ -258,7 +270,7 @@ export function BackingInstanceRestore({
           }}
         >
           <p className="text-sm text-muted-foreground">
-            Leave a setting blank to keep its current value.
+            Enter only the values you want to change.
           </p>
           <PostgresRuntimeSettingsFields
             draft={draft}
@@ -299,16 +311,18 @@ export function BackingInstanceRestore({
               {settingsError}
             </p>
           )}
-          <ResourceFormFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setEditing(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit">Preview changes</Button>
-          </ResourceFormFooter>
+          <FormDirty.Provider value={dirty}>
+            <ResourceFormFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditing(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit">Preview changes</Button>
+            </ResourceFormFooter>
+          </FormDirty.Provider>
         </form>
       </ResourceForm>
     );

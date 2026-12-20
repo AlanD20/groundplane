@@ -9,12 +9,22 @@ import (
 	"github.com/AlanD20/groundplane/pkg/errs"
 )
 
+// MaximumBackingPostgresConfigBytes bounds each authored PostgreSQL tuning input.
+const MaximumBackingPostgresConfigBytes = 8192
+
 type BackingPostgresRuntimeChangeSettings struct {
-	Image             *string                            `json:"image,omitempty" maxLength:"256" doc:"Pinned PostgreSQL 16 image; omission preserves the configured image"`
-	CPUs              *float64                           `json:"cpus,omitempty" minimum:"0" doc:"CPU limit; omission preserves the configured limit"`
-	Memory            *string                            `json:"memory,omitempty" maxLength:"32" doc:"Memory limit; omission preserves the configured limit"`
-	Command           *[]string                          `json:"command,omitempty" maxItems:"128" doc:"Ordered command arguments; omission preserves the command and an empty list clears the override"`
-	AdditionalVolumes *[]BackingPostgresAdditionalVolume `json:"additional_volumes,omitempty" maxItems:"16" doc:"Additional Backing Service Volume mounts. Omit to keep the current mounts or send an empty list to clear them."`
+	Image                    *string                            `json:"image,omitempty" maxLength:"256" doc:"Pinned PostgreSQL 16 image; omission preserves the configured image"`
+	CPUs                     *float64                           `json:"cpus,omitempty" minimum:"0" doc:"CPU limit; omission preserves the configured limit"`
+	Memory                   *string                            `json:"memory,omitempty" maxLength:"32" doc:"Memory limit; omission preserves the configured limit"`
+	Command                  *[]string                          `json:"command,omitempty" maxItems:"128" doc:"Ordered command arguments; omission preserves the command and an empty list clears the override"`
+	AdditionalVolumes        *[]BackingPostgresAdditionalVolume `json:"additional_volumes,omitempty" maxItems:"16" doc:"Additional Backing Service Volume mounts. Omit to keep the current mounts or send an empty list to clear them."`
+	ShmSizeMiB               *int                               `json:"shm_size_mib,omitempty" minimum:"0" maximum:"65536" doc:"Shared memory size in MiB. Omit to preserve; zero resets the override."`
+	HealthIntervalSeconds    *int                               `json:"health_interval_seconds,omitempty" minimum:"0" maximum:"300" doc:"Health check interval in seconds. Omit to preserve; zero resets the override."`
+	HealthTimeoutSeconds     *int                               `json:"health_timeout_seconds,omitempty" minimum:"0" maximum:"300" doc:"Health check timeout in seconds. Omit to preserve; zero resets the override."`
+	HealthStartPeriodSeconds *int                               `json:"health_start_period_seconds,omitempty" minimum:"0" maximum:"300" doc:"Health check start period in seconds. Omit to preserve; zero resets the override."`
+	HealthRetries            *int                               `json:"health_retries,omitempty" minimum:"0" maximum:"100" doc:"Health check retry count. Omit to preserve; zero resets the override."`
+	Parameters               *string                            `json:"parameters,omitempty" maxLength:"8192" doc:"PostgreSQL parameters, one name=value pair per line, up to 8192 bytes. Omit to preserve; an empty string clears the override."`
+	ConfigFile               *string                            `json:"config_file,omitempty" maxLength:"8192" doc:"Managed postgresql.conf body, up to 8192 bytes. Omit to preserve; an empty string clears the override."`
 }
 
 type BackingPostgresRuntimeChangeReviewRequest struct {
@@ -54,10 +64,17 @@ type BackingPostgresRuntimeChangeConfigDiff struct {
 }
 
 type BackingPostgresRuntimeChangeConfig struct {
-	Image       string                              `json:"image"`
-	CPUs        float64                             `json:"cpus"`
-	MemoryBytes int64                               `json:"memory_bytes"`
-	Mounts      []BackingPostgresRuntimeChangeMount `json:"mounts" nullable:"false"`
+	Image                    string                              `json:"image"`
+	CPUs                     float64                             `json:"cpus"`
+	MemoryBytes              int64                               `json:"memory_bytes"`
+	Mounts                   []BackingPostgresRuntimeChangeMount `json:"mounts" nullable:"false"`
+	ShmSizeMiB               int                                 `json:"shm_size_mib,omitempty"`
+	HealthIntervalSeconds    int                                 `json:"health_interval_seconds,omitempty"`
+	HealthTimeoutSeconds     int                                 `json:"health_timeout_seconds,omitempty"`
+	HealthStartPeriodSeconds int                                 `json:"health_start_period_seconds,omitempty"`
+	HealthRetries            int                                 `json:"health_retries,omitempty"`
+	Parameters               string                              `json:"parameters,omitempty"`
+	ConfigFile               string                              `json:"config_file,omitempty"`
 }
 
 type BackingPostgresRuntimeChangeMount struct {
@@ -94,30 +111,41 @@ func decodeBackingPostgresRuntimeChangeRequest(data []byte, target any, extraFie
 		return invalidBackingPostgresRuntimeChangeBody()
 	}
 	for field, raw := range fields {
-		if !slices.Contains(
-			[]string{"maintenance", "image", "cpus", "memory", "command", "additional_volumes"},
-			field,
-		) &&
-			!slices.Contains(extraFields, field) ||
-			bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		if field == "maintenance" || slices.Contains(extraFields, field) {
+			if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) || field == "after" && !isBackingStringArray(raw) {
+				return invalidBackingPostgresRuntimeChangeBody()
+			}
+		} else if !validBackingPostgresRuntimeSettingMember(field, raw) {
 			return invalidBackingPostgresRuntimeChangeBody()
-		}
-		if field == "command" || field == "after" {
-			var items []*string
-			if json.Unmarshal(raw, &items) != nil || slices.Contains(items, nil) {
-				return invalidBackingPostgresRuntimeChangeBody()
-			}
-		}
-		if field == "additional_volumes" {
-			if _, err := ParseBackingPostgresAdditionalVolumes(raw); err != nil {
-				return invalidBackingPostgresRuntimeChangeBody()
-			}
 		}
 	}
 	if json.Unmarshal(data, target) != nil {
 		return invalidBackingPostgresRuntimeChangeBody()
 	}
 	return nil
+}
+
+func validBackingPostgresRuntimeSettingMember(field string, raw json.RawMessage) bool {
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return false
+	}
+	switch field {
+	case "image", "cpus", "memory", "shm_size_mib", "health_interval_seconds", "health_timeout_seconds",
+		"health_start_period_seconds", "health_retries", "parameters", "config_file":
+		return true
+	case "command":
+		return isBackingStringArray(raw)
+	case "additional_volumes":
+		_, err := ParseBackingPostgresAdditionalVolumes(raw)
+		return err == nil
+	default:
+		return false
+	}
+}
+
+func isBackingStringArray(raw json.RawMessage) bool {
+	var items []*string
+	return json.Unmarshal(raw, &items) == nil && items != nil && !slices.Contains(items, nil)
 }
 
 func invalidBackingPostgresRuntimeChangeBody() error {

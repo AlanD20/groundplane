@@ -100,20 +100,8 @@ func decodeBackingInstanceRestoreRequest(data []byte, target any, extraFields ..
 			return invalid
 		}
 		for name, value := range settings {
-			if !slices.Contains([]string{"image", "cpus", "memory", "command", "additional_volumes"}, name) ||
-				bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+			if !validBackingPostgresRuntimeSettingMember(name, value) {
 				return invalid
-			}
-			if name == "command" {
-				var command []*string
-				if json.Unmarshal(value, &command) != nil || slices.Contains(command, nil) {
-					return invalid
-				}
-			}
-			if name == "additional_volumes" {
-				if _, err := ParseBackingPostgresAdditionalVolumes(value); err != nil {
-					return invalid
-				}
 			}
 		}
 	}

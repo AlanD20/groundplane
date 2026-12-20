@@ -95,7 +95,7 @@ func (runtime *adoptionRuntime) confirmFreshStage(
 		return err
 	}
 	if step == executionplan.ManagedPostgresAdoptionCreatePrimary {
-		if err := verifyPostgresAdditionalVolumeAttachments(ctx, commands, runtime.primarySpec, ""); err != nil {
+		if err := verifyPostgresRestoreAttachments(ctx, commands, runtime.primarySpec, ""); err != nil {
 			return err
 		}
 		present, err := inspectPostgresSocketVolume(ctx, commands, *runtime.primarySpec.socket)
@@ -144,7 +144,7 @@ func (runtime *adoptionRuntime) confirmFreshStage(
 }
 
 func (runtime *adoptionRuntime) confirmPrimaryMountCustody(ctx context.Context, commands runner.Runner) error {
-	if err := verifyPostgresAdditionalVolumeAttachments(ctx, commands, runtime.primarySpec, runtime.primaryID); err != nil {
+	if err := verifyPostgresRestoreAttachments(ctx, commands, runtime.primarySpec, runtime.primaryID); err != nil {
 		return err
 	}
 	target, preflight := runtime.incumbent.prior.Target, runtime.incumbent.plan.Preflight
@@ -153,7 +153,13 @@ func (runtime *adoptionRuntime) confirmPrimaryMountCustody(ctx context.Context, 
 	if err != nil || !runtime.matchesDataVolume(volume) {
 		return invalidManagedPostgresAdoptionCustody()
 	}
-	if err := inspectManagedPostgresAdoptionVolumeAliases(ctx, commands, volume, runtime.primarySpec.data, runtime.primary.ProjectName); err != nil {
+	if err := inspectManagedPostgresAdoptionVolumeAliases(
+		ctx,
+		commands,
+		volume,
+		runtime.primarySpec.data,
+		runtime.primary.ProjectName,
+	); err != nil {
 		return err
 	}
 	custody := postgresDataMountCustody{

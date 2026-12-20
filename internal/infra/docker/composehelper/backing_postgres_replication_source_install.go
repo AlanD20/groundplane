@@ -162,7 +162,7 @@ func preflightPostgresReplicationSourceAccess(ctx context.Context, taskRunner ru
 	}
 	sql := `SELECT NOT pg_catalog.pg_is_in_recovery() AND current_setting('ssl') = 'off'
 		AND current_setting('data_directory') = '` + postgresReplicationSourcePGData + `'
-		AND current_setting('config_file') = current_setting('data_directory') || '/postgresql.conf'
+		AND ` + postgresReplicationSourceConfigMatchesSQL + `
 		AND current_setting('hba_file') = current_setting('data_directory') || '/pg_hba.conf'
 		AND current_setting('ssl_ca_file') = '' AND current_setting('ssl_crl_file') = ''
 		AND current_setting('ssl_crl_dir') = '' AND current_setting('ssl_passphrase_command') = ''

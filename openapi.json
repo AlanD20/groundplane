@@ -1744,11 +1744,44 @@
             "maxItems": 128,
             "type": "array"
           },
+          "config_file": {
+            "description": "Managed postgresql.conf body, up to 8192 bytes. Omit to preserve; an empty string clears the override.",
+            "maxLength": 8192,
+            "type": "string"
+          },
           "cpus": {
             "description": "CPU limit; omission preserves the configured limit",
             "format": "double",
             "minimum": 0,
             "type": "number"
+          },
+          "health_interval_seconds": {
+            "description": "Health check interval in seconds. Omit to preserve; zero resets the override.",
+            "format": "int64",
+            "maximum": 300,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "health_retries": {
+            "description": "Health check retry count. Omit to preserve; zero resets the override.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "health_start_period_seconds": {
+            "description": "Health check start period in seconds. Omit to preserve; zero resets the override.",
+            "format": "int64",
+            "maximum": 300,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "health_timeout_seconds": {
+            "description": "Health check timeout in seconds. Omit to preserve; zero resets the override.",
+            "format": "int64",
+            "maximum": 300,
+            "minimum": 0,
+            "type": "integer"
           },
           "image": {
             "description": "Pinned PostgreSQL 16 image; omission preserves the configured image",
@@ -1764,9 +1797,21 @@
             "maxLength": 32,
             "type": "string"
           },
+          "parameters": {
+            "description": "PostgreSQL parameters, one name=value pair per line, up to 8192 bytes. Omit to preserve; an empty string clears the override.",
+            "maxLength": 8192,
+            "type": "string"
+          },
           "review_id": {
             "pattern": "^plan_[0-9A-HJKMNP-TV-Z]{26}$",
             "type": "string"
+          },
+          "shm_size_mib": {
+            "description": "Shared memory size in MiB. Omit to preserve; zero resets the override.",
+            "format": "int64",
+            "maximum": 65536,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -1779,9 +1824,28 @@
       "BackingPostgresRuntimeChangeConfig": {
         "additionalProperties": false,
         "properties": {
+          "config_file": {
+            "type": "string"
+          },
           "cpus": {
             "format": "double",
             "type": "number"
+          },
+          "health_interval_seconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "health_retries": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "health_start_period_seconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "health_timeout_seconds": {
+            "format": "int64",
+            "type": "integer"
           },
           "image": {
             "type": "string"
@@ -1795,6 +1859,13 @@
               "$ref": "#/components/schemas/BackingPostgresRuntimeChangeMount"
             },
             "type": "array"
+          },
+          "parameters": {
+            "type": "string"
+          },
+          "shm_size_mib": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -1962,11 +2033,44 @@
             "maxItems": 128,
             "type": "array"
           },
+          "config_file": {
+            "description": "Managed postgresql.conf body, up to 8192 bytes. Omit to preserve; an empty string clears the override.",
+            "maxLength": 8192,
+            "type": "string"
+          },
           "cpus": {
             "description": "CPU limit; omission preserves the configured limit",
             "format": "double",
             "minimum": 0,
             "type": "number"
+          },
+          "health_interval_seconds": {
+            "description": "Health check interval in seconds. Omit to preserve; zero resets the override.",
+            "format": "int64",
+            "maximum": 300,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "health_retries": {
+            "description": "Health check retry count. Omit to preserve; zero resets the override.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "health_start_period_seconds": {
+            "description": "Health check start period in seconds. Omit to preserve; zero resets the override.",
+            "format": "int64",
+            "maximum": 300,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "health_timeout_seconds": {
+            "description": "Health check timeout in seconds. Omit to preserve; zero resets the override.",
+            "format": "int64",
+            "maximum": 300,
+            "minimum": 0,
+            "type": "integer"
           },
           "image": {
             "description": "Pinned PostgreSQL 16 image; omission preserves the configured image",
@@ -1981,6 +2085,18 @@
             "description": "Memory limit; omission preserves the configured limit",
             "maxLength": 32,
             "type": "string"
+          },
+          "parameters": {
+            "description": "PostgreSQL parameters, one name=value pair per line, up to 8192 bytes. Omit to preserve; an empty string clears the override.",
+            "maxLength": 8192,
+            "type": "string"
+          },
+          "shm_size_mib": {
+            "description": "Shared memory size in MiB. Omit to preserve; zero resets the override.",
+            "format": "int64",
+            "maximum": 65536,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -2007,11 +2123,44 @@
             "maxItems": 128,
             "type": "array"
           },
+          "config_file": {
+            "description": "Managed postgresql.conf body, up to 8192 bytes. Omit to preserve; an empty string clears the override.",
+            "maxLength": 8192,
+            "type": "string"
+          },
           "cpus": {
             "description": "CPU limit; omission preserves the configured limit",
             "format": "double",
             "minimum": 0,
             "type": "number"
+          },
+          "health_interval_seconds": {
+            "description": "Health check interval in seconds. Omit to preserve; zero resets the override.",
+            "format": "int64",
+            "maximum": 300,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "health_retries": {
+            "description": "Health check retry count. Omit to preserve; zero resets the override.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "health_start_period_seconds": {
+            "description": "Health check start period in seconds. Omit to preserve; zero resets the override.",
+            "format": "int64",
+            "maximum": 300,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "health_timeout_seconds": {
+            "description": "Health check timeout in seconds. Omit to preserve; zero resets the override.",
+            "format": "int64",
+            "maximum": 300,
+            "minimum": 0,
+            "type": "integer"
           },
           "image": {
             "description": "Pinned PostgreSQL 16 image; omission preserves the configured image",
@@ -2022,6 +2171,18 @@
             "description": "Memory limit; omission preserves the configured limit",
             "maxLength": 32,
             "type": "string"
+          },
+          "parameters": {
+            "description": "PostgreSQL parameters, one name=value pair per line, up to 8192 bytes. Omit to preserve; an empty string clears the override.",
+            "maxLength": 8192,
+            "type": "string"
+          },
+          "shm_size_mib": {
+            "description": "Shared memory size in MiB. Omit to preserve; zero resets the override.",
+            "format": "int64",
+            "maximum": 65536,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "type": "object"

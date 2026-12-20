@@ -131,7 +131,11 @@ func withManagedPostgresRollbackOriginalStart(
 					if err != nil {
 						return err
 					}
-					if !matchesManagedPostgresRollbackFencePair(saved, pair) || !sameManagedPostgresCleanupFence(managedPostgresRollbackFenceObservation(saved.Fenced.Candidate), pair.Candidate) {
+					if !matchesManagedPostgresRollbackFencePair(saved, pair) ||
+						!sameManagedPostgresCleanupFence(
+							managedPostgresRollbackFenceObservation(saved.Fenced.Candidate),
+							pair.Candidate,
+						) {
 						return invalidManagedPostgresRollbackOriginalStart()
 					}
 					route, err := readRoute(ctx, nil)
@@ -283,10 +287,21 @@ func readManagedPostgresRollbackOriginalStarted(
 	}
 	confirmed.ObservedAt = at
 	fenced := saved.Fenced
-	return ManagedPostgresRollbackOriginalStartReadback{Fenced: PostgresRollbackFencedPair{
-		Original: managedPostgresRollbackFenceObservation(fenced.Original), OriginalData: fenced.Original.Storage,
-		Candidate: managedPostgresRollbackFenceObservation(fenced.Candidate), CandidateData: fenced.Candidate.Storage},
-		OriginalTopology: confirmed, GrantRevision: grant.Revision, Route: route, ConfigSHA256: saved.Current.ConfigSHA256, ObservedAt: at}, nil
+	return ManagedPostgresRollbackOriginalStartReadback{
+		Fenced: PostgresRollbackFencedPair{
+			Original:     managedPostgresRollbackFenceObservation(fenced.Original),
+			OriginalData: fenced.Original.Storage,
+			Candidate: managedPostgresRollbackFenceObservation(
+				fenced.Candidate,
+			),
+			CandidateData: fenced.Candidate.Storage,
+		},
+		OriginalTopology: confirmed,
+		GrantRevision:    grant.Revision,
+		Route:            route,
+		ConfigSHA256:     saved.Current.ConfigSHA256,
+		ObservedAt:       at,
+	}, nil
 }
 
 func matchesManagedPostgresRollbackOriginalStarted(input ManagedPostgresRollbackFenceInput,
@@ -340,7 +355,7 @@ func inspectManagedPostgresRollbackOriginalStarted(
 	if !ok || !matchesPostgresRestoreContainer(actual.dormantPostgresContainer, host.spec, target.ContainerID, hash) {
 		return zero, invalidManagedPostgresRollbackOriginalStart()
 	}
-	if err := verifyPostgresAdditionalVolumeAttachments(ctx, host.commands, host.spec, target.ContainerID); err != nil {
+	if err := verifyPostgresRestoreAttachments(ctx, host.commands, host.spec, target.ContainerID); err != nil {
 		return zero, err
 	}
 	current.Primary.StartedAt, current.Primary.RestartPolicy = actual.State.StartedAt.UTC(), backingchange.RestartPolicy{

@@ -9,6 +9,7 @@ import (
 	"github.com/AlanD20/groundplane/internal/common/backingchange"
 	"github.com/AlanD20/groundplane/internal/common/executionplan"
 	"github.com/AlanD20/groundplane/internal/common/postgres16protocol"
+	"github.com/AlanD20/groundplane/internal/infra/docker/postgresruntime"
 	"github.com/AlanD20/groundplane/proto/agentpb"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
@@ -23,6 +24,10 @@ func (executor *Executor) managedMissingCandidateMountCheck(
 	candidate executionplan.DormantBackingCandidate,
 ) (func(context.Context, string, string, []string) error, error) {
 	extras, err := executionplan.BackingPostgresAdditionalVolumes(artifact, service, candidate.DataVolumeID)
+	if err != nil {
+		return nil, err
+	}
+	settings, err := executionplan.OpenBackingPostgresTuning(artifact, service)
 	if err != nil {
 		return nil, err
 	}
@@ -81,9 +86,21 @@ func (executor *Executor) managedMissingCandidateMountCheck(
 				if index < 0 {
 					return invalidDormantCandidateCensus()
 				}
-				if err := executor.attestManagedMissingNamedVolume(ctx, target, directory, mounted, extras[index], observed); err != nil {
+				if err := executor.attestManagedMissingNamedVolume(
+					ctx,
+					target,
+					directory,
+					mounted,
+					extras[index],
+					observed,
+				); err != nil {
 					return err
 				}
+			}
+		}
+		if postgresruntime.RequiresInspection(settings) {
+			if err := postgresruntime.Confirm(ctx, id, entry, settings); err != nil {
+				return err
 			}
 		}
 		return ctx.Err()

@@ -155,6 +155,9 @@ func postgresRuntimeChangeConfig(
 	}
 	return apiTypes.BackingPostgresRuntimeChangeConfig{
 		Image: source.Image, CPUs: source.CPUs, MemoryBytes: source.MemoryBytes, Mounts: mounts,
+		ShmSizeMiB: source.ShmSizeMiB, HealthIntervalSeconds: source.HealthIntervalSeconds,
+		HealthTimeoutSeconds: source.HealthTimeoutSeconds, HealthStartPeriodSeconds: source.HealthStartPeriodSeconds,
+		HealthRetries: source.HealthRetries, Parameters: source.Parameters, ConfigFile: source.ConfigFile,
 	}
 }
 
@@ -163,6 +166,9 @@ func postgresRuntimeSettings(
 ) backingservices.PostgresRuntimeChangeSettings {
 	settings := backingservices.PostgresRuntimeChangeSettings{
 		Image: input.Image, CPUs: input.CPUs, Memory: input.Memory, Command: input.Command,
+		ShmSizeMiB: input.ShmSizeMiB, HealthIntervalSeconds: input.HealthIntervalSeconds,
+		HealthTimeoutSeconds: input.HealthTimeoutSeconds, HealthStartPeriodSeconds: input.HealthStartPeriodSeconds,
+		HealthRetries: input.HealthRetries, Parameters: input.Parameters, ConfigFile: input.ConfigFile,
 	}
 	if input.AdditionalVolumes != nil {
 		mounts := make([]backingchange.PostgresAdditionalVolumeMount, 0, len(*input.AdditionalVolumes))

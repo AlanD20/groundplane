@@ -157,6 +157,34 @@ Apply requires an Agent that supports the runtime change and submits a Task for
 the exact reviewed settings. Installed execution and recovery qualification are
 pending.
 
+For PostgreSQL 16, runtime changes and whole-instance restores can also change
+these settings on the replacement primary. The same fields are available in
+the Console and as CLI flags on review and apply.
+
+| Setting | CLI flag | Accepted override |
+| --- | --- | --- |
+| Container shared memory | `--shm-size-mib` | 1–65536 MiB for `/dev/shm` |
+| Health check interval, timeout, start period | `--health-interval-seconds`, `--health-timeout-seconds`, `--health-start-period-seconds` | 1–300 seconds each |
+| Health check retries | `--health-retries` | 1–100 |
+| PostgreSQL parameters | `--parameters` | One assignment per line, up to 8192 bytes |
+| Managed configuration | `--config-file` | Local file path or `-` for stdin, up to 8192 bytes |
+
+Omit a field to retain its current value. Use zero to reset a numeric override
+or an empty string to clear a text override. The health check command stays
+unchanged. Shared memory does not increase the container memory limit.
+
+Use simple assignments such as `work_mem = 8MB` and `jit = off`. Groundplane
+combines both inputs into one reviewed configuration that includes the data
+directory's original `postgresql.conf` first. The file editor also accepts
+whole-line `#` comments, which are discarded. Each setting may appear only
+once. Keep secrets out of both inputs because review displays their values.
+Supported names are `shared_buffers`, `work_mem`, `maintenance_work_mem`,
+`effective_cache_size`, `random_page_cost`, `effective_io_concurrency`,
+`statement_timeout`, `lock_timeout`, `idle_in_transaction_session_timeout`,
+`log_min_duration_statement`, `checkpoint_completion_target`, `autovacuum`
+and `jit`. PostgreSQL settings already in `postgresql.auto.conf` can override
+the managed file. Review shows the requested configuration.
+
 PostgreSQL 16 runtime change and whole-instance restore plans can also review
 changes to additional named Volumes, including their container paths and
 read-only access. Edit

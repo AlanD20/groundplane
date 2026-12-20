@@ -29,7 +29,11 @@ func verifyManagedPostgresCandidateInputs(
 		bound.Attempt.Executor.HostID, volumeRoot, runtimeInput); err != nil {
 		return err
 	}
-	if err := verifyDormantPostgresInode(spec.artifact.AuthorizedVolumeDir, spec.data.ComposeName, managedPostgresStartStorage(candidate)); err != nil {
+	if err := verifyDormantPostgresInode(
+		spec.artifact.AuthorizedVolumeDir,
+		spec.data.ComposeName,
+		managedPostgresStartStorage(candidate),
+	); err != nil {
 		return err
 	}
 	ids, err := listDormantPostgresContainers(ctx, commands, spec)
@@ -39,7 +43,7 @@ func verifyManagedPostgresCandidateInputs(
 	if len(ids) != 1 || ids[0] != candidate.ContainerID {
 		return foreignDormantPostgresRestore()
 	}
-	if err := verifyPostgresAdditionalVolumeAttachments(ctx, commands, spec, candidate.ContainerID); err != nil {
+	if err := verifyPostgresRestoreAttachments(ctx, commands, spec, candidate.ContainerID); err != nil {
 		return err
 	}
 	return verifyDormantPostgresManagedVolume(ctx, commands, spec)

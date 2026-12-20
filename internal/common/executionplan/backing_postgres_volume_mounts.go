@@ -38,6 +38,9 @@ func BackingPostgresAdditionalVolumes(artifact *agentpb.ComposeArtifact, service
 func BackingPostgresPriorAdditionalVolumes(artifact *agentpb.ComposeArtifact, service *agentpb.ComposeService,
 	dataVolumeID string, owned map[string]string,
 ) ([]BackingPostgresVolumeMount, error) {
+	if _, err := OpenBackingPostgresTuning(artifact, service); err != nil {
+		return nil, err
+	}
 	return backingPostgresAdditionalVolumes(artifact, service, dataVolumeID, owned)
 }
 
@@ -56,6 +59,9 @@ func backingPostgresAdditionalVolumes(artifact *agentpb.ComposeArtifact, service
 					NoCopy  bool   `yaml:"nocopy"`
 					Subpath string `yaml:"subpath"`
 				} `yaml:"volume"`
+				Bind struct {
+					CreateHostPath *bool `yaml:"create_host_path"`
+				} `yaml:"bind"`
 			} `yaml:"volumes"`
 		} `yaml:"services"`
 	}
@@ -73,6 +79,7 @@ func backingPostgresAdditionalVolumes(artifact *agentpb.ComposeArtifact, service
 	var result []BackingPostgresVolumeMount
 	var selected []backingchange.PostgresAdditionalVolumeMount
 	dataFound := false
+	toolsFound := false
 	for _, mount := range document.Services[service.GetComposeName()].Volumes {
 		if mount.Target == backingchange.Postgres.DataPath() {
 			if dataFound || remaining[mount.Source].GetVolumeId() != dataVolumeID ||
@@ -83,8 +90,16 @@ func backingPostgresAdditionalVolumes(artifact *agentpb.ComposeArtifact, service
 			delete(remaining, mount.Source)
 			continue
 		}
-		if mount.Target == postgres16protocol.SocketDirectory ||
-			mount.Target == postgres16protocol.HelperDirectoryPath {
+		if mount.Target == postgres16protocol.SocketDirectory {
+			continue
+		}
+		if mount.Target == postgres16protocol.HelperDirectoryPath {
+			tools, err := postgres16protocol.ToolsDirectory(service.GetPostgresToolsImage())
+			if err != nil || toolsFound || mount.Type != "bind" || mount.Source != tools || !mount.ReadOnly ||
+				mount.Bind.CreateHostPath == nil || *mount.Bind.CreateHostPath {
+				return nil, invalidBackingInstanceRuntime()
+			}
+			toolsFound = true
 			continue
 		}
 		volume := remaining[mount.Source]

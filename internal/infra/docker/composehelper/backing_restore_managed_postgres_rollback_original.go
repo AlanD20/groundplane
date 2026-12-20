@@ -121,9 +121,12 @@ func verifyManagedPostgresRollbackOriginalWithin(ctx context.Context, input Mana
 ) (ManagedPostgresRollbackOriginalReadback, error) {
 	var zero ManagedPostgresRollbackOriginalReadback
 	saved, checkpoint := input.Assignment, input.Assignment.Fenced
-	expected := PostgresRollbackFencedPair{Original: managedPostgresRollbackFenceObservation(checkpoint.Original),
-		OriginalData: checkpoint.Original.Storage, Candidate: managedPostgresRollbackFenceObservation(checkpoint.Candidate),
-		CandidateData: checkpoint.Candidate.Storage}
+	expected := PostgresRollbackFencedPair{
+		Original:      managedPostgresRollbackFenceObservation(checkpoint.Original),
+		OriginalData:  checkpoint.Original.Storage,
+		Candidate:     managedPostgresRollbackFenceObservation(checkpoint.Candidate),
+		CandidateData: checkpoint.Candidate.Storage,
+	}
 	inspect := func() (backingendpoint.ManagedObservation, error) {
 		var zero backingendpoint.ManagedObservation
 		found, err := read.pair(ctx)
@@ -259,7 +262,7 @@ func inspectManagedPostgresRollbackOriginalArtifact(
 		!matchesPostgresRestoreContainer(actual.dormantPostgresContainer, spec, target.ContainerID, hash) {
 		return invalidManagedPostgresRollbackOriginal()
 	}
-	if err := verifyPostgresAdditionalVolumeAttachments(ctx, commands, spec, target.ContainerID); err != nil {
+	if err := verifyPostgresRestoreAttachments(ctx, commands, spec, target.ContainerID); err != nil {
 		return err
 	}
 	return ensurePostgresSocketVolume(ctx, commands, spec.socket, false)

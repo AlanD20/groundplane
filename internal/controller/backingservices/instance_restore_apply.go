@@ -83,6 +83,10 @@ func (service *InstanceRestoreApplyService) Apply(
 		)
 	}
 	input.After = slices.Clone(input.After)
+	if input.Settings != nil {
+		settings := clonePostgresRuntimeChangeSettings(*input.Settings)
+		input.Settings = &settings
+	}
 	locator := idempotency.IdempotencyLocator{Method: http.MethodPost, Route: BackingInstanceRestoreApplyRoute,
 		ScopeKind: idempotency.IdempotencyScopeProject, ScopeID: input.BackingProjectID, Key: key}
 	if err := idempotency.ValidateIdempotencyLocator(locator); err != nil {

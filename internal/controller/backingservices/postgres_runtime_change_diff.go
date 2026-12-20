@@ -3,10 +3,12 @@ package backingservices
 import (
 	"bytes"
 	"encoding/hex"
+	"github.com/AlanD20/groundplane/internal/common/pgtuning"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/backingcatalog"
 	"github.com/AlanD20/groundplane/internal/common/backingchange"
@@ -29,10 +31,17 @@ type PostgresRuntimeChangeConfigDiff struct {
 }
 
 type PostgresRuntimeChangeConfig struct {
-	Image       string                       `json:"image"`
-	CPUs        float64                      `json:"cpus"`
-	MemoryBytes int64                        `json:"memory_bytes"`
-	Mounts      []PostgresRuntimeChangeMount `json:"mounts"`
+	ShmSizeMiB               int                          `json:"shm_size_mib,omitempty"`
+	HealthIntervalSeconds    int                          `json:"health_interval_seconds,omitempty"`
+	HealthTimeoutSeconds     int                          `json:"health_timeout_seconds,omitempty"`
+	HealthStartPeriodSeconds int                          `json:"health_start_period_seconds,omitempty"`
+	HealthRetries            int                          `json:"health_retries,omitempty"`
+	Parameters               string                       `json:"parameters,omitempty"`
+	ConfigFile               string                       `json:"config_file,omitempty"`
+	Image                    string                       `json:"image"`
+	CPUs                     float64                      `json:"cpus"`
+	MemoryBytes              int64                        `json:"memory_bytes"`
+	Mounts                   []PostgresRuntimeChangeMount `json:"mounts"`
 }
 
 type PostgresRuntimeChangeMount struct {
@@ -171,7 +180,21 @@ func readPostgresRuntimeChangeConfig(artifact *agentpb.ComposeArtifact, expected
 	if err != nil {
 		return zero, noProfile, err
 	}
+	tuning, err := executionplan.OpenBackingPostgresTuning(artifact, service)
+	if err != nil {
+		return zero, noProfile, invalidInstanceRestoreReview()
+	}
+	_, params, file, err := pgtuning.Parse(tuning.Command, tuning.ConfigContent)
+	if err != nil {
+		return zero, noProfile, invalidInstanceRestoreReview()
+	}
+	health := tuning.Healthcheck
 	return PostgresRuntimeChangeConfig{
+		ShmSizeMiB: int(tuning.SharedMemoryBytes >> 20), Parameters: params, ConfigFile: file,
+		HealthRetries: health.Retries, HealthIntervalSeconds: int(health.Interval / time.Second),
+		HealthTimeoutSeconds: int(
+			health.Timeout / time.Second,
+		), HealthStartPeriodSeconds: int(health.StartPeriod / time.Second),
 		Image:       image,
 		CPUs:        fields.CPU,
 		MemoryBytes: memory,

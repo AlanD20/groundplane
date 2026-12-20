@@ -4283,8 +4283,23 @@ type BackingPostgresRuntimeChangeApplyRequest struct {
 	// Command Ordered command arguments; omission preserves the command and an empty list clears the override
 	Command *[]string `json:"command,omitempty"`
 
+	// ConfigFile Managed postgresql.conf body, up to 8192 bytes. Omit to preserve; an empty string clears the override.
+	ConfigFile *string `json:"config_file,omitempty"`
+
 	// Cpus CPU limit; omission preserves the configured limit
 	Cpus *float64 `json:"cpus,omitempty"`
+
+	// HealthIntervalSeconds Health check interval in seconds. Omit to preserve; zero resets the override.
+	HealthIntervalSeconds *int64 `json:"health_interval_seconds,omitempty"`
+
+	// HealthRetries Health check retry count. Omit to preserve; zero resets the override.
+	HealthRetries *int64 `json:"health_retries,omitempty"`
+
+	// HealthStartPeriodSeconds Health check start period in seconds. Omit to preserve; zero resets the override.
+	HealthStartPeriodSeconds *int64 `json:"health_start_period_seconds,omitempty"`
+
+	// HealthTimeoutSeconds Health check timeout in seconds. Omit to preserve; zero resets the override.
+	HealthTimeoutSeconds *int64 `json:"health_timeout_seconds,omitempty"`
 
 	// Image Pinned PostgreSQL 16 image; omission preserves the configured image
 	Image *string `json:"image,omitempty"`
@@ -4293,16 +4308,29 @@ type BackingPostgresRuntimeChangeApplyRequest struct {
 	Maintenance bool `json:"maintenance"`
 
 	// Memory Memory limit; omission preserves the configured limit
-	Memory   *string `json:"memory,omitempty"`
-	ReviewId string  `json:"review_id"`
+	Memory *string `json:"memory,omitempty"`
+
+	// Parameters PostgreSQL parameters, one name=value pair per line, up to 8192 bytes. Omit to preserve; an empty string clears the override.
+	Parameters *string `json:"parameters,omitempty"`
+	ReviewId   string  `json:"review_id"`
+
+	// ShmSizeMib Shared memory size in MiB. Omit to preserve; zero resets the override.
+	ShmSizeMib *int64 `json:"shm_size_mib,omitempty"`
 }
 
 // BackingPostgresRuntimeChangeConfig defines model for BackingPostgresRuntimeChangeConfig.
 type BackingPostgresRuntimeChangeConfig struct {
-	Cpus        float64                             `json:"cpus"`
-	Image       string                              `json:"image"`
-	MemoryBytes int64                               `json:"memory_bytes"`
-	Mounts      []BackingPostgresRuntimeChangeMount `json:"mounts"`
+	ConfigFile               *string                             `json:"config_file,omitempty"`
+	Cpus                     float64                             `json:"cpus"`
+	HealthIntervalSeconds    *int64                              `json:"health_interval_seconds,omitempty"`
+	HealthRetries            *int64                              `json:"health_retries,omitempty"`
+	HealthStartPeriodSeconds *int64                              `json:"health_start_period_seconds,omitempty"`
+	HealthTimeoutSeconds     *int64                              `json:"health_timeout_seconds,omitempty"`
+	Image                    string                              `json:"image"`
+	MemoryBytes              int64                               `json:"memory_bytes"`
+	Mounts                   []BackingPostgresRuntimeChangeMount `json:"mounts"`
+	Parameters               *string                             `json:"parameters,omitempty"`
+	ShmSizeMib               *int64                              `json:"shm_size_mib,omitempty"`
 }
 
 // BackingPostgresRuntimeChangeConfigDiff defines model for BackingPostgresRuntimeChangeConfigDiff.
@@ -4361,8 +4389,23 @@ type BackingPostgresRuntimeChangeReviewRequest struct {
 	// Command Ordered command arguments; omission preserves the command and an empty list clears the override
 	Command *[]string `json:"command,omitempty"`
 
+	// ConfigFile Managed postgresql.conf body, up to 8192 bytes. Omit to preserve; an empty string clears the override.
+	ConfigFile *string `json:"config_file,omitempty"`
+
 	// Cpus CPU limit; omission preserves the configured limit
 	Cpus *float64 `json:"cpus,omitempty"`
+
+	// HealthIntervalSeconds Health check interval in seconds. Omit to preserve; zero resets the override.
+	HealthIntervalSeconds *int64 `json:"health_interval_seconds,omitempty"`
+
+	// HealthRetries Health check retry count. Omit to preserve; zero resets the override.
+	HealthRetries *int64 `json:"health_retries,omitempty"`
+
+	// HealthStartPeriodSeconds Health check start period in seconds. Omit to preserve; zero resets the override.
+	HealthStartPeriodSeconds *int64 `json:"health_start_period_seconds,omitempty"`
+
+	// HealthTimeoutSeconds Health check timeout in seconds. Omit to preserve; zero resets the override.
+	HealthTimeoutSeconds *int64 `json:"health_timeout_seconds,omitempty"`
 
 	// Image Pinned PostgreSQL 16 image; omission preserves the configured image
 	Image *string `json:"image,omitempty"`
@@ -4372,6 +4415,12 @@ type BackingPostgresRuntimeChangeReviewRequest struct {
 
 	// Memory Memory limit; omission preserves the configured limit
 	Memory *string `json:"memory,omitempty"`
+
+	// Parameters PostgreSQL parameters, one name=value pair per line, up to 8192 bytes. Omit to preserve; an empty string clears the override.
+	Parameters *string `json:"parameters,omitempty"`
+
+	// ShmSizeMib Shared memory size in MiB. Omit to preserve; zero resets the override.
+	ShmSizeMib *int64 `json:"shm_size_mib,omitempty"`
 }
 
 // BackingPostgresRuntimeChangeSettings defines model for BackingPostgresRuntimeChangeSettings.
@@ -4382,14 +4431,35 @@ type BackingPostgresRuntimeChangeSettings struct {
 	// Command Ordered command arguments; omission preserves the command and an empty list clears the override
 	Command *[]string `json:"command,omitempty"`
 
+	// ConfigFile Managed postgresql.conf body, up to 8192 bytes. Omit to preserve; an empty string clears the override.
+	ConfigFile *string `json:"config_file,omitempty"`
+
 	// Cpus CPU limit; omission preserves the configured limit
 	Cpus *float64 `json:"cpus,omitempty"`
+
+	// HealthIntervalSeconds Health check interval in seconds. Omit to preserve; zero resets the override.
+	HealthIntervalSeconds *int64 `json:"health_interval_seconds,omitempty"`
+
+	// HealthRetries Health check retry count. Omit to preserve; zero resets the override.
+	HealthRetries *int64 `json:"health_retries,omitempty"`
+
+	// HealthStartPeriodSeconds Health check start period in seconds. Omit to preserve; zero resets the override.
+	HealthStartPeriodSeconds *int64 `json:"health_start_period_seconds,omitempty"`
+
+	// HealthTimeoutSeconds Health check timeout in seconds. Omit to preserve; zero resets the override.
+	HealthTimeoutSeconds *int64 `json:"health_timeout_seconds,omitempty"`
 
 	// Image Pinned PostgreSQL 16 image; omission preserves the configured image
 	Image *string `json:"image,omitempty"`
 
 	// Memory Memory limit; omission preserves the configured limit
 	Memory *string `json:"memory,omitempty"`
+
+	// Parameters PostgreSQL parameters, one name=value pair per line, up to 8192 bytes. Omit to preserve; an empty string clears the override.
+	Parameters *string `json:"parameters,omitempty"`
+
+	// ShmSizeMib Shared memory size in MiB. Omit to preserve; zero resets the override.
+	ShmSizeMib *int64 `json:"shm_size_mib,omitempty"`
 }
 
 // BackingPostgresRuntimeChangeStartupDiff defines model for BackingPostgresRuntimeChangeStartupDiff.

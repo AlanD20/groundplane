@@ -72,15 +72,14 @@ func validateBackingInstanceRuntime(plan backingchange.Plan, runtime *agentpb.Ba
 		return err
 	}
 	artifact := runtime.GetCompose()
-	if len(artifact.GetVolumes()) > 1 {
-		if (plan.Operation != backingchange.RestoreInstance && plan.Operation != backingchange.ChangeRuntime &&
-			plan.Operation != backingchange.ReplaceWithDatabase) ||
-			!backingcatalog.ValidImage("postgres", "16", runtime.GetImageReference()) {
-			return invalidBackingInstanceRuntime()
-		}
+	if backingcatalog.ValidImage("postgres", "16", runtime.GetImageReference()) {
 		mounts, err := BackingPostgresAdditionalVolumes(artifact, artifact.GetServices()[0], plan.CandidateVolume)
 		if err != nil {
 			return err
+		}
+		if len(mounts) != 0 && plan.Operation != backingchange.RestoreInstance &&
+			plan.Operation != backingchange.ChangeRuntime && plan.Operation != backingchange.ReplaceWithDatabase {
+			return invalidBackingInstanceRuntime()
 		}
 		if plan.Operation == backingchange.ReplaceWithDatabase &&
 			slices.ContainsFunc(mounts, func(mount BackingPostgresVolumeMount) bool {
@@ -88,6 +87,8 @@ func validateBackingInstanceRuntime(plan backingchange.Plan, runtime *agentpb.Ba
 			}) {
 			return invalidBackingInstanceRuntime()
 		}
+	} else if len(artifact.GetVolumes()) > 1 {
+		return invalidBackingInstanceRuntime()
 	}
 	return nil
 }
@@ -132,6 +133,9 @@ func validateBackingInstanceRuntimeService(
 		if err != nil || socket == nil || !imageref.IsDigestPinned(service.GetPostgresToolsImage()) ||
 			runtime.GetMysqlRestoreTool() != nil || runtime.GetMysqlServingRoot() != nil {
 			return invalidBackingInstanceRuntime()
+		}
+		if _, err := OpenBackingPostgresTuning(compose, service); err != nil {
+			return err
 		}
 	case backingcatalog.ValidImage("mysql", "8.4", runtime.GetImageReference()):
 		tool, err := DecodeBackingInstanceMySQLTool(runtime.GetMysqlRestoreTool())

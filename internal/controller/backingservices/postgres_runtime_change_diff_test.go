@@ -32,6 +32,22 @@ func TestPostgresRuntimeChangeConfigDiffShowsOnlySafeFields(t *testing.T) {
 	profile.Service.Restart = "no"
 	profile.Service.Resources.CPUs, profile.Service.Resources.Mem = 1.75, "1536m"
 	profile.Service.Command = []string{"postgres", "-c", "application_name=" + secret}
+	memory, interval, timeout, start, retries := 128, 17, 4, 30, 7
+	parameters, file := "work_mem=8MB", "jit = off"
+	if err := applyPostgresTuning(&profile.Service, PostgresRuntimeChangeSettings{ShmSizeMiB: &memory, HealthRetries: &retries, HealthIntervalSeconds: &interval, HealthTimeoutSeconds: &timeout, HealthStartPeriodSeconds: &start, Parameters: &parameters, ConfigFile: &file}); err != nil {
+		t.Fatal(err)
+	}
+	checkTuning := func(t *testing.T, proposed PostgresRuntimeChangeConfig) {
+		t.Helper()
+		if proposed.ShmSizeMiB != memory || proposed.HealthIntervalSeconds != interval ||
+			proposed.HealthTimeoutSeconds != timeout ||
+			proposed.HealthStartPeriodSeconds != start ||
+			proposed.HealthRetries != retries ||
+			!strings.Contains(proposed.Parameters, "work_mem") ||
+			!strings.Contains(proposed.ConfigFile, "jit") {
+			t.Fatal("review did not retain the approved PostgreSQL settings")
+		}
+	}
 	profile.Image.SelectedTag = "16.14-alpine"
 	candidate, err := RenderDirectInstanceRestoreCompose(direct, profile)
 	if err != nil {
@@ -39,6 +55,7 @@ func TestPostgresRuntimeChangeConfigDiffShowsOnlySafeFields(t *testing.T) {
 	}
 	t.Run("Direct", func(t *testing.T) {
 		diff := checkSafePostgresRuntimeChangeDiff(t, applied.Compose, candidate, secret)
+		checkTuning(t, diff.Proposed)
 		if diff.Current.CPUs != 1.5 || diff.Current.MemoryBytes != 512<<20 ||
 			diff.Proposed.CPUs != 1.75 || diff.Proposed.MemoryBytes != 1536<<20 ||
 			diff.Current.Image == diff.Proposed.Image || !diff.Startup.CommandChanged || diff.Startup.EntrypointChanged {
@@ -53,7 +70,8 @@ func TestPostgresRuntimeChangeConfigDiffShowsOnlySafeFields(t *testing.T) {
 	t.Run("Managed", func(t *testing.T) {
 		draft, inputs := managedRestorePreparationFixture(t)
 		draft.Operation, draft.RecoveryPoint, draft.RestoreArtifact = backingchange.ChangeRuntime, "", nil
-		inputs.Topology.CandidateSpec.Command = []string{"postgres", "-c", "application_name=" + secret}
+		spec := &inputs.Topology.CandidateSpec
+		spec.Command, spec.PostgresConfig, spec.ShmSizeMiB, spec.Healthcheck = profile.Service.Command, profile.Service.PostgresConfig, memory, profile.Service.Healthcheck
 		prepared, err := PrepareManagedPostgresRuntimeChange(ids.New(ids.KindPlan), draft, inputs)
 		if err != nil {
 			t.Fatal(err)
@@ -76,6 +94,7 @@ func TestPostgresRuntimeChangeConfigDiffShowsOnlySafeFields(t *testing.T) {
 			t.Fatal(err)
 		}
 		diff := checkSafePostgresRuntimeChangeDiff(t, applied.Compose, candidate, secret)
+		checkTuning(t, diff.Proposed)
 		if !diff.Startup.CommandChanged || diff.Proposed.Image != candidate.ImageReference {
 			t.Fatal("managed candidate startup changes were not displayed")
 		}

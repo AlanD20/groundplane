@@ -12,9 +12,14 @@ import (
 	"github.com/AlanD20/groundplane/proto/agentpb"
 )
 
-func verifyPostgresAdditionalVolumeAttachments(ctx context.Context, commands runner.Runner, spec dormantPostgresSpec,
+func verifyPostgresRestoreAttachments(ctx context.Context, commands runner.Runner, spec dormantPostgresSpec,
 	candidate string,
 ) error {
+	if candidate != "" && spec.service != nil {
+		if err := verifyPostgresRuntimeSettings(ctx, spec.artifact, spec.service, candidate); err != nil {
+			return err
+		}
+	}
 	if len(spec.additionalVolumes) == 0 {
 		return nil
 	}
@@ -48,7 +53,13 @@ func verifyPostgresAdditionalVolumeAttachments(ctx context.Context, commands run
 			) {
 			return foreignDormantPostgresRestore()
 		}
-		if err := verifyPostgresVolumeNoWritableOverlap(ctx, commands, name, candidate, attachment.ReadOnly); err != nil {
+		if err := verifyPostgresVolumeNoWritableOverlap(
+			ctx,
+			commands,
+			name,
+			candidate,
+			attachment.ReadOnly,
+		); err != nil {
 			return err
 		}
 	}
@@ -107,7 +118,7 @@ func verifyPostgresRetainedAdditionalVolumes(
 	}
 	spec := dormantPostgresSpec{artifact: artifact, additionalVolumes: attachments,
 		data: &agentpb.ComposeVolume{ComposeName: target.DataVolumeKey}}
-	if err := verifyPostgresAdditionalVolumeAttachments(ctx, commands, spec, target.ContainerID); err != nil {
+	if err := verifyPostgresRestoreAttachments(ctx, commands, spec, target.ContainerID); err != nil {
 		return err
 	}
 	result, err := runEntryCommand(ctx, commands, runner.RunCmdOpts{Name: DockerExecutable,

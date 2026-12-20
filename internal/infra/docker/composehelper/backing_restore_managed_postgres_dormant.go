@@ -177,7 +177,13 @@ func runManagedPostgresRestoreDormancy(
 		if len(ids) != 0 {
 			return zero, foreignDormantPostgresRestore()
 		}
-		if err := confirmManagedRestoreCandidateAddress(ctx, commands, input.Plan, *managed, input.VolumeRoot); err != nil {
+		if err := confirmManagedRestoreCandidateAddress(
+			ctx,
+			commands,
+			input.Plan,
+			*managed,
+			input.VolumeRoot,
+		); err != nil {
 			return zero, err
 		}
 		ids, err = createDormantPostgresRestore(ctx, commands, spec)
@@ -188,7 +194,15 @@ func runManagedPostgresRestoreDormancy(
 	if len(ids) != 1 || request.ContainerID != "" && ids[0] != request.ContainerID {
 		return zero, foreignDormantPostgresRestore()
 	}
-	if err := inspectManagedRestoreDormantContainer(ctx, commands, spec, ids[0], hash, managed.Reviewed, managed.Admission.AdmittedAt); err != nil {
+	if err := inspectManagedRestoreDormantContainer(
+		ctx,
+		commands,
+		spec,
+		ids[0],
+		hash,
+		managed.Reviewed,
+		managed.Admission.AdmittedAt,
+	); err != nil {
 		return zero, err
 	}
 	if err := verifyDormantPostgresInode(directory, spec.data.GetComposeName(), input.Adopted); err != nil {
@@ -327,7 +341,7 @@ func inspectManagedRestoreDormantContainerCreatedWithin(
 		!matchesPostgresRestoreContainer(actual.dormantPostgresContainer, spec, id, hash) {
 		return foreignDormantPostgresRestore()
 	}
-	if err := verifyPostgresAdditionalVolumeAttachments(ctx, commands, spec, id); err != nil {
+	if err := verifyPostgresRestoreAttachments(ctx, commands, spec, id); err != nil {
 		return err
 	}
 	return verifyDormantPostgresManagedVolume(ctx, commands, spec)

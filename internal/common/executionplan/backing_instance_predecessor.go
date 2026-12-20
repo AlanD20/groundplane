@@ -262,6 +262,14 @@ func capturePredecessorDataKey(target backingchange.FenceTarget, applied *agentp
 		len(document.Networks) != 1 {
 		return "", invalidBackingInstancePredecessor()
 	}
+	if target.Engine == backingchange.Postgres {
+		if len(applied.GetServices()) != 1 {
+			return "", invalidBackingInstancePredecessor()
+		}
+		if _, err := OpenBackingPostgresTuning(applied, applied.GetServices()[0]); err != nil {
+			return "", invalidBackingInstancePredecessor()
+		}
+	}
 	workload := document.Services[target.ComposeName]
 	if len(workload.Networks) != 1 || workload.NetworkMode != "" || len(workload.Ports) != 0 ||
 		(workload.Image != target.ImageID && workload.Image != applied.Services[0].GetImageReference()) ||

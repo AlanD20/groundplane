@@ -3780,26 +3780,67 @@ export interface components {
             approval_sha256: string;
             /** @description Ordered command arguments; omission preserves the command and an empty list clears the override */
             command?: string[];
+            /** @description Managed postgresql.conf body, up to 8192 bytes. Omit to preserve; an empty string clears the override. */
+            config_file?: string;
             /**
              * Format: double
              * @description CPU limit; omission preserves the configured limit
              */
             cpus?: number;
+            /**
+             * Format: int64
+             * @description Health check interval in seconds. Omit to preserve; zero resets the override.
+             */
+            health_interval_seconds?: number;
+            /**
+             * Format: int64
+             * @description Health check retry count. Omit to preserve; zero resets the override.
+             */
+            health_retries?: number;
+            /**
+             * Format: int64
+             * @description Health check start period in seconds. Omit to preserve; zero resets the override.
+             */
+            health_start_period_seconds?: number;
+            /**
+             * Format: int64
+             * @description Health check timeout in seconds. Omit to preserve; zero resets the override.
+             */
+            health_timeout_seconds?: number;
             /** @description Pinned PostgreSQL 16 image; omission preserves the configured image */
             image?: string;
             /** @description Must match the reviewed maintenance choice */
             maintenance: boolean;
             /** @description Memory limit; omission preserves the configured limit */
             memory?: string;
+            /** @description PostgreSQL parameters, one name=value pair per line, up to 8192 bytes. Omit to preserve; an empty string clears the override. */
+            parameters?: string;
             review_id: string;
+            /**
+             * Format: int64
+             * @description Shared memory size in MiB. Omit to preserve; zero resets the override.
+             */
+            shm_size_mib?: number;
         };
         BackingPostgresRuntimeChangeConfig: {
+            config_file?: string;
             /** Format: double */
             cpus: number;
+            /** Format: int64 */
+            health_interval_seconds?: number;
+            /** Format: int64 */
+            health_retries?: number;
+            /** Format: int64 */
+            health_start_period_seconds?: number;
+            /** Format: int64 */
+            health_timeout_seconds?: number;
             image: string;
             /** Format: int64 */
             memory_bytes: number;
             mounts: components["schemas"]["BackingPostgresRuntimeChangeMount"][];
+            parameters?: string;
+            /** Format: int64 */
+            shm_size_mib?: number;
         };
         BackingPostgresRuntimeChangeConfigDiff: {
             current: components["schemas"]["BackingPostgresRuntimeChangeConfig"];
@@ -3847,32 +3888,90 @@ export interface components {
             additional_volumes?: components["schemas"]["BackingPostgresAdditionalVolume"][];
             /** @description Ordered command arguments; omission preserves the command and an empty list clears the override */
             command?: string[];
+            /** @description Managed postgresql.conf body, up to 8192 bytes. Omit to preserve; an empty string clears the override. */
+            config_file?: string;
             /**
              * Format: double
              * @description CPU limit; omission preserves the configured limit
              */
             cpus?: number;
+            /**
+             * Format: int64
+             * @description Health check interval in seconds. Omit to preserve; zero resets the override.
+             */
+            health_interval_seconds?: number;
+            /**
+             * Format: int64
+             * @description Health check retry count. Omit to preserve; zero resets the override.
+             */
+            health_retries?: number;
+            /**
+             * Format: int64
+             * @description Health check start period in seconds. Omit to preserve; zero resets the override.
+             */
+            health_start_period_seconds?: number;
+            /**
+             * Format: int64
+             * @description Health check timeout in seconds. Omit to preserve; zero resets the override.
+             */
+            health_timeout_seconds?: number;
             /** @description Pinned PostgreSQL 16 image; omission preserves the configured image */
             image?: string;
             /** @description Acknowledge the maintenance cutover required in Direct mode */
             maintenance: boolean;
             /** @description Memory limit; omission preserves the configured limit */
             memory?: string;
+            /** @description PostgreSQL parameters, one name=value pair per line, up to 8192 bytes. Omit to preserve; an empty string clears the override. */
+            parameters?: string;
+            /**
+             * Format: int64
+             * @description Shared memory size in MiB. Omit to preserve; zero resets the override.
+             */
+            shm_size_mib?: number;
         };
         BackingPostgresRuntimeChangeSettings: {
             /** @description Additional Backing Service Volume mounts. Omit to keep the current mounts or send an empty list to clear them. */
             additional_volumes?: components["schemas"]["BackingPostgresAdditionalVolume"][];
             /** @description Ordered command arguments; omission preserves the command and an empty list clears the override */
             command?: string[];
+            /** @description Managed postgresql.conf body, up to 8192 bytes. Omit to preserve; an empty string clears the override. */
+            config_file?: string;
             /**
              * Format: double
              * @description CPU limit; omission preserves the configured limit
              */
             cpus?: number;
+            /**
+             * Format: int64
+             * @description Health check interval in seconds. Omit to preserve; zero resets the override.
+             */
+            health_interval_seconds?: number;
+            /**
+             * Format: int64
+             * @description Health check retry count. Omit to preserve; zero resets the override.
+             */
+            health_retries?: number;
+            /**
+             * Format: int64
+             * @description Health check start period in seconds. Omit to preserve; zero resets the override.
+             */
+            health_start_period_seconds?: number;
+            /**
+             * Format: int64
+             * @description Health check timeout in seconds. Omit to preserve; zero resets the override.
+             */
+            health_timeout_seconds?: number;
             /** @description Pinned PostgreSQL 16 image; omission preserves the configured image */
             image?: string;
             /** @description Memory limit; omission preserves the configured limit */
             memory?: string;
+            /** @description PostgreSQL parameters, one name=value pair per line, up to 8192 bytes. Omit to preserve; an empty string clears the override. */
+            parameters?: string;
+            /**
+             * Format: int64
+             * @description Shared memory size in MiB. Omit to preserve; zero resets the override.
+             */
+            shm_size_mib?: number;
         };
         BackingPostgresRuntimeChangeStartupDiff: {
             command_changed: boolean;

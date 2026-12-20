@@ -150,7 +150,10 @@ func (compiler *PostgresRuntimeChangeCandidateCompiler) Compile(
 			{Key: imagefence.Key, ModRevision: imageRevision},
 		},
 	}
-	inputID := ids.DeriveAt(ids.KindPlan, at, draft.ID, "postgres-runtime-change-runtime")
+	inputID, err := postgresRuntimeChangeRuntimeInputID(at, draft.ID, settings)
+	if err != nil {
+		return zero, err
+	}
 	workload, valid := postgresRuntimeChangeWorkload(primary.Applied)
 	if !valid {
 		return zero, invalidPostgresRuntimeChangeReview()
@@ -279,8 +282,8 @@ func postgresRuntimeChangeProposedService(
 	if settings.Memory != nil {
 		desired.Resources.Mem = *settings.Memory
 	}
-	if settings.Command != nil {
-		desired.Command = slices.Clone(*settings.Command)
+	if err := applyPostgresTuning(&desired, settings); err != nil {
+		return core.Service{}, err
 	}
 	if !backingcatalog.ValidImage("postgres", "16", desired.Image) || !backingcatalog.ValidPinnedImage(desired.Image) ||
 		!(desired.Resources.CPUs >= 0 && desired.Resources.CPUs <= math.MaxFloat32) || len(desired.Command) > 128 {

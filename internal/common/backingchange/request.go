@@ -38,11 +38,18 @@ type RestoreInstanceApplyRequest struct {
 // PostgresRuntimeChangeSettings changes only the candidate's authored
 // PostgreSQL runtime. Omitted values keep their acknowledged settings.
 type PostgresRuntimeChangeSettings struct {
-	Image             *string                          `json:"image,omitempty"`
-	CPUs              *float64                         `json:"cpus,omitempty"`
-	Memory            *string                          `json:"memory,omitempty"`
-	Command           *[]string                        `json:"command,omitempty"`
-	AdditionalVolumes *[]PostgresAdditionalVolumeMount `json:"additional_volumes,omitempty"`
+	Image                    *string                          `json:"image,omitempty"`
+	CPUs                     *float64                         `json:"cpus,omitempty"`
+	Memory                   *string                          `json:"memory,omitempty"`
+	Command                  *[]string                        `json:"command,omitempty"`
+	AdditionalVolumes        *[]PostgresAdditionalVolumeMount `json:"additional_volumes,omitempty"`
+	ShmSizeMiB               *int                             `json:"shm_size_mib,omitempty"`
+	HealthIntervalSeconds    *int                             `json:"health_interval_seconds,omitempty"`
+	HealthTimeoutSeconds     *int                             `json:"health_timeout_seconds,omitempty"`
+	HealthStartPeriodSeconds *int                             `json:"health_start_period_seconds,omitempty"`
+	HealthRetries            *int                             `json:"health_retries,omitempty"`
+	Parameters               *string                          `json:"parameters,omitempty"`
+	ConfigFile               *string                          `json:"config_file,omitempty"`
 }
 
 // PostgresAdditionalVolumeMount selects an existing Backing-owned named Volume.

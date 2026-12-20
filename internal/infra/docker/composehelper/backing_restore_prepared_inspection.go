@@ -176,7 +176,7 @@ func verifyDormantPostgresContainer(ctx context.Context, taskRunner runner.Runne
 	if json.Unmarshal(result.Stdout, &observed) != nil || !matchesDormantPostgresContainer(observed, spec, id, hash) {
 		return foreignDormantPostgresRestore()
 	}
-	if err := verifyPostgresAdditionalVolumeAttachments(ctx, taskRunner, spec, id); err != nil {
+	if err := verifyPostgresRestoreAttachments(ctx, taskRunner, spec, id); err != nil {
 		return err
 	}
 	return verifyDormantPostgresManagedVolume(ctx, taskRunner, spec)

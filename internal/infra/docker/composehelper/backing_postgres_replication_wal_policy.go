@@ -129,7 +129,7 @@ func readPostgresReplicationWALPolicyState(
 		FROM pg_catalog.pg_settings WHERE name = 'max_slot_wal_keep_size' AND unit = 'MB' AND context = 'sighup'
 		AND current_setting('server_version_num')::integer / 10000 = 16 AND NOT pg_is_in_recovery()
 		AND current_setting('data_directory') = '` + postgresReplicationSourcePGData + `'
-		AND current_setting('config_file') = current_setting('data_directory') || '/postgresql.conf'
+		AND ` + postgresReplicationSourceConfigMatchesSQL + `
 		AND current_setting('wal_level') IN ('replica', 'logical') AND current_setting('max_wal_senders')::integer > 0
 		AND current_setting('max_replication_slots')::integer > 0`
 	raw, err := runPostgresSlotSQL(ctx, commands, id, sql, true)

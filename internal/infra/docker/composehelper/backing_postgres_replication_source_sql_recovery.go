@@ -237,7 +237,7 @@ func postgresReplicationSourceSQLRecoveryQuery(role, directory, marker string, i
 	  AND NOT EXISTS(SELECT 1 FROM pg_catalog.pg_file_settings WHERE error IS NOT NULL)
 	  AND current_setting('server_version_num')::integer / 10000 = 16 AND NOT pg_is_in_recovery()
 	  AND current_setting('data_directory') = '` + postgresReplicationSourcePGData + `'
-	  AND current_setting('config_file') = current_setting('data_directory') || '/postgresql.conf'
+	  AND ` + postgresReplicationSourceConfigMatchesSQL + `
 	  AND current_setting('hba_file') = current_setting('data_directory') || '/pg_hba.conf'`
 }
 

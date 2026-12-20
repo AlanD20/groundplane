@@ -116,8 +116,10 @@ func withManagedPostgresRollbackPolicyObservation(
 	selected := managedPostgresRollbackFenceProxy(saved)
 	selected.Destination.StartedAt, selected.DestinationEndpointID = topology.Primary.StartedAt, topology.PrimaryEndpointID
 	started := StartedPostgresRestore{
-		Prepared:  executionplan.DormantBackingCandidate{ContainerID: topology.Primary.ContainerID},
-		StartedAt: topology.Primary.StartedAt, EndpointID: topology.PrimaryEndpointID, Address: topology.Route.Upstream.String(),
+		Prepared:   executionplan.DormantBackingCandidate{ContainerID: topology.Primary.ContainerID},
+		StartedAt:  topology.Primary.StartedAt,
+		EndpointID: topology.PrimaryEndpointID,
+		Address:    topology.Route.Upstream.String(),
 	}
 	artifactHash, err := dormantPostgresConfigHash(ctx, local, spec)
 	if err != nil {
@@ -270,7 +272,13 @@ func inspectManagedPostgresRollbackPolicyPair(
 	var noRoute backingendpoint.ManagedObservation
 	saved := input.Assignment
 	fence := managedPostgresRollbackFenceObservation(saved.Started.Candidate)
-	if err := inspectInterruptedManagedPostgresStartFence(ctx, engine, input.VolumeRoot, saved.Current, fence); err != nil {
+	if err := inspectInterruptedManagedPostgresStartFence(
+		ctx,
+		engine,
+		input.VolumeRoot,
+		saved.Current,
+		fence,
+	); err != nil {
 		return noPolicy, noRoute, err
 	}
 	policy, err := inspectManagedPostgresRecoveryPolicyPrimary(ctx, host, topology)
@@ -289,7 +297,12 @@ func inspectManagedPostgresRollbackPolicyPair(
 	) {
 		return noPolicy, noRoute, invalidManagedPostgresRollbackOriginalPolicy()
 	}
-	if err := verifyPostgresAdditionalVolumeAttachments(ctx, host.commands, host.spec, topology.Primary.ContainerID); err != nil {
+	if err := verifyPostgresRestoreAttachments(
+		ctx,
+		host.commands,
+		host.spec,
+		topology.Primary.ContainerID,
+	); err != nil {
 		return noPolicy, noRoute, err
 	}
 	topology.Primary.RestartPolicy = policy
@@ -303,14 +316,26 @@ func inspectManagedPostgresRollbackPolicyPair(
 	if err := ensurePostgresSocketVolume(ctx, host.commands, host.spec.socket, false); err != nil {
 		return noPolicy, noRoute, err
 	}
-	if err := verifyManagedPostgresStartBridge(ctx, host.commands, host.spec.network, saved.Current, &started); err != nil {
+	if err := verifyManagedPostgresStartBridge(
+		ctx,
+		host.commands,
+		host.spec.network,
+		saved.Current,
+		&started,
+	); err != nil {
 		return noPolicy, noRoute, err
 	}
 	route, err := proxy.Inspect(ctx, selected, saved.Authority.Reverse)
 	if err != nil {
 		return noPolicy, noRoute, err
 	}
-	if err := inspectInterruptedManagedPostgresStartFence(ctx, engine, input.VolumeRoot, saved.Current, fence); err != nil {
+	if err := inspectInterruptedManagedPostgresStartFence(
+		ctx,
+		engine,
+		input.VolumeRoot,
+		saved.Current,
+		fence,
+	); err != nil {
 		return noPolicy, noRoute, err
 	}
 	if route != saved.Switched.Route || !route.Converged(saved.Authority.Reverse.After.Generation) {
@@ -349,9 +374,16 @@ func observeManagedPostgresRollbackServing(
 		return zero, invalidManagedPostgresRollbackOriginalPolicy()
 	}
 	return executionplan.ManagedPostgresRollbackServingReadback{
-		OriginalContainerID: started.Prepared.ContainerID, OriginalStartedAt: started.StartedAt, OriginalEndpointID: started.EndpointID,
-		ServerVersion: proof.ServerVersion, PostmasterStartedAt: proof.PostmasterStartedAt, StableAlias: alias, Route: route,
-		ConfigSHA256: topology.ConfigSHA256, Policy: policy, ObservedAt: time.Now().UTC(),
+		OriginalContainerID: started.Prepared.ContainerID,
+		OriginalStartedAt:   started.StartedAt,
+		OriginalEndpointID:  started.EndpointID,
+		ServerVersion:       proof.ServerVersion,
+		PostmasterStartedAt: proof.PostmasterStartedAt,
+		StableAlias:         alias,
+		Route:               route,
+		ConfigSHA256:        topology.ConfigSHA256,
+		Policy:              policy,
+		ObservedAt:          time.Now().UTC(),
 	}, nil
 }
 

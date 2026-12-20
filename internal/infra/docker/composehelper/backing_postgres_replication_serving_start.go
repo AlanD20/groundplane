@@ -87,10 +87,28 @@ func StartPostgresReplicationServingCandidate(
 			candidate.ContainerID, spec.socket.DockerName()); err != nil {
 			return err
 		}
-		if err := attestPostgresReplicationServingInputs(ctx, local, input, pair, target, spec, files, stopped, executor, true); err != nil {
+		if err := attestPostgresReplicationServingInputs(
+			ctx,
+			local,
+			input,
+			pair,
+			target,
+			spec,
+			files,
+			stopped,
+			executor,
+			true,
+		); err != nil {
 			return err
 		}
-		if err := confirmPostgresReplicationVolumeConsumers(ctx, local, candidate.DataDockerName, "", candidate.ContainerID, state); err != nil {
+		if err := confirmPostgresReplicationVolumeConsumers(
+			ctx,
+			local,
+			candidate.DataDockerName,
+			"",
+			candidate.ContainerID,
+			state,
+		); err != nil {
 			return err
 		}
 		if proxy != nil {
@@ -150,9 +168,17 @@ func StartPostgresReplicationServingCandidate(
 	if err != nil {
 		return zero, invalidReplicationProbe()
 	}
-	report = executionplan.PostgresReplicationServingStarted{GrantRevision: grant.Revision, CreatedEvidence: created,
-		StartedAt: started.StartedAt, ObservedAt: time.Now().UTC(), Network: started.Network, NetworkID: started.NetworkID,
-		EndpointID: started.EndpointID, Address: address, Identity: identity}
+	report = executionplan.PostgresReplicationServingStarted{
+		GrantRevision:   grant.Revision,
+		CreatedEvidence: created,
+		StartedAt:       started.StartedAt,
+		ObservedAt:      time.Now().UTC(),
+		Network:         started.Network,
+		NetworkID:       started.NetworkID,
+		EndpointID:      started.EndpointID,
+		Address:         address,
+		Identity:        identity,
+	}
 	if err := report.Validate(grant, shutdown); err != nil {
 		return zero, err
 	}
@@ -265,7 +291,7 @@ func inspectPostgresReplicationServingStartedWithPolicy(
 	if spec.service.GetHasHealthcheck() && (actual.State.Health == nil || actual.State.Health.Status != "healthy") {
 		return zero, invalidReplicationProbe()
 	}
-	if err := verifyPostgresAdditionalVolumeAttachments(ctx, commands, spec, candidate.ContainerID); err != nil {
+	if err := verifyPostgresRestoreAttachments(ctx, commands, spec, candidate.ContainerID); err != nil {
 		return zero, err
 	}
 	if managed != nil {

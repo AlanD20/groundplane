@@ -80,7 +80,7 @@ func (runtime *adoptionRuntime) readAdoptionTopology(ctx context.Context, comman
 		) != nil || runtime.verifyAdoptionAttachments(proxy, false) != nil {
 		return zero, invalidManagedPostgresAdoptionCustody()
 	}
-	if err := verifyPostgresAdditionalVolumeAttachments(ctx, commands, runtime.primarySpec, primary.ID); err != nil {
+	if err := verifyPostgresRestoreAttachments(ctx, commands, runtime.primarySpec, primary.ID); err != nil {
 		return zero, err
 	}
 	restart, err := readPostgresReplicationCurrentRestartPolicy(ctx, commands, primary.ID)
@@ -90,29 +90,55 @@ func (runtime *adoptionRuntime) readAdoptionTopology(ctx context.Context, comman
 	input, plan, approved := runtime.input, runtime.incumbent.plan, runtime.approved
 	original, selected := runtime.incumbent.prior.Target, plan.Preflight
 	topology := backingchange.ManagedPostgresTopology{
-		ServiceID: original.ServiceID, OwnerHeadRevision: input.OwnerHeadRevision, RenderGeneration: approved.RenderGeneration,
-		HostID: input.Custody.Attempt.Executor.HostID,
+		ServiceID:         original.ServiceID,
+		OwnerHeadRevision: input.OwnerHeadRevision,
+		RenderGeneration:  approved.RenderGeneration,
+		HostID:            input.Custody.Attempt.Executor.HostID,
 		Primary: backingchange.FenceTarget{
-			Engine: backingchange.Postgres, ContainerID: primary.ID, ImageID: primary.Image, StartedAt: runtime.primaryBoot,
-			ProjectID: original.ProjectID, EnvironmentID: original.EnvironmentID, ServiceID: approved.PrimaryServiceID,
-			ComposeName: approved.PrimaryName, AppliedPlanID: plan.Review.ID, RenderGeneration: approved.RenderGeneration,
-			DataVolumeID: original.DataVolumeID, DataVolumeKey: original.DataVolumeKey, RestartPolicy: restart,
+			Engine:           backingchange.Postgres,
+			ContainerID:      primary.ID,
+			ImageID:          primary.Image,
+			StartedAt:        runtime.primaryBoot,
+			ProjectID:        original.ProjectID,
+			EnvironmentID:    original.EnvironmentID,
+			ServiceID:        approved.PrimaryServiceID,
+			ComposeName:      approved.PrimaryName,
+			AppliedPlanID:    plan.Review.ID,
+			RenderGeneration: approved.RenderGeneration,
+			DataVolumeID:     original.DataVolumeID,
+			DataVolumeKey:    original.DataVolumeKey,
+			RestartPolicy:    restart,
 		},
-		PrimaryStorage: selected.Storage, PrimaryArtifactID: input.PrimaryReference.ID, PrimaryArtifactSHA256: input.PrimaryReference.SHA256,
+		PrimaryStorage:        selected.Storage,
+		PrimaryArtifactID:     input.PrimaryReference.ID,
+		PrimaryArtifactSHA256: input.PrimaryReference.SHA256,
 		Proxy: backingchange.ManagedEndpointProxy{
-			ContainerID: proxy.ID, ImageID: proxy.Image, StartedAt: runtime.proxyBoot, ServiceID: approved.ProxyServiceID,
-			ComposeName: approved.ProxyName, AppliedPlanID: plan.Review.ID, RenderGeneration: approved.RenderGeneration,
+			ContainerID:      proxy.ID,
+			ImageID:          proxy.Image,
+			StartedAt:        runtime.proxyBoot,
+			ServiceID:        approved.ProxyServiceID,
+			ComposeName:      approved.ProxyName,
+			AppliedPlanID:    plan.Review.ID,
+			RenderGeneration: approved.RenderGeneration,
 		},
 		PrimaryEndpointID: primary.Networks[runtime.upstream.Name].EndpointID,
 		ConsumerNetwork: backingchange.ManagedEndpointNetwork{
 			ID:       selected.ConsumerNetworkID,
 			DockerID: selected.ConsumerDockerID,
 		},
-		ConsumerEndpointID: proxy.Networks[runtime.consumer].EndpointID, ConsumerIP: selected.ConsumerIP,
-		UpstreamNetwork: backingchange.ManagedEndpointNetwork{ID: plan.UpstreamNetworkID, DockerID: runtime.upstreamID},
-		UpstreamSubnet:  plan.UpstreamSubnet, ProxyUpstreamEndpointID: proxy.Networks[runtime.upstream.Name].EndpointID,
-		ProxyUpstreamIP: plan.ProxyUpstreamIP, SpareIP: plan.SpareIP, Port: backingchange.ManagedPostgresPort,
-		Route: approved.Route, ConfigSHA256: hex.EncodeToString(runtime.proxy.Services[0].GetProxyConfigSha256()),
+		ConsumerEndpointID: proxy.Networks[runtime.consumer].EndpointID,
+		ConsumerIP:         selected.ConsumerIP,
+		UpstreamNetwork: backingchange.ManagedEndpointNetwork{
+			ID:       plan.UpstreamNetworkID,
+			DockerID: runtime.upstreamID,
+		},
+		UpstreamSubnet:          plan.UpstreamSubnet,
+		ProxyUpstreamEndpointID: proxy.Networks[runtime.upstream.Name].EndpointID,
+		ProxyUpstreamIP:         plan.ProxyUpstreamIP,
+		SpareIP:                 plan.SpareIP,
+		Port:                    backingchange.ManagedPostgresPort,
+		Route:                   approved.Route,
+		ConfigSHA256:            hex.EncodeToString(runtime.proxy.Services[0].GetProxyConfigSha256()),
 	}
 	if topology.Validate() != nil {
 		return zero, invalidManagedPostgresAdoptionCustody()
@@ -194,12 +220,19 @@ func (runtime *adoptionRuntime) observeServing(
 	if !topology.ObservedAt.Before(runtime.input.Custody.Attempt.Deadline) {
 		return zero, invalidManagedPostgresAdoptionCustody()
 	}
-	if _, err := backingchange.CaptureManagedPostgresInstallationEvidence(topology, runtime.input.Custody.Attempt.Input.ID, envoy); err != nil {
+	if _, err := backingchange.CaptureManagedPostgresInstallationEvidence(
+		topology,
+		runtime.input.Custody.Attempt.Input.ID,
+		envoy,
+	); err != nil {
 		return zero, err
 	}
 	accepted = true
 	return ManagedPostgresAdoptionRuntimeObservation{
-		Topology: topology, Primary: sql, StableAlias: runtime.incumbent.plan.Preflight.StableAlias, EnvoyReadback: envoy,
+		Topology:      topology,
+		Primary:       sql,
+		StableAlias:   runtime.incumbent.plan.Preflight.StableAlias,
+		EnvoyReadback: envoy,
 	}, nil
 }
 

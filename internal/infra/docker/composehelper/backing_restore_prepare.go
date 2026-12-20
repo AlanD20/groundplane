@@ -85,7 +85,11 @@ func reconcileDormantPostgresRestore(ctx context.Context, taskRunner runner.Runn
 	if err != nil {
 		return DormantPostgresRestore{}, err
 	}
-	if err := verifyDormantPostgresInode(spec.artifact.AuthorizedVolumeDir, spec.data.ComposeName, input.Adopted); err != nil {
+	if err := verifyDormantPostgresInode(
+		spec.artifact.AuthorizedVolumeDir,
+		spec.data.ComposeName,
+		input.Adopted,
+	); err != nil {
 		return DormantPostgresRestore{}, err
 	}
 	if _, err := inspectPostgresRestoreNetwork(ctx, taskRunner, spec); err != nil {
@@ -111,7 +115,11 @@ func reconcileDormantPostgresRestore(ctx context.Context, taskRunner runner.Runn
 	if err := verifyDormantPostgresContainer(ctx, taskRunner, spec, ids[0], hash); err != nil {
 		return DormantPostgresRestore{}, err
 	}
-	if err := verifyDormantPostgresInode(spec.artifact.AuthorizedVolumeDir, spec.data.ComposeName, input.Adopted); err != nil {
+	if err := verifyDormantPostgresInode(
+		spec.artifact.AuthorizedVolumeDir,
+		spec.data.ComposeName,
+		input.Adopted,
+	); err != nil {
 		return DormantPostgresRestore{}, err
 	}
 	return DormantPostgresRestore{
@@ -168,6 +176,9 @@ func openDormantPostgresRuntimeSpec(
 		return dormantPostgresSpec{}, invalidDormantPostgresRestore()
 	}
 	service, data := artifact.Services[0], artifact.Volumes[dataIndex]
+	if _, err := executionplan.OpenBackingPostgresTuning(artifact, service); err != nil {
+		return dormantPostgresSpec{}, err
+	}
 	if data.VolumeId != input.Plan.CandidateVolume || data.VolumeId != input.Adopted.VolumeID ||
 		data.DockerName != input.Adopted.DockerVolume ||
 		data.ComposeName != "db-"+strings.ToLower(data.VolumeId) ||
@@ -286,7 +297,7 @@ func createDormantPostgresRestore(
 	if err := ensurePostgresSocketVolume(ctx, taskRunner, spec.socket, true); err != nil {
 		return nil, err
 	}
-	if err := verifyPostgresAdditionalVolumeAttachments(ctx, taskRunner, spec, ""); err != nil {
+	if err := verifyPostgresRestoreAttachments(ctx, taskRunner, spec, ""); err != nil {
 		return nil, err
 	}
 	storage := &agentpb.ComposeArtifact{AuthorizedVolumeDir: spec.artifact.GetAuthorizedVolumeDir(),

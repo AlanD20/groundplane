@@ -228,8 +228,7 @@ func managedRestoreCreationSpec(desired core.Service, volumeID string) (adapters
 	}
 	if desired.Adapter != "postgres" || desired.AdapterVersion != "16" || desired.Name != spec.ServiceName ||
 		!slices.Equal(desired.Healthcheck.Test, spec.HealthCommand) || !slices.Equal(desired.Expose, spec.Expose) ||
-		desired.Healthcheck.Disable || desired.Healthcheck.Interval != "" || desired.Healthcheck.Timeout != "" ||
-		desired.Healthcheck.StartPeriod != "" || desired.Healthcheck.StartInterval != "" || desired.Healthcheck.Retries != 0 ||
+		desired.Healthcheck.Disable || desired.Healthcheck.Validate() != nil || desired.Healthcheck.StartInterval != "" ||
 		desired.Hooks != nil || len(desired.Environment) != 0 || len(desired.Entrypoint) != 0 ||
 		len(desired.DependsOn) != 0 || len(desired.Aliases) != 0 || desired.Logging != (core.ServiceLogging{}) ||
 		desired.WorkingDir != "" || desired.User != "" || desired.Restart != "unless-stopped" || desired.Replicas != 1 ||
@@ -237,6 +236,7 @@ func managedRestoreCreationSpec(desired core.Service, volumeID string) (adapters
 		return adapters.CreationSpec{}, invalidManagedPostgresReviewSource()
 	}
 	spec.Image = desired.Image
+	spec.Healthcheck, spec.ShmSizeMiB, spec.PostgresConfig = desired.Healthcheck, desired.ShmSizeMiB, desired.PostgresConfig
 	err = configureCreation(&spec, apiTypes.BackingServiceCreate{
 		Resources: &apiTypes.ServiceResources{Mem: desired.Resources.Mem, CPUs: desired.Resources.CPUs},
 	}, false)

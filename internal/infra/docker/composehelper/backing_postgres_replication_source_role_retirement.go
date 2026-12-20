@@ -167,7 +167,14 @@ func InspectPostgresReplicationProtectedSourceRoleRetirement(
 	if err != nil {
 		return PostgresReplicationSourceSQLRecoveryObservation{}, err
 	}
-	if err := grant.ValidateReadback(input.Scope.Attempt, input.Slot, input.Install, reload, current, actor); err != nil {
+	if err := grant.ValidateReadback(
+		input.Scope.Attempt,
+		input.Slot,
+		input.Install,
+		reload,
+		current,
+		actor,
+	); err != nil {
 		return PostgresReplicationSourceSQLRecoveryObservation{}, err
 	}
 	return current, nil
@@ -239,7 +246,7 @@ func dropPostgresReplicationProtectedSourceRole(
 	   OR (SELECT system_identifier::text FROM pg_catalog.pg_control_system()) <> '` + anchor.Source.SystemID + `'
 	   OR pg_catalog.pg_conf_load_time() <> '` + anchor.ConfigLoadedAt.Format(time.RFC3339Nano) + `'::timestamptz
 	   OR current_setting('data_directory') <> '` + postgresReplicationSourcePGData + `'
-	   OR current_setting('config_file') <> current_setting('data_directory') || '/postgresql.conf'
+	   OR NOT ` + postgresReplicationSourceConfigMatchesSQL + `
 	   OR current_setting('hba_file') <> current_setting('data_directory') || '/pg_hba.conf'
 	   OR current_setting('ssl') <> 'off' OR current_setting('ssl_ca_file') <> ''
 	   OR EXISTS (SELECT 1 FROM pg_catalog.pg_file_settings WHERE error IS NOT NULL)

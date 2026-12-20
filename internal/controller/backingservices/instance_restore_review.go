@@ -164,6 +164,13 @@ func (service *InstanceRestoreReviewService) Review(
 			"Backing Service restore review requires an exact project and recovery point",
 		)
 	}
+	if request.Settings != nil {
+		settings := clonePostgresRuntimeChangeSettings(*request.Settings)
+		if err := validatePostgresRuntimeChangeInput(settings); err != nil {
+			return zero, err
+		}
+		request.Settings = &settings
+	}
 	reviewID := request.ReviewID
 	if reviewID == "" {
 		reviewID = ids.New(ids.KindPlan)

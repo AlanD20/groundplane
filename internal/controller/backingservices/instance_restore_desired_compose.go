@@ -46,6 +46,7 @@ func compileInstanceRestoreSettings(
 ) {
 	var authoredRoot restoreComposeFields
 	var approvedRoot struct {
+		Configs  yaml.Node            `yaml:"configs"`
 		Services map[string]yaml.Node `yaml:"services"`
 	}
 	if yaml.Unmarshal(authored, &authoredRoot) != nil || yaml.Unmarshal(approved, &approvedRoot) != nil ||
@@ -89,7 +90,22 @@ func compileInstanceRestoreSettings(
 	if err := setRestoreComposeField(authoredService, "image", image); err != nil {
 		return core.Service{}, nil, err
 	}
-	for _, key := range []string{"cpus", "mem_limit", "healthcheck", "entrypoint", "command", "working_dir", "user", "restart", "expose", "logging"} {
+	if previous.Adapter == "postgres" {
+		tuning, err := executionplan.OpenBackingPostgresTuningBytes(approved, physicalName)
+		if err != nil {
+			return core.Service{}, nil, invalidInstanceRestoreReview()
+		}
+		previous.ShmSizeMiB = int(tuning.SharedMemoryBytes >> 20)
+		previous.PostgresConfig = tuning.ConfigContent
+		if tuning.ConfigContent != "" {
+			authoredRoot["configs"] = approvedRoot.Configs
+			authoredService["configs"] = approvedFields["configs"]
+		} else {
+			delete(authoredRoot, "configs")
+			delete(authoredService, "configs")
+		}
+	}
+	for _, key := range []string{"cpus", "mem_limit", "shm_size", "healthcheck", "entrypoint", "command", "working_dir", "user", "restart", "expose", "logging"} {
 		if key == "restart" && (managed || runtimeChange) {
 			// The candidate's temporary restart exclusion is an execution
 			// constraint. Preserve the authored serving policy.

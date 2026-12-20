@@ -75,7 +75,12 @@ func ReinspectDirectPostgresRollbackOriginal(
 			return FenceDirectPostgresRollbackCandidate(ctx, input, true, nil)
 		},
 		image: func(ctx context.Context) (string, error) {
-			if err := inspectPostgresRollbackServingSocket(ctx, taskRunner, prior.Target.ContainerID, socket); err != nil {
+			if err := inspectPostgresRollbackServingSocket(
+				ctx,
+				taskRunner,
+				prior.Target.ContainerID,
+				socket,
+			); err != nil {
 				return "", err
 			}
 			return readPostgresRollbackOriginalImage(ctx, taskRunner, prior.Target, artifact)
@@ -241,6 +246,9 @@ func readPostgresRollbackOriginalImage(ctx context.Context, taskRunner runner.Ru
 		local.Image != target.ImageID ||
 		local.Hash != hex.EncodeToString(hash[:]) {
 		return "", invalidPostgresRollbackOriginalReadback()
+	}
+	if err := verifyPostgresRuntimeSettings(ctx, artifact, artifact.Services[0], target.ContainerID); err != nil {
+		return "", err
 	}
 	image, err := runEntryCommand(ctx, taskRunner, runner.RunCmdOpts{Name: DockerExecutable,
 		Args: []string{"image", "inspect", "--format", "{{.Id}}", local.Image}})

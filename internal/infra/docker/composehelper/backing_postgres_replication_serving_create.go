@@ -141,10 +141,25 @@ func CreatePostgresReplicationServingCandidate(
 	if err := attest(ctx, true); err != nil {
 		return zero, err
 	}
-	if err := confirmPostgresReplicationVolumeConsumers(ctx, commands, spec.data.GetDockerName(), "", ids[0], "created"); err != nil {
+	if err := confirmPostgresReplicationVolumeConsumers(
+		ctx,
+		commands,
+		spec.data.GetDockerName(),
+		"",
+		ids[0],
+		"created",
+	); err != nil {
 		return zero, err
 	}
-	if latest, err := inspectPostgresReplicationServingCreated(ctx, commands, input.Managed, spec, ids[0], networkID, hash); err != nil ||
+	if latest, err := inspectPostgresReplicationServingCreated(
+		ctx,
+		commands,
+		input.Managed,
+		spec,
+		ids[0],
+		networkID,
+		hash,
+	); err != nil ||
 		latest != created {
 		return zero, invalidReplicationProbe()
 	}
@@ -190,7 +205,14 @@ func attestPostgresReplicationServingInputs(
 		standby.Seed, target, input.TransferGrant, input.Transferred, bound); err != nil {
 		return err
 	}
-	if err := attestPostgresReplicationServingConfiguration(ctx, commands, fence.Intent.Binding.Serving.NetworkID, target, spec, files); err != nil {
+	if err := attestPostgresReplicationServingConfiguration(
+		ctx,
+		commands,
+		fence.Intent.Binding.Serving.NetworkID,
+		target,
+		spec,
+		files,
+	); err != nil {
 		return err
 	}
 	return confirmStoppedPrivatePostgres(ctx, commands, fence, pair, executor, storage, stopped)
@@ -311,7 +333,7 @@ func inspectPostgresReplicationServingCreated(
 			return time.Time{}, invalidReplicationProbe()
 		}
 	}
-	if err := verifyPostgresAdditionalVolumeAttachments(ctx, commands, spec, id); err != nil {
+	if err := verifyPostgresRestoreAttachments(ctx, commands, spec, id); err != nil {
 		return time.Time{}, err
 	}
 	return actual.Created.UTC(), verifyDormantPostgresManagedVolume(ctx, commands, spec)

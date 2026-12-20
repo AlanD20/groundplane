@@ -28,7 +28,13 @@ func (c *Client) ReviewBackingPostgresRuntimeChange(ctx context.Context, project
 	response, err := client.BackingServiceRuntimeChangeReviewWithResponse(ctx, projectID,
 		generated.BackingServiceRuntimeChangeReviewJSONRequestBody{
 			Maintenance: input.Maintenance, Image: input.Image, Cpus: input.CPUs, Memory: input.Memory, Command: input.Command,
-			AdditionalVolumes: backingAdditionalVolumeSettings(input.AdditionalVolumes),
+			AdditionalVolumes:        backingAdditionalVolumeSettings(input.AdditionalVolumes),
+			ShmSizeMib:               optionalBackingRuntimeChangeInt64(input.ShmSizeMiB),
+			HealthIntervalSeconds:    optionalBackingRuntimeChangeInt64(input.HealthIntervalSeconds),
+			HealthTimeoutSeconds:     optionalBackingRuntimeChangeInt64(input.HealthTimeoutSeconds),
+			HealthStartPeriodSeconds: optionalBackingRuntimeChangeInt64(input.HealthStartPeriodSeconds),
+			HealthRetries:            optionalBackingRuntimeChangeInt64(input.HealthRetries),
+			Parameters:               input.Parameters, ConfigFile: input.ConfigFile,
 		})
 	if err != nil {
 		return review, generatedCallError(ctx, http.MethodPost, path, err)
@@ -65,7 +71,13 @@ func (c *Client) ApplyBackingPostgresRuntimeChange(ctx context.Context, projectI
 		generated.BackingServiceRuntimeChangeApplyJSONRequestBody{
 			ReviewId: input.ReviewID, ApprovalSha256: input.ApprovalSHA256, After: optionalServiceStrings(input.After),
 			Maintenance: input.Maintenance, Image: input.Image, Cpus: input.CPUs, Memory: input.Memory, Command: input.Command,
-			AdditionalVolumes: backingAdditionalVolumeSettings(input.AdditionalVolumes),
+			AdditionalVolumes:        backingAdditionalVolumeSettings(input.AdditionalVolumes),
+			ShmSizeMib:               optionalBackingRuntimeChangeInt64(input.ShmSizeMiB),
+			HealthIntervalSeconds:    optionalBackingRuntimeChangeInt64(input.HealthIntervalSeconds),
+			HealthTimeoutSeconds:     optionalBackingRuntimeChangeInt64(input.HealthTimeoutSeconds),
+			HealthStartPeriodSeconds: optionalBackingRuntimeChangeInt64(input.HealthStartPeriodSeconds),
+			HealthRetries:            optionalBackingRuntimeChangeInt64(input.HealthRetries),
+			Parameters:               input.Parameters, ConfigFile: input.ConfigFile,
 		})
 	if err != nil {
 		return accepted, generatedCallError(ctx, http.MethodPost, path, err)
@@ -74,4 +86,12 @@ func (c *Client) ApplyBackingPostgresRuntimeChange(ctx context.Context, projectI
 		return accepted, err
 	}
 	return generatedTaskAccepted(http.MethodPost, path, response.Body, response.JSON202)
+}
+
+func optionalBackingRuntimeChangeInt64(value *int) *int64 {
+	if value == nil {
+		return nil
+	}
+	converted := int64(*value)
+	return &converted
 }

@@ -13,21 +13,24 @@ import (
 // compile workload defaults; Custom contributes no inferred defaults. Explicit
 // operator resource and storage choices are applied before the first capture.
 type CreationSpec struct {
-	ServiceName   string
-	Image         string
-	VolumeSlug    string
-	VolumeKey     string
-	MountPath     string
-	Command       []string
-	HealthCommand []string
-	Expose        []string
-	HealthTCP     string
-	Environment   []CreationEnvironment
-	CapAdd        []string
-	CapDrop       []string
-	SecurityOpt   []string
-	Resources     core.Resources
-	MemoryBytes   int64
+	ServiceName    string
+	Image          string
+	VolumeSlug     string
+	VolumeKey      string
+	MountPath      string
+	Command        []string
+	HealthCommand  []string
+	Healthcheck    core.Healthcheck
+	ShmSizeMiB     int
+	PostgresConfig string
+	Expose         []string
+	HealthTCP      string
+	Environment    []CreationEnvironment
+	CapAdd         []string
+	CapDrop        []string
+	SecurityOpt    []string
+	Resources      core.Resources
+	MemoryBytes    int64
 }
 
 // CreationEnvironment declares one generated environment entry. Entries with

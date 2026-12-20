@@ -81,7 +81,13 @@ func backingRestoreSettings(
 	}
 	return &generated.BackingPostgresRuntimeChangeSettings{
 		Image: settings.Image, Cpus: settings.CPUs, Memory: settings.Memory, Command: settings.Command,
-		AdditionalVolumes: backingAdditionalVolumeSettings(settings.AdditionalVolumes),
+		AdditionalVolumes:        backingAdditionalVolumeSettings(settings.AdditionalVolumes),
+		ShmSizeMib:               optionalBackingRuntimeChangeInt64(settings.ShmSizeMiB),
+		HealthIntervalSeconds:    optionalBackingRuntimeChangeInt64(settings.HealthIntervalSeconds),
+		HealthTimeoutSeconds:     optionalBackingRuntimeChangeInt64(settings.HealthTimeoutSeconds),
+		HealthStartPeriodSeconds: optionalBackingRuntimeChangeInt64(settings.HealthStartPeriodSeconds),
+		HealthRetries:            optionalBackingRuntimeChangeInt64(settings.HealthRetries),
+		Parameters:               settings.Parameters, ConfigFile: settings.ConfigFile,
 	}
 }
 

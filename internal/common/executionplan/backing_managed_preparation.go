@@ -147,7 +147,6 @@ func managedPostgresComposeIsolated(
 			Restart       string      `yaml:"restart"`
 			Pull          string      `yaml:"pull_policy"`
 			Ports         []yaml.Node `yaml:"ports"`
-			Configs       []yaml.Node `yaml:"configs"`
 			Secrets       []yaml.Node `yaml:"secrets"`
 			EnvFiles      []yaml.Node `yaml:"env_file"`
 			Environment   yaml.Node   `yaml:"environment"`
@@ -179,18 +178,17 @@ func managedPostgresComposeIsolated(
 			External   bool              `yaml:"external"`
 			Labels     map[string]string `yaml:"labels"`
 		} `yaml:"volumes"`
-		Configs yaml.Node `yaml:"configs"`
 		Secrets yaml.Node `yaml:"secrets"`
 	}
 	physical, err := networkname.New(authority.UpstreamNetwork.ID)
 	if err != nil || yaml.Unmarshal(artifact.GetCanonicalYaml(), &document) != nil || len(document.Networks) != 1 ||
-		document.Configs.Kind != 0 || document.Secrets.Kind != 0 {
+		document.Secrets.Kind != 0 {
 		return false
 	}
 	workload, exists := document.Services[service.GetComposeName()]
 	if !exists || workload.Restart != "no" || workload.Pull != "never" || workload.NetworkMode != "" ||
 		workload.ContainerName != "" || len(workload.Ports) != 0 || len(workload.Networks) != 1 ||
-		len(workload.Configs) != 0 || len(workload.Secrets) != 0 || workload.Deploy.Kind != 0 ||
+		len(workload.Secrets) != 0 || workload.Deploy.Kind != 0 ||
 		workload.Privileged || workload.PID != "" || workload.IPC != "" || len(workload.Volumes) != 3+len(extras) ||
 		workload.Labels[labelProjectID] != projectID || workload.Labels[labelTenantID] != "" ||
 		!backingServingEnvFileMatches(

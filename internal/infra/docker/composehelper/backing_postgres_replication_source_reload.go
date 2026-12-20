@@ -109,7 +109,14 @@ func observePostgresReplicationProtectedSourceReload(
 	confirmClaim func(context.Context) error,
 ) (PostgresReplicationSourceSQLRecoveryObservation, error) {
 	var zero PostgresReplicationSourceSQLRecoveryObservation
-	if err := recheckPostgresReplicationRestoredFiles(ctx, commands, input, grant.FilesRestored, actor, confirmClaim); err != nil {
+	if err := recheckPostgresReplicationRestoredFiles(
+		ctx,
+		commands,
+		input,
+		grant.FilesRestored,
+		actor,
+		confirmClaim,
+	); err != nil {
 		return zero, err
 	}
 	name := postgresReplicationSourceReloadName(grant)
@@ -122,7 +129,14 @@ func observePostgresReplicationProtectedSourceReload(
 	if err != nil {
 		return zero, err
 	}
-	if err := recheckPostgresReplicationRestoredFiles(ctx, commands, input, grant.FilesRestored, actor, confirmClaim); err != nil {
+	if err := recheckPostgresReplicationRestoredFiles(
+		ctx,
+		commands,
+		input,
+		grant.FilesRestored,
+		actor,
+		confirmClaim,
+	); err != nil {
 		return zero, err
 	}
 	return state, nil
@@ -268,7 +282,7 @@ func dispatchPostgresReplicationProtectedSourceReload(ctx context.Context, comma
 	  AND (SELECT timeline_id FROM pg_catalog.pg_split_walfile_name(
 	    pg_catalog.pg_walfile_name(pg_catalog.pg_current_wal_insert_lsn()))) = ` + strconv.FormatUint(uint64(lineage.Timeline), 10) + `
 	  AND pg_catalog.current_setting('data_directory') = '` + postgresReplicationSourcePGData + `'
-	  AND pg_catalog.current_setting('config_file') = pg_catalog.current_setting('data_directory') || '/postgresql.conf'
+	  AND ` + postgresReplicationSourceConfigMatchesSQL + `
 	  AND pg_catalog.current_setting('hba_file') = pg_catalog.current_setting('data_directory') || '/pg_hba.conf'
 	  AND NOT EXISTS(SELECT 1 FROM pg_catalog.pg_file_settings WHERE error IS NOT NULL)
 	  AND NOT EXISTS(SELECT 1 FROM pg_catalog.pg_hba_file_rules

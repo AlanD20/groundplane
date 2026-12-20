@@ -96,8 +96,9 @@ func (service *PostgresRuntimeChangeService) Apply(
 		)
 	}
 	input.After = slices.Clone(input.After)
-	if input.Settings.Command != nil {
-		command := append([]string{}, (*input.Settings.Command)...)
+	input.Settings = clonePostgresRuntimeChangeSettings(input.Settings)
+	if input.Settings.Command != nil && *input.Settings.Command == nil {
+		command := []string{}
 		input.Settings.Command = &command
 	}
 	locator := idempotency.IdempotencyLocator{Method: http.MethodPost, Route: change.PostgresRuntimeChangeApplyRoute,
@@ -250,6 +251,9 @@ func canonicalPostgresRuntimeChangeApply(ctx context.Context, input PostgresRunt
 }
 
 func postgresRuntimeChangeIntentFields(settings PostgresRuntimeChangeSettings) ([]requestidempotency.Field, error) {
+	if err := validatePostgresRuntimeChangeInput(settings); err != nil {
+		return nil, err
+	}
 	var fields []requestidempotency.Field
 	if settings.Image != nil {
 		fields = append(
@@ -298,6 +302,29 @@ func postgresRuntimeChangeIntentFields(settings PostgresRuntimeChangeSettings) (
 			fields,
 			requestidempotency.Field{Name: "additional_volumes", Value: requestidempotency.List(mounts...)},
 		)
+	}
+	for _, field := range []struct {
+		name  string
+		value *int
+	}{
+		{"shm_size_mib", settings.ShmSizeMiB},
+		{"health_interval_seconds", settings.HealthIntervalSeconds},
+		{"health_timeout_seconds", settings.HealthTimeoutSeconds},
+		{"health_start_period_seconds", settings.HealthStartPeriodSeconds},
+		{"health_retries", settings.HealthRetries},
+	} {
+		if field.value != nil {
+			fields = append(fields,
+				requestidempotency.Field{Name: field.name, Value: requestidempotency.Integer(int64(*field.value))})
+		}
+	}
+	if settings.Parameters != nil {
+		fields = append(fields,
+			requestidempotency.Field{Name: "parameters", Value: requestidempotency.String(*settings.Parameters)})
+	}
+	if settings.ConfigFile != nil {
+		fields = append(fields,
+			requestidempotency.Field{Name: "config_file", Value: requestidempotency.String(*settings.ConfigFile)})
 	}
 	return fields, nil
 }

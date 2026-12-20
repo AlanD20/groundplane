@@ -116,6 +116,9 @@ func RenderDirectInstanceRestoreCompose(
 	workload.Restart, workload.PullPolicy = desired.Restart, "never"
 	workload.HealthCheck = instanceRestoreHealthcheck(desired.Healthcheck)
 	workload.Logging = instanceRestoreLogging(desired.Logging)
+	if desired.Adapter == "postgres" {
+		setPostgresTuning(project, &workload, desired.ShmSizeMiB, desired.PostgresConfig)
+	}
 	if spec.HasEnvironment() &&
 		(len(profile.Files) != 1 || profile.Files[0].GetDestination() != environmentfile.EnvFileName(owner.EnvironmentID) ||
 			profile.Files[0].GetOutputKind() != agentpb.MaterializationOutputKind_MATERIALIZATION_OUTPUT_KIND_GENERATED_ENV) {

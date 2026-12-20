@@ -65,6 +65,10 @@ func (service *PostgresRuntimeChangeReviewService) Review(
 	if ctx == nil || service == nil || ids.Validate(ids.KindProject, request.ProjectID) != nil {
 		return zero, invalidPostgresRuntimeChangeReview()
 	}
+	request.Settings = clonePostgresRuntimeChangeSettings(request.Settings)
+	if err := validatePostgresRuntimeChangeInput(request.Settings); err != nil {
+		return zero, err
+	}
 	reviewID := request.ReviewID
 	if reviewID == "" {
 		reviewID = ids.New(ids.KindPlan)

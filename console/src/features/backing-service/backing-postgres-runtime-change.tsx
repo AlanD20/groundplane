@@ -1,5 +1,7 @@
+import { PostgresRuntimeConfigDiff } from "./backing-postgres-runtime-diff";
 import { useEffect, useRef, useState } from "react";
 import { CompactReference } from "@/components/common/compact-reference";
+import { FormDirty } from "@/components/common/form-actions";
 import {
   ResourceForm,
   ResourceFormFooter,
@@ -14,8 +16,8 @@ import { newULID } from "@/lib/utils";
 import {
   emptyPostgresRuntimeDraft,
   parsePostgresRuntimeSettings,
-  PostgresRuntimeConfigDiff,
   PostgresRuntimeSettingsFields,
+  type PostgresRuntimeCurrentSettings,
 } from "./backing-postgres-runtime-settings";
 import {
   parsePostgresVolumeDraft,
@@ -38,7 +40,7 @@ export type BackingPostgresRuntimeChangeProps = {
   name: string;
   mode?: ConnectionMode;
   volumeInventory: PostgresVolumeInventory;
-  current?: { image?: string; cpus?: number; memory?: string };
+  current?: PostgresRuntimeCurrentSettings;
   review: (
     body: BackingPostgresRuntimeChangeReviewRequest,
     signal: AbortSignal,
@@ -87,6 +89,8 @@ function RuntimeChangeForm({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(emptyDraft);
   const [mountDraft, setMountDraft] = useState<PostgresVolumeDraft>();
+  const [reviewedCurrent, setReviewedCurrent] =
+    useState<PostgresRuntimeCurrentSettings>();
   const [reviewed, setReviewed] = useState<{
     body: BackingPostgresRuntimeChangeReviewRequest;
     response: BackingPostgresRuntimeChangeReview;
@@ -107,6 +111,7 @@ function RuntimeChangeForm({
     active.current = null;
     setOpen(false);
     setPending(false);
+    setReviewedCurrent(undefined);
     if (reviewed && accepted?.reviewId === reviewed.response.review_id) {
       setReviewed(null);
       setDraft(emptyDraft);
@@ -156,6 +161,7 @@ function RuntimeChangeForm({
           "The Controller returned a review for different settings or scope.",
         );
       }
+      setReviewedCurrent(response.config.current);
       setReviewed({ body, response });
     } catch (failure) {
       if (!request.signal.aborted) {
@@ -264,12 +270,13 @@ function RuntimeChangeForm({
             }}
           >
             <p className="text-sm text-muted-foreground">
-              Leave a setting blank to keep its current value.
+              Enter only the values you want to change.
             </p>
             <fieldset disabled={pending} className="min-w-0 space-y-3">
               <PostgresRuntimeSettingsFields
                 draft={draft}
-                current={current}
+                current={reviewedCurrent ?? current}
+                disabled={pending}
                 onEdit={edit}
               />
               {mode !== undefined && (
@@ -302,14 +309,21 @@ function RuntimeChangeForm({
                 {error}
               </p>
             )}
-            <ResourceFormFooter>
-              <Button type="button" variant="outline" onClick={close}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={pending}>
-                {pending ? "Reviewing…" : "Review change"}
-              </Button>
-            </ResourceFormFooter>
+            <FormDirty.Provider
+              value={
+                JSON.stringify(draft) !== JSON.stringify(emptyDraft) ||
+                mountDraft !== undefined
+              }
+            >
+              <ResourceFormFooter>
+                <Button type="button" variant="outline" onClick={close}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={pending}>
+                  {pending ? "Reviewing…" : "Review change"}
+                </Button>
+              </ResourceFormFooter>
+            </FormDirty.Provider>
           </form>
         </ResourceForm>
       )}

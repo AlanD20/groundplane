@@ -19,7 +19,13 @@ func (runtime *adoptionRuntime) readUpstream(
 	requireKnownMembers bool,
 ) (string, error) {
 	list, err := runEntryCommand(ctx, commands, runner.RunCmdOpts{Name: DockerExecutable, Args: []string{
-		"network", "ls", "--no-trunc", "--filter", "name=^" + runtime.upstream.Name + "$", "--format", "{{.ID}} {{.Name}}",
+		"network",
+		"ls",
+		"--no-trunc",
+		"--filter",
+		"name=^" + runtime.upstream.Name + "$",
+		"--format",
+		"{{.ID}} {{.Name}}",
 	}})
 	defer clear(list.Stdout)
 	if err != nil {
@@ -181,7 +187,7 @@ func (runtime *adoptionRuntime) readStage(ctx context.Context, commands runner.R
 			return "", time.Time{}, invalidManagedPostgresAdoptionCustody()
 		}
 		if primary {
-			if err := verifyPostgresAdditionalVolumeAttachments(ctx, commands, runtime.primarySpec, container.ID); err != nil {
+			if err := verifyPostgresRestoreAttachments(ctx, commands, runtime.primarySpec, container.ID); err != nil {
 				return "", time.Time{}, err
 			}
 		} else {
@@ -266,7 +272,7 @@ func (runtime *adoptionRuntime) readAdoptionBoot(ctx context.Context, commands r
 		return "", time.Time{}, err
 	}
 	if primary {
-		if err := verifyPostgresAdditionalVolumeAttachments(ctx, commands, runtime.primarySpec, container.ID); err != nil {
+		if err := verifyPostgresRestoreAttachments(ctx, commands, runtime.primarySpec, container.ID); err != nil {
 			return "", time.Time{}, err
 		}
 	}

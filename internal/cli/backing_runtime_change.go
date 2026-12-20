@@ -25,12 +25,19 @@ func newBackingRuntimeChangeCmd() *cobra.Command {
 }
 
 type backingRuntimeChangeFlags struct {
-	maintenance       bool
-	image             string
-	cpus              float64
-	memory            string
-	command           string
-	additionalVolumes string
+	maintenance              bool
+	image                    string
+	cpus                     float64
+	memory                   string
+	command                  string
+	additionalVolumes        string
+	shmSizeMiB               int
+	healthIntervalSeconds    int
+	healthTimeoutSeconds     int
+	healthStartPeriodSeconds int
+	healthRetries            int
+	parameters               string
+	configFile               string
 }
 
 func (flags *backingRuntimeChangeFlags) bind(cmd *cobra.Command) {
@@ -47,6 +54,18 @@ func (flags *backingRuntimeChangeFlags) bindSettings(cmd *cobra.Command) {
 		StringVar(&flags.command, "command", "", "ordered command arguments as a JSON array ([] clears the override)")
 	cmd.Flags().
 		StringVar(&flags.additionalVolumes, "additional-volumes", "", "JSON array of additional mounts with volume_id, target, and read_only (omit to keep; [] to clear)")
+	cmd.Flags().IntVar(&flags.shmSizeMiB, "shm-size-mib", 0, "shared memory size in MiB (0 resets the override)")
+	cmd.Flags().
+		IntVar(&flags.healthIntervalSeconds, "health-interval-seconds", 0, "health check interval in seconds (0 resets the override)")
+	cmd.Flags().
+		IntVar(&flags.healthTimeoutSeconds, "health-timeout-seconds", 0, "health check timeout in seconds (0 resets the override)")
+	cmd.Flags().
+		IntVar(&flags.healthStartPeriodSeconds, "health-start-period-seconds", 0, "health check start period in seconds (0 resets the override)")
+	cmd.Flags().IntVar(&flags.healthRetries, "health-retries", 0, "health check retry count (0 resets the override)")
+	cmd.Flags().
+		StringVar(&flags.parameters, "parameters", "", "PostgreSQL parameters, one name=value pair per line (empty clears the override)")
+	cmd.Flags().
+		StringVar(&flags.configFile, "config-file", "", "managed postgresql.conf file path (- reads stdin, empty clears the override)")
 }
 
 func (flags *backingRuntimeChangeFlags) settings(
@@ -84,6 +103,44 @@ func (flags *backingRuntimeChangeFlags) settings(
 			return settings, err
 		}
 		settings.AdditionalVolumes = &mounts
+	}
+	if changed("shm-size-mib") {
+		settings.ShmSizeMiB = &flags.shmSizeMiB
+	}
+	if changed("health-interval-seconds") {
+		settings.HealthIntervalSeconds = &flags.healthIntervalSeconds
+	}
+	if changed("health-timeout-seconds") {
+		settings.HealthTimeoutSeconds = &flags.healthTimeoutSeconds
+	}
+	if changed("health-start-period-seconds") {
+		settings.HealthStartPeriodSeconds = &flags.healthStartPeriodSeconds
+	}
+	if changed("health-retries") {
+		settings.HealthRetries = &flags.healthRetries
+	}
+	if changed("parameters") {
+		if !utf8.ValidString(flags.parameters) || len(flags.parameters) > apiTypes.MaximumBackingPostgresConfigBytes {
+			return settings, errs.Newf(errs.KindValidationFailed,
+				"--parameters requires valid UTF-8 of at most %d bytes", apiTypes.MaximumBackingPostgresConfigBytes)
+		}
+		settings.Parameters = &flags.parameters
+	}
+	if changed("config-file") {
+		var content string
+		if flags.configFile != "" {
+			var err error
+			content, err = readValueFile(
+				flags.configFile,
+				cmd.InOrStdin(),
+				apiTypes.MaximumBackingPostgresConfigBytes,
+				"PostgreSQL configuration",
+			)
+			if err != nil {
+				return settings, err
+			}
+		}
+		settings.ConfigFile = &content
 	}
 	return settings, nil
 }
@@ -205,6 +262,13 @@ func addBackingRuntimeChangeConfigFields(
 		"current_cpus": current.CPUs, "proposed_cpus": proposed.CPUs,
 		"current_memory_bytes": current.MemoryBytes, "proposed_memory_bytes": proposed.MemoryBytes,
 		"current_mounts": backingRuntimeChangeMounts(current.Mounts), "proposed_mounts": backingRuntimeChangeMounts(proposed.Mounts),
+		"current_shm_size_mib": current.ShmSizeMiB, "proposed_shm_size_mib": proposed.ShmSizeMiB,
+		"current_health_interval_seconds": current.HealthIntervalSeconds, "proposed_health_interval_seconds": proposed.HealthIntervalSeconds,
+		"current_health_timeout_seconds": current.HealthTimeoutSeconds, "proposed_health_timeout_seconds": proposed.HealthTimeoutSeconds,
+		"current_health_start_period_seconds": current.HealthStartPeriodSeconds, "proposed_health_start_period_seconds": proposed.HealthStartPeriodSeconds,
+		"current_health_retries": current.HealthRetries, "proposed_health_retries": proposed.HealthRetries,
+		"current_parameters": current.Parameters, "proposed_parameters": proposed.Parameters,
+		"current_config_file": current.ConfigFile, "proposed_config_file": proposed.ConfigFile,
 		"entrypoint_changed": startup.EntrypointChanged, "command_changed": startup.CommandChanged,
 		"healthcheck_changed": startup.HealthcheckChanged, "working_directory_changed": startup.WorkingDirectoryChanged,
 		"user_changed": startup.UserChanged,

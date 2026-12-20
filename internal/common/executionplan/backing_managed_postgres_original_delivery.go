@@ -308,6 +308,16 @@ func matchesManagedPostgresOriginalArtifact(raw []byte, topology backingchange.M
 		return false
 	}
 	artifact, err := OpenNativePredecessorArtifact(topology.Primary.EnvironmentID, raw)
-	return err == nil && artifact.GetArtifactId() == topology.PrimaryArtifactID &&
-		ValidateCapturedArtifact(topology.Primary.AppliedPlanID, topology.Primary.RenderGeneration, artifact) == nil
+	if err != nil || artifact.GetArtifactId() != topology.PrimaryArtifactID ||
+		ValidateCapturedArtifact(topology.Primary.AppliedPlanID, topology.Primary.RenderGeneration, artifact) != nil {
+		return false
+	}
+	for _, workload := range artifact.GetServices() {
+		if workload.GetServiceId() == topology.Primary.ServiceID &&
+			workload.GetComposeName() == topology.Primary.ComposeName {
+			_, err := OpenBackingPostgresTuning(artifact, workload)
+			return err == nil
+		}
+	}
+	return false
 }

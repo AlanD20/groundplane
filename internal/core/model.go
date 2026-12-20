@@ -162,12 +162,14 @@ type Service struct {
 	OnFailure                    OnFailure `yaml:"on_failure,omitempty" json:"on_failure,omitempty"` // declared default (switch_back); overridden per-deploy
 	RollingReplicaTimeoutSeconds uint32    `yaml:"rolling_replica_timeout_seconds,omitempty" json:"rolling_replica_timeout_seconds,omitempty"`
 
-	Healthcheck Healthcheck `yaml:"healthcheck,omitempty" json:"healthcheck,omitempty"`
-	Resources   Resources   `yaml:"resources,omitempty"   json:"resources,omitempty"`
-	Command     []string    `yaml:"command,omitempty"     json:"command,omitempty"`
-	Entrypoint  []string    `yaml:"entrypoint,omitempty"  json:"entrypoint,omitempty"`
-	WorkingDir  string      `yaml:"working_dir,omitempty" json:"working_dir,omitempty"`
-	User        string      `yaml:"user,omitempty"        json:"user,omitempty"`
+	Healthcheck    Healthcheck `yaml:"healthcheck,omitempty" json:"healthcheck,omitempty"`
+	Resources      Resources   `yaml:"resources,omitempty"   json:"resources,omitempty"`
+	ShmSizeMiB     int         `yaml:"shm_size_mib,omitempty" json:"shm_size_mib,omitempty"`
+	PostgresConfig string      `yaml:"postgres_config,omitempty" json:"postgres_config,omitempty"`
+	Command        []string    `yaml:"command,omitempty"     json:"command,omitempty"`
+	Entrypoint     []string    `yaml:"entrypoint,omitempty"  json:"entrypoint,omitempty"`
+	WorkingDir     string      `yaml:"working_dir,omitempty" json:"working_dir,omitempty"`
+	User           string      `yaml:"user,omitempty"        json:"user,omitempty"`
 
 	Mounts      []Mount    `yaml:"mounts,omitempty"      json:"mounts,omitempty"`
 	Environment []EnvEntry `yaml:"environment,omitempty" json:"environment,omitempty"` // service-scoped entries, wins on key conflict with the environment's all-services file
