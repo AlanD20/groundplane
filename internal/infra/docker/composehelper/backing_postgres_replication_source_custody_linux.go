@@ -17,6 +17,8 @@ type postgresReplicationSourceUndoReadback struct {
 	before                PostgresReplicationSourceFileCustody
 	inspectJournal        func(*os.File, bool, bool) error
 	allowRetirementMarker bool
+	allowRemovedTLS       bool
+	allowRestartedRecords bool
 }
 
 func inspectPostgresReplicationSourceFileCustody(ctx context.Context, scope PostgresReplicationSlotInput,
@@ -211,16 +213,28 @@ func inspectPostgresReplicationSourceJournal(
 			expected++
 		}
 	}
+	missingTLS := false
+	if undo != nil && undo.allowRemovedTLS {
+		for _, name := range postgresReplicationSourceTLSFiles {
+			if !slices.Contains(names, name) {
+				expected--
+				missingTLS = true
+			}
+		}
+	}
 	if len(names) != expected || undo == nil && (hasUndo || hasContinuations) ||
 		hasRetirement && (undo == nil || !undo.allowRetirementMarker) {
 		return zero, invalidReplicationProbe()
 	}
 	ownerUID, ownerGID := uint32(os.Geteuid()), uint32(os.Getegid())
-	saved, err := readPostgresReplicationSourceRecord[postgresReplicationSourceJournalIntent](
+	allowRestarted := undo != nil && undo.allowRestartedRecords
+	saved, err := readPostgresReplicationSourceCustodyRecord[postgresReplicationSourceJournalIntent](
 		journal,
 		postgresReplicationSourceIntent,
 		ownerUID,
 		ownerGID,
+		uid,
+		allowRestarted,
 	)
 	if err != nil || saved.Intent != intent || saved.Journal != journalID || saved.StagedAt.Before(grant.AdmittedAt) ||
 		!saved.StagedAt.Before(grant.ExpiresAt) || saved.StagedAt.After(time.Now()) {
@@ -278,6 +292,9 @@ func inspectPostgresReplicationSourceJournal(
 		}
 	}
 	for index, name := range postgresReplicationSourceTLSFiles {
+		if missingTLS && !slices.Contains(names, name) {
+			continue
+		}
 		id, hash, err := postgresReplicationSourceFileIdentity(journal, name, uid, gid, false)
 		if ctx.Err() != nil || err != nil || id != saved.TLSFiles[index] || hash != manifest.TLSFiles[index] ||
 			(forwardFiles != nil && confirmPostgresReplicationStageFile(journal, forwardFiles[index+2], uid, gid) != nil) {
@@ -291,9 +308,12 @@ func inspectPostgresReplicationSourceJournal(
 	} else if hbaActive {
 		result.State = PostgresReplicationSourceHBAActive
 	}
+	if missingTLS && result.State != PostgresReplicationSourceStaged {
+		return zero, invalidReplicationProbe()
+	}
 	if hasPublication {
-		publication, err := readPostgresReplicationSourceRecord[postgresReplicationSourceFilePublication](
-			journal, postgresReplicationSourceReceipt, ownerUID, ownerGID,
+		publication, err := readPostgresReplicationSourceCustodyRecord[postgresReplicationSourceFilePublication](
+			journal, postgresReplicationSourceReceipt, ownerUID, ownerGID, uid, allowRestarted,
 		)
 		if err != nil || publication.Intent != intent ||
 			(undo == nil && result.State != PostgresReplicationSourcePublished) ||
@@ -310,6 +330,22 @@ func inspectPostgresReplicationSourceJournal(
 		return zero, invalidReplicationProbe()
 	}
 	return result, ctx.Err()
+}
+
+func readPostgresReplicationSourceCustodyRecord[T postgresReplicationSourceJournalIntent | postgresReplicationSourceFilePublication](
+	journal *os.File,
+	name string,
+	ownerUID, ownerGID, postgresUID uint32,
+	allowRestarted bool,
+) (T, error) {
+	var stat unix.Stat_t
+	// The stock PostgreSQL entrypoint changes file UIDs at startup. The
+	// rollback path independently pins both records to accepted forward proofs.
+	if allowRestarted && unix.Fstatat(int(journal.Fd()), name, &stat, unix.AT_SYMLINK_NOFOLLOW) == nil &&
+		stat.Uid == postgresUID && stat.Gid == ownerGID {
+		ownerUID = postgresUID
+	}
+	return readPostgresReplicationSourceRecord[T](journal, name, ownerUID, ownerGID)
 }
 
 func postgresReplicationSourceJournalIdentity(

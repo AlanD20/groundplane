@@ -107,6 +107,7 @@ func VerifyDirectPostgresRollbackServing(
 			err = RetirePostgresReplicationRollbackArtifacts(
 				ctx,
 				taskRunner,
+				input.Inspection.Restore.VolumeRoot,
 				expected.Original.ContainerID,
 				*cleanup,
 				confirm,

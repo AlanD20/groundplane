@@ -64,22 +64,9 @@ func (repository *Repository) readPostgresReplicationRollbackCleanup(
 	if err != nil {
 		return zero, nil, err
 	}
-	source, err := openPostgresReplicationRollbackRole(ref, revision, standby, slot, rows[1:], at)
+	cleanup, err := openPostgresReplicationRollbackSource(ref, revision, verified, slot, rows[1:], at)
 	if err != nil {
 		return zero, nil, err
-	}
-	marker, err := change.PostgresReplicationSourceRoleMarker(
-		ref.AttemptID,
-		source.AdmissionRevision,
-		source.SourceConfig,
-	)
-	if err != nil {
-		return zero, nil, err
-	}
-	cleanup := change.PostgresRollbackReplicationCleanup{
-		Standby: standby, StandbyRevision: verified.Revision, InstallRevision: source.AdmissionRevision,
-		SourceConfig: source.SourceConfig, Slot: slot.Intent.Slot, RestartLSN: slot.RestartLSN,
-		Role: source.Role, RoleOID: source.RoleOID, RoleMarker: marker, SystemID: source.Source.SystemID,
 	}
 	if cleanup.ValidateForward(loaded.state.Plan.Operation, &fence) != nil {
 		return zero, nil, invalidPostgresReplicationRollbackPublication()
@@ -127,16 +114,17 @@ func openPostgresReplicationRollbackSlot(
 	return slot, nil
 }
 
-func openPostgresReplicationRollbackRole(
+func openPostgresReplicationRollbackSource(
 	ref AttemptRef,
 	revision int64,
-	standby change.PostgresReplicationVerifiedStandby,
+	verified PostgresReplicationVerifiedStandbyEvidence,
 	slot change.PostgresReplicationSlotReceipt,
 	rows []*keyvalue.KeyValue,
 	at time.Time,
-) (change.PostgresReplicationProtectedSourceObservation, error) {
-	var zero change.PostgresReplicationProtectedSourceObservation
+) (change.PostgresRollbackReplicationCleanup, error) {
+	var zero change.PostgresRollbackReplicationCleanup
 	slotRow, materialRow, installRow, receiptRow, createRow := rows[0], rows[1], rows[2], rows[3], rows[4]
+	standby := verified.Standby
 	plan := standby.Preparation.Plan
 	materials, err := decode[storedPostgresReplicationProtectedMaterials](
 		postgresReplicationProtectedMaterialsKind,
@@ -199,5 +187,22 @@ func openPostgresReplicationRollbackRole(
 		) || !standby.Created.CreatedAt.After(create.RecordedAt) || !standby.Created.CreatedAt.Before(create.ExpiresAt) {
 		return zero, invalidPostgresReplicationRollbackPublication()
 	}
-	return observed, nil
+	marker, err := change.PostgresReplicationSourceRoleMarker(
+		ref.AttemptID,
+		observed.AdmissionRevision,
+		observed.SourceConfig,
+	)
+	if err != nil {
+		return zero, err
+	}
+	return change.PostgresRollbackReplicationCleanup{
+		Standby: standby, StandbyRevision: verified.Revision,
+		Install: change.PostgresReplicationProtectedSourceInstallGrant{
+			Revision: installRow.ModRevision, MaterialRevision: materialRow.ModRevision, MaterialEvidence: materialProof,
+			SourceConfig: observed.SourceConfig, AdmittedAt: install.RecordedAt, ExpiresAt: install.ExpiresAt, Replay: true,
+		},
+		SourceFiles: materials.Materials.SourceFiles, SourceInstalledAt: observed.InstalledAt,
+		Slot: slot.Intent.Slot, RestartLSN: slot.RestartLSN,
+		Role: observed.Role, RoleOID: observed.RoleOID, RoleMarker: marker, SystemID: observed.Source.SystemID,
+	}, nil
 }

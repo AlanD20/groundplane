@@ -41,9 +41,21 @@ func openPostgresReplicationSourceDataAndParent(scope PostgresReplicationSlotInp
 	if _, err := scope.intent(); err != nil {
 		return nil, nil, err
 	}
-	target := scope.Source.Target
-	directory, err := environmentpath.Derive(
+	return openPostgresReplicationSourceDataAt(
 		scope.VolumeRoot,
+		scope.Source.Target,
+		backingchange.PostgresStorageIdentity(scope.Source.Data),
+	)
+}
+
+func openPostgresReplicationSourceDataAt(volumeRoot string, target backingchange.FenceTarget,
+	storage backingchange.PostgresStorageIdentity,
+) (*os.File, *os.File, error) {
+	if target.Validate() != nil || target.Engine != backingchange.Postgres || !storage.Valid() {
+		return nil, nil, invalidReplicationProbe()
+	}
+	directory, err := environmentpath.Derive(
+		volumeRoot,
 		environmentpath.Scope{ProjectKind: environmentpath.ProjectKindBacking,
 			ProjectID: target.ProjectID, EnvironmentID: target.EnvironmentID},
 	)
@@ -74,8 +86,8 @@ func openPostgresReplicationSourceDataAndParent(scope PostgresReplicationSlotInp
 		return nil, nil, invalidReplicationProbe()
 	}
 	var data unix.Stat_t
-	if unix.Fstat(fd, &data) != nil || data.Dev != parent.Dev || uint64(data.Dev) != scope.Source.Data.Device ||
-		data.Ino != scope.Source.Data.Inode ||
+	if unix.Fstat(fd, &data) != nil || data.Dev != parent.Dev || uint64(data.Dev) != storage.Device ||
+		data.Ino != storage.Inode ||
 		!environmentdirectoryhelper.IsInstalledPostgresData(data) {
 		_ = unix.Close(fd)
 		return nil, nil, invalidReplicationProbe()

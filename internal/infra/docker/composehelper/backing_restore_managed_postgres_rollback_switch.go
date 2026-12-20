@@ -167,6 +167,7 @@ func withManagedPostgresRollbackOriginalSwitch(
 					return VerifyPostgresReplicationRollbackArtifactsRetired(
 						ctx,
 						commands,
+						input.VolumeRoot,
 						originalID,
 						*proof,
 						physical,
@@ -182,7 +183,14 @@ func withManagedPostgresRollbackOriginalSwitch(
 					}
 					return physical(ctx)
 				}
-				return RetirePostgresReplicationRollbackArtifacts(ctx, commands, originalID, *proof, confirm)
+				return RetirePostgresReplicationRollbackArtifacts(
+					ctx,
+					commands,
+					input.VolumeRoot,
+					originalID,
+					*proof,
+					confirm,
+				)
 			},
 		},
 	})

@@ -125,15 +125,26 @@ func postgresReplicationSourceIntentFromManifest(
 	manifest backingchange.PostgresReplicationSourceFileManifest,
 	grant backingchange.PostgresReplicationProtectedSourceInstallGrant,
 ) (postgresReplicationSourceFileIntent, error) {
-	storage := backingchange.PostgresStorageIdentity(scope.Source.Data)
-	if manifest.Validate() != nil || ids.Validate(ids.KindAttempt, scope.Attempt.ID) != nil ||
+	return newPostgresReplicationSourceFileIntent(
+		scope.Attempt.ID,
+		backingchange.PostgresStorageIdentity(scope.Source.Data),
+		manifest,
+		grant,
+	)
+}
+
+func newPostgresReplicationSourceFileIntent(attemptID string, storage backingchange.PostgresStorageIdentity,
+	manifest backingchange.PostgresReplicationSourceFileManifest,
+	grant backingchange.PostgresReplicationProtectedSourceInstallGrant,
+) (postgresReplicationSourceFileIntent, error) {
+	if manifest.Validate() != nil || ids.Validate(ids.KindAttempt, attemptID) != nil ||
 		grant.SourceConfig.Validate() != nil || grant.MaterialEvidence.Validate() != nil ||
 		grant.MaterialRevision <= 0 || grant.Revision <= grant.MaterialRevision ||
 		grant.AdmittedAt.IsZero() || !grant.AdmittedAt.Before(grant.ExpiresAt) || !storage.Valid() {
 		return postgresReplicationSourceFileIntent{}, invalidReplicationProbe()
 	}
 	return postgresReplicationSourceFileIntent{
-		AttemptID: scope.Attempt.ID, Storage: storage,
+		AttemptID: attemptID, Storage: storage,
 		SourceConfig: grant.SourceConfig, MaterialEvidence: grant.MaterialEvidence, GrantRevision: grant.Revision,
 		PriorHBA: manifest.PriorHBA, PriorAuto: manifest.PriorAuto, NextHBA: manifest.NextHBA, NextAuto: manifest.NextAuto,
 	}, nil

@@ -50,22 +50,35 @@ func TestPostgresRuntimeChangeRollbackAssignmentUsesServingGeneration(t *testing
 	verified := postgresPrivateShutdownWireFixture(t, forwardAttempt).Promotion.Intent.Standby
 	verified.CandidateInput, verified.Preparation.Seed = forward.CandidateInput, forward.CandidateInput
 	verified.CandidateVolume, verified.Preparation.Source = forward.CandidateVolume, pin
+	verified.Created.GrantRevision, verified.CreatedRevision, verified.Observation.LaunchRevision = 37, 38, 39
 	standby, err := verified.Generation()
 	if err != nil {
 		t.Fatal(err)
 	}
 	sourceConfig := workexecution.Input{ID: ids.New(ids.KindPlan), SHA256: strings.Repeat("c", 64)}
-	marker, err := backingchange.PostgresReplicationSourceRoleMarker(verified.AttemptID, 34, sourceConfig)
+	marker, err := backingchange.PostgresReplicationSourceRoleMarker(verified.AttemptID, 35, sourceConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cleanup := backingchange.PostgresRollbackReplicationCleanup{
-		Standby: verified, StandbyRevision: 38, InstallRevision: 34, SourceConfig: sourceConfig,
-		Slot: verified.Slot, RestartLSN: verified.SourceFloor.FlushLSN, Role: verified.Slot, RoleOID: 16821,
+		Standby: verified, StandbyRevision: 40,
+		Install: backingchange.PostgresReplicationProtectedSourceInstallGrant{
+			Revision: 35, MaterialRevision: 34, MaterialEvidence: reference, SourceConfig: sourceConfig, Replay: true,
+			AdmittedAt: verified.Created.CreatedAt.Add(
+				-time.Second,
+			), ExpiresAt: verified.Created.CreatedAt.Add(time.Second),
+		},
+		SourceFiles: backingchange.PostgresReplicationSourceFileManifest{
+			PriorHBA: strings.Repeat("1", 64), PriorAuto: strings.Repeat("2", 64),
+			NextHBA: strings.Repeat("3", 64), NextAuto: strings.Repeat("4", 64),
+			TLSFiles: [3]string{strings.Repeat("5", 64), strings.Repeat("6", 64), strings.Repeat("7", 64)},
+		},
+		SourceInstalledAt: verified.Created.CreatedAt.Add(-time.Millisecond),
+		Slot:              verified.Slot, RestartLSN: verified.SourceFloor.FlushLSN, Role: verified.Slot, RoleOID: 16821,
 		RoleMarker: marker, SystemID: verified.SourceFloor.SystemID,
 	}
 	fence := backingchange.PostgresReplicationWriterFenceObservation{
-		GrantRevision: 40,
+		GrantRevision: 42,
 		ServingAbsent: true, PrivateOnly: true, RestartDisabled: true,
 		ObservedAt: snapshot.Serving.Candidate.StartedAt.Add(-time.Millisecond),
 	}
@@ -83,7 +96,7 @@ func TestPostgresRuntimeChangeRollbackAssignmentUsesServingGeneration(t *testing
 		case backingchange.FenceOriginal:
 			fence.Intent, err = backingchange.NewPostgresReplicationWriterFenceIntent(
 				receipt.Effect,
-				39,
+				41,
 				verified,
 				cleanup.StandbyRevision,
 				binding,
@@ -135,6 +148,12 @@ func TestPostgresRuntimeChangeRollbackAssignmentUsesServingGeneration(t *testing
 	snapshot.OriginalReplicationCleanup = nil
 	if _, err := EncodePostgresRollbackAssignment(attempt, snapshot); err == nil {
 		t.Fatal("runtime rollback accepted no cleanup proof")
+	}
+	missingFiles := cleanup
+	missingFiles.SourceFiles = backingchange.PostgresReplicationSourceFileManifest{}
+	snapshot.OriginalReplicationCleanup = &missingFiles
+	if _, err := EncodePostgresRollbackAssignment(attempt, snapshot); err == nil {
+		t.Fatal("runtime rollback accepted no original source-file evidence")
 	}
 	changed := cleanup
 	changed.Slot = "gp_r_" + strings.Repeat("b", 48)

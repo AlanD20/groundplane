@@ -19,11 +19,19 @@ const postgresReplicationRollbackCleanupWindow = 25 * time.Second
 func RetirePostgresReplicationRollbackArtifacts(
 	ctx context.Context,
 	commands runner.Runner,
-	containerID string,
+	volumeRoot, containerID string,
 	identity backingchange.PostgresRollbackReplicationCleanup,
 	confirmOriginal func(context.Context) error,
 ) error {
-	return reconcilePostgresReplicationRollbackArtifacts(ctx, commands, containerID, identity, confirmOriginal, true)
+	return reconcilePostgresReplicationRollbackArtifacts(
+		ctx,
+		commands,
+		volumeRoot,
+		containerID,
+		identity,
+		confirmOriginal,
+		true,
+	)
 }
 
 // VerifyPostgresReplicationRollbackArtifactsRetired observes the original
@@ -31,17 +39,25 @@ func RetirePostgresReplicationRollbackArtifacts(
 func VerifyPostgresReplicationRollbackArtifactsRetired(
 	ctx context.Context,
 	commands runner.Runner,
-	containerID string,
+	volumeRoot, containerID string,
 	identity backingchange.PostgresRollbackReplicationCleanup,
 	confirmOriginal func(context.Context) error,
 ) error {
-	return reconcilePostgresReplicationRollbackArtifacts(ctx, commands, containerID, identity, confirmOriginal, false)
+	return reconcilePostgresReplicationRollbackArtifacts(
+		ctx,
+		commands,
+		volumeRoot,
+		containerID,
+		identity,
+		confirmOriginal,
+		false,
+	)
 }
 
 func reconcilePostgresReplicationRollbackArtifacts(
 	ctx context.Context,
 	commands runner.Runner,
-	containerID string,
+	volumeRoot, containerID string,
 	identity backingchange.PostgresRollbackReplicationCleanup,
 	confirmOriginal func(context.Context) error,
 	retire bool,
@@ -53,7 +69,19 @@ func reconcilePostgresReplicationRollbackArtifacts(
 	ctx, cancel := context.WithTimeout(ctx, postgresReplicationRollbackCleanupWindow)
 	defer cancel()
 	commands = PostgresAgentDockerRunner(commands)
-	guard := postgresReplicationRollbackArtifactGuard(identity)
+	return withPostgresReplicationRollbackSourceFiles(ctx, volumeRoot, identity, confirmOriginal, retire,
+		func(ctx context.Context, confirmFiles func(context.Context) error, exchanged bool) error {
+			return reconcileRollbackCatalog(ctx, commands, containerID, identity, confirmFiles, retire, exchanged)
+		})
+}
+
+const rollbackTLSBaseline = "current_setting('ssl') = 'off' AND current_setting('ssl_ca_file') = ''"
+
+func reconcileRollbackCatalog(ctx context.Context, commands runner.Runner, containerID string,
+	identity backingchange.PostgresRollbackReplicationCleanup, confirmOriginal func(context.Context) error,
+	retire, exchanged bool) error {
+	diskGuard := postgresReplicationRollbackArtifactGuard(identity)
+	guard := diskGuard + " AND " + rollbackTLSBaseline
 	observe := func(ctx context.Context) (string, bool, error) {
 		return observePostgresReplicationRollbackArtifacts(ctx, commands, containerID, identity, guard)
 	}
@@ -61,6 +89,31 @@ func reconcilePostgresReplicationRollbackArtifacts(
 		return err
 	}
 	postmaster, present, err := observe(ctx)
+	if retire && (exchanged || err != nil) {
+		// A crash between file exchange and reload can leave a running server
+		// using the forward overlay even when both files are already restored.
+		pinned, reloadErr := reloadRollbackBaseline(ctx, commands, containerID, identity, diskGuard, confirmOriginal)
+		if reloadErr != nil {
+			return reloadErr
+		}
+		for {
+			postmaster, present, err = observe(ctx)
+			if err == nil {
+				if postmaster != pinned {
+					return postgresReplicationRollbackArtifactsRemain()
+				}
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return errs.New(
+					errs.KindStateConflict,
+					"PostgreSQL did not confirm the restored replication configuration",
+				)
+			case <-time.After(150 * time.Millisecond):
+			}
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -100,6 +153,37 @@ func reconcilePostgresReplicationRollbackArtifacts(
 	return ctx.Err()
 }
 
+// Reload only the attested source's original HBA and auto.conf. Pin the
+// postmaster in PostgreSQL as Docker may start an exec after the host check.
+func reloadRollbackBaseline(ctx context.Context, commands runner.Runner, containerID string,
+	identity backingchange.PostgresRollbackReplicationCleanup, diskGuard string,
+	confirmOriginal func(context.Context) error) (string, error) {
+	directory := postgresReplicationSourceDirectory(identity.Standby.AttemptID)
+	guard := diskGuard + " AND ((" + rollbackTLSBaseline + `) OR (
+        current_setting('ssl') = 'on'
+        AND current_setting('ssl_ca_file') = '` + directory + `/source-ca.crt'
+        AND current_setting('ssl_cert_file') = '` + directory + `/server.crt'
+        AND current_setting('ssl_key_file') = '` + directory + `/server.key'))`
+	stamp, _, err := observePostgresReplicationRollbackArtifacts(ctx, commands, containerID, identity, guard)
+	if err != nil {
+		return "", err
+	}
+	if err := confirmOriginal(ctx); err != nil {
+		return "", err
+	}
+	deadline, _ := ctx.Deadline()
+	cutoff := deadline.Add(-postgresReplicationSlotStatementTimeout).UTC().Truncate(time.Microsecond)
+	name := postgresReplicationSourceRoleRetirementName(identity.Role)
+	sql := `SELECT pg_catalog.pg_reload_conf()
+        WHERE pg_catalog.pg_postmaster_start_time() = '` + stamp + `'::timestamptz
+        AND pg_catalog.clock_timestamp() < '` + cutoff.Format(time.RFC3339Nano) + `'::timestamptz
+        AND current_setting('application_name') = '` + name + `' AND ` + guard
+	if err := requirePostgresReplicationTrue(ctx, commands, containerID, name, sql, false); err != nil {
+		return "", err
+	}
+	return stamp, nil
+}
+
 func postgresReplicationRollbackArtifactGuard(identity backingchange.PostgresRollbackReplicationCleanup) string {
 	role, slot := "'"+identity.Role+"'", "'"+identity.Slot+"'"
 	// Historical successful forward receipts contain the role's exact comment
@@ -118,13 +202,14 @@ func postgresReplicationRollbackArtifactGuard(identity backingchange.PostgresRol
 	 AND current_setting('data_directory') = '` + postgresReplicationSourcePGData + `'
 	 AND ` + postgresReplicationSourceConfigMatchesSQL + `
 	 AND current_setting('hba_file') = current_setting('data_directory') || '/pg_hba.conf'
-	 AND current_setting('ssl') = 'off' AND current_setting('ssl_ca_file') = ''
 	 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_file_settings WHERE error IS NOT NULL)
 	 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_hba_file_rules WHERE error IS NOT NULL
 	  OR ` + role + ` = ANY(user_name) OR '+` + identity.Role + `' = ANY(user_name)
 	  OR (type IN ('host', 'hostnossl', 'hostgssenc', 'hostnogssenc')
 	   AND auth_method NOT IN ('reject', 'scram-sha-256', 'md5', 'password')
-	   AND EXISTS (SELECT 1 FROM unnest(user_name) AS users(token)
+	   AND (auth_method = 'trust' AND ((address = '127.0.0.1' AND netmask = '255.255.255.255')
+            OR (address = '::1' AND netmask = 'ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'))) IS NOT TRUE
+       AND EXISTS (SELECT 1 FROM unnest(user_name) AS users(token)
 	    WHERE token = 'all' OR left(token,1) IN ('+', '/', '@'))))
 	 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity WHERE pid <> pg_catalog.pg_backend_pid() AND (
 	  usename = ` + role + sessionOIDMatch + ` OR application_name IN (` + role + `, '` + postgresReplicationSourceRoleRetirementName(identity.Role) + `')))

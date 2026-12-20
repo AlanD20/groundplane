@@ -5,26 +5,28 @@ import (
 	"encoding/hex"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/AlanD20/groundplane/internal/common/ids"
 	"github.com/AlanD20/groundplane/internal/common/postgres16protocol"
 	"github.com/AlanD20/groundplane/internal/common/workexecution"
 )
 
-// PostgresRollbackReplicationCleanup selects the original source's temporary
-// replication objects from the forward task. A historical receipt can omit the
-// role OID. Its exact source installation marker is still required.
+// PostgresRollbackReplicationCleanup identifies the original source's temporary
+// replication objects and exact prior configuration. A historical receipt can
+// omit the role OID. Its exact source installation marker is still required.
 type PostgresRollbackReplicationCleanup struct {
-	Standby         PostgresReplicationVerifiedStandby `json:"standby"`
-	StandbyRevision int64                              `json:"standby_revision"`
-	InstallRevision int64                              `json:"install_revision"`
-	SourceConfig    workexecution.Input                `json:"source_config"`
-	Slot            string                             `json:"slot"`
-	RestartLSN      string                             `json:"restart_lsn"`
-	Role            string                             `json:"role"`
-	RoleOID         uint32                             `json:"role_oid,omitempty"`
-	RoleMarker      string                             `json:"role_marker"`
-	SystemID        string                             `json:"system_id"`
+	Standby           PostgresReplicationVerifiedStandby             `json:"standby"`
+	StandbyRevision   int64                                          `json:"standby_revision"`
+	Install           PostgresReplicationProtectedSourceInstallGrant `json:"install"`
+	SourceFiles       PostgresReplicationSourceFileManifest          `json:"source_files"`
+	SourceInstalledAt time.Time                                      `json:"source_installed_at"`
+	Slot              string                                         `json:"slot"`
+	RestartLSN        string                                         `json:"restart_lsn"`
+	Role              string                                         `json:"role"`
+	RoleOID           uint32                                         `json:"role_oid,omitempty"`
+	RoleMarker        string                                         `json:"role_marker"`
+	SystemID          string                                         `json:"system_id"`
 }
 
 // PostgresReplicationSourceRoleMarker identifies the install that created the
@@ -57,18 +59,32 @@ func (cleanup *PostgresRollbackReplicationCleanup) Validate() error {
 }
 
 func (cleanup PostgresRollbackReplicationCleanup) validateIdentity() error {
-	standby := cleanup.Standby
+	standby, install := cleanup.Standby, cleanup.Install
 	marker, markerErr := PostgresReplicationSourceRoleMarker(
 		standby.AttemptID,
-		cleanup.InstallRevision,
-		cleanup.SourceConfig,
+		install.Revision,
+		install.SourceConfig,
 	)
 	restart, restartErr := postgres16protocol.ParseWALLSN(cleanup.RestartLSN)
 	floor, floorErr := postgres16protocol.ParseWALLSN(standby.SourceFloor.FlushLSN)
 	if markerErr != nil || cleanup.RoleMarker != marker || cleanup.Slot != standby.Slot ||
 		cleanup.Role != standby.Slot || cleanup.SystemID != standby.SourceFloor.SystemID ||
 		restartErr != nil || floorErr != nil || restart > floor ||
-		cleanup.InstallRevision <= standby.Preparation.SeedReceiptRevision || cleanup.InstallRevision >= standby.Created.GrantRevision ||
+		cleanup.SourceFiles.Validate() != nil || !install.Replay || install.MaterialEvidence.Validate() != nil ||
+		install.MaterialEvidence.ID != standby.Preparation.Plan.ID || install.MaterialRevision <= standby.Preparation.SeedReceiptRevision ||
+		install.Revision <= install.MaterialRevision || install.Revision >= standby.Created.GrantRevision ||
+		!validPostgresReplicationCleanupInstant(
+			install.AdmittedAt,
+		) || !validPostgresReplicationCleanupInstant(install.ExpiresAt) ||
+		!install.ExpiresAt.After(
+			install.AdmittedAt,
+		) || install.ExpiresAt.Sub(install.AdmittedAt) > PostgresReplicationProtectedSourceInstallWindow ||
+		!validPostgresReplicationCleanupInstant(
+			cleanup.SourceInstalledAt,
+		) || cleanup.SourceInstalledAt.Before(install.AdmittedAt) ||
+		!cleanup.SourceInstalledAt.Before(
+			install.ExpiresAt,
+		) || !cleanup.SourceInstalledAt.Before(standby.Created.CreatedAt) ||
 		cleanup.StandbyRevision <= standby.Observation.LaunchRevision {
 		return invalidPostgresReplication()
 	}
