@@ -44,11 +44,15 @@ func (session *backingChangeSession) runManagedPostgresRollback(ctx context.Cont
 	if saved.Serving == nil {
 		return zero, invalidNativeManagedPostgresRollback()
 	}
-	encoded, err := executionplan.EncodeManagedPostgresRollbackAssignment(attempt, saved)
-	if err != nil {
+	// Only the acknowledged serving checkpoint authorizes retiring the
+	// discarded container. Replays must verify retirement before completion.
+	retire, cancel := context.WithDeadline(ctx, attempt.Deadline)
+	defer cancel()
+	if err := composehelper.RetireManagedPostgresRollbackCandidate(retire, session.rollback, composehelper.ManagedPostgresRollbackFenceInput{
+		Attempt: attempt, Assignment: saved, VolumeRoot: session.volumeRoot,
+	}); err != nil {
 		return zero, err
 	}
-	clear(encoded.GetManagedPostgresRollback())
 	return session.native.publishBackingChangeCompletion(ctx, attempt, saved.ServingProof)
 }
 
