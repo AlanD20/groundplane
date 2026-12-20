@@ -180,6 +180,9 @@ func (service *PostgresRuntimeChangeService) SaveRuntimeSettings(ctx context.Con
 		resolved, err = service.coordinator.ResolveUnknown(ctx, service.replay, locator, evidence, err)
 	} else {
 		resolved, err = service.coordinator.ResolveKnown(ctx, evidence, result)
+		if err == nil && resolved.Kind == intent.ResolutionApplied {
+			return marker.Response, nil
+		}
 	}
 	return resolved.Response, err
 }

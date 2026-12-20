@@ -224,7 +224,11 @@ export function BackingPostgresRuntimeForm({
                 draft={draft}
                 current={
                   current
-                    ? { ...current, command: service.command }
+                    ? {
+                        ...current,
+                        image: service.image || current.image,
+                        command: service.command,
+                      }
                     : {
                         image: service.image,
                         cpus: Number(service.resources.cpus),
@@ -310,10 +314,24 @@ function RuntimeSettingsSummary({
   const rows: { label: string; active: ReactNode; next?: ReactNode }[] = [
     {
       label: "Image",
-      active: runtimeImage(
-        current?.image || service.image,
-        "current image reference",
-      ),
+      active:
+        current?.image.startsWith("sha256:") &&
+        service.image &&
+        !service.image.startsWith("sha256:") ? (
+          <>
+            <div>Configured · {imageReferenceLabel(service.image)}</div>
+            <CompactReference
+              value={current.image}
+              label="Running image ID"
+              short={compactDigest(current.image)}
+            />
+          </>
+        ) : (
+          runtimeImage(
+            current?.image || service.image,
+            "current image reference",
+          )
+        ),
       next:
         settings?.image &&
         runtimeImage(settings.image, "pending image reference"),

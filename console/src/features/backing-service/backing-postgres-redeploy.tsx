@@ -139,7 +139,7 @@ export function PostgresRedeploy({
         volumes={environment.volumes}
         replay={replay.current}
         onClose={onClose}
-        onAccepted={() => {}}
+
         onSettled={onSettled}
       />
     );

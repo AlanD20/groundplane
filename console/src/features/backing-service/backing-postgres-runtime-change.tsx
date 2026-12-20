@@ -70,7 +70,7 @@ export function ReviewedPostgresRuntimeChange({
   unavailable?: string;
   replay: Map<string, string>;
   onClose: () => void;
-  onAccepted: (taskId: string) => void;
+  onAccepted?: (taskId: string) => void;
   onSettled: () => Promise<void>;
 }) {
   const active = useRef<AbortController | null>(null);
@@ -104,7 +104,7 @@ export function ReviewedPostgresRuntimeChange({
       if (!result.task_id)
         throw new Error("The Controller returned no Task ID.");
       replay.delete(payload);
-      onAccepted(result.task_id);
+      onAccepted?.(result.task_id);
       return result.task_id;
     } finally {
       if (active.current === request) active.current = null;
