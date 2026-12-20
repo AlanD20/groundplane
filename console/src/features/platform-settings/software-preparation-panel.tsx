@@ -1,5 +1,7 @@
 import { FormActions } from "@/components/common/form-actions";
+import { ResourceForm } from "@/components/common/resource-form";
 import { editorFooterClassName } from "@/components/common/workspace-section";
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import { TaskLink } from "@/components/common/task-link";
@@ -23,6 +25,7 @@ export function SoftwarePreparationPanel({
   agentRelease?: boolean;
 }) {
   const work = useSoftwarePreparations(active);
+  const [prepareOpen, setPrepareOpen] = useState(agentRelease);
   const [selection, setSelection] = useState<SoftwareRequest["selection"]>(
     agentRelease ? "agent" : "both",
   );
@@ -38,7 +41,7 @@ export function SoftwarePreparationPanel({
   const [after, setAfter] = useState<string[]>([]);
   const [afterLoading, setAfterLoading] = useState(false);
   useEffect(() => {
-    if (!active || source !== "release") return;
+    if (!active || !prepareOpen || source !== "release") return;
     const abort = new AbortController();
     setLoadingReleases(true);
     setReleaseError(null);
@@ -60,7 +63,7 @@ export function SoftwarePreparationPanel({
         if (!abort.signal.aborted) setLoadingReleases(false);
       });
     return () => abort.abort();
-  }, [active, source, selection, catalogAttempt]);
+  }, [active, prepareOpen, source, selection, catalogAttempt]);
   const busy = work.publishing || work.pending !== null;
   const manualRelease =
     source === "release" &&
@@ -81,198 +84,215 @@ export function SoftwarePreparationPanel({
           )
         : !loadingReleases &&
           releases.some((release) => release.ref === target));
+  const prepareForm = (
+    <ResourceForm open={prepareOpen} onOpenChange={setPrepareOpen}>
+      <form
+        id="prepare-software-form"
+        aria-label="Prepare software"
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (canPrepare)
+            void work.prepare({
+              selection,
+              source_kind: source,
+              ref: target,
+              after,
+            });
+        }}
+      >
+        <div className="grid gap-4 @[42rem]:grid-cols-3">
+          <div className="space-y-2">
+            <Label htmlFor="software-components">Components</Label>
+            <Select
+              id="software-components"
+              value={selection}
+              disabled={busy}
+              options={[
+                {
+                  value: "all",
+                  label: "Controller, Agent, and Console",
+                },
+                { value: "both", label: "Controller and Agent" },
+                { value: "controller", label: "Controller only" },
+                { value: "agent", label: "Agent only" },
+                { value: "console", label: "Console only" },
+              ]}
+              onValueChange={(value) => {
+                const next = value as SoftwareRequest["selection"];
+                setSelection(next);
+                setLoadingReleases(true);
+                if (next === "console") {
+                  setSource("release");
+                  setRef("");
+                } else if (source === "release") setRef("");
+              }}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="software-source">Source</Label>
+            <Select
+              id="software-source"
+              value={source}
+              disabled={busy}
+              options={
+                selection === "console"
+                  ? [{ value: "release", label: "Published release" }]
+                  : [
+                      {
+                        value: "source_ref",
+                        label: "Build branch, tag or commit",
+                      },
+                      { value: "release", label: "Published release" },
+                    ]
+              }
+              onValueChange={(value) => {
+                setSource(value as SoftwareRequest["source_kind"]);
+                setRef(value === "source_ref" ? "main" : "");
+                if (value === "release") setLoadingReleases(true);
+              }}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="software-ref">
+              {source === "source_ref"
+                ? "Git ref"
+                : manualRelease
+                  ? "Release tag"
+                  : "Release"}
+            </Label>
+            {source === "source_ref" ? (
+              <Input
+                id="software-ref"
+                value={ref}
+                disabled={busy}
+                onChange={(event) => setRef(event.target.value)}
+                required
+              />
+            ) : manualRelease ? (
+              <Input
+                id="software-ref"
+                value={ref}
+                placeholder={`${tagPrefix}0.0.1`}
+                disabled={busy}
+                onChange={(event) => setRef(event.target.value)}
+                required
+              />
+            ) : (
+              <Select
+                id="software-ref"
+                value={ref}
+                disabled={busy || loadingReleases}
+                searchable
+                placeholder={
+                  loadingReleases ? "Loading releases…" : "Choose a release"
+                }
+                options={(releases ?? []).map((release) => ({
+                  value: release.ref,
+                  label: release.ref,
+                }))}
+                onValueChange={setRef}
+              />
+            )}
+          </div>
+        </div>
+        {selection === "agent" && (
+          <p className="text-xs text-muted-foreground">
+            Applies to the local Agent. Download a published Agent release, then
+            use Review &amp; apply to install it.
+          </p>
+        )}
+        {selection === "console" && (
+          <p className="text-xs text-muted-foreground">
+            Console-only updates use verified published component releases.
+          </p>
+        )}
+        {selection === "all" && (
+          <p className="text-xs text-muted-foreground">
+            All stages Controller, Agent, and Console from one source commit.
+            The Console and Controller must target the same API.
+          </p>
+        )}
+        {source === "release" && releaseError && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p
+              role="alert"
+              title={releaseError}
+              className="text-sm text-muted-foreground"
+            >
+              The release list is unavailable. Enter a published tag to
+              continue.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setLoadingReleases(true);
+                setCatalogAttempt((attempt) => attempt + 1);
+              }}
+            >
+              Retry list
+            </Button>
+          </div>
+        )}
+        <fieldset disabled={busy}>
+          <TaskRunAfterSelector
+            value={after}
+            onChange={setAfter}
+            onBusyChange={setAfterLoading}
+          />
+        </fieldset>
+        <FormActions
+          onDiscard={() => {
+            if (!busy) setPrepareOpen(false);
+          }}
+          pinned={!!ref.trim()}
+          className={editorFooterClassName}
+        >
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => setPrepareOpen(false)}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" disabled={!canPrepare}>
+            {work.publishing
+              ? "Submitting…"
+              : source === "source_ref"
+                ? "Build version"
+                : "Download release"}
+          </Button>
+        </FormActions>
+      </form>
+    </ResourceForm>
+  );
   return (
     <div className="@container flex min-w-0 flex-col gap-4">
-      <ResourcePanel title="Prepare software">
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (canPrepare)
-              void work.prepare({
-                selection,
-                source_kind: source,
-                ref: target,
-                after,
-              });
-          }}
-        >
-          <div className="grid gap-4 @[42rem]:grid-cols-3">
-            <div className="space-y-2">
-              <Label htmlFor="software-components">Components</Label>
-              <Select
-                id="software-components"
-                value={selection}
-                disabled={busy}
-                options={[
-                  {
-                    value: "all",
-                    label: "Controller, Agent, and Console",
-                  },
-                  { value: "both", label: "Controller and Agent" },
-                  { value: "controller", label: "Controller only" },
-                  { value: "agent", label: "Agent only" },
-                  { value: "console", label: "Console only" },
-                ]}
-                onValueChange={(value) => {
-                  const next = value as SoftwareRequest["selection"];
-                  setSelection(next);
-                  setLoadingReleases(true);
-                  if (next === "console") {
-                    setSource("release");
-                    setRef("");
-                  } else if (source === "release") setRef("");
-                }}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="software-source">Source</Label>
-              <Select
-                id="software-source"
-                value={source}
-                disabled={busy}
-                options={
-                  selection === "console"
-                    ? [{ value: "release", label: "Published release" }]
-                    : [
-                        {
-                          value: "source_ref",
-                          label: "Build branch, tag or commit",
-                        },
-                        { value: "release", label: "Published release" },
-                      ]
-                }
-                onValueChange={(value) => {
-                  setSource(value as SoftwareRequest["source_kind"]);
-                  setRef(value === "source_ref" ? "main" : "");
-                  if (value === "release") setLoadingReleases(true);
-                }}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="software-ref">
-                {source === "source_ref"
-                  ? "Git ref"
-                  : manualRelease
-                    ? "Release tag"
-                    : "Release"}
-              </Label>
-              {source === "source_ref" ? (
-                <Input
-                  id="software-ref"
-                  value={ref}
-                  disabled={busy}
-                  onChange={(event) => setRef(event.target.value)}
-                  required
-                />
-              ) : manualRelease ? (
-                <Input
-                  id="software-ref"
-                  value={ref}
-                  placeholder={`${tagPrefix}0.0.1`}
-                  disabled={busy}
-                  onChange={(event) => setRef(event.target.value)}
-                  required
-                />
-              ) : (
-                <Select
-                  id="software-ref"
-                  value={ref}
-                  disabled={busy || loadingReleases}
-                  searchable
-                  placeholder={
-                    loadingReleases ? "Loading releases…" : "Choose a release"
-                  }
-                  options={(releases ?? []).map((release) => ({
-                    value: release.ref,
-                    label: release.ref,
-                  }))}
-                  onValueChange={setRef}
-                />
-              )}
-            </div>
-          </div>
-          {selection === "agent" && (
-            <p className="text-xs text-muted-foreground">
-              Applies to the local Agent. Download a published Agent release,
-              then use Review &amp; apply to install it.
-            </p>
-          )}
-          {selection === "console" && (
-            <p className="text-xs text-muted-foreground">
-              Console-only updates use verified published component releases.
-            </p>
-          )}
-          {selection === "all" && (
-            <p className="text-xs text-muted-foreground">
-              All stages Controller, Agent, and Console from one source commit.
-              The Console and Controller must target the same API.
-            </p>
-          )}
-          {releaseError && (
-            <div className="flex flex-wrap items-center gap-2">
-              <p
-                role="alert"
-                title={releaseError}
-                className="text-sm text-muted-foreground"
-              >
-                The release list is unavailable. Enter a published tag to
-                continue.
-              </p>
+      {(work.pending || work.error) && (
+        <ResourcePanel title="Software request">
+          {work.pending && (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-sm">Request status unknown.</p>
               <Button
-                type="button"
                 variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => {
-                  setLoadingReleases(true);
-                  setCatalogAttempt((attempt) => attempt + 1);
-                }}
+                disabled={work.publishing}
+                onClick={() => void work.resolve()}
               >
-                Retry list
+                Resolve request
               </Button>
             </div>
           )}
-          <fieldset disabled={busy}>
-            <TaskRunAfterSelector
-              value={after}
-              onChange={setAfter}
-              onBusyChange={setAfterLoading}
-            />
-          </fieldset>
-          <FormActions
-            onDiscard={() => setRef("")}
-            pinned={!!ref.trim()}
-            status="Prepare version"
-            className={editorFooterClassName}
-          >
-            <Button type="submit" disabled={!canPrepare}>
-              {work.publishing
-                ? "Submitting…"
-                : source === "source_ref"
-                  ? "Build version"
-                  : "Download release"}
-            </Button>
-          </FormActions>
-        </form>
-        {work.pending && (
-          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border p-3">
-            <p className="text-sm">Request status unknown.</p>
-            <Button
-              variant="outline"
-              disabled={work.publishing}
-              onClick={() => void work.resolve()}
-            >
-              Resolve request
-            </Button>
-          </div>
-        )}
-        {work.error && (
-          <p role="alert" className="mt-3 text-sm text-destructive">
-            {work.error}
-          </p>
-        )}
-      </ResourcePanel>
+          {work.error && (
+            <p role="alert" className="text-sm text-destructive">
+              {work.error}
+            </p>
+          )}
+        </ResourcePanel>
+      )}
       {(work.acceptedTaskId || work.activation) && (
         <div className="grid items-start gap-4 @[44rem]:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))]">
           {work.acceptedTaskId && (
@@ -386,7 +406,24 @@ export function SoftwarePreparationPanel({
         work={work}
         busy={busy}
         onReview={setReview}
-      />
+        prepareAction={
+          <Button
+            size="sm"
+            aria-expanded={prepareOpen}
+            aria-controls={prepareOpen ? "prepare-software-form" : undefined}
+            disabled={prepareOpen && busy}
+            onClick={() => {
+              if (!prepareOpen && source === "release")
+                setLoadingReleases(true);
+              setPrepareOpen(!prepareOpen);
+            }}
+          >
+            <Plus aria-hidden /> Prepare software
+          </Button>
+        }
+      >
+        {prepareForm}
+      </SoftwarePreparationHistory>
     </div>
   );
 }

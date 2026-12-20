@@ -8,7 +8,7 @@ import { useEditorSession } from "./editor-session";
 import { ResourceForm, ResourceFormFooter } from "./resource-form";
 
 export const settingsLayoutClassName =
-  "@container max-w-5xl min-w-0 space-y-4 pb-8";
+  "@container w-full min-w-0 space-y-4 pb-8";
 
 export function SettingsScope({
   scope,

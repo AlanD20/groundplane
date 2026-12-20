@@ -1,6 +1,5 @@
 import { EmptyState } from "@/components/common/empty-state";
 import { workspaceSectionClassName } from "@/components/common/workspace-section";
-("use client");
 
 import { useState } from "react";
 import { CalendarClock, History, Play, RefreshCw } from "lucide-react";
@@ -9,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AdvancedDetails } from "@/components/common/resource-panel";
 import { Badge } from "@/components/ui/badge";
-import { EnvironmentConnectorManager } from "@/features/connectors/environment-connector-manager";
+import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import type { Attach, Environment } from "@/lib/types";
 import {
@@ -168,8 +167,22 @@ export function BackupsCard({
               <div className="[overflow-wrap:anywhere]">
                 <dt>Destination</dt>
                 <dd className="mt-1 text-sm font-medium text-foreground">
-                  {activeConnector?.name ??
-                    (backup.connectorId ? "Missing destination" : "Unset")}
+                  {store.connectorsLoading
+                    ? "Loading…"
+                    : store.connectorError
+                      ? "Unavailable"
+                      : (activeConnector?.name ??
+                        (backup.connectorId
+                          ? "Missing destination"
+                          : "Not selected"))}
+                </dd>
+                <dd>
+                  <Link
+                    className="text-primary hover:underline"
+                    to="?view=operations&panel=connectors"
+                  >
+                    Manage destinations
+                  </Link>
                 </dd>
               </div>
               <div>
@@ -198,6 +211,67 @@ export function BackupsCard({
               </span>
             )}
           </div>
+          {policyState.loaded &&
+            (configured || backup.keyEra !== undefined) && (
+              <AdvancedDetails title="Encryption & backup steps">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <PolicyCell
+                    label="Strategy"
+                    value={deriveStrategy(store, env)}
+                  />
+                  <PolicyCell
+                    label="Encryption"
+                    value={`${backup.encryption ?? "not configured"}${backup.ageRecipient ? ` · age1…${backup.ageRecipient.slice(-8)}` : backup.encryption === "age" ? " · key generated on first enable" : ""}`}
+                  />
+                  <PolicyCell
+                    label="Key era"
+                    value={backup.keyEra ? `era ${backup.keyEra}` : "—"}
+                  />
+                </div>
+                {backup.sources.map((src) => {
+                  const strategy = backupSourceStrategy(store, env, src);
+                  const sourceLabel = backupSourceLabel(store, env, src);
+                  return (
+                    <Card key={src.id}>
+                      <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                          <RefreshCw className="size-4 text-muted-foreground" />{" "}
+                          Source · {adapterLabel(strategy)}
+                          <Badge variant="default">{sourceLabel}</Badge>
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="flex flex-col gap-2">
+                        <p className="text-xs text-muted-foreground">
+                          {src.kind === "volume"
+                            ? `volume ${sourceLabel}`
+                            : src.kind === "config"
+                              ? `environment config — env vars, files & secrets (values included, age-encrypted). Does NOT include backing environments or platform state.`
+                              : `database ${sourceLabel}`}
+                          {" · "}backed up and restored by the same{" "}
+                          <span className="font-mono">{strategy}</span> adapter.
+                        </p>
+                        <div className="flex flex-col gap-1 border-b border-border pb-2">
+                          {adapterSteps(strategy).map((s, i) => (
+                            <div
+                              key={i}
+                              className="flex items-baseline gap-2.5 text-xs"
+                            >
+                              <span className="size-1.5 shrink-0 translate-y-[-2px] rounded-full bg-success" />
+                              <span className="w-32 shrink-0 font-mono text-primary">
+                                {s.op}
+                              </span>
+                              <span className="break-all font-mono text-muted-foreground">
+                                {s.detail}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </AdvancedDetails>
+            )}
         </CardContent>
       </Card>
 
@@ -279,8 +353,13 @@ export function BackupsCard({
             points.items.length === 0 && (
               <EmptyState
                 embedded
-                title="No Recovery Points yet"
-                description="Run a backup to create a verified Recovery Point."
+                className="flex-row justify-start px-0 py-2 text-left"
+                title="No recovery points yet"
+                description={
+                  configured
+                    ? "Run a backup to create a verified recovery point."
+                    : "Set up a backup policy to create recovery points."
+                }
               />
             )}
           {points.items.length > 0 && (
@@ -322,67 +401,6 @@ export function BackupsCard({
           )}
         </CardContent>
       </Card>
-
-      <AdvancedDetails
-        title={`Destination · ${activeConnector?.name ?? "Not selected"}`}
-      >
-        <EnvironmentConnectorManager env={env} />
-      </AdvancedDetails>
-      <AdvancedDetails title="Encryption & backup steps">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <PolicyCell label="Strategy" value={deriveStrategy(store, env)} />
-          <PolicyCell
-            label="Encryption"
-            value={`${backup.encryption ?? "not configured"}${backup.ageRecipient ? ` · age1…${backup.ageRecipient.slice(-8)}` : backup.encryption === "age" ? " · key generated on first enable" : ""}`}
-          />
-          <PolicyCell
-            label="Key era"
-            value={backup.keyEra ? `era ${backup.keyEra}` : "—"}
-          />
-        </div>
-        {backup.sources.map((src) => {
-          const strategy = backupSourceStrategy(store, env, src);
-          const sourceLabel = backupSourceLabel(store, env, src);
-          return (
-            <Card key={src.id}>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <RefreshCw className="size-4 text-muted-foreground" /> Source
-                  · {adapterLabel(strategy)}
-                  <Badge variant="default">{sourceLabel}</Badge>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-2">
-                <p className="text-xs text-muted-foreground">
-                  {src.kind === "volume"
-                    ? `volume ${sourceLabel}`
-                    : src.kind === "config"
-                      ? `environment config — env vars, files & secrets (values included, age-encrypted). Does NOT include backing environments or platform state.`
-                      : `database ${sourceLabel}`}
-                  {" · "}backed up and restored by the same{" "}
-                  <span className="font-mono">{strategy}</span> adapter.
-                </p>
-                <div className="flex flex-col gap-1 border-b border-border pb-2">
-                  {adapterSteps(strategy).map((s, i) => (
-                    <div
-                      key={i}
-                      className="flex items-baseline gap-2.5 text-xs"
-                    >
-                      <span className="size-1.5 shrink-0 translate-y-[-2px] rounded-full bg-success" />
-                      <span className="w-32 shrink-0 font-mono text-primary">
-                        {s.op}
-                      </span>
-                      <span className="break-all font-mono text-muted-foreground">
-                        {s.detail}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </AdvancedDetails>
 
       {restorePoint && (
         <RestoreDialog

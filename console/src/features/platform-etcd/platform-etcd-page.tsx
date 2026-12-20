@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { requestTask } from "@/features/task/api";
 import { ContainerSoftwareIdentity } from "@/features/image-delivery/software-identity";
-import { DetailRow } from "@/components/common/detail-row";
+import { SettingRow, SettingsGroup } from "@/components/common/settings-layout";
 import { newULID } from "@/lib/utils";
 import { useStore } from "@/lib/store";
 import { StorageMaintenanceStatus } from "./storage-maintenance-status";
@@ -175,17 +175,22 @@ export default function PlatformEtcdPage() {
   }
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <PageHeader title="etcd" icon={<Database />} />
-      <ResourcePanel title="Installed etcd">
-        <ContainerSoftwareIdentity
-          software={host?.etcd.software}
-          unavailable="Image identity not reported by the Controller"
+      <PageHeader eyebrow="Infrastructure" title="etcd" icon={<Database />} />
+      <SettingsGroup title="Installed etcd" icon={Database}>
+        <SettingRow
+          label="Container image"
+          value={
+            <ContainerSoftwareIdentity
+              software={host?.etcd.software}
+              unavailable="Image identity not reported by the Controller"
+            />
+          }
         />
-        <DetailRow
+        <SettingRow
           label="Reported server version"
           value={host?.etcd.version ?? "Not reported"}
         />
-      </ResourcePanel>
+      </SettingsGroup>
       <StorageMaintenanceStatus
         status={maintenance}
         unavailable={maintenanceUnavailable}

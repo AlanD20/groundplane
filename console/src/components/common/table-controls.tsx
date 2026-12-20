@@ -10,6 +10,7 @@ import {
   ArrowUpDown,
   ChevronLeft,
   ChevronRight,
+  RotateCcw,
   Search,
 } from "lucide-react";
 import {
@@ -59,7 +60,13 @@ export function CollectionToolbar({
   );
   return (
     <div className="@container flex min-w-0 flex-wrap items-center gap-2">
-      <div className="relative min-w-0 grow basis-50">
+      <div
+        className={
+          filters.length
+            ? "relative min-w-0 grow basis-50 @max-sm:order-first @max-sm:basis-[calc(100%-2.5rem)]"
+            : "relative min-w-0 grow basis-50"
+        }
+      >
         <Search
           aria-hidden
           className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground"
@@ -93,7 +100,9 @@ export function CollectionToolbar({
         <Button
           size="sm"
           variant="ghost"
+          className="@max-sm:order-first @max-sm:size-8 @max-sm:p-0"
           disabled={!query && !active.length}
+          title="Reset search and filters"
           aria-label={`Reset ${label} search and filters`}
           onClick={
             onReset ??
@@ -104,7 +113,8 @@ export function CollectionToolbar({
             })
           }
         >
-          Reset
+          <RotateCcw className="@sm:hidden" />
+          <span className="@max-sm:hidden">Reset</span>
         </Button>
       )}
     </div>

@@ -68,7 +68,7 @@ export function AttemptEvents({
   }, [taskId, workId, attemptId, snapshot, reload]);
   return (
     <section aria-label="Recorded events">
-      <div className="space-y-3 pt-3">
+      <div className="space-y-3">
         {error && (
           <div role="alert" className="space-y-2 text-sm text-destructive">
             <p>{error}</p>
@@ -121,12 +121,6 @@ export function AttemptEvents({
                     .join("\n")}
                 />
               </div>
-              {value.finished_at && (
-                <p className="text-sm">
-                  Attempt finished:{" "}
-                  <StatusBadge status={value.outcome ?? "unknown"} />
-                </p>
-              )}
               {(value.expired || value.first > 1) && (
                 <p className="text-sm text-muted-foreground">
                   Earlier events are no longer retained. This is not a complete
@@ -165,15 +159,20 @@ export function AttemptEvents({
                   No retained events match these filters.
                 </p>
               ) : (
-                <ol className="space-y-3">
+                <ol role="list" className="space-y-1">
                   {events.map((event) => (
                     <li
                       key={event.sequence}
-                      className="space-y-1 border-l border-border pl-3 text-sm"
+                      className="min-w-0 space-y-1 rounded-md bg-muted/35 px-2.5 py-2 text-sm"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-medium">{event.stage.name}</span>
-                        <StatusBadge status={event.stage.state} />
+                        <StatusBadge
+                          status={event.stage.state}
+                          label={
+                            event.stage.state === "skipped" ? "Skipped" : undefined
+                          }
+                        />
                       </div>
                       <time
                         dateTime={event.recorded_at}

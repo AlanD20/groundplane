@@ -1,11 +1,9 @@
 import { SettingsDraft } from "@/components/common/settings-draft";
-("use client");
-
+import { SettingsGroup } from "@/components/common/settings-layout";
 import { useState } from "react";
 import { useDraftField } from "@/lib/use-draft-field";
 import { Save, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -74,14 +72,8 @@ export function AgentConfigCard({ agentId }: { agentId: string }) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Settings2 className="size-4 text-muted-foreground" /> Agent
-          configuration
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+    <SettingsGroup title="Agent configuration" icon={Settings2}>
+      <div className="space-y-3 px-4 py-3">
         {agentConfigLoading ? (
           <p className="text-sm text-muted-foreground">
             Loading Agent configuration…
@@ -154,11 +146,11 @@ export function AgentConfigCard({ agentId }: { agentId: string }) {
             </div>
             <p className="text-xs text-muted-foreground">
               Concurrent Tasks counts distinct in-flight Tasks. Each Task can
-              run up to its parallel operation limit. Both limits are 1–256;
-              their product must be at most 256.
+              run up to its parallel operation limit. Use limits from 1 to 256
+              with a product of at most 256.
               {Number.isInteger(Number(maxConcurrent)) &&
                 Number.isInteger(Number(maxParallel)) &&
-                ` Current total operation limit: ${Number(maxConcurrent) * Number(maxParallel)}.`}
+                ` Total operation limit is ${Number(maxConcurrent) * Number(maxParallel)}.`}
             </p>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`agent-labels-${agentId}`}>Labels</Label>
@@ -180,8 +172,8 @@ export function AgentConfigCard({ agentId }: { agentId: string }) {
             ) : null}
           </SettingsDraft>
         ) : null}
-      </CardContent>
-    </Card>
+      </div>
+    </SettingsGroup>
   );
 }
 

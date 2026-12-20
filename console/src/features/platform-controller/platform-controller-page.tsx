@@ -1,6 +1,6 @@
 import { useSearchParams, Link } from "react-router-dom";
-import { ResourcePanel } from "@/components/common/resource-panel";
-import { DetailRow } from "@/components/common/detail-row";
+
+import { SettingRow, SettingsGroup } from "@/components/common/settings-layout";
 import { SettingsDraft } from "@/components/common/settings-draft";
 import { SoftwareIdentity } from "@/features/image-delivery/software-identity";
 ("use client");
@@ -8,7 +8,7 @@ import { SoftwareIdentity } from "@/features/image-delivery/software-identity";
 import { useEffect, useState } from "react";
 import { FileCode2, RefreshCw, Save, ServerCog } from "lucide-react";
 import { PageHeader } from "@/components/common/page-header";
-import { MetaPill } from "@/components/common/meta-pill";
+
 import { StatusBadge } from "@/components/common/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -71,105 +71,84 @@ export default function PlatformControllerPage() {
     }
   }
 
+  const candidate = host?.controller.update.candidate;
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <PageHeader
         title="Controller"
         icon={<ServerCog />}
-        meta={
-          <>
-            {host ? <StatusBadge status={host.controller.status} /> : null}
-            {host ? (
-              <MetaPill icon={<ServerCog />}>
-                <SoftwareIdentity
-                  version={host.controller.version}
-                  sourceBuild={host.controller.source?.kind === "source_ref"}
-                  sourceCommit={host.controller.source?.commit}
-                  showReferences={false}
-                />
-              </MetaPill>
-            ) : null}
-          </>
-        }
+        eyebrow="Infrastructure"
+        meta={host && <StatusBadge status={host.controller.status} />}
       />
-
       {tab === "overview" && (
-        <div className="grid items-start gap-5 xl:grid-cols-2">
-          <ResourcePanel title="Running Controller">
-            <DetailRow
-              label="Installed software"
-              value={
-                <SoftwareIdentity
-                  version={host?.controller.version}
-                  sourceBuild={host?.controller.source?.kind === "source_ref"}
-                  sourceCommit={host?.controller.source?.commit}
-                  digest={host?.controller.update.running_sha256}
-                  unavailable="Installed identity unavailable"
-                />
-              }
-            />
-            <DetailRow
-              label="Service"
-              value={host?.controller.service ?? "Unavailable"}
-            />
-          </ResourcePanel>
-          <ResourcePanel
-            title="Software updates"
-            actions={
-              <Link
-                className="text-sm text-primary hover:underline"
-                to="/platform/settings?tab=updates"
-              >
-                Manage updates →
-              </Link>
+        <SettingsGroup title="Controller runtime" icon={ServerCog}>
+          <SettingRow
+            label="Service"
+            value={host?.controller.service ?? "Unavailable"}
+          />
+          <SettingRow
+            label="Installed software"
+            value={
+              <SoftwareIdentity
+                version={host?.controller.version}
+                sourceBuild={host?.controller.source?.kind === "source_ref"}
+                sourceCommit={host?.controller.source?.commit}
+                digest={host?.controller.update.running_sha256}
+                unavailable="Installed identity unavailable"
+              />
             }
-          >
-            <DetailRow
-              label="Staged candidate"
-              value={
-                <SoftwareIdentity
-                  version={
-                    host?.controller.update.candidate?.controller_version
-                  }
-                  sourceBuild={
-                    host?.controller.update.candidate?.controller_source
-                      ?.kind === "source_ref"
-                  }
-                  sourceCommit={
-                    host?.controller.update.candidate?.controller_source?.commit
-                  }
-                  digest={host?.controller.update.candidate?.controller_sha256}
-                  unavailable="No release staged"
-                />
-              }
-            />
-          </ResourcePanel>
-          <ResourcePanel
-            title="Startup configuration"
-            actions={
-              <Link
-                className="text-sm text-primary hover:underline"
-                to={destination("configuration")}
-              >
-                View settings →
-              </Link>
+          />
+          <SettingRow
+            label="Staged candidate"
+            detail="A staged build takes effect only after you apply it."
+            value={
+              <SoftwareIdentity
+                version={candidate?.controller_version}
+                sourceBuild={
+                  candidate?.controller_source?.kind === "source_ref"
+                }
+                sourceCommit={candidate?.controller_source?.commit}
+                digest={candidate?.controller_sha256}
+                unavailable={host ? "No release staged" : "Unavailable"}
+              />
             }
-          >
-            <DetailRow
-              label="Status"
-              value={
-                !controllerConfig
-                  ? "Unavailable"
+            action={
+              <Button
+                nativeButton={false}
+                variant="outline"
+                size="sm"
+                render={<Link to="/platform/settings?tab=updates" />}
+              >
+                Manage updates
+              </Button>
+            }
+          />
+          <SettingRow
+            label="Startup configuration"
+            detail="Changes apply on the next Controller restart."
+            value={
+              controllerConfigError
+                ? "Unavailable"
+                : !controllerConfig
+                  ? controllerConfigLoading
+                    ? "Loading…"
+                    : "Unavailable"
                   : controllerConfig.restart_required
                     ? "Restart required"
                     : "Matches running configuration"
-              }
-            />
-            <p className="text-sm text-muted-foreground">
-              Applies on the next Controller restart.
-            </p>
-          </ResourcePanel>
-        </div>
+            }
+            action={
+              <Button
+                nativeButton={false}
+                variant="outline"
+                size="sm"
+                render={<Link to={destination("configuration")} />}
+              >
+                View settings
+              </Button>
+            }
+          />
+        </SettingsGroup>
       )}
       <div hidden={tab !== "configuration"}>
         <Card>

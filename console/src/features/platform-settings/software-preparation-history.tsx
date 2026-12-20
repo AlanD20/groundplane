@@ -1,8 +1,10 @@
-import { Fragment, useState } from "react";
-import { ChevronRight, RefreshCw } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronRight, Package, RefreshCw } from "lucide-react";
 import { CompactReference } from "@/components/common/compact-reference";
+import { DetailNavigation } from "@/components/common/detail-navigation";
 import { ResourcePanel } from "@/components/common/resource-panel";
-import { ResourceTable } from "@/components/common/resource-table";
+import { ResourceRow, ResourceTable } from "@/components/common/resource-table";
+import { SettingRow, SettingsGroup } from "@/components/common/settings-layout";
 import { StatusBadge } from "@/components/common/status-badge";
 import {
   CollectionToolbar,
@@ -36,12 +38,20 @@ type PreparationHistory = Pick<
   | "loadOlder"
 >;
 
-const selections: Record<SoftwarePreparation["selection"], string> = {
-  all: "Controller, Agent, Console",
-  both: "Controller, Agent",
+const componentNames = {
   controller: "Controller",
   agent: "Agent",
   console: "Console",
+};
+
+type Component = keyof typeof componentNames;
+
+const selections: Record<SoftwarePreparation["selection"], Component[]> = {
+  all: ["controller", "agent", "console"],
+  both: ["controller", "agent"],
+  controller: ["controller"],
+  agent: ["agent"],
+  console: ["console"],
 };
 
 const phases: Record<
@@ -56,20 +66,33 @@ const phases: Record<
   failed: { label: "Failed", tone: "failed" },
 };
 
-function sourceLabel(item: SoftwarePreparation) {
-  return item.source_kind === "source_ref" ? "Source ref" : "Published release";
+const sourceNames: Record<SoftwarePreparation["source_kind"], string> = {
+  source_ref: "Source ref",
+  release: "Published release",
+};
+
+function selectionLabel(item: SoftwarePreparation) {
+  return selections[item.selection]
+    .map((component) => componentNames[component])
+    .join(", ");
 }
 
-function matchesPreparation(item: SoftwarePreparation, query: string) {
-  const text = [
+function candidateLabel(item: SoftwarePreparation) {
+  return item.source_kind === "source_ref" && /^[a-f0-9]{40}$/i.test(item.ref)
+    ? item.ref.slice(0, 12)
+    : item.ref;
+}
+
+function matchesPreparation(item: SoftwarePreparation, search: string) {
+  const values = [
     item.ref,
     item.task_id,
     item.selection,
-    selections[item.selection],
+    selectionLabel(item),
     item.phase,
     phases[item.phase].label,
     item.source_kind,
-    sourceLabel(item),
+    sourceNames[item.source_kind],
     item.error_detail,
     ...item.provenance.flatMap(({ commit, ref }) => [commit, ref]),
     ...item.artifacts.flatMap(({ reference, manifest_digest }) => [
@@ -79,65 +102,179 @@ function matchesPreparation(item: SoftwarePreparation, query: string) {
   ]
     .join(" ")
     .toLowerCase();
-  return query.split(/\s+/).every((term) => text.includes(term));
+  return search.split(/\s+/).every((term) => values.includes(term));
 }
 
 export function SoftwarePreparationHistory({
   work,
   busy,
   onReview,
+  prepareAction,
+  children,
 }: {
   work: PreparationHistory;
   busy: boolean;
   onReview: (taskId: string) => void;
+  prepareAction: ReactNode;
+  children: ReactNode;
 }) {
   const [query, setQuery] = useState("");
-  const [expandedTask, setExpandedTask] = useState<string | null>(null);
+  const [component, setComponent] = useState("");
+  const [source, setSource] = useState("");
+  const [status, setStatus] = useState("");
+  const [selectedTask, setSelectedTask] = useState<string | null>(null);
+  const lastTask = useRef<string>(null);
+  const returnRow = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const search = query.trim().toLowerCase();
+  const filtering = Boolean(search || component || source || status);
   const table = useTableView(
-    search
-      ? work.items.filter((item) => matchesPreparation(item, search))
-      : work.items,
+    work.items.filter(
+      (item) =>
+        (!component ||
+          selections[item.selection].some((entry) => entry === component)) &&
+        (!source || item.source_kind === source) &&
+        (!status || item.phase === status) &&
+        (!search || matchesPreparation(item, search)),
+    ),
     {
       ref: (item) => item.ref,
       created: (item) => item.created_at,
-      selection: (item) => selections[item.selection],
+      selection: selectionLabel,
       phase: (item) => phases[item.phase].label,
     },
     "created",
     "desc",
-    search,
+    JSON.stringify([search, component, source, status]),
   );
+  const index = table.sortedRows.findIndex(
+    (item) => item.task_id === selectedTask,
+  );
+  const current = table.sortedRows[index];
+  const inDetail = Boolean(current);
+  const historyError = work.historyError && (
+    <p role="alert" className="text-sm text-destructive">
+      Could not refresh preparations. {work.historyError}
+    </p>
+  );
+
+  useLayoutEffect(() => {
+    if (inDetail) heading.current?.focus();
+    else returnRow.current?.focus();
+  }, [inDetail]);
+
+  function open(taskId: string) {
+    lastTask.current = taskId;
+    setSelectedTask(taskId);
+  }
+
+  if (current) {
+    return (
+      <section className="min-w-0 space-y-4">
+        <DetailNavigation
+          backLabel="Back to preparations"
+          onBack={() => {
+            table.setPage(Math.floor(index / table.pageSize));
+            setSelectedTask(null);
+          }}
+          index={index}
+          count={table.total}
+          onSelect={(next) => open(table.sortedRows[next].task_id)}
+        />
+        {historyError}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2
+                ref={heading}
+                tabIndex={-1}
+                className="min-w-0 text-xl font-semibold tracking-tight [overflow-wrap:anywhere]"
+              >
+                {candidateLabel(current)}
+              </h2>
+              <PreparationStatus item={current} />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {sourceNames[current.source_kind]} · {selectionLabel(current)}
+            </p>
+          </div>
+          <PreparationActions item={current} busy={busy} onReview={onReview} />
+        </div>
+        <PreparationDetails key={current.task_id} item={current} />
+      </section>
+    );
+  }
+
   return (
     <ResourcePanel
       title="Preparations"
       actions={
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={work.loading}
-          onClick={() => void work.refresh()}
-        >
-          <RefreshCw aria-hidden /> Refresh
-        </Button>
+        <>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={work.loading}
+            onClick={() => void work.refresh()}
+          >
+            <RefreshCw aria-hidden /> Refresh
+          </Button>
+          {prepareAction}
+        </>
       }
     >
-      {work.historyError && (
-        <p role="alert" className="mb-3 text-sm text-destructive">
-          Could not refresh preparations. {work.historyError}
+      {children}
+      {historyError}
+      {!work.loaded && !work.historyError ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading preparations…
         </p>
-      )}
-      {!work.loaded && work.loading ? (
-        <p className="text-sm text-muted-foreground">Loading preparations…</p>
       ) : (
         <div className="space-y-3">
           <CollectionToolbar
             label="preparations"
             query={query}
             onQueryChange={setQuery}
+            filters={[
+              {
+                label: "Filter by component",
+                value: component,
+                options: [
+                  { value: "", label: "All components" },
+                  ...Object.entries(componentNames).map(([value, label]) => ({
+                    value,
+                    label,
+                  })),
+                ],
+                onValueChange: setComponent,
+              },
+              {
+                label: "Filter by source",
+                value: source,
+                options: [
+                  { value: "", label: "All sources" },
+                  ...Object.entries(sourceNames).map(([value, label]) => ({
+                    value,
+                    label,
+                  })),
+                ],
+                onValueChange: setSource,
+              },
+              {
+                label: "Filter by status",
+                value: status,
+                options: [
+                  { value: "", label: "All statuses" },
+                  ...Object.entries(phases).map(([value, { label }]) => ({
+                    value,
+                    label,
+                  })),
+                ],
+                onValueChange: setStatus,
+              },
+            ]}
           />
           <ResourceTable>
-            <Table>
+            <Table aria-label="Software preparations">
               <TableHeader>
                 <TableRow>
                   <TableSortHead sort={table} field="ref">
@@ -156,94 +293,58 @@ export function SoftwarePreparationHistory({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {table.rows.map((item) => {
-                  const expanded = item.task_id === expandedTask;
-                  const detailId = `preparation-details-${item.task_id}`;
-                  const phase = phases[item.phase];
-                  return (
-                    <Fragment key={item.task_id}>
-                      <TableRow>
-                        <TableCell className="w-[30%] min-w-44 py-2">
-                          <Button
-                            aria-expanded={expanded}
-                            aria-controls={expanded ? detailId : undefined}
-                            aria-label={`Artifact details for ${item.ref}, task ${item.task_id}`}
-                            className="-ml-2 h-auto max-w-full items-start gap-1.5 px-2 py-1 text-left"
-                            onClick={() =>
-                              setExpandedTask(expanded ? null : item.task_id)
-                            }
-                            size="sm"
-                            variant="ghost"
-                          >
-                            <ChevronRight
-                              aria-hidden
-                              className={
-                                expanded
-                                  ? "mt-0.5 size-4 rotate-90"
-                                  : "mt-0.5 size-4"
-                              }
-                            />
-                            <span className="min-w-0">
-                              <span className="block max-w-64 truncate font-mono font-medium">
-                                {item.source_kind === "source_ref" &&
-                                /^[a-f0-9]{40}$/i.test(item.ref)
-                                  ? item.ref.slice(0, 12)
-                                  : item.ref}
-                              </span>
-                              <PreparationSource item={item} />
-                            </span>
-                          </Button>
-                        </TableCell>
-                        <TableCell className="min-w-32 py-2">
-                          {selections[item.selection]}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap py-2 tabular-nums text-muted-foreground">
-                          <time dateTime={item.created_at}>
-                            {formatTimestamp(item.created_at, "Not recorded", {
-                              seconds: true,
-                            })}
-                          </time>
-                        </TableCell>
-                        <TableCell className="py-2">
-                          <StatusBadge
-                            status={phase.tone}
-                            label={phase.label}
-                          />
-                        </TableCell>
-                        <TableCell className="py-2">
-                          <div className="flex items-center gap-3 whitespace-nowrap">
-                            <TaskLink taskId={item.task_id} />
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={busy || item.phase === "failed"}
-                              onClick={() => onReview(item.task_id)}
-                            >
-                              Review &amp; apply
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                      {expanded && (
-                        <TableRow
-                          id={detailId}
-                          className="bg-muted/30 hover:bg-muted/30"
-                        >
-                          <TableCell colSpan={5}>
-                            <PreparationDetails item={item} />
-                          </TableCell>
-                        </TableRow>
-                      )}
-                    </Fragment>
-                  );
-                })}
-                {table.total === 0 && (
+                {table.rows.map((item) => (
+                  <ResourceRow
+                    key={item.task_id}
+                    onOpen={() => open(item.task_id)}
+                  >
+                    <TableCell className="w-[30%] min-w-40 py-2">
+                      <Button
+                        ref={
+                          item.task_id === lastTask.current
+                            ? returnRow
+                            : undefined
+                        }
+                        aria-label={`View preparation ${item.ref}, task ${item.task_id}`}
+                        className="-ml-2 h-auto max-w-full items-start gap-1.5 px-2 py-1 text-left"
+                        onClick={() => open(item.task_id)}
+                        size="sm"
+                        variant="ghost"
+                      >
+                        <ChevronRight aria-hidden className="mt-0.5 size-4" />
+                        <span className="min-w-0">
+                          <span className="block max-w-64 truncate font-medium">
+                            {candidateLabel(item)}
+                          </span>
+                          <PreparationSource item={item} />
+                        </span>
+                      </Button>
+                    </TableCell>
+                    <TableCell className="min-w-32 py-2">
+                      {selectionLabel(item)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap py-2 tabular-nums text-muted-foreground">
+                      <PreparationTime item={item} />
+                    </TableCell>
+                    <TableCell className="py-2">
+                      <PreparationStatus item={item} />
+                    </TableCell>
+                    <TableCell className="py-2">
+                      <PreparationActions
+                        item={item}
+                        busy={busy}
+                        onReview={onReview}
+                      />
+                    </TableCell>
+                  </ResourceRow>
+                ))}
+                {!table.total && (
                   <TableRow>
                     <TableCell colSpan={5} className="text-muted-foreground">
-                      {search
+                      {filtering
                         ? work.nextCursor
                           ? "No matches in loaded preparations."
-                          : "No preparations match your search."
+                          : "No preparations match the search or filters."
                         : "No software prepared yet."}
                     </TableCell>
                   </TableRow>
@@ -256,7 +357,6 @@ export function SoftwarePreparationHistory({
       )}
       {work.nextCursor && (
         <Button
-          className="mt-3"
           variant="outline"
           disabled={work.loading}
           onClick={() => void work.loadOlder()}
@@ -278,7 +378,7 @@ function PreparationSource({ item }: { item: SoftwarePreparation }) {
       : null;
   return (
     <span className="block text-xs font-normal text-muted-foreground">
-      {sourceLabel(item)}
+      {sourceNames[item.source_kind]}
       {commit && commit !== item.ref && (
         <>
           {" "}
@@ -289,28 +389,77 @@ function PreparationSource({ item }: { item: SoftwarePreparation }) {
   );
 }
 
-function PreparationDetails({ item }: { item: SoftwarePreparation }) {
-  const components =
-    item.selection === "all"
-      ? (["controller", "agent", "console"] as const)
-      : item.selection === "both"
-        ? (["controller", "agent"] as const)
-        : [item.selection];
+function PreparationStatus({ item }: { item: SoftwarePreparation }) {
+  const phase = phases[item.phase];
+  return <StatusBadge status={phase.tone} label={phase.label} />;
+}
+
+function PreparationTime({ item }: { item: SoftwarePreparation }) {
   return (
-    <div className="space-y-3 py-2">
+    <time dateTime={item.created_at}>
+      {formatTimestamp(item.created_at, "Not recorded", { seconds: true })}
+    </time>
+  );
+}
+
+function PreparationActions({
+  item,
+  busy,
+  onReview,
+}: {
+  item: SoftwarePreparation;
+  busy: boolean;
+  onReview: (taskId: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 whitespace-nowrap">
+      <TaskLink taskId={item.task_id} />
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={busy || item.phase === "failed"}
+        onClick={() => onReview(item.task_id)}
+      >
+        Review &amp; apply
+      </Button>
+    </div>
+  );
+}
+
+function PreparationDetails({ item }: { item: SoftwarePreparation }) {
+  return (
+    <div className="space-y-4">
       {item.error_detail && (
-        <p className="max-w-prose break-words text-sm text-destructive">
+        <p role="alert" className="break-words text-sm text-destructive">
           {item.error_detail}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <CompactReference label="Preparation task" value={item.task_id} />
-        <span className="min-w-0 max-w-full break-all text-xs text-muted-foreground">
-          {sourceLabel(item)} <code>{item.ref}</code>
-        </span>
-      </div>
-      <div className="grid gap-3 @[42rem]:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
-        {components.map((component) => {
+      <dl className="grid gap-3 rounded-lg border bg-card p-4 text-sm sm:grid-cols-3">
+        <div className="min-w-0 space-y-1">
+          <dt className="text-xs text-muted-foreground">Created</dt>
+          <dd>
+            <PreparationTime item={item} />
+          </dd>
+        </div>
+        <div className="min-w-0 space-y-1">
+          <dt className="text-xs text-muted-foreground">Preparation task</dt>
+          <dd>
+            <CompactReference
+              label="Preparation task"
+              value={item.task_id}
+              hideLabel
+            />
+          </dd>
+        </div>
+        <div className="min-w-0 space-y-1">
+          <dt className="text-xs text-muted-foreground">
+            {item.source_kind === "source_ref" ? "Git ref" : "Release tag"}
+          </dt>
+          <dd className="[overflow-wrap:anywhere]">{item.ref}</dd>
+        </div>
+      </dl>
+      <SettingsGroup title="Artifacts" icon={Package}>
+        {selections[item.selection].map((component) => {
           const provenance = item.provenance.find(
             (entry) => entry.component === component,
           );
@@ -318,28 +467,28 @@ function PreparationDetails({ item }: { item: SoftwarePreparation }) {
             (entry) => entry.component === component,
           );
           return (
-            <div
+            <SettingRow
               key={component}
-              className="min-w-0 space-y-1 rounded-lg border border-border bg-card p-3"
-            >
-              <p className="text-xs font-semibold capitalize text-muted-foreground">
-                {component}
-              </p>
-              <SoftwareIdentity
-                version={item.source_kind === "release" ? item.ref : undefined}
-                selectedTag={
-                  item.source_kind === "release" ? provenance?.ref : undefined
-                }
-                sourceBuild={item.source_kind === "source_ref"}
-                sourceCommit={provenance?.commit}
-                artifactReference={artifact?.reference}
-                digest={artifact?.manifest_digest}
-                unavailable="Identity pending verification"
-              />
-            </div>
+              label={componentNames[component]}
+              value={
+                <SoftwareIdentity
+                  version={
+                    item.source_kind === "release" ? item.ref : undefined
+                  }
+                  selectedTag={
+                    item.source_kind === "release" ? provenance?.ref : undefined
+                  }
+                  sourceBuild={item.source_kind === "source_ref"}
+                  sourceCommit={provenance?.commit}
+                  artifactReference={artifact?.reference}
+                  digest={artifact?.manifest_digest}
+                  unavailable="Identity pending verification"
+                />
+              }
+            />
           );
         })}
-      </div>
+      </SettingsGroup>
     </div>
   );
 }

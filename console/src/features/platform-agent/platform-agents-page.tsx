@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, Plus, Workflow } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { PageHeader } from "@/components/common/page-header";
-import { ResourcePanel } from "@/components/common/resource-panel";
 import { TaskRunnerDialog } from "@/components/common/task-runner-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -100,7 +99,6 @@ export default function PlatformAgentsPage() {
         title="Agents"
         eyebrow="Platform"
         icon={<Workflow />}
-        description="Manage the Agents that run your workloads and register Agents on other hosts."
         actions={
           <DropdownMenu>
             <DropdownMenuTrigger className={buttonVariants()}>
@@ -153,26 +151,23 @@ export default function PlatformAgentsPage() {
           <TabsTab value="registrations">Registrations</TabsTab>
           <TabsTab value="setup">Remote setup</TabsTab>
         </TabsList>
-        <TabsPanel value="agents" className="space-y-4">
+        <TabsPanel value="agents" className="space-y-4" keepMounted>
           {((setup.status?.state === "unconfigured" && !canPrepare) ||
             setup.status?.state === "failed") && (
-            <ResourcePanel
-              title="Remote registration needs setup"
-              actions={
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => navigate("setup")}
-                >
-                  Open remote setup
-                </Button>
-              }
-            >
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-4 py-2">
               <p className="text-sm text-muted-foreground">
                 Enable remote registration before adding an Agent on another
                 host.
               </p>
-            </ResourcePanel>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => navigate("setup")}
+              >
+                Open remote setup
+              </Button>
+            </div>
           )}
           <AgentInventory />
         </TabsPanel>

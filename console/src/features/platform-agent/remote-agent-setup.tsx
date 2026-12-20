@@ -1,6 +1,12 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Workflow } from "lucide-react";
 import { CompactReference } from "@/components/common/compact-reference";
+import {
+  SettingRow,
+  SettingsGroup,
+  settingsLayoutClassName,
+} from "@/components/common/settings-layout";
+import { StatusBadge } from "@/components/common/status-badge";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -239,208 +245,230 @@ export function RemoteAgentSetup({
     });
   }
 
-  return (
-    <ResourcePanel
-      title="Remote setup"
-      actions={
-        <Button type="button" variant="outline" onClick={refresh}>
-          <RefreshCw aria-hidden /> Check setup
-        </Button>
-      }
-    >
-      {applying ? (
-        <p role="status" className="text-sm font-medium">
-          {readError
-            ? "Waiting for the Controller to reconnect…"
-            : "Enabling remote registration…"}
-        </p>
-      ) : ready && !readError ? (
-        <p role="status" className="text-sm font-medium">
-          Remote registration is ready
-        </p>
-      ) : !status && !readError ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          Checking the Controller…
-        </p>
-      ) : null}
-      {readError && !applying && (
-        <p role="alert" className="text-sm text-destructive">
-          {readError}
-        </p>
-      )}
-      {status?.state === "failed" && !applying && (
-        <p role="alert" className="text-sm text-destructive">
-          {status.detail ||
-            "The Controller could not enable remote registration."}
-        </p>
-      )}
-      {submitError && (
-        <p role="alert" className="text-sm text-destructive">
-          {submitError}
-        </p>
-      )}
-      {ready && !readError && (
-        <div className="space-y-4">
+  if (status && ready && !readError && !applying) {
+    return (
+      <div className={settingsLayoutClassName}>
+        <SettingsGroup title="Remote registration" icon={Workflow}>
+          <SettingRow
+            label="Status"
+            value={<StatusBadge status="healthy" label="Ready" />}
+            action={
+              <Button type="button" size="sm" onClick={onRegister}>
+                Register Agent
+              </Button>
+            }
+          />
           {status.listen_address && (
-            <p className="text-sm text-muted-foreground">
-              Listening on {status.listen_address}.
-            </p>
+            <SettingRow
+              label="Controller address"
+              value={status.listen_address}
+            />
           )}
           {status.agent_image && (
-            <p className="text-sm">
-              <SoftwareIdentity
-                version={status.agent_release || "Configured Agent image"}
-                artifactReference={status.agent_image}
-                artifactLabel="Image reference"
-              />
-            </p>
-          )}
-          <Button type="button" onClick={onRegister}>
-            Register Agent
-          </Button>
-        </div>
-      )}
-      {status && !ready && (
-        <form className="max-w-2xl space-y-4" onSubmit={submit}>
-          <p className="text-sm text-muted-foreground">
-            Choose a private or Tailscale address on this Controller that the
-            new Agents can reach. Enabling registration creates the TLS
-            credentials and briefly restarts the Controller.
-          </p>
-          <div className="space-y-1.5">
-            <Label htmlFor={`${id}-listen`}>Controller address</Label>
-            <Input
-              id={`${id}-listen`}
-              required
-              value={address}
-              placeholder="192.168.1.10"
-              onChange={(event) => setListenAddress(event.target.value)}
-              disabled={applying}
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`${id}-source`}>Agent version</Label>
-            <Select
-              id={`${id}-source`}
-              value={source}
-              options={[
-                ...(status.agent_image
-                  ? [
-                      {
-                        value: "default",
-                        label: status.agent_release
-                          ? `${status.agent_release} (Controller default)`
-                          : "Use Controller default",
-                      },
-                    ]
-                  : []),
-                { value: "release", label: "Choose a published release" },
-                { value: "custom", label: "Use a custom pinned image" },
-              ]}
-              onValueChange={(value) => {
-                if (
-                  value === "default" ||
-                  value === "release" ||
-                  value === "custom"
-                )
-                  setAgentSource(value);
-              }}
-              disabled={applying}
-            />
-            {source === "default" && status.agent_image && (
-              <CompactReference
-                value={status.agent_image}
-                label="Image reference"
-                short=""
-              />
-            )}
-          </div>
-          {source === "release" && (
-            <div className="space-y-1.5">
-              <Label htmlFor={`${id}-release`}>Agent release tag</Label>
-              {manualTag ? (
-                <Input
-                  id={`${id}-release`}
-                  value={agentRelease}
-                  placeholder="agent/v0.0.2"
-                  onChange={(event) => setAgentRelease(event.target.value)}
-                  disabled={applying}
-                  spellCheck={false}
-                  autoComplete="off"
+            <SettingRow
+              label="Agent image"
+              value={
+                <SoftwareIdentity
+                  version={status.agent_release || "Configured Agent image"}
+                  artifactReference={status.agent_image}
+                  artifactLabel="Image reference"
                 />
-              ) : (
-                <>
-                  <Select
-                    id={`${id}-release`}
-                    value={agentRelease || undefined}
-                    options={(releases ?? []).map(({ ref }) => ({
-                      value: ref,
-                      label: ref,
-                    }))}
-                    onValueChange={setAgentRelease}
-                    placeholder={
-                      releases ? "Choose an Agent release" : "Loading releases…"
-                    }
-                    disabled={applying || !releases}
-                    searchable
-                  />
-                  <button
-                    type="button"
-                    className="text-sm text-primary hover:underline"
-                    disabled={applying}
-                    onClick={() => setManualTag(true)}
-                  >
-                    Enter a release tag
-                  </button>
-                </>
+              }
+            />
+          )}
+        </SettingsGroup>
+        <Button type="button" variant="outline" size="sm" onClick={refresh}>
+          <RefreshCw aria-hidden /> Check setup
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className={settingsLayoutClassName}>
+      <ResourcePanel
+        title="Remote registration"
+        actions={
+          <Button type="button" size="sm" variant="outline" onClick={refresh}>
+            <RefreshCw aria-hidden /> Check setup
+          </Button>
+        }
+      >
+        {applying ? (
+          <p role="status" className="text-sm font-medium">
+            {readError
+              ? "Waiting for the Controller to reconnect…"
+              : "Enabling remote registration…"}
+          </p>
+        ) : ready && !readError ? (
+          <p role="status" className="text-sm font-medium">
+            Remote registration is ready
+          </p>
+        ) : !status && !readError ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Checking the Controller…
+          </p>
+        ) : null}
+        {readError && !applying && (
+          <p role="alert" className="text-sm text-destructive">
+            {readError}
+          </p>
+        )}
+        {status?.state === "failed" && !applying && (
+          <p role="alert" className="text-sm text-destructive">
+            {status.detail ||
+              "The Controller could not enable remote registration."}
+          </p>
+        )}
+        {submitError && (
+          <p role="alert" className="text-sm text-destructive">
+            {submitError}
+          </p>
+        )}
+        {status && !ready && (
+          <form className="max-w-2xl space-y-4" onSubmit={submit}>
+            <p className="text-sm text-muted-foreground">
+              Choose a private or Tailscale address on this Controller that the
+              new Agents can reach. Enabling registration creates the TLS
+              credentials and briefly restarts the Controller.
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor={`${id}-listen`}>Controller address</Label>
+              <Input
+                id={`${id}-listen`}
+                required
+                value={address}
+                placeholder="192.168.1.10"
+                onChange={(event) => setListenAddress(event.target.value)}
+                disabled={applying}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`${id}-source`}>Agent version</Label>
+              <Select
+                id={`${id}-source`}
+                value={source}
+                options={[
+                  ...(status.agent_image
+                    ? [
+                        {
+                          value: "default",
+                          label: status.agent_release
+                            ? `${status.agent_release} (Controller default)`
+                            : "Use Controller default",
+                        },
+                      ]
+                    : []),
+                  { value: "release", label: "Choose a published release" },
+                  { value: "custom", label: "Use a custom pinned image" },
+                ]}
+                onValueChange={(value) => {
+                  if (
+                    value === "default" ||
+                    value === "release" ||
+                    value === "custom"
+                  )
+                    setAgentSource(value);
+                }}
+                disabled={applying}
+              />
+              {source === "default" && status.agent_image && (
+                <CompactReference
+                  value={status.agent_image}
+                  label="Image reference"
+                  short=""
+                />
               )}
             </div>
-          )}
-          {source === "custom" && (
-            <div className="space-y-1.5">
-              <Label htmlFor={`${id}-image`}>Pinned image reference</Label>
-              <Input
-                id={`${id}-image`}
-                value={agentImage}
-                onChange={(event) => setAgentImage(event.target.value)}
-                disabled={applying}
-                autoComplete="off"
-                spellCheck={false}
-              />
-              <p className="text-xs text-muted-foreground">
-                Use an immutable image reference that remote Agents can pull.
-              </p>
-            </div>
-          )}
-          <details className="space-y-3 rounded-lg border border-border p-3 text-sm">
-            <summary className="cursor-pointer font-medium">
-              Advanced options
-            </summary>
-            <div className="space-y-1.5">
-              <Label htmlFor={`${id}-name`}>Controller DNS name</Label>
-              <Input
-                id={`${id}-name`}
-                value={hostname}
-                onChange={(event) => setServerName(event.target.value)}
-                disabled={applying}
-                autoComplete="off"
-                spellCheck={false}
-              />
-              <p className="text-xs text-muted-foreground">
-                Leave empty to use the Controller address.
-              </p>
-            </div>
-          </details>
-          <Button
-            type="submit"
-            disabled={applying || Boolean(readError) || !canSubmit}
-          >
-            {applying ? "Enabling…" : "Enable remote registration"}
-          </Button>
-        </form>
-      )}
-    </ResourcePanel>
+            {source === "release" && (
+              <div className="space-y-1.5">
+                <Label htmlFor={`${id}-release`}>Agent release tag</Label>
+                {manualTag ? (
+                  <Input
+                    id={`${id}-release`}
+                    value={agentRelease}
+                    placeholder="agent/v0.0.2"
+                    onChange={(event) => setAgentRelease(event.target.value)}
+                    disabled={applying}
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                ) : (
+                  <>
+                    <Select
+                      id={`${id}-release`}
+                      value={agentRelease || undefined}
+                      options={(releases ?? []).map(({ ref }) => ({
+                        value: ref,
+                        label: ref,
+                      }))}
+                      onValueChange={setAgentRelease}
+                      placeholder={
+                        releases
+                          ? "Choose an Agent release"
+                          : "Loading releases…"
+                      }
+                      disabled={applying || !releases}
+                      searchable
+                    />
+                    <button
+                      type="button"
+                      className="text-sm text-primary hover:underline"
+                      disabled={applying}
+                      onClick={() => setManualTag(true)}
+                    >
+                      Enter a release tag
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+            {source === "custom" && (
+              <div className="space-y-1.5">
+                <Label htmlFor={`${id}-image`}>Pinned image reference</Label>
+                <Input
+                  id={`${id}-image`}
+                  value={agentImage}
+                  onChange={(event) => setAgentImage(event.target.value)}
+                  disabled={applying}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Use an immutable image reference that remote Agents can pull.
+                </p>
+              </div>
+            )}
+            <details className="space-y-3 rounded-lg border border-border p-3 text-sm">
+              <summary className="cursor-pointer font-medium">
+                Advanced options
+              </summary>
+              <div className="space-y-1.5">
+                <Label htmlFor={`${id}-name`}>Controller DNS name</Label>
+                <Input
+                  id={`${id}-name`}
+                  value={hostname}
+                  onChange={(event) => setServerName(event.target.value)}
+                  disabled={applying}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Leave empty to use the Controller address.
+                </p>
+              </div>
+            </details>
+            <Button
+              type="submit"
+              disabled={applying || Boolean(readError) || !canSubmit}
+            >
+              {applying ? "Enabling…" : "Enable remote registration"}
+            </Button>
+          </form>
+        )}
+      </ResourcePanel>
+    </div>
   );
 }

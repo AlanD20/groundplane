@@ -1,5 +1,6 @@
+import { CompactReference } from "@/components/common/compact-reference";
 import type { RemoteHost } from "./remote-host-api";
-import { enrollmentStatus } from "./remote-host-table";
+import { RemoteEnrollmentBadge } from "./remote-host-table";
 
 const formatDate = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -9,26 +10,38 @@ const formatDate = new Intl.DateTimeFormat(undefined, {
 export function RemoteHostFacts({ host }: { host: RemoteHost }) {
   const pending = host.state !== "enrolled" ? host.registration : undefined;
   return (
-    <dl className="grid gap-3 text-sm sm:grid-cols-2">
+    <dl className="grid gap-3 text-sm sm:grid-cols-3">
       <div>
-        <dt className="text-muted-foreground">Host ID</dt>
-        <dd className="break-all font-mono">{host.id}</dd>
+        <dt className="text-xs text-muted-foreground">Enrollment</dt>
+        <dd>
+          <RemoteEnrollmentBadge host={host} />
+        </dd>
       </div>
       <div>
-        <dt className="text-muted-foreground">Enrollment</dt>
+        <dt className="text-xs text-muted-foreground">Generation</dt>
+        <dd className="tabular-nums">{host.generation}</dd>
+      </div>
+      <div>
+        <dt className="text-xs text-muted-foreground">Host ID</dt>
         <dd>
-          {enrollmentStatus(host)} · Generation {host.generation}
+          <CompactReference value={host.id} label="Host ID" hideLabel />
         </dd>
       </div>
       {host.agent_id && (
         <div>
-          <dt className="text-muted-foreground">Agent ID</dt>
-          <dd className="break-all font-mono">{host.agent_id}</dd>
+          <dt className="text-xs text-muted-foreground">Agent ID</dt>
+          <dd>
+            <CompactReference
+              value={host.agent_id}
+              label="Agent ID"
+              hideLabel
+            />
+          </dd>
         </div>
       )}
       {host.credential_expiry && (
         <div>
-          <dt className="text-muted-foreground">
+          <dt className="text-xs text-muted-foreground">
             {host.state === "enrolling" ? "Confirm by" : "Certificate expires"}
           </dt>
           <dd>{formatDate.format(new Date(host.credential_expiry))}</dd>
@@ -36,7 +49,9 @@ export function RemoteHostFacts({ host }: { host: RemoteHost }) {
       )}
       {pending && (
         <div>
-          <dt className="text-muted-foreground">Registration expires</dt>
+          <dt className="text-xs text-muted-foreground">
+            Registration expires
+          </dt>
           <dd>
             <time dateTime={pending.expires_at}>
               {formatDate.format(new Date(pending.expires_at))}

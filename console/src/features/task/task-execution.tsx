@@ -144,14 +144,12 @@ function WorkBrowser({
       (work) => work.phase === "running" || work.phase === "assigned",
     ) ??
     visible[0];
+  const standalone =
+    items.length === 1 && !deployment && !query && filter === "all";
   const evidence = selected && (
     <div key={selected.id} className="space-y-3">
       <WorkInspection
-        className={
-          deployment || items.length > 1
-            ? "rounded-none border-0 p-0"
-            : undefined
-        }
+        showStatus={standalone}
         taskId={detail.task.id}
         work={selected}
         revision={detail.work.revision}
@@ -166,8 +164,7 @@ function WorkBrowser({
       <WorkCheckEvidence task={detail.task} work={selected} />
     </div>
   );
-  if (items.length === 1 && !deployment && !query && filter === "all")
-    return evidence;
+  if (standalone) return evidence;
 
   return (
     <InspectionWorkspace

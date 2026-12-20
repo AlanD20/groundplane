@@ -1,7 +1,7 @@
 import { EmptyState } from "@/components/common/empty-state";
 import { CreationButton } from "@/components/common/creation-button";
 import { workspaceSectionClassName } from "@/components/common/workspace-section";
-("use client");
+import { useBackupRefresh } from "@/features/backup/use-backup-refresh";
 
 import { useEffect, useRef, useState } from "react";
 import { Database, Eye, Pencil, Plug, Plus, Trash2 } from "lucide-react";
@@ -23,6 +23,7 @@ import { normalizedPrefix } from "./connector-display";
 import { getConnectorEditSnapshot, type ConnectorEditSnapshot } from "./api";
 export function EnvironmentConnectorManager({ env }: { env: Environment }) {
   const store = useStore();
+  useBackupRefresh(env.id, false);
   const project = store.getProjectById(env.projectId);
   const tenantSlug =
     store.tenants.find((tenant) => tenant.id === project?.tenantId)?.slug ??
@@ -177,6 +178,20 @@ export function EnvironmentConnectorManager({ env }: { env: Environment }) {
             }}
           />
 
+          {backupPolicyState.loadError && (
+            <p role="alert" className="text-sm text-destructive">
+              Could not check which destination the backup policy uses.{" "}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  void store.loadBackupPolicy(env.id).catch(() => undefined)
+                }
+              >
+                Retry
+              </Button>
+            </p>
+          )}
           {store.connectorsLoading ? (
             <EmptyState embedded loading title="Loading backup destinations" />
           ) : store.connectorError ? (

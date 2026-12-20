@@ -1,4 +1,9 @@
+import { ChevronRight } from "lucide-react";
+import { DetailNavigation } from "@/components/common/detail-navigation";
+import { EmptyState } from "@/components/common/empty-state";
 import { ResourcePanel } from "@/components/common/resource-panel";
+import { RemoteHostFacts } from "@/features/remote-host/remote-host-facts";
+import { LocalAgentDetail } from "./platform-agent-page";
 import { ResourceRow, ResourceTable } from "@/components/common/resource-table";
 import { StatusBadge, statusLabel } from "@/components/common/status-badge";
 import {
@@ -17,7 +22,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { SoftwareIdentity } from "@/features/image-delivery/software-identity";
-import { PlatformAgentActions } from "@/features/platform-agent/platform-agent-actions";
 import {
   isRemoteEnrollmentUnavailable,
   listAllRemoteHosts,
@@ -27,7 +31,7 @@ import { formatAgentLabels, formatLastReportAt } from "@/lib/agent-read-model";
 import { useStore } from "@/lib/store";
 import type { PlatformAgent } from "@/lib/types";
 import { useVisibleRefresh } from "@/lib/use-visible-refresh";
-import { useId, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 type InventoryAgent =
@@ -55,9 +59,9 @@ const inventorySort = {
 
 export function AgentInventory() {
   const { platform, agentsLoading, agentError } = useStore();
-  const detailId = useId();
+  const lastSelected = useRef<string>(null);
   const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useState<string>();
   const [remoteHosts, setRemoteHosts] = useState<RemoteHost[]>();
   const [remoteError, setRemoteError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -107,6 +111,7 @@ export function AgentInventory() {
       (kind === "all" || kind === row.kind) &&
       [
         row.name,
+        row.id,
         inventoryStatusLabel(row),
         ...(row.kind === "local"
           ? [row.agent.version ?? "", ...formatAgentLabels(row.agent.labels)]
@@ -121,6 +126,7 @@ export function AgentInventory() {
     JSON.stringify([query, kind]),
   );
   const selected = rows.find((row) => row.id === selectedId);
+  const activeId = selected?.id;
   const loading = agentsLoading || (!remoteHosts && !remoteError);
   const emptyLabel = loading
     ? "Loading Agents…"
@@ -129,49 +135,88 @@ export function AgentInventory() {
       : query || kind !== "all"
         ? "No Agents match your search."
         : "No Agents are enrolled.";
-  const showDetails = (row: InventoryAgent) =>
-    setSelectedId((previous) => (previous === row.id ? "" : row.id));
+  useEffect(() => {
+    if (activeId) {
+      lastSelected.current = activeId;
+    } else if (lastSelected.current) {
+      document.getElementById(`agent-row-${lastSelected.current}`)?.focus();
+    }
+  }, [activeId]);
+
+  if (selected) {
+    return (
+      <section
+        aria-label={`Agent details for ${selected.name}`}
+        className="min-w-0 space-y-4"
+      >
+        <DetailNavigation
+          backLabel="Back to Agents"
+          onBack={() => setSelectedId(undefined)}
+          index={table.sortedRows.findIndex((row) => row.id === selected.id)}
+          count={table.total}
+          onSelect={(index) => setSelectedId(table.sortedRows[index].id)}
+        />
+        {selected.kind === "local" ? (
+          <LocalAgentDetail key={selected.id} agent={selected.agent} />
+        ) : (
+          <ResourcePanel
+            title={selected.name}
+            actions={
+              <Link
+                to={`/platform/agents?tab=registrations&host=${encodeURIComponent(selected.host.id)}`}
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                Manage enrollment
+              </Link>
+            }
+          >
+            <RemoteHostFacts host={selected.host} />
+          </ResourcePanel>
+        )}
+      </section>
+    );
+  }
 
   return (
-    <>
-      <ResourcePanel title="Agent inventory">
-        <CollectionToolbar
-          label="Agents"
-          query={search}
-          onQueryChange={setSearch}
-          filters={[
-            {
-              label: "Filter Agents by location",
-              value: kind,
-              onValueChange: setKind,
-              options: [
-                { value: "all", label: "All hosts" },
-                { value: "local", label: "Current host" },
-                { value: "remote", label: "Remote hosts" },
-              ],
-            },
-          ]}
-        />
-        {agentError && (
-          <p role="alert" className="text-sm text-destructive">
-            {agentError}
+    <div className="min-w-0 space-y-3">
+      <CollectionToolbar
+        label="Agents"
+        query={search}
+        onQueryChange={setSearch}
+        filters={[
+          {
+            label: "Filter Agents by location",
+            value: kind,
+            onValueChange: setKind,
+            options: [
+              { value: "all", label: "All hosts" },
+              { value: "local", label: "Current host" },
+              { value: "remote", label: "Remote hosts" },
+            ],
+          },
+        ]}
+      />
+      {agentError && (
+        <p role="alert" className="text-sm text-destructive">
+          {agentError}
+        </p>
+      )}
+      {remoteError && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+          <p role="alert">
+            Remote Agents could not be refreshed. {remoteError}
           </p>
-        )}
-        {remoteError && (
-          <div className="flex flex-wrap items-center gap-2 text-sm text-destructive">
-            <p role="alert">
-              Remote Agents could not be refreshed. {remoteError}
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setRetry((value) => value + 1)}
-            >
-              Retry
-            </Button>
-          </div>
-        )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setRetry((value) => value + 1)}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+      {table.rows.length ? (
         <ResourceTable>
           <Table className="whitespace-nowrap">
             <TableHeader>
@@ -186,26 +231,24 @@ export function AgentInventory() {
                 <TableHead>Labels</TableHead>
                 <TableHead>In-flight tasks</TableHead>
                 <TableHead>Last report</TableHead>
+                <TableHead aria-label="Open Agent" />
               </TableRow>
             </TableHeader>
             <TableBody>
               {table.rows.map((row) => (
                 <ResourceRow
                   key={row.id}
-                  onOpen={() => showDetails(row)}
-                  data-selected={selected?.id === row.id}
-                  className="selection-surface even:bg-background/50"
+                  onOpen={() => setSelectedId(row.id)}
+                  className="selection-surface"
+                  data-selected={lastSelected.current === row.id}
                 >
                   <TableCell>
                     <Button
                       type="button"
                       variant="link"
                       size="content"
-                      aria-expanded={selected?.id === row.id}
-                      aria-controls={
-                        selected?.id === row.id ? detailId : undefined
-                      }
-                      onClick={() => showDetails(row)}
+                      id={`agent-row-${row.id}`}
+                      onClick={() => setSelectedId(row.id)}
                     >
                       {row.name}
                     </Button>
@@ -249,118 +292,26 @@ export function AgentInventory() {
                           key={field}
                           className="text-xs text-muted-foreground"
                         >
-                          Not reported
+                          <span aria-label="Not reported">—</span>
                         </TableCell>
                       ),
                     )
                   )}
+                  <TableCell className="text-right">
+                    <ChevronRight
+                      className="ml-auto size-4 text-muted-foreground"
+                      aria-hidden
+                    />
+                  </TableCell>
                 </ResourceRow>
               ))}
-              {table.rows.length === 0 && (
-                <TableRow>
-                  <TableCell
-                    colSpan={6}
-                    className="py-6 text-center text-xs text-muted-foreground"
-                  >
-                    {emptyLabel}
-                  </TableCell>
-                </TableRow>
-              )}
             </TableBody>
           </Table>
         </ResourceTable>
-        {table.pages > 1 && <TablePagination table={table} label="Agents" />}
-      </ResourcePanel>
-      {selected && (
-        <section
-          id={detailId}
-          aria-label={`Agent details for ${selected.name}`}
-        >
-          <ResourcePanel
-            title={selected.name}
-            actions={
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setSelectedId("")}
-              >
-                Close details
-              </Button>
-            }
-          >
-            <dl className="grid gap-3 rounded-lg bg-muted/50 p-3 text-sm sm:grid-cols-3">
-              <div>
-                <dt className="text-xs text-muted-foreground">Health</dt>
-                <dd>
-                  <StatusBadge
-                    status={inventoryStatus(selected)}
-                    label={inventoryStatusLabel(selected)}
-                  />
-                </dd>
-              </div>
-              {selected.kind === "local" ? (
-                <>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">
-                      In-flight tasks
-                    </dt>
-                    <dd>{selected.agent.inFlight}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">
-                      Last report
-                    </dt>
-                    <dd>{formatLastReportAt(selected.agent.lastReportAt)}</dd>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">Agent ID</dt>
-                    <dd className="break-all font-mono text-xs">
-                      {selected.host.agent_id ?? "Not reported"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">
-                      Enrollment generation
-                    </dt>
-                    <dd>{selected.host.generation}</dd>
-                  </div>
-                </>
-              )}
-            </dl>
-            <div className="flex flex-wrap items-center gap-2">
-              {selected.kind === "local" ? (
-                <>
-                  <Link
-                    to={`/platform/agents/${selected.agent.id}`}
-                    className={buttonVariants({
-                      variant: "outline",
-                      size: "sm",
-                    })}
-                  >
-                    Agent settings
-                  </Link>
-                  <PlatformAgentActions
-                    key={selected.agent.id}
-                    agent={selected.agent}
-                    allowRemove
-                  />
-                </>
-              ) : (
-                <Link
-                  to={`/platform/agents?tab=registrations&host=${encodeURIComponent(selected.host.id)}`}
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  Manage enrollment
-                </Link>
-              )}
-            </div>
-          </ResourcePanel>
-        </section>
+      ) : (
+        <EmptyState title={emptyLabel} />
       )}
-    </>
+      {table.pages > 1 && <TablePagination table={table} label="Agents" />}
+    </div>
   );
 }

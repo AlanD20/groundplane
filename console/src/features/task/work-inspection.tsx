@@ -1,4 +1,3 @@
-import { cn } from "@/lib/utils";
 import { formatTimestamp } from "@/lib/format-timestamp";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +10,7 @@ import { AttemptEvents } from "./attempt-events";
 import { WorkRetry } from "./work-retry";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { cleanupLabel, operationLabel } from "./operation-label";
+import { taskDuration } from "./task-duration";
 import {
   requestTaskAttempts,
   requestTaskImage,
@@ -38,22 +38,19 @@ export function WorkInspection({
   revision,
   targetName,
   onChanged,
-  className,
+  showStatus,
 }: {
   taskId: string;
   work: TaskWork;
   revision: number;
   targetName?: string;
   onChanged?: () => void;
-  className?: string;
+  showStatus: boolean;
 }) {
   return (
     <section
       id={`task-work-${work.id}`}
-      className={cn(
-        "min-w-0 space-y-4 rounded-lg border border-border p-4",
-        className,
-      )}
+      className="min-w-0 space-y-4"
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
@@ -71,7 +68,7 @@ export function WorkInspection({
               : "Runs in the Controller"}
           </p>
         </div>
-        <StatusBadge status={work.outcome || work.phase} />
+        {showStatus && <StatusBadge status={work.outcome || work.phase} />}
       </header>
       {work.preparation && (
         <div className="space-y-2 rounded-md bg-muted/40 p-3 text-sm">
@@ -135,7 +132,7 @@ export function WorkInspection({
         </div>
       )}
       {work.cleanup !== "none" && (
-        <div className="space-y-1 rounded-md border border-border p-3 text-sm">
+        <div className="space-y-1 rounded-md bg-muted/40 p-3 text-sm">
           <p className="font-medium">{cleanupLabel(work.cleanup)}</p>
           <p className="text-xs text-muted-foreground">
             {work.cleanup === "complete"
@@ -256,7 +253,7 @@ function WorkEvidence({
     reload,
   ]);
   return (
-    <div className="min-w-0 space-y-3 pt-3">
+    <div className="min-w-0 space-y-4">
       {loading && !attempts && (
         <p role="status" className="text-sm text-muted-foreground">
           Loading execution evidence…
@@ -316,116 +313,45 @@ function WorkEvidence({
           {!history &&
             work.original_failure &&
             work.original_failure.number < work.attempt_count && (
-              <section
-                className="space-y-2 rounded-md border border-border p-3"
-                aria-label="Original failure"
+              <Disclosure
+                summary={`Original failure · attempt ${work.original_failure.number}`}
+                summaryClassName="text-sm font-medium text-destructive"
               >
-                <h4 className="text-sm font-medium">
-                  Original failure · attempt {work.original_failure.number}
-                </h4>
-                <p className="text-xs text-muted-foreground">
-                  This failure remains recorded independently of later retries
-                  and cleanup.
-                </p>
-                <AttemptStages
+                <AttemptInspection
                   key={work.original_failure.id}
                   taskId={taskId}
                   workId={work.id}
-                  attemptId={work.original_failure.id}
+                  attempt={work.original_failure}
                   revision={attempts.revision}
                 />
-              </section>
+              </Disclosure>
             )}
           {attempts.items.length === 0 && (
             <p className="text-sm text-muted-foreground">
               No execution attempt has started.
             </p>
           )}
-          <ol className="space-y-3">
-            {attempts.items.map((attempt) => (
-              <li
-                key={attempt.id}
-                className="space-y-1 border-l-2 border-border pl-3 text-sm"
-              >
-                <p className="font-medium">
-                  {history ? "Attempt" : "Latest attempt"} {attempt.number} ·{" "}
-                  {attempt.direction === "recovery" ? "Cleanup" : "Execution"}
-                </p>
-                <StatusBadge
-                  status={
-                    attempt.outcome ||
-                    (attempt.started_at ? "running" : "assigned")
-                  }
-                />
-                <Tabs defaultValue="steps" className="pt-3">
-                  <TabsList variant="underline">
-                    <TabsTab value="steps">Steps</TabsTab>
-                    <TabsTab value="events">Events</TabsTab>
-                    <TabsTab value="details">Execution details</TabsTab>
-                  </TabsList>
-                  <TabsPanel value="steps">
-                    <AttemptStages
-                      taskId={taskId}
-                      workId={work.id}
-                      attemptId={attempt.id}
-                      revision={attempts.revision}
-                    />
-                  </TabsPanel>
-                  <TabsPanel value="events" className="pt-3">
-                    <AttemptEvents
-                      taskId={taskId}
-                      workId={work.id}
-                      attemptId={attempt.id}
-                      revision={attempts.revision}
-                    />
-                  </TabsPanel>
-                  <TabsPanel value="details" className="pt-3">
-                    <dl className="grid grid-cols-2 gap-3 text-xs">
-                      <div>
-                        <dt className="text-muted-foreground">Assigned</dt>
-                        <dd>
-                          {formatTimestamp(
-                            attempt.assigned_at,
-                            "Not recorded",
-                            { seconds: true },
-                          )}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">
-                          {attempt.finished_at ? "Finished" : "Deadline"}
-                        </dt>
-                        <dd>
-                          {formatTimestamp(
-                            attempt.finished_at || attempt.deadline,
-                            "Not recorded",
-                            { seconds: true },
-                          )}
-                        </dd>
-                      </div>
-                    </dl>
-                    <div className="space-y-1 pt-2">
-                      <CompactReference value={attempt.id} label="Attempt" />
-                      {attempt.host_id && (
-                        <CompactReference
-                          value={attempt.host_id}
-                          label="Host"
-                        />
-                      )}
-                      {attempt.agent_id && (
-                        <CompactReference
-                          value={attempt.agent_id}
-                          label="Agent"
-                        />
-                      )}
-                      <p>Process generation {attempt.generation}</p>
-                    </div>
-                  </TabsPanel>
-                </Tabs>
-              </li>
-            ))}
-          </ol>
-          <div className="flex gap-2">
+          {attempts.items.length > 0 && (
+            <ol role="list" aria-label="Execution attempts" className="space-y-5">
+              {attempts.items.map((attempt) => (
+                <li key={attempt.id}>
+                  <AttemptInspection
+                    taskId={taskId}
+                    workId={work.id}
+                    attempt={attempt}
+                    revision={attempts.revision}
+                    heading={`${history ? "Attempt" : "Latest attempt"} ${attempt.number}${attempt.direction === "recovery" ? " · Cleanup" : ""}`}
+                    currentWorkStatus={
+                      !history && attempt.direction === "forward"
+                        ? work.outcome || work.phase
+                        : undefined
+                    }
+                  />
+                </li>
+              ))}
+            </ol>
+          )}
+          <div className="flex flex-wrap gap-2">
             {work.attempt_count > 1 && (
               <Button
                 size="sm"
@@ -465,5 +391,106 @@ function WorkEvidence({
         </>
       )}
     </div>
+  );
+}
+
+function AttemptInspection({
+  taskId,
+  workId,
+  attempt,
+  revision,
+  heading,
+  currentWorkStatus,
+}: {
+  taskId: string;
+  workId: string;
+  attempt: TaskAttempts["items"][number];
+  revision: number;
+  heading?: string;
+  currentWorkStatus?: string;
+}) {
+  const status = attempt.outcome || (attempt.started_at ? "running" : "assigned");
+  const duration =
+    attempt.started_at && attempt.finished_at
+      ? taskDuration(
+          (Date.parse(attempt.finished_at) - Date.parse(attempt.started_at)) /
+            1000,
+        )
+      : null;
+  const evidence = { taskId, workId, attemptId: attempt.id, revision };
+  return (
+    <Tabs defaultValue="steps" className="min-w-0 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        {heading && (
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <h4 className="text-sm font-medium">{heading}</h4>
+            {status !== currentWorkStatus && <StatusBadge status={status} />}
+            {duration && (
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {duration}
+              </span>
+            )}
+          </div>
+        )}
+        <TabsList
+          aria-label={`Attempt ${attempt.number} evidence`}
+          className="border-0 bg-transparent p-0"
+        >
+          <TabsTab value="steps">Steps</TabsTab>
+          <TabsTab value="events">Events</TabsTab>
+          <TabsTab value="details">Execution details</TabsTab>
+        </TabsList>
+      </div>
+      <TabsPanel value="steps">
+        <AttemptStages {...evidence} />
+      </TabsPanel>
+      <TabsPanel value="events">
+        <AttemptEvents {...evidence} />
+      </TabsPanel>
+      <TabsPanel value="details" className="space-y-3 text-xs">
+        <dl className="flex flex-wrap gap-x-5 gap-y-2">
+          <div>
+            <dt className="text-muted-foreground">Assigned</dt>
+            <dd>
+              {formatTimestamp(attempt.assigned_at, "Not recorded", {
+                seconds: true,
+              })}
+            </dd>
+          </div>
+          {attempt.started_at && (
+            <div>
+              <dt className="text-muted-foreground">Started</dt>
+              <dd>
+                {formatTimestamp(attempt.started_at, "Not recorded", {
+                  seconds: true,
+                })}
+              </dd>
+            </div>
+          )}
+          <div>
+            <dt className="text-muted-foreground">
+              {attempt.finished_at ? "Finished" : "Deadline"}
+            </dt>
+            <dd>
+              {formatTimestamp(
+                attempt.finished_at || attempt.deadline,
+                "Not recorded",
+                { seconds: true },
+              )}
+            </dd>
+          </div>
+        </dl>
+        <div className="space-y-1">
+          <CompactReference value={attempt.id} label="Attempt" />
+          {attempt.host_id && (
+            <CompactReference value={attempt.host_id} label="Host" />
+          )}
+          {attempt.agent_id && (
+            <CompactReference value={attempt.agent_id} label="Agent" />
+          )}
+          <p>Process generation {attempt.generation}</p>
+        </div>
+      </TabsPanel>
+    </Tabs>
   );
 }

@@ -1,7 +1,7 @@
-import { Download } from "lucide-react";
+import { Download, Package } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/common/page-header";
-import { SummaryStrip, SummaryItem } from "@/components/common/resource-panel";
+import { SettingRow, SettingsGroup } from "@/components/common/settings-layout";
 import { ControllerUpdateCard } from "@/features/platform-controller/controller-update-card";
 import { SoftwareIdentity } from "@/features/image-delivery/software-identity";
 import { useStore } from "@/lib/store";
@@ -53,37 +53,38 @@ export function SoftwareUpdates({ agentRelease }: { agentRelease?: boolean }) {
         title="Software updates"
         icon={<Download />}
       />
-      <section
-        aria-labelledby="installed-software"
-        className="min-w-0 space-y-3"
-      >
-        <h2 id="installed-software" className="text-sm font-semibold">
-          Installed software
-        </h2>
-        <SummaryStrip>
-          <SummaryItem label="Controller">
+      <SettingsGroup title="Installed software" icon={Package}>
+        <SettingRow
+          label="Controller"
+          value={
             <SoftwareIdentity
               version={host?.controller.version}
               sourceBuild={host?.controller.source?.kind === "source_ref"}
               sourceCommit={host?.controller.source?.commit}
               digest={host?.controller.update.running_sha256}
-              showReferences={false}
               unavailable="Unavailable"
             />
-          </SummaryItem>
-          {platform.agents.map((agent) => (
-            <SummaryItem key={agent.id} label={`Agent · ${agent.host}`}>
+          }
+        />
+        {platform.agents.map((agent) => (
+          <SettingRow
+            key={agent.id}
+            label="Agent"
+            detail={agent.host}
+            value={
               <SoftwareIdentity
                 artifactReference={agent.installedImage}
                 version={agent.version}
                 sourceBuild={agent.source?.kind === "source_ref"}
                 sourceCommit={agent.source?.commit}
-                showReferences={false}
                 unavailable="Version not reported"
               />
-            </SummaryItem>
-          ))}
-          <SummaryItem label="Console">
+            }
+          />
+        ))}
+        <SettingRow
+          label="Console"
+          value={
             <SoftwareIdentity
               {...consoleIdentity}
               unavailable={
@@ -92,9 +93,9 @@ export function SoftwareUpdates({ agentRelease }: { agentRelease?: boolean }) {
                   : "Version unavailable"
               }
             />
-          </SummaryItem>
-        </SummaryStrip>
-      </section>
+          }
+        />
+      </SettingsGroup>
       <SoftwarePreparationPanel
         key={agentRelease ? "agent-release" : "software"}
         active

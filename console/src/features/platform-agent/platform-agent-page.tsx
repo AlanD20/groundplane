@@ -1,167 +1,134 @@
-"use client";
-
-import { ArrowLeft, Workflow } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
-import { PageHeader } from "@/components/common/page-header";
-import { MetaPill } from "@/components/common/meta-pill";
+import { Images, Workflow } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { CompactReference } from "@/components/common/compact-reference";
+import { DetailNavigation } from "@/components/common/detail-navigation";
+import {
+  SettingRow,
+  SettingsGroup,
+  settingsLayoutClassName,
+} from "@/components/common/settings-layout";
 import { StatusBadge } from "@/components/common/status-badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useStore } from "@/lib/store";
-import { formatAgentLabels, formatLastReportAt } from "@/lib/agent-read-model";
-import { AgentConfigCard } from "@/features/platform-agent/agent-config-card";
-import { PlatformAgentActions } from "@/features/platform-agent/platform-agent-actions";
+import { buttonVariants } from "@/components/ui/button";
 import { SoftwareIdentity } from "@/features/image-delivery/software-identity";
+import { formatAgentLabels, formatLastReportAt } from "@/lib/agent-read-model";
+import { useStore } from "@/lib/store";
+import type { PlatformAgent } from "@/lib/types";
+import { AgentConfigCard } from "./agent-config-card";
+import { PlatformAgentActions } from "./platform-agent-actions";
 
 export default function PlatformAgentPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { platform, agentsLoading, agentError } = useStore();
-  const agent = platform.agents.find((candidate) => candidate.id === id);
+  const index = platform.agents.findIndex((candidate) => candidate.id === id);
+  const agent = platform.agents[index];
 
-  if (agentsLoading) {
-    return (
-      <p className="py-10 text-sm text-muted-foreground">Loading Agent…</p>
-    );
-  }
-
-  if (!agent) {
-    return (
-      <div className="flex flex-col items-start gap-4 py-10">
+  return (
+    <div className="min-w-0 space-y-4">
+      <DetailNavigation
+        backLabel="Back to Agents"
+        onBack={() => navigate("/platform/agents")}
+        index={platform.agents.length > 1 ? index : -1}
+        count={platform.agents.length}
+        onSelect={(next) =>
+          navigate(`/platform/agents/${platform.agents[next].id}`)
+        }
+      />
+      {agent ? (
+        <LocalAgentDetail key={agent.id} agent={agent} page />
+      ) : (
         <p
+          role={agentError ? "alert" : "status"}
           className={
             agentError
               ? "text-sm text-destructive"
               : "text-sm text-muted-foreground"
           }
         >
-          {agentError ?? "Unknown Agent."}
+          {agentsLoading ? "Loading Agent…" : (agentError ?? "Unknown Agent.")}
         </p>
-        <Link
-          to="/platform/agents"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
-        >
-          <ArrowLeft className="size-4" /> Back to Agents
-        </Link>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <Link
-        to="/platform/agents"
-        className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ArrowLeft className="size-3.5" /> Agents
-      </Link>
-
-      <PageHeader
-        title={agent.host}
-        icon={<Workflow />}
-        meta={
-          <>
-            <MetaPill icon={<Workflow />}>{agent.id}</MetaPill>
-            <StatusBadge status={agent.status} />
-          </>
-        }
-        actions={<PlatformAgentActions agent={agent} allowRemove />}
-      />
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Workflow className="size-4 text-muted-foreground" /> Runtime
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-1.5 text-sm">
-            <Row label="Agent ID" value={agent.id} mono />
-            <Row label="Enrollment task" value={agent.enrollmentTaskId} mono />
-            <Row label="Host" value={agent.host} mono />
-            <Row
-              label="Installed software"
-              value={
-                <SoftwareIdentity
-                  artifactReference={agent.installedImage}
-                  sourceBuild={agent.source?.kind === "source_ref"}
-                  sourceCommit={agent.source?.commit}
-                  artifactLabel="Installed image"
-                  version={agent.version}
-                  unavailable="Version not reported"
-                />
-              }
-            />
-            <Row label="Status" value={<StatusBadge status={agent.status} />} />
-            <Row
-              label="First ready"
-              value={formatLastReportAt(agent.readyAt)}
-            />
-            <Row
-              label="Last report"
-              value={formatLastReportAt(agent.lastReportAt)}
-            />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Dispatch</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3 text-sm">
-            <Row label="In-flight tasks" value={String(agent.inFlight)} />
-            <div className="flex flex-col gap-1.5 border-t border-border pt-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground/70">
-                Labels
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {formatAgentLabels(agent.labels).map((label) => (
-                  <span
-                    key={label}
-                    className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-xs text-muted-foreground"
-                  >
-                    {label}
-                  </span>
-                ))}
-                {Object.keys(agent.labels).length === 0 && (
-                  <span className="text-xs text-muted-foreground">
-                    No labels
-                  </span>
-                )}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <AgentConfigCard agentId={agent.id} />
-      <Link
-        to="/platform/host/images"
-        className="text-sm text-primary hover:underline"
-      >
-        Manage images on this Agent host
-      </Link>
+      )}
     </div>
   );
 }
 
-function Row({
-  label,
-  value,
-  mono,
+export function LocalAgentDetail({
+  agent,
+  page = false,
 }: {
-  label: string;
-  value: React.ReactNode;
-  mono?: boolean;
+  agent: PlatformAgent;
+  page?: boolean;
 }) {
+  const Heading = page ? "h1" : "h2";
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-border py-1.5 last:border-0">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <span
-        className={
-          mono ? "break-all text-right font-mono text-xs" : "text-right text-xs"
-        }
-      >
-        {value}
-      </span>
+    <div className={settingsLayoutClassName}>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <Heading className="break-words text-xl font-semibold">
+            {agent.host}
+          </Heading>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>Current host</span>
+            <StatusBadge status={agent.status} />
+          </div>
+        </div>
+        <PlatformAgentActions agent={agent} allowRemove />
+      </header>
+      <SettingsGroup title="Runtime" icon={Workflow}>
+        <SettingRow
+          label="Installed software"
+          value={
+            <SoftwareIdentity
+              artifactReference={agent.installedImage}
+              sourceBuild={agent.source?.kind === "source_ref"}
+              sourceCommit={agent.source?.commit}
+              artifactLabel="Installed image"
+              version={agent.version}
+              unavailable="Version not reported"
+            />
+          }
+          action={
+            <Link
+              to="/platform/host/images"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              <Images aria-hidden /> Manage images
+            </Link>
+          }
+        />
+        <SettingRow label="In-flight tasks" value={agent.inFlight} />
+        <SettingRow
+          label="Reported labels"
+          value={formatAgentLabels(agent.labels).join(", ") || "None"}
+        />
+        <SettingRow
+          label="Last report"
+          value={formatLastReportAt(agent.lastReportAt)}
+        />
+        <SettingRow
+          label="First ready"
+          value={formatLastReportAt(agent.readyAt)}
+        />
+        <SettingRow
+          label="Agent ID"
+          value={
+            <CompactReference value={agent.id} label="Agent ID" hideLabel />
+          }
+        />
+        {agent.enrollmentTaskId && (
+          <SettingRow
+            label="Enrollment task"
+            value={
+              <CompactReference
+                value={agent.enrollmentTaskId}
+                label="Enrollment task"
+                hideLabel
+              />
+            }
+          />
+        )}
+      </SettingsGroup>
+      <AgentConfigCard agentId={agent.id} />
     </div>
   );
 }

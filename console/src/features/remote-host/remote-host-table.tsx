@@ -1,5 +1,11 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { ResourceTable } from "@/components/common/resource-table";
+import { ChevronRight } from "lucide-react";
+import { ResourceRow, ResourceTable } from "@/components/common/resource-table";
+import { StatusBadge } from "@/components/common/status-badge";
+import {
+  TablePagination,
+  TableSortHead,
+  type useTableView,
+} from "@/components/common/table-controls";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -11,104 +17,104 @@ import {
 } from "@/components/ui/table";
 import type { RemoteHost } from "./remote-host-api";
 
-export function enrollmentStatus(host: RemoteHost) {
+const enrollmentStates = {
+  connected: { label: "Connected", status: "online" },
+  offline: { label: "Enrolled · offline", status: "offline" },
+  enrolling: { label: "Waiting for Agent", status: "waiting" },
+  issued: { label: "Registration issued", status: "pending" },
+  unenrolled: { label: "Unenrolled", status: "absent" },
+};
+
+export const enrollmentLabels = Object.values(enrollmentStates).map(
+  ({ label }) => label,
+);
+
+function enrollmentState(host: RemoteHost) {
   if (host.state === "enrolled") {
-    return host.connected ? "Connected" : "Enrolled · offline";
+    return host.connected
+      ? enrollmentStates.connected
+      : enrollmentStates.offline;
   }
-  if (host.state === "enrolling") return "Waiting for Agent";
-  if (host.registration) return "Registration issued";
-  return "Unenrolled";
+  if (host.state === "enrolling") return enrollmentStates.enrolling;
+  return host.registration
+    ? enrollmentStates.issued
+    : enrollmentStates.unenrolled;
+}
+
+export function enrollmentStatus(host: RemoteHost) {
+  return enrollmentState(host).label;
+}
+
+export function RemoteEnrollmentBadge({ host }: { host: RemoteHost }) {
+  return <StatusBadge {...enrollmentState(host)} />;
 }
 
 export function RemoteHostTable({
-  rows,
+  table,
   selectedId,
-  working,
-  pageNumber,
-  nextCursor,
   select,
-  previous,
-  next,
 }: {
-  rows: RemoteHost[];
-  selectedId?: string;
-  working: boolean;
-  pageNumber: number;
-  nextCursor?: string;
-  select: (id?: string) => void;
-  previous: () => void;
-  next: () => void;
+  table: ReturnType<typeof useTableView<RemoteHost>>;
+  selectedId?: string | null;
+  select: (id: string) => void;
 }) {
+  if (!table.total) return null;
   return (
     <>
-      {Boolean(rows.length) && (
-        <ResourceTable>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Host</TableHead>
-                <TableHead>Enrollment</TableHead>
-                <TableHead>Generation</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((row) => (
-                <TableRow
-                  key={row.id}
-                  data-selected={selectedId === row.id}
-                  className="selection-surface"
-                >
-                  <TableCell>
-                    <Button
-                      type="button"
-                      variant="link"
-                      className="h-auto p-0"
-                      aria-expanded={selectedId === row.id}
-                      disabled={working}
-                      onClick={() =>
-                        select(selectedId === row.id ? undefined : row.id)
-                      }
-                    >
-                      {row.name}
-                    </Button>
-                  </TableCell>
-                  <TableCell>{enrollmentStatus(row)}</TableCell>
-                  <TableCell className="tabular-nums">
-                    {row.generation}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </ResourceTable>
-      )}
-      {(pageNumber > 1 || nextCursor) && (
-        <nav
-          aria-label="Remote Host pages"
-          className="flex items-center gap-2 text-sm text-muted-foreground"
-        >
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label="Previous page"
-            disabled={working || pageNumber < 2}
-            onClick={previous}
-          >
-            <ChevronLeft aria-hidden />
-          </Button>
-          <span>Page {pageNumber}</span>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label="Next page"
-            disabled={working || !nextCursor}
-            onClick={next}
-          >
-            <ChevronRight aria-hidden />
-          </Button>
-        </nav>
+      <ResourceTable>
+        <Table aria-label="Remote Host registrations" className="min-w-[420px]">
+          <TableHeader>
+            <TableRow>
+              <TableSortHead sort={table} field="name">
+                Host
+              </TableSortHead>
+              <TableSortHead sort={table} field="enrollment">
+                Enrollment
+              </TableSortHead>
+              <TableSortHead sort={table} field="generation">
+                Generation
+              </TableSortHead>
+              <TableHead>
+                <span className="sr-only">Details</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {table.rows.map((row) => (
+              <ResourceRow
+                key={row.id}
+                onOpen={() => select(row.id)}
+                data-selected={selectedId === row.id}
+                className="selection-surface"
+              >
+                <TableCell>
+                  <Button
+                    id={`registration-row-${row.id}`}
+                    type="button"
+                    variant="link"
+                    size="content"
+                    onClick={() => select(row.id)}
+                  >
+                    {row.name}
+                  </Button>
+                </TableCell>
+                <TableCell>
+                  <RemoteEnrollmentBadge host={row} />
+                </TableCell>
+                <TableCell className="tabular-nums">{row.generation}</TableCell>
+                <TableCell>
+                  <ChevronRight
+                    className="ml-auto size-4 text-muted-foreground"
+                    aria-hidden
+                  />
+                </TableCell>
+              </ResourceRow>
+            ))}
+          </TableBody>
+        </Table>
+      </ResourceTable>
+      {table.pages > 1 && (
+        <TablePagination table={table} label="Registrations" />
       )}
     </>
   );

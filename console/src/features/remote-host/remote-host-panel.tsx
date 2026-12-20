@@ -7,48 +7,43 @@ import {
   type FormEvent,
   type Ref,
 } from "react";
+import { DetailNavigation } from "@/components/common/detail-navigation";
+import { EmptyState } from "@/components/common/empty-state";
+import {
+  CollectionToolbar,
+  useTableView,
+} from "@/components/common/table-controls";
 import { CreationButton } from "@/components/common/creation-button";
 import { ResourcePanel } from "@/components/common/resource-panel";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { RegistrationForm, type RegistrationEdit } from "./registration-form";
 import { ControllerRequestError } from "@/lib/controller-request-errors";
 import { useVisibleRefresh } from "@/lib/use-visible-refresh";
 import { newULID } from "@/lib/utils";
 import { RemoteImageFetch } from "./remote-image-fetch";
 import { RemoteHostFacts } from "./remote-host-facts";
-import { RemoteHostTable } from "./remote-host-table";
+import {
+  enrollmentLabels,
+  enrollmentStatus,
+  RemoteHostTable,
+} from "./remote-host-table";
 import { RemoteRegistrationDetails } from "./remote-registration-details";
 import {
   cancelRemoteRegistration,
   createRemoteHost,
   issueRemoteRegistration,
   isRemoteEnrollmentUnavailable,
-  listRemoteHosts,
+  listAllRemoteHosts,
   readRemoteHost,
   removeRemoteHost,
   revealRemoteRegistration,
   revokeRemoteEnrollment,
   type RemoteHost,
-  type RemoteHostPage,
   type RemoteHostRegistration,
 } from "./remote-host-api";
 
 const failureClass =
   "rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive";
-type Edit =
-  | { kind: "register" }
-  | { kind: "issue" | "remove" | "revoke"; host: RemoteHost }
-  | { kind: "cancel"; host: RemoteHost; registrationId: string };
-
-const submitLabels = {
-  register: "Get install command",
-  issue: "Issue registration",
-  cancel: "Cancel registration",
-  remove: "Remove registration",
-  revoke: "Revoke enrollment",
-};
-
 function explainError(cause: unknown) {
   if (cause instanceof ControllerRequestError && cause.status === 404)
     return "The resource was not found. Check whether this Controller supports Remote Host enrollment.";
@@ -79,12 +74,10 @@ export function RemoteHostsPanel({
 }) {
   const inputId = useId();
   const registerInput = useRef<HTMLInputElement>(null);
-  const [cursors, setCursors] = useState([""]);
-  const cursor = cursors[cursors.length - 1];
-  const [page, setPage] = useState<{
-    cursor: string;
-    result: RemoteHostPage;
-  }>();
+  const [hosts, setHosts] = useState<RemoteHost[]>();
+  const [query, setQuery] = useState("");
+  const [enrollment, setEnrollment] = useState("");
+  const lastSelected = useRef<string>(null);
   const [selectedId, setSelectedId] = useState(initialSelectedId);
   const [selected, setSelected] = useState<RemoteHost>();
   const [status, setStatus] = useState("");
@@ -93,7 +86,7 @@ export function RemoteHostsPanel({
   const [detailError, setDetailError] = useState("");
   const [mutationError, setMutationError] = useState("");
   const [retry, setRetry] = useState(0);
-  const [edit, setEdit] = useState<Edit>();
+  const [edit, setEdit] = useState<RegistrationEdit>();
   const [input, setInput] = useState("");
   const [registration, setRegistration] = useState<RemoteHostRegistration>();
   const [working, setWorking] = useState(false);
@@ -101,9 +94,25 @@ export function RemoteHostsPanel({
   const busy = useRef(false);
   const mutationRevision = useRef(0);
   const intent = useRef<{ fingerprint: string; key: string }>(undefined);
-  const currentPage = page?.cursor === cursor ? page.result : undefined;
   const host = selected?.id === selectedId ? selected : undefined;
-  const nextCursor = currentPage?.next_cursor;
+  const search = query.trim().toLowerCase();
+  const table = useTableView(
+    (hosts ?? []).filter(
+      (entry) =>
+        (!enrollment || enrollmentStatus(entry) === enrollment) &&
+        [entry.name, entry.id, entry.agent_id ?? ""].some((value) =>
+          value.toLowerCase().includes(search),
+        ),
+    ),
+    {
+      name: (entry) => entry.name,
+      enrollment: enrollmentStatus,
+      generation: (entry) => entry.generation,
+    },
+    "name",
+    "asc",
+    JSON.stringify([search, enrollment]),
+  );
   const registering = edit?.kind === "register";
   const preparingFirstRegistration =
     registering && (Boolean(onPrepare) || working);
@@ -116,6 +125,15 @@ export function RemoteHostsPanel({
       else startEdit({ kind: "register" });
     },
   }));
+
+  useEffect(() => {
+    if (selectedId) lastSelected.current = selectedId;
+    else if (lastSelected.current) {
+      document
+        .getElementById(`registration-row-${lastSelected.current}`)
+        ?.focus();
+    }
+  }, [selectedId]);
 
   useEffect(() => {
     if (registering) registerInput.current?.focus();
@@ -138,9 +156,9 @@ export function RemoteHostsPanel({
     async (signal) => {
       const revision = mutationRevision.current;
       try {
-        const result = await listRemoteHosts(cursor, signal);
+        const result = await listAllRemoteHosts(signal);
         if (signal.aborted || revision !== mutationRevision.current) return;
-        setPage({ cursor, result });
+        setHosts(result);
         setListError("");
         setUnconfigured(false);
         onAvailabilityChange("available");
@@ -152,7 +170,7 @@ export function RemoteHostsPanel({
         setListError(missingConfig ? "" : explainError(cause));
       }
     },
-    { key: `${cursor}:${retry}` },
+    { key: String(retry) },
   );
 
   useVisibleRefresh(
@@ -182,7 +200,7 @@ export function RemoteHostsPanel({
     },
   );
 
-  function startEdit(next?: Edit) {
+  function startEdit(next?: RegistrationEdit) {
     setEdit(next);
     setInput("");
     setMutationError("");
@@ -190,12 +208,14 @@ export function RemoteHostsPanel({
   }
 
   function select(id?: string) {
+    if (working) return;
     startEdit();
+    setRegistration(undefined);
     setDetailError("");
     setSelectedId(id);
   }
 
-  function mutationKey(action: Edit, value = "") {
+  function mutationKey(action: RegistrationEdit, value = "") {
     const fingerprint = JSON.stringify([
       action.kind,
       "host" in action ? action.host.id : "",
@@ -263,17 +283,8 @@ export function RemoteHostsPanel({
       } else if (action.kind === "remove") {
         await removeRemoteHost(action.host.id, key);
         mutationRevision.current += 1;
-        setPage(
-          (current) =>
-            current && {
-              ...current,
-              result: {
-                ...current.result,
-              items: (current.result.items ?? []).filter(
-                  (item) => item.id !== action.host.id,
-                ),
-              },
-            },
+        setHosts((current) =>
+          current?.filter((item) => item.id !== action.host.id),
         );
         setSelectedId(undefined);
         setSelected(undefined);
@@ -349,48 +360,70 @@ export function RemoteHostsPanel({
     );
   }
   return (
-    <ResourcePanel title="Registrations">
-      {currentRegistration && (
-        <RemoteRegistrationDetails
-          key={currentRegistration.registration_id}
-          registration={currentRegistration}
-          onDismiss={() => setRegistration(undefined)}
+    <section aria-label="Registrations" className="min-w-0 space-y-3">
+      {selectedId && !registering && (
+        <DetailNavigation
+          backLabel="Back to Registrations"
+          onBack={() => select()}
+          index={
+            working
+              ? -1
+              : table.sortedRows.findIndex((entry) => entry.id === selectedId)
+          }
+          count={table.total}
+          onSelect={(index) => select(table.sortedRows[index].id)}
         />
       )}
-      {listError && !preparingFirstRegistration && (
-        <div role="alert" className={failureClass}>
-          <p>{listError}</p>
-          <Button
-            type="button"
-            variant="link"
-            onClick={() => setRetry((value) => value + 1)}
-          >
-            Retry
-          </Button>
-        </div>
+      {!selectedId && !registering && (
+        <>
+          <CollectionToolbar
+            label="Registrations"
+            query={query}
+            onQueryChange={setQuery}
+            filters={[
+              {
+                label: "Enrollment",
+                value: enrollment,
+                onValueChange: setEnrollment,
+                options: [
+                  { value: "", label: "All enrollment states" },
+                  ...enrollmentLabels.map((label) => ({ value: label, label })),
+                ],
+              },
+            ]}
+          />
+          {hosts === undefined && !listError ? (
+            <EmptyState loading title="Loading registrations…" />
+          ) : !table.total && !listError ? (
+            <EmptyState
+              title={
+                search || enrollment
+                  ? "No registrations match your filters."
+                  : "No Remote Hosts registered."
+              }
+            />
+          ) : null}
+          <RemoteHostTable
+            table={table}
+            select={select}
+            selectedId={lastSelected.current}
+          />
+        </>
       )}
-      {!currentPage && !listError && !preparingFirstRegistration && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading Remote Hosts…
-        </p>
-      )}
-      {currentPage && !(currentPage.items?.length ?? 0) && (
-        <p className="text-sm text-muted-foreground">
-          No Remote Hosts registered.
-        </p>
-      )}
-      <RemoteHostTable
-        rows={currentPage?.items ?? []}
-        selectedId={selectedId}
-        working={working}
-        pageNumber={cursors.length}
-        nextCursor={nextCursor}
-        select={select}
-        previous={() => setCursors((value) => value.slice(0, -1))}
-        next={() => {
-          if (nextCursor) setCursors((value) => [...value, nextCursor]);
-        }}
-      />
+      {listError &&
+        !preparingFirstRegistration &&
+        (!selectedId || registering) && (
+          <div role="alert" className={failureClass}>
+            <p>{listError}</p>
+            <Button
+              type="button"
+              variant="link"
+              onClick={() => setRetry((value) => value + 1)}
+            >
+              Retry
+            </Button>
+          </div>
+        )}
       {selectedId && !host && !detailError && (
         <p role="status" className="text-sm text-muted-foreground">
           Loading Host enrollment…
@@ -401,14 +434,11 @@ export function RemoteHostsPanel({
           {detailError}
         </p>
       )}
-      {host && (
-        <section
-          aria-label={`${host.name} enrollment`}
-          className="space-y-3 rounded-lg border border-border p-4"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-medium">{host.name}</h3>
-            <div className="flex flex-wrap gap-2">
+      {host && !registering && (
+        <ResourcePanel
+          title={host.name}
+          actions={
+            <>
               {pending &&
                 host.state === "unenrolled" &&
                 !currentRegistration && (
@@ -480,13 +510,15 @@ export function RemoteHostsPanel({
                   Revoke enrollment
                 </CreationButton>
               )}
-            </div>
-          </div>
-          {pending && host.state === "unenrolled" && !currentRegistration && (
-            <p className="text-sm text-muted-foreground">
-              Copy and run the enrollment command on {host.name} before the
-              registration expires.
-            </p>
+            </>
+          }
+        >
+          {currentRegistration && (
+            <RemoteRegistrationDetails
+              key={currentRegistration.registration_id}
+              registration={currentRegistration}
+              onDismiss={() => setRegistration(undefined)}
+            />
           )}
           <RemoteHostFacts host={host} />
           {host.state === "enrolled" && (
@@ -496,91 +528,24 @@ export function RemoteHostsPanel({
               disabled={working || Boolean(detailError)}
             />
           )}
-        </section>
+        </ResourcePanel>
       )}
       {edit && (
-        <form
-          aria-label={submitLabels[edit.kind]}
-          className="space-y-3 rounded-lg border border-border p-4"
+        <RegistrationForm
+          edit={edit}
+          inputId={inputId}
+          registerInput={registerInput}
+          input={input}
+          working={working}
+          preparing={Boolean(onPrepare)}
+          disabled={
+            edit.kind === "register" &&
+            (!input.trim() || (!onPrepare && (!hosts || Boolean(listError))))
+          }
+          onInput={setInput}
+          onClose={() => startEdit()}
           onSubmit={submit}
-        >
-          {edit.kind === "register" && (
-            <div className="max-w-lg space-y-1.5">
-              {onPrepare && (
-                <p className="text-sm text-muted-foreground">
-                  The Controller will enable remote registration before issuing
-                  the command.
-                </p>
-              )}
-              <Label htmlFor={inputId}>Host name</Label>
-              <Input
-                ref={registerInput}
-                id={inputId}
-                value={input}
-                disabled={working}
-                onChange={(event) => setInput(event.target.value)}
-                maxLength={253}
-                required
-              />
-            </div>
-          )}
-          {edit.kind === "issue" && (
-            <p className="text-sm">
-              Create a one-time registration secret and install command for{" "}
-              {edit.host.name}.
-            </p>
-          )}
-          {edit.kind === "cancel" && (
-            <p className="text-sm">
-              Cancel the pending registration for {edit.host.name}. Its secret
-              will stop working.
-            </p>
-          )}
-          {edit.kind === "remove" && (
-            <p className="text-sm">
-              Remove {edit.host.name} from Registrations. Any pending enrollment
-              command for this host will stop working.
-            </p>
-          )}
-          {edit.kind === "revoke" && (
-            <p className="text-sm">
-              Revoke generation {edit.host.generation} for {edit.host.name}.
-              This Agent will lose access to its Controller enrollment.
-            </p>
-          )}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={working}
-              onClick={() => startEdit()}
-            >
-              Close
-            </Button>
-            <Button
-              type="submit"
-              variant={
-                edit.kind === "revoke" ||
-                edit.kind === "cancel" ||
-                edit.kind === "remove"
-                  ? "destructive"
-                  : "default"
-              }
-              disabled={
-                working ||
-                (edit.kind === "register" &&
-                  (!input.trim() ||
-                    (!onPrepare && (!currentPage || Boolean(listError)))))
-              }
-            >
-              {working && registering
-                ? "Preparing registration…"
-                : working
-                  ? "Submitting…"
-                  : submitLabels[edit.kind]}
-            </Button>
-          </div>
-        </form>
+        />
       )}
       {mutationError && (
         <p role="alert" className={failureClass}>
@@ -592,6 +557,6 @@ export function RemoteHostsPanel({
           {status}
         </p>
       )}
-    </ResourcePanel>
+    </section>
   );
 }
