@@ -151,7 +151,7 @@ func openStoppedPostgresRollbackCandidate(
 		return backingchange.FenceTarget{}, zero, err
 	}
 	started := input.Serving.Observation.Candidate
-	target, err := postgresRollbackCandidateFenceTarget(spec, started)
+	target, err := servingPostgresRollbackTarget(input, spec, started)
 	if err != nil {
 		return backingchange.FenceTarget{}, zero, err
 	}

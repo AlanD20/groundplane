@@ -49,7 +49,7 @@ func FenceDirectPostgresRollbackCandidate(ctx context.Context, input PostgresRol
 		started.Prepared.DataDevice != input.Restore.Adopted.DataDevice || started.Prepared.DataInode != input.Restore.Adopted.DataInode {
 		return zero, invalidPostgresRollbackInspection()
 	}
-	target, err := postgresRollbackCandidateFenceTarget(spec, started)
+	target, err := servingPostgresRollbackTarget(input, spec, started)
 	if err != nil {
 		return zero, err
 	}
@@ -165,6 +165,19 @@ func FenceDirectPostgresRollbackCandidate(ctx context.Context, input PostgresRol
 			Device: started.Prepared.DataDevice,
 			Inode:  started.Prepared.DataInode,
 		}}, nil
+}
+
+func servingPostgresRollbackTarget(input PostgresRollbackInspectionInput, spec dormantPostgresSpec,
+	started StartedPostgresRestore,
+) (backingchange.FenceTarget, error) {
+	target, err := postgresRollbackCandidateFenceTarget(spec, started)
+	if err != nil || input.Restore.Plan.Operation != backingchange.ChangeRuntime {
+		return target, err
+	}
+	// Replication cutover enables restart after promotion. Compose describes
+	// the dormant container, before the verified replacement restart grant.
+	target.RestartPolicy = backingchange.RestartPolicy{Name: "unless-stopped"}
+	return target, target.Validate()
 }
 
 func postgresRollbackCandidateFenceTarget(
