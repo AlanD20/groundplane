@@ -177,7 +177,7 @@ export function BulkConfigurationPanel({
                 disabled={disabled}
                 onClick={() => fileInput.current?.click()}
               >
-                <Upload aria-hidden /> Import .env
+                <Upload aria-hidden /> Import file
               </Button>
             </div>
           </div>
