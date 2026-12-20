@@ -26,7 +26,7 @@ func TestAttachRepositoryRejectsDestructiveBackupSourceMutations(t *testing.T) {
 		}
 		record, facts := testPendingAttach(t, scope, 62, "backup-source-detach", nil)
 		ready := seedAttachMetadata(t, repository, record, &facts)
-		ready, err = advanceAttachReady(ctx, repository, ready)
+		_, err = advanceAttachReady(ctx, repository, ready)
 		if err != nil {
 			t.Fatalf("advanceAttachReady() error = %v", err)
 		}
@@ -207,7 +207,7 @@ func TestAttachRepositoryRejectsInvalidBackupSourceExclusionEvidence(t *testing.
 			}
 			record, facts := testPendingAttach(t, scope, 67, "invalid-exclusion", nil)
 			current := seedAttachMetadata(t, repository, record, &facts)
-			current, err = advanceAttachReady(ctx, repository, current)
+			_, err = advanceAttachReady(ctx, repository, current)
 			if err != nil {
 				t.Fatalf("advanceAttachReady() error = %v", err)
 			}

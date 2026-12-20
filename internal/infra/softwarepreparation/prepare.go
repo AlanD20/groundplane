@@ -37,7 +37,7 @@ func (preparer *Preparer) Prepare(
 	if err := preparer.validateWorkspaceRoots(); err != nil {
 		return Result{}, err
 	}
-	workspace, exists, err := preparer.operationWorkspace(input.OperationID)
+	_, exists, err := preparer.operationWorkspace(input.OperationID)
 	if err != nil {
 		return Result{}, err
 	}
@@ -54,7 +54,7 @@ func (preparer *Preparer) Prepare(
 	if err := checkWorkspaceCapacity(preparer.workspaceRoot); err != nil {
 		return result, err
 	}
-	workspace = filepath.Join(preparer.workspaceRoot, ".software-preparation-"+input.OperationID)
+	workspace := filepath.Join(preparer.workspaceRoot, ".software-preparation-"+input.OperationID)
 	if err := os.Mkdir(workspace, 0o700); err != nil {
 		return result, errs.Wrap(errs.KindInternal, err)
 	}
