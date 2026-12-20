@@ -16,6 +16,97 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// BAK-24: the completed replication cutover has separate standby and serving
+// generations. Rollback must dispatch against the generation that served writes.
+func TestPostgresRuntimeChangeRollbackAssignmentUsesServingGeneration(t *testing.T) {
+	t.Parallel()
+	attempt, snapshot, _, _, _ := postgresRollbackAssignmentFixture(t)
+	forward := snapshot.ForwardPlan
+	forward.Operation, forward.RecoveryPoint, forward.RestoreArtifact = backingchange.ChangeRuntime, "", nil
+	pin := backingchange.PostgresReplicationRuntimePin{
+		Target: snapshot.OriginalRuntime.Target, Storage: snapshot.OriginalFence.Storage,
+		ConfigHash: strings.Repeat("b", 64),
+	}
+	original, err := pin.Reference(forward.PriorRuntime.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forward.PriorRuntime = &original.Runtime
+	reference, err := forward.Reference()
+	if err != nil {
+		t.Fatal(err)
+	}
+	progress, err := forward.NewCutover(reference)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dormant, err := snapshot.Serving.Candidate.Prepared.Generation()
+	if err != nil {
+		t.Fatal(err)
+	}
+	standby := backingchange.RuntimeGeneration{
+		Runtime:  workexecution.Input{ID: forward.CandidateInput.ID, SHA256: strings.Repeat("c", 64)},
+		VolumeID: forward.CandidateVolume,
+	}
+	fence := backingchange.PostgresReplicationWriterFenceObservation{
+		Intent: postgresFenceWireFixture(t, attempt), GrantRevision: 40,
+		ServingAbsent: true, PrivateOnly: true, RestartDisabled: true,
+		ObservedAt: snapshot.Serving.Candidate.StartedAt.Add(-time.Millisecond),
+	}
+	fence.Intent.Original, fence.Intent.Standby = pin, standby
+	fence.Intent.Binding.Serving.Network = snapshot.OriginalRuntime.ConsumerNetworkID
+	for range 6 {
+		progress, err = progress.Begin(forward)
+		if err != nil {
+			t.Fatal(err)
+		}
+		receipt := backingchange.Receipt{Effect: *progress.Pending, Observed: progress.Pending.Target, Proof: reference}
+		switch receipt.Effect.Step {
+		case backingchange.VerifyCandidate:
+			receipt.Observed = standby
+		case backingchange.FenceOriginal:
+			fence.Intent.Effect = receipt.Effect
+			receipt.Proof, err = fence.Reference()
+			if err != nil {
+				t.Fatal(err)
+			}
+			receipt.FinalCommit = reference
+		case backingchange.EnableCandidate:
+			receipt.Observed = dormant
+		}
+		progress, err = progress.Acknowledge(forward, receipt)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	request := snapshot.Plan.Request
+	request.Retained = original
+	snapshot.ForwardPlan, snapshot.ForwardProgress = forward, progress
+	snapshot.OriginalReplication, snapshot.OriginalReplicationFence = &pin, &fence
+	snapshot.OriginalFence.FinishedAt = snapshot.Serving.ObservedAt.Add(time.Millisecond)
+	snapshot.Plan, err = backingchange.PlanRollback(forward, progress, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempt.Input, err = snapshot.Plan.Reference()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot.Progress, err = snapshot.Plan.NewCutover(attempt.Input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire, err := EncodePostgresRollbackAssignment(attempt, snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, opened, err := OpenPostgresRollbackAssignment(wire, attempt.Executor)
+	if err != nil || opened.Plan.Candidate != dormant || opened.OriginalReplicationFence == nil ||
+		opened.OriginalReplicationFence.Intent.Standby != standby {
+		t.Fatalf("rollback failed to retain distinct serving and standby generations: %v", err)
+	}
+}
+
 func TestPostgresRollbackAssignmentReopensCommittedStageEvidence(t *testing.T) {
 	t.Parallel()
 	attempt, initial, preflight, fence, verified := postgresRollbackAssignmentFixture(t)

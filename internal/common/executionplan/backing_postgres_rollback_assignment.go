@@ -167,6 +167,7 @@ func validatePostgresRollbackAssignment(attempt workexecution.Attempt, snapshot 
 		}
 		fence, err := snapshot.OriginalReplicationFence.Reference()
 		if err != nil || fence != progress.Receipts[1].Proof ||
+			snapshot.OriginalReplicationFence.Intent.Standby != progress.Receipts[0].Observed ||
 			snapshot.OriginalReplicationFence.Intent.Effect != progress.Receipts[1].Effect {
 			return invalidBackingChangeDelivery()
 		}
@@ -184,8 +185,14 @@ func validatePostgresRollbackAssignment(attempt workexecution.Attempt, snapshot 
 	}
 	dormant, err := serving.Prepared.Generation()
 	if err != nil || serving.Prepared.Input != forward.CandidateInput || dormant != rollback.Candidate ||
-		dormant != progress.Receipts[0].Observed || dormant.Runtime != progress.Receipts[0].Proof ||
 		dormant != progress.Receipts[5].Observed {
+		return invalidBackingChangeDelivery()
+	}
+	// A runtime change verifies a private replication standby before enabling
+	// a separate serving incarnation. Recovery-point replacements seal the
+	// dormant serving generation at the first verification.
+	if forward.Operation.ReplacesFromRecoveryPoint() &&
+		(dormant != progress.Receipts[0].Observed || dormant.Runtime != progress.Receipts[0].Proof) {
 		return invalidBackingChangeDelivery()
 	}
 	return validatePostgresRollbackAssignmentStages(attempt, snapshot)
